@@ -440,20 +440,12 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
             ->whereNull('training_plan_id')
             ->orderBy('sort_order')
             ->first();
+        // Dieselbe Form wie die Planeinheit: ist die Einheit erledigt, stehen
+        // die gemessenen Zahlen und die Aktivität daran (28.11.2026 — seit der
+        // Abgleich Einheiten ohne Plan erledigt, zeigte „Heute“ sie sonst
+        // weiter als „Eingeplant“ mit den Sollwerten und ohne Details).
         if ($sr) {
-            $todayRecommendationSession = [
-                'id'           => $sr->id,
-                'type'         => $sr->type,
-                'sport_type'   => $sr->sport_type,
-                'title'        => $sr->title,
-                'description'  => $sr->description,
-                'distance_km'  => $sr->distance_km,
-                'duration_min' => $sr->duration_min,
-                'pace_target'  => $sr->pace_target,
-                'zone'         => $sr->zone,
-                'intensity'    => $sr->intensity,
-                'status'       => $sr->status,
-            ];
+            $todayRecommendationSession = $sessionSlide($sr);
         }
     }
 

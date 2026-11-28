@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ActivityImportService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -183,5 +184,39 @@ class ActivitySessionMatchingTest extends TestCase
 
         $this->actingAs($user)->get(route('activities.show', $run))
             ->assertInertia(fn ($page) => $page->where('linkable', []));
+    }
+
+    /**
+     * Folgefehler, gemeldet von Jan am selben Abend: nach dem Abgleich stand
+     * die Einheit auf „Heute“ weiter als „Eingeplant“ mit den Sollwerten und
+     * ohne Details, während das Widget sie als erledigt zeigte.
+     */
+    public function test_today_shows_the_completed_planless_session_as_done(): void
+    {
+        [$user] = $this->athlete();
+        $session  = $this->plannedSession($user, null);
+        $activity = $this->runActivity($user);
+        $activity->update(['distance' => 5730]);
+        app(ActivityImportService::class)->matchActivityToSession($user->id, $activity);
+
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('todayRecommendationSession.id', $session->id)
+            ->where('todayRecommendationSession.status', 'completed')
+            ->where('todayRecommendationSession.activity_id', $activity->id)
+            ->where('todayRecommendationSession.measured', true)
+            ->where('todayRecommendationSession.distance_km', fn ($km) => abs((float) $km - 5.7) < 0.01)
+            ->where('todayMore', fn ($more) => collect($more)->where('activity_id', $activity->id)->isEmpty()));
+    }
+
+    public function test_today_shows_an_open_planless_session_as_planned(): void
+    {
+        [$user] = $this->athlete();
+        $session = $this->plannedSession($user, null);
+
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('todayRecommendationSession.id', $session->id)
+            ->where('todayRecommendationSession.status', 'planned')
+            ->where('todayRecommendationSession.activity_id', null)
+            ->missing('todayRecommendationSession.measured'));
     }
 }

@@ -783,7 +783,7 @@ const heroBadge = computed(() => {
     const s = heroSession.value;
     if (!s) return null;
     if (heroKind.value === 'proposal') return coach.value ? `Vorschlag von ${coach.value.name}` : 'Vorschlag';
-    if (heroKind.value === 'scheduled') return 'Eingeplant';
+    if (heroKind.value === 'scheduled') return s.status === 'completed' ? 'Erledigt' : 'Eingeplant';
     if (s.status === 'completed') return 'Erledigt';
     if (s.is_today) return null;
     return new Date(s.session_date + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -810,6 +810,15 @@ const heroSlides = computed(() => {
         .map((s, i) => ({ s, i }))
         .sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i)
         .map(({ s }) => s);
+});
+/**
+ * „Details“ im Aufmacher: die Planeinheit wie bisher; eine eingeplante
+ * Einheit ohne Plan erst, wenn sie erledigt ist — dann die Aktivität.
+ */
+const heroDetailsHref = computed(() => {
+    if (heroKind.value === 'plan') return todaySessionHref.value;
+    if (heroKind.value === 'scheduled') return completedActivityHref(heroSession.value, '/dashboard');
+    return null;
 });
 const slideBadge = (s) => (s._main ? heroBadge.value : s.status === 'completed' ? 'Erledigt' : null);
 /** Details einer weiteren Folie: die Aktivität, sonst die Einheit im Plan. */
@@ -1548,7 +1557,7 @@ async function resetLayout() {
                                 </button>
                             </template>
                             <template v-else>
-                                <Link v-if="heroKind === 'plan'" :href="todaySessionHref"
+                                <Link v-if="heroDetailsHref" :href="heroDetailsHref"
                                     class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
                                     Details
                                 </Link>
@@ -1809,7 +1818,7 @@ async function resetLayout() {
                             Dein Plan startet am {{ props.bridgeToPlan.date }}. Bis dahin schlägt dir der Coach jeden Tag etwas vor, das die Form hält.
                         </p>
                         <div v-if="props.todayRecommendationSession" class="space-y-3">
-                            <SessionCard :session="props.todayRecommendationSession" badge="Geplant" badge-tone="success" />
+                            <SessionCard :session="props.todayRecommendationSession" :badge="props.todayRecommendationSession.status === 'completed' ? 'Erledigt' : 'Geplant'" badge-tone="success" />
 
                             <!-- Trainingsstruktur als Zonenbalken -->
                             <AppCard

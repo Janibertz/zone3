@@ -843,6 +843,7 @@ Gemeldet von Jan: „Lockerer Formhaltelauf“ 5,5 km geplant, 5,5 km gelaufen, 
 
 - **`openSessionsOn()`** ist die eine Regel: offene Einheiten des Tages aus dem aktiven Plan **oder ohne Plan**, nach `sort_order`. Einheiten alter, abgeschalteter Pläne bleiben draußen. **`sessionFor()`** wählt: Lauf (alle `RUN_SPORTS`, auch Trail/Laufband) → Laufeinheit vor Ruhetag; Kraft → Kraft/Rumpf/Mobilität; Rad/Schwimmen → die passende `cross_training`-Einheit. **`completeSession()`** schreibt Schnappschuss und Ist-Werte, für Import und Hand gleich.
 - **Von Hand verbinden:** die Aktivitätsseite listet unter „Mit Einheit verbinden“ offene Einheiten ±3 Tage (ohne Ruhetage), solange die Aktivität keiner geplanten Einheit gehört; `POST /activities/{activity}/link` → `linkToSession()`: alte Zuordnung lösen (`ActivityDeletionService::unlink()`), Review und Bewertung ziehen mit, eine Einheit von einem anderen Tag rückt auf den Tag der Aktivität, der leere Plantag bekommt einen Ruhetag.
+- **„Heute“ vor dem Planstart** zeigt eine eingeplante Einheit ohne Plan (`todayRecommendationSession`) in derselben Form wie die Planeinheit (`$sessionSlide`): erledigt mit gemessenen Zahlen, „Erledigt“ statt „Eingeplant“ und „Details“ zur Aktivität. Vorher kannte diese Karte nur offene Einheiten, weil der Abgleich sie nie erledigte.
 - Die Migration `2026_11_28_190000` hat ungeplante Einheiten der letzten 60 Tage nach derselben Regel nachträglich verbunden. Tests: `ActivitySessionMatchingTest`.
 
 ### Deleting an activity
