@@ -12,7 +12,7 @@ const scrolledPastHero = ref(false);
 function onScroll() { scrolledPastHero.value = window.scrollY > 380; }
 onMounted(() => { onScroll(); window.addEventListener('scroll', onScroll, { passive: true }); });
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll));
-import { reportUsage } from '@/Composables/useUsageBeacon';
+import { startUsageReporting } from '@/Composables/useUsageBeacon';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { useDarkMode } from '@/Composables/useDarkMode';
 import { useCoachChat } from '@/Composables/useCoachChat';
@@ -32,7 +32,7 @@ import AiConsentSheet from '@/Components/Consent/AiConsentSheet.vue';
 import { isIosApp, isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
 
 const { updateReady, startVersionPolling, reload } = useVersionCheck();
-onMounted(() => { startVersionPolling(); reportUsage(); });
+onMounted(() => { startVersionPolling(); startUsageReporting(); });
 
 /*
  * Hier stand ein schwebender Hilfe-Knopf. Er lag in jeder Scrollposition

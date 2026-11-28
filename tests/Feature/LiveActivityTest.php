@@ -24,8 +24,9 @@ use Tests\TestCase;
 
 /**
  * Live Activity „Heute steht an“ (Mockup „Zone3 Live Activities“, Jan am
- * 12.11.2026): kein Countdown, Start 6 h vor der üblichen Laufzeit, an
- * jedem Tag mit Einheit außer Ruhetagen, nach dem Import „Erledigt“.
+ * 12.11.2026): kein Countdown, Start beim ersten Öffnen der App, sonst um
+ * 12 Uhr (28.11.2026), an jedem Tag mit Einheit außer Ruhetagen, nach dem
+ * Import „Erledigt“.
  */
 class LiveActivityTest extends TestCase
 {
@@ -100,18 +101,6 @@ class LiveActivityTest extends TestCase
         ]);
     }
 
-    /** Läufe an Donnerstagen um 18:30 Berliner Zeit (17:30 UTC im Winter). */
-    private function eveningRuns(User $user, int $weeks = 3): void
-    {
-        for ($w = 1; $w <= $weeks; $w++) {
-            Activity::create([
-                'user_id' => $user->id, 'strava_id' => 1000 + $w, 'name' => 'Abendlauf', 'type' => 'Run',
-                'start_date' => CarbonImmutable::parse(self::TODAY)->subWeeks($w)->format('Y-m-d') . 'T17:30:00Z',
-                'distance' => 10000, 'moving_time' => 2700, 'elapsed_time' => 2750, 'average_speed' => 10000 / 2700,
-            ]);
-        }
-    }
-
     private function register(User $user): void
     {
         $this->postJson("/widget/{$user->widget_token}/live-activity", ['kind' => 'start', 'token' => self::START_TOKEN])->assertOk();
@@ -170,29 +159,20 @@ class LiveActivityTest extends TestCase
         $this->assertSame(self::UPDATE_TOKEN, LiveActivity::firstWhere('activity_id', 'A-1')->push_token);
     }
 
-    public function test_it_starts_six_hours_before_the_usual_run_and_not_earlier(): void
+    public function test_it_starts_when_the_app_is_first_opened_and_otherwise_at_noon(): void
     {
         [$user, $plan] = $this->athlete();
         $this->plannedSession($plan);
-        $this->eveningRuns($user);
         $this->register($user);
-
         $service = app(LiveActivityService::class);
-        $this->assertSame(18 * 60 + 30, $service->usualMinute($user, CarbonImmutable::today()));
-        $this->assertSame('12:30', $service->startAt($user, CarbonImmutable::today())->format('H:i'));
 
-        $this->at('12:29');
+        // Nicht geöffnet: nichts vor 12 Uhr, auch ohne Tagesform um 12.
+        $this->assertSame('12:00', $service->startAt($user, CarbonImmutable::today())->format('H:i'));
+        $this->at('11:59');
         $service->tick();
         $this->assertCount(0, $this->livePushes());
 
-        // Zur Startzeit ohne Tagesform: noch nichts.
-        $this->at('12:30');
-        $service->tick();
-        $this->assertCount(0, $this->livePushes());
-
-        // Nach dem Check-in startet sie im nächsten Durchlauf.
-        $this->checkIn($user);
-        $this->at('12:31');
+        $this->at('12:00');
         $service->tick();
         $pushes = $this->livePushes();
         $this->assertCount(1, $pushes);
@@ -211,34 +191,53 @@ class LiveActivityTest extends TestCase
         $this->assertStringNotContainsString('tagesform', $aps['content-state']['url']);
 
         // Einmal am Tag.
-        $this->at('12:32');
+        $this->at('12:01');
         $service->tick();
         $this->assertCount(1, $this->livePushes());
     }
 
-    public function test_without_history_it_starts_at_seven_and_never_before_five(): void
+    public function test_opening_the_app_starts_it_right_away_but_never_before_five(): void
     {
-        [$user] = $this->athlete();
+        [$user, $plan] = $this->athlete();
+        $this->plannedSession($plan);
+        $this->register($user);
         $service = app(LiveActivityService::class);
 
-        $this->assertSame('07:00', $service->startAt($user, CarbonImmutable::today())->format('H:i'));
+        // Geöffnet um 03:10 (nachts): erst um 05:00.
+        $this->at('03:10');
+        $this->openApp($user);
+        $service->tick();
+        $this->assertCount(0, $this->livePushes());
+        $this->at('05:00');
+        $service->tick();
+        $this->assertCount(1, $this->livePushes());
 
-        // Läufe um 07:00 → 01:00 wäre zu früh.
-        for ($w = 1; $w <= 2; $w++) {
-            Activity::create([
-                'user_id' => $user->id, 'strava_id' => 2000 + $w, 'name' => 'Morgenlauf', 'type' => 'Run',
-                'start_date' => CarbonImmutable::parse(self::TODAY)->subWeeks($w)->format('Y-m-d') . ' 06:00:00',
-                'distance' => 8000, 'moving_time' => 2400, 'elapsed_time' => 2400, 'average_speed' => 8000 / 2400,
-            ]);
-        }
-        $this->assertSame('05:00', $service->startAt($user, CarbonImmutable::today())->format('H:i'));
+        // Am nächsten Tag zählt das Öffnen von gestern nicht.
+        $this->at('07:30', '2026-11-13');
+        $this->plannedSession($plan, ['planned_date' => '2026-11-13']);
+        $service->tick();
+        $this->assertCount(1, $this->livePushes());
+
+        // Die Rückkehr in die App um 07:40 meldet den neuen Tag, der nächste Durchlauf startet.
+        $this->at('07:40', '2026-11-13');
+        $this->openApp($user);
+        $this->assertSame('2026-11-13', $user->fresh()->seen_app_on->toDateString());
+        $service->tick();
+        $this->assertCount(2, $this->livePushes());
+    }
+
+    /** Wie die iOS-App beim Öffnen (useUsageBeacon.js). */
+    private function openApp(User $user): void
+    {
+        $this->actingAs($user)->postJson(route('usage.seen'), ['via' => 'app'])->assertNoContent();
+        $user->refresh();
     }
 
     public function test_rest_days_and_days_without_sessions_start_nothing_but_strength_does(): void
     {
         [$user, $plan] = $this->athlete();
         $this->register($user);
-        $this->checkIn($user);
+        $this->openApp($user);
         $service = app(LiveActivityService::class);
 
         $rest = $this->plannedSession($plan, ['type' => 'rest', 'title' => 'Ruhetag', 'distance_km' => null, 'duration_min' => null, 'pace_target' => null, 'zone' => null]);
@@ -270,7 +269,12 @@ class LiveActivityTest extends TestCase
         ]);
 
         $service = app(LiveActivityService::class);
-        // Ohne Tagesform: kein Vorschlag, keine Activity.
+        // Vor dem Öffnen der App (07:00): kein Vorschlag, keine Activity.
+        $service->tick();
+        $this->assertCount(0, $this->livePushes());
+
+        // Geöffnet, aber ohne Tagesform: der Vorschlag braucht sie.
+        $this->openApp($user);
         $service->tick();
         $this->assertCount(0, $this->livePushes());
 
@@ -411,7 +415,7 @@ class LiveActivityTest extends TestCase
         $this->plannedSession($plan);
         LiveActivity::create(['user_id' => $user->id, 'activity_id' => 'A-0', 'day' => '2026-11-11', 'push_token' => self::UPDATE_TOKEN]);
         $this->register($user);
-        $this->checkIn($user);
+        $this->openApp($user);
 
         $this->goneToken = self::START_TOKEN;
 

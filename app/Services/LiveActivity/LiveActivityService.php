@@ -2,7 +2,6 @@
 
 namespace App\Services\LiveActivity;
 
-use App\Models\Activity;
 use App\Models\LiveActivity;
 use App\Models\LiveActivityDevice;
 use App\Models\TrainingSession;
@@ -22,22 +21,21 @@ use App\Http\Controllers\AIController;
  * auf Sperrbildschirm und Dynamic Island, nach dem Import „Erledigt“ mit den
  * echten Zahlen. Kein Countdown — Zone3 kennt die Uhrzeit des Trainings nicht.
  *
- * Apple lässt eine Activity nur 8 Stunden laufen. Darum startet sie
- * `LEAD_HOURS` vor der üblichen Startzeit (Median der Läufe an diesem
- * Wochentag, Jans Wahl), nicht zum Briefing. An jedem Tag mit einer Einheit
- * außer Ruhetagen — Lauf, Kraft, Rad (Jan).
+ * Sie startet, sobald der Athlet die App an dem Tag zum ersten Mal öffnet,
+ * und ohne Öffnen um 12:00 (Jan, 28.11.2026; vorher 6 h vor der üblichen
+ * Laufzeit und erst nach der Tagesform). An jedem Tag mit einer Einheit
+ * außer Ruhetagen — Lauf, Kraft, Rad (Jan). Läuft sie in Apples 8 Stunden
+ * ab, startet eine Änderung eine neue (`restartAfterExpiry()`).
  *
  * Alles läuft über den Server (`live-activities:tick`, jede Minute): die
  * App meldet nur die Tokens. Gepusht wird nur, wenn sich der Inhalt ändert.
  */
 class LiveActivityService
 {
-    public const LEAD_HOURS = 6;
+    /** Wer die App bis dahin nicht geöffnet hat, bekommt sie jetzt. */
+    public const NOON = '12:00';
 
-    /** Ohne Laufhistorie. */
-    public const DEFAULT_START = '07:00';
-
-    /** Nie früher — wer um 6 läuft, ist ab 5 abgedeckt. */
+    /** Nie früher, auch wer nachts die App öffnet (sonst endet sie vor dem Lauf). */
     public const EARLIEST = '05:00';
 
     /** Danach startet nichts mehr; der Tag ist so gut wie vorbei. */
@@ -52,9 +50,6 @@ class LiveActivityService
      * wären Lärm.
      */
     public const MAX_PER_DAY = 3;
-
-    /** Wie weit zurück die übliche Laufzeit gesucht wird. */
-    public const HISTORY_DAYS = 56;
 
     public function __construct(private ApnsClient $apns, private WidgetPayload $payload) {}
 
@@ -180,49 +175,15 @@ class LiveActivityService
     }
 
     /**
-     * Wann die Activity an diesem Tag startet: übliche Startzeit minus
-     * `LEAD_HOURS`, zwischen `EARLIEST` und `LATEST`.
+     * Wann die Activity an diesem Tag startet: hat der Athlet die iOS-App
+     * heute schon geöffnet (`seen_app_on`, gemeldet von `useUsageBeacon.js`),
+     * sofort, frühestens `EARLIEST`; sonst `NOON`.
      */
     public function startAt(User $user, CarbonImmutable $day): CarbonImmutable
     {
-        $usual = $this->usualMinute($user, $day);
-
-        $start = $usual === null
-            ? $day->setTimeFromTimeString(self::DEFAULT_START)
-            : $day->startOfDay()->addMinutes(max(0, $usual - self::LEAD_HOURS * 60));
-
-        $earliest = $day->setTimeFromTimeString(self::EARLIEST);
-
-        return $start->lessThan($earliest) ? $earliest : $start;
-    }
-
-    /**
-     * Minute des Tages (Berliner Zeit), zu der dieser Athlet an diesem
-     * Wochentag meist startet: Median der Aktivitäten der letzten acht
-     * Wochen an diesem Wochentag (ab zwei), sonst über alle Tage (ab drei).
-     */
-    public function usualMinute(User $user, CarbonImmutable $day): ?int
-    {
-        $tz = config('app.timezone');
-
-        $starts = Activity::where('user_id', $user->id)
-            ->where('start_date', '>=', $day->subDays(self::HISTORY_DAYS)->startOfDay()->setTimezone($tz)->format('Y-m-d H:i:s'))
-            ->where('start_date', '<', $day->startOfDay()->setTimezone($tz)->format('Y-m-d H:i:s'))
-            ->pluck('start_date')
-            // start_date steht in Berliner Zeit (Activity::startDate()).
-            ->map(fn ($d) => CarbonImmutable::parse($d->format('Y-m-d H:i:s'), $tz));
-
-        $sameDay = $starts->filter(fn ($d) => $d->dayOfWeekIso === $day->dayOfWeekIso);
-        $pool    = $sameDay->count() >= 2 ? $sameDay : ($starts->count() >= 3 ? $starts : collect());
-
-        if ($pool->isEmpty()) {
-            return null;
-        }
-
-        $minutes = $pool->map(fn ($d) => $d->hour * 60 + $d->minute)->sort()->values();
-        $n       = $minutes->count();
-
-        return $n % 2 ? $minutes[intdiv($n, 2)] : intdiv($minutes[$n / 2 - 1] + $minutes[$n / 2], 2);
+        return $user->seen_app_on?->toDateString() === $day->toDateString()
+            ? $day->setTimeFromTimeString(self::EARLIEST)
+            : $day->setTimeFromTimeString(self::NOON);
     }
 
     private function startDue(CarbonImmutable $now): int
@@ -246,13 +207,6 @@ class LiveActivityService
             if ($now->lessThan($this->startAt($user, $today))) {
                 continue;
             }
-            // Erst nach der Tagesform (Jan, 14.11.2026): danach kann der
-            // Coach die Einheit noch anpassen, und die Activity zeigt nicht
-            // morgens etwas, das eine Stunde später nicht mehr gilt.
-            if (! WellbeingEntry::where('user_id', $user->id)->whereDate('date', $today->toDateString())->exists()) {
-                continue;
-            }
-
             $this->ensureSuggestion($user, $today);
             $state = $this->state($user, $today);
             if (! $state || $state['done']) {
@@ -296,8 +250,9 @@ class LiveActivityService
     /**
      * Ohne Plan oder vor dem Planstart steht heute nichts im Kalender. Dann
      * schreibt der Server den Tagesvorschlag selbst (kleines Modell), damit
-     * die Activity etwas zeigen kann, bevor der Athlet die App öffnet
-     * (Jan, 12.11.2026). Höchstens ein Versuch am Tag, auch wenn er nichts
+     * die Activity etwas zeigen kann (Jan, 12.11.2026). Erst nach der
+     * Tagesform: an einem Tag ohne Planeinheit kommt die Activity also erst
+     * mit dem Check-in, an einem Tag mit Planeinheit beim Öffnen bzw. um 12. Höchstens ein Versuch am Tag, auch wenn er nichts
      * liefert (Ruhetag, Budget, Fehler).
      */
     private function ensureSuggestion(User $user, CarbonImmutable $today): void
@@ -306,6 +261,11 @@ class LiveActivityService
             return;
         }
         if ($this->payload->itemsOn($user, $today) || $this->payload->suggestionFor($user, $today)) {
+            return;
+        }
+        // Der Tagesvorschlag braucht die Tagesform (todayFor()); vorher kein
+        // Versuch, sonst wäre der eine des Tages verbraucht.
+        if (! WellbeingEntry::where('user_id', $user->id)->whereDate('date', $today->toDateString())->exists()) {
             return;
         }
         if (! Cache::add("live-activity:suggestion:{$user->id}:{$today->toDateString()}", true, 86400)) {
