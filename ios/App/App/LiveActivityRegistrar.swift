@@ -30,19 +30,45 @@ enum LiveActivityRegistrar {
 
         Task {
             for await data in Activity<TrainingActivityAttributes>.pushToStartTokenUpdates {
-                send(["kind": "start", "token": hex(data)])
+                // `replaces`: dieser Build räumt eine abgelaufene Activity
+                // weg, wenn der Server eine neue startet (siehe unten).
+                send(["kind": "start", "token": hex(data), "replaces": "1"])
             }
         }
         Task {
             for await activity in Activity<TrainingActivityAttributes>.activityUpdates {
                 observe(activity)
+                // Eine neue ist da: alles andere von heute ist überholt.
+                await dismissAll(except: activity.id)
             }
         }
         for activity in Activity<TrainingActivityAttributes>.activities {
             observe(activity)
         }
+        // Beim Öffnen: steht neben einer laufenden noch eine abgelaufene,
+        // fliegt die abgelaufene.
+        Task {
+            let all = Activity<TrainingActivityAttributes>.activities
+            if let live = all.first(where: { $0.activityState == .active }) {
+                await dismissAll(except: live.id)
+            }
+        }
         #endif
     }
+
+    #if canImport(ActivityKit)
+    /// Apple lässt eine Activity nur 8 Stunden laufen. Danach beendet iOS
+    /// sie, lässt die Karte aber bis zu 4 Stunden mit dem alten Stand stehen,
+    /// und der Server erreicht sie nicht mehr (`410 ExpiredToken`). Ändert
+    /// sich die Einheit dann, startet der Server eine neue — und die alte
+    /// muss weg, sonst stehen zwei Karten untereinander (28.11.2026).
+    @available(iOS 17.2, *)
+    private static func dismissAll(except id: String) async {
+        for other in Activity<TrainingActivityAttributes>.activities where other.id != id {
+            await other.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+    #endif
 
     #if canImport(ActivityKit)
     @available(iOS 17.2, *)

@@ -420,4 +420,57 @@ class LiveActivityTest extends TestCase
         $this->assertNotNull(LiveActivity::firstWhere('activity_id', 'A-0')->ended_at);
         $this->assertSame(0, LiveActivityDevice::count());
     }
+
+    public function test_after_apples_eight_hours_a_change_starts_a_fresh_activity_on_new_builds(): void
+    {
+        [$user, $plan] = $this->athlete();
+        $session = $this->plannedSession($plan, ['type' => 'easy_run', 'title' => 'Locker', 'distance_km' => 8.7, 'duration_min' => 48, 'zone' => 2, 'intensity' => 'low']);
+        $this->checkIn($user);
+        $this->postJson("/widget/{$user->widget_token}/live-activity", ['kind' => 'start', 'token' => self::START_TOKEN, 'replaces' => '1'])->assertOk();
+        LiveActivityDevice::query()->update(['started_on' => self::TODAY]);
+        LiveActivity::create(['user_id' => $user->id, 'activity_id' => 'A-1', 'day' => self::TODAY, 'push_token' => self::UPDATE_TOKEN, 'state_hash' => 'alt']);
+
+        // iOS hat die Activity nach 8 h beendet: APNs lehnt das Update ab.
+        $this->at('17:26');
+        $this->goneToken = self::UPDATE_TOKEN;
+        Http::fake(fn (Request $r) => str_contains($r->url(), '/3/device/' . self::UPDATE_TOKEN)
+            ? Http::response(['reason' => 'ExpiredToken'], 410)
+            : Http::response('', 200));
+        $session->update(['distance_km' => 5.5, 'duration_min' => 30]);
+
+        $service = app(LiveActivityService::class);
+        $service->tick();
+        $this->assertNotNull(LiveActivity::first()->ended_at);
+
+        $service->tick();
+        $start = collect($this->livePushes())->last()->data()['aps'];
+        $this->assertSame('start', $start['event']);
+        $this->assertSame('5,5', $start['content-state']['metrics'][0]['v']);
+        $this->assertStringStartsWith('Geändert: ', $start['alert']['title']);
+
+        // Danach kein weiterer Start.
+        $service->tick();
+        $this->assertCount(1, collect($this->livePushes())->filter(fn ($r) => $r->data()['aps']['event'] === 'start'));
+    }
+
+    public function test_old_builds_get_no_second_activity_after_the_eight_hours(): void
+    {
+        [$user, $plan] = $this->athlete();
+        $session = $this->plannedSession($plan);
+        $this->checkIn($user);
+        $this->register($user);
+        LiveActivityDevice::query()->update(['started_on' => self::TODAY]);
+        LiveActivity::create(['user_id' => $user->id, 'activity_id' => 'A-1', 'day' => self::TODAY, 'push_token' => self::UPDATE_TOKEN, 'state_hash' => 'alt']);
+
+        $this->at('17:26');
+        Http::fake(fn (Request $r) => str_contains($r->url(), '/3/device/' . self::UPDATE_TOKEN)
+            ? Http::response(['reason' => 'ExpiredToken'], 410)
+            : Http::response('', 200));
+        $session->update(['distance_km' => 5.5]);
+
+        $service = app(LiveActivityService::class);
+        $service->tick();
+        $service->tick();
+        $this->assertCount(0, collect($this->livePushes())->filter(fn ($r) => $r->data()['aps']['event'] === 'start'));
+    }
 }

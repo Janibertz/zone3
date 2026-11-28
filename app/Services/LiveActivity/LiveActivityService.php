@@ -46,6 +46,13 @@ class LiveActivityService
     /** Erledigt bleibt so lange stehen (Apple erlaubt höchstens 4 h). */
     public const DONE_VISIBLE_HOURS = 3;
 
+    /**
+     * Höchstens so viele Activities am Tag. Jede neue nach Apples
+     * 8-Stunden-Grenze ist ein Neustart mit Mitteilung — mehr als zwei davon
+     * wären Lärm.
+     */
+    public const MAX_PER_DAY = 3;
+
     /** Wie weit zurück die übliche Laufzeit gesucht wird. */
     public const HISTORY_DAYS = 56;
 
@@ -78,7 +85,7 @@ class LiveActivityService
         if ($data['kind'] === 'start') {
             LiveActivityDevice::updateOrCreate(
                 ['start_token' => $data['token']],
-                ['user_id' => $user->id],
+                ['user_id' => $user->id, 'replaces' => ($data['replaces'] ?? null) === '1'],
             );
 
             return;
@@ -251,6 +258,11 @@ class LiveActivityService
             if (! $state || $state['done']) {
                 continue;
             }
+            $restart = Cache::has($this->restartKey($user, $today));
+            if ($restart) {
+                // Nur iPhones, deren Build die abgelaufene Activity wegräumt.
+                $userDevices = $userDevices->where('replaces', true);
+            }
             // Jedes iPhone des Athleten bekommt seine eigene.
             foreach ($userDevices as $device) {
                 $result = $this->apns->liveActivity($device->start_token, [
@@ -260,7 +272,7 @@ class LiveActivityService
                     'attributes'      => ['day' => $today->toDateString()],
                     'stale-date'      => $now->addHours(8)->timestamp,
                     'alert'           => [
-                        'title' => 'Heute: ' . $state['name'],
+                        'title' => ($restart ? 'Geändert: ' : 'Heute: ') . $state['name'],
                         'body'  => collect($state['metrics'])->map(fn ($m) => "{$m['v']} {$m['u']}")->implode(' · ') ?: $state['title'],
                     ],
                 ]);
@@ -270,6 +282,7 @@ class LiveActivityService
                     $device->delete();
                 } elseif ($result === ApnsClient::SENT) {
                     $device->forceFill(['started_on' => $today->toDateString()])->save();
+                    Cache::forget($this->restartKey($user, $today));
                     $count++;
                 } else {
                     $device->save();
@@ -345,6 +358,7 @@ class LiveActivityService
             $this->remember($activity, 'update', $now);
             if ($result === ApnsClient::GONE) {
                 $activity->forceFill(['ended_at' => $now])->save();
+                $this->restartAfterExpiry($user, $today, $now);
             } elseif ($result === ApnsClient::SENT) {
                 $activity->forceFill(['state_hash' => $hash])->save();
                 $updated++;
@@ -354,6 +368,38 @@ class LiveActivityService
         }
 
         return [$updated, $ended];
+    }
+
+    /**
+     * Apple lässt eine Activity nur 8 Stunden laufen; danach beendet iOS sie,
+     * lässt die Karte aber bis zu 4 Stunden mit dem alten Stand stehen, und
+     * APNs beantwortet jedes Update mit `410 ExpiredToken`. Ändert sich die
+     * Einheit erst dann (28.11.2026: Start 09:04, Coach kürzt um 17:25 auf
+     * 5,5 km, die Karte zeigte weiter 8,7 km), startet der Server eine neue
+     * — über das Start-Token, wie morgens. Die App räumt die alte dabei weg;
+     * ältere Builds können das nicht und bekommen keinen Neustart.
+     */
+    private function restartAfterExpiry(User $user, CarbonImmutable $today, CarbonImmutable $now): void
+    {
+        if ($now->greaterThanOrEqualTo($today->setTimeFromTimeString(self::LATEST))) {
+            return;
+        }
+        if (LiveActivity::where('user_id', $user->id)->whereDate('day', $today->toDateString())->count() >= self::MAX_PER_DAY) {
+            return;
+        }
+
+        $devices = LiveActivityDevice::where('user_id', $user->id)->where('replaces', true);
+        if (! $devices->exists()) {
+            return;
+        }
+
+        Cache::put($this->restartKey($user, $today), true, 86400);
+        $devices->update(['started_on' => null]);
+    }
+
+    private function restartKey(User $user, CarbonImmutable $day): string
+    {
+        return "live-activity:restart:{$user->id}:{$day->toDateString()}";
     }
 
     /** Was von gestern noch läuft, sofort wegnehmen. */

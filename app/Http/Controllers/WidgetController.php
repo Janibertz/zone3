@@ -58,6 +58,8 @@ class WidgetController extends Controller
             'token'       => ['required', 'string', 'regex:/^[0-9a-f]{32,250}$/'],
             'activity_id' => ['required_if:kind,update', 'nullable', 'string', 'max:100'],
             'day'         => ['required_if:kind,update', 'nullable', 'date_format:Y-m-d'],
+            // Ab App 1.0.3: der Build räumt eine abgelaufene Activity weg.
+            'replaces'    => ['nullable', 'in:0,1'],
         ]);
 
         $service->register($user, $data);
