@@ -186,6 +186,11 @@ class ActivityController extends Controller
             // `execution.windows`, gestrichelt die letzte gleiche Einheit.
             'chart'         => $chart->series($stream, in_array($activity->type, ['Run', 'TrailRun', 'VirtualRun'], true)),
             'comparison'    => $linkedSession && ! $linkedSession->was_unplanned && $stream ? $chart->comparison($linkedSession, $activity) : null,
+            // Von Hand verbinden (28.11.2026): offene Einheiten rund um den Tag,
+            // solange die Aktivität keiner geplanten Einheit gehört.
+            'linkable'      => ! $linkedSession || $linkedSession->was_unplanned
+                ? $this->linkableSessions($activity)
+                : [],
             'linkedSession' => $linkedSession ? [
                 'id'               => $linkedSession->id,
                 'title'            => $linkedSession->title,
@@ -199,6 +204,57 @@ class ActivityController extends Controller
                 'was_unplanned'    => (bool) $linkedSession->was_unplanned,
             ] : null,
         ]);
+    }
+
+    /**
+     * Eine Aktivität von Hand mit einer geplanten Einheit verbinden — der
+     * Rückfall, falls der Import danebenliegt (Jan, 28.11.2026).
+     */
+    public function link(Request $request, Activity $activity, ActivityImportService $activities)
+    {
+        abort_if($activity->user_id !== Auth::id(), 403);
+
+        $data = $request->validate(['session_id' => ['required', 'integer']]);
+
+        $session = collect($this->linkableSessions($activity))->firstWhere('id', $data['session_id']);
+        abort_if($session === null, 422, 'Diese Einheit lässt sich nicht verbinden.');
+
+        $activities->linkToSession($activity, TrainingSession::findOrFail($data['session_id']));
+
+        return back()->with('success', 'Mit der Einheit verbunden.');
+    }
+
+    /**
+     * Offene Einheiten drei Tage vor bis drei Tage nach der Aktivität, ohne
+     * Ruhetage — aus dem aktiven Plan oder ohne Plan (dieselbe Regel wie der
+     * Import, {@see ActivityImportService::openSessionsOn()}).
+     */
+    private function linkableSessions(Activity $activity): array
+    {
+        $day = $activity->start_date->copy()->startOfDay();
+
+        return TrainingSession::where('user_id', $activity->user_id)
+            ->where('status', 'planned')
+            ->where('type', '!=', 'rest')
+            ->whereDate('planned_date', '>=', $day->copy()->subDays(3)->toDateString())
+            ->whereDate('planned_date', '<=', $day->copy()->addDays(3)->toDateString())
+            ->where(fn ($q) => $q->whereNull('training_plan_id')
+                ->orWhereHas('trainingPlan', fn ($p) => $p->where('is_active', true)))
+            ->orderBy('planned_date')
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn (TrainingSession $s) => [
+                'id'           => $s->id,
+                'date'         => $s->planned_date->toDateString(),
+                'title'        => $s->title,
+                'type'         => $s->type,
+                'sport_type'   => $s->sport_type,
+                'distance_km'  => $s->distance_km !== null ? (float) $s->distance_km : null,
+                'duration_min' => $s->duration_min,
+                'same_day'     => $s->planned_date->isSameDay($day),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

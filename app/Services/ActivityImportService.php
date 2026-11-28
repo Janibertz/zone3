@@ -212,89 +212,228 @@ class ActivityImportService
     }
 
     /**
-     * Match an activity to a planned training session (Runs only),
+     * Die offenen Einheiten eines Tages, die eine Aktivität erfüllen darf.
+     *
+     * Bis 28.11.2026 zählten nur Einheiten des AKTIVEN Plans
+     * (`whereHas('trainingPlan', is_active)`). Eine Einheit ohne Plan fiel
+     * damit still heraus — und davon gibt es mehrere Sorten: der angenommene
+     * Tagesvorschlag vor dem Planstart oder ganz ohne Plan
+     * (`AIController::acceptRecommendation()`), eingeplante Builder-Workouts
+     * (`WorkoutController::schedule()`), was der Coach vor dem Planstart
+     * einträgt, und die laufende Woche nach einer Übergabe an ein Rennen.
+     * Gemeldet von Jan: „Lockerer Formhaltelauf" 5,5 km geplant, 5,5 km
+     * gelaufen — die Einheit blieb offen, daneben stand der Lauf als
+     * ungeplante Zusatzeinheit.
+     *
+     * Was an einem ALTEN, abgeschalteten Plan hängt, bleibt draußen: das sind
+     * Überbleibsel, keine Verabredung.
+     */
+    public function openSessionsOn(int $userId, string $date): \Illuminate\Support\Collection
+    {
+        return TrainingSession::where('user_id', $userId)
+            ->whereDate('planned_date', $date)
+            ->where('status', 'planned')
+            ->where(fn ($q) => $q->whereNull('training_plan_id')
+                ->orWhereHas('trainingPlan', fn ($p) => $p->where('is_active', true)))
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Welche offene Einheit des Tages diese Aktivität erfüllt, oder null.
+     *
+     * Ein Lauf erfüllt einen geplanten Lauf — eine Laufeinheit geht vor einem
+     * Ruhetag (sonst löschte ein Ruhetag aus dem Plan neben einem
+     * eingeplanten Lauf ohne Plan genau den Lauf weg). Kraft erfüllt Kraft,
+     * Rumpf, Mobilität; Rad die Radeinheit, Schwimmen die Schwimmeinheit.
+     */
+    public function sessionFor(Activity $activity): ?TrainingSession
+    {
+        $open = $this->openSessionsOn($activity->user_id, $activity->start_date->toDateString());
+
+        if (in_array($activity->type, TrainingSession::RUN_SPORTS, true)) {
+            return $open->first(fn ($s) => ! in_array($s->type, ['rest', 'strength', 'core', 'mobility', 'cross_training'], true))
+                ?? $open->first(fn ($s) => $s->type === 'rest');
+        }
+
+        if (in_array($activity->type, ['WeightTraining', 'Workout'], true)) {
+            return $open->first(fn ($s) => in_array($s->type, ['strength', 'core', 'mobility'], true));
+        }
+
+        $family = match (true) {
+            in_array($activity->type, TrainingSession::BIKE_SPORTS, true) => TrainingSession::BIKE_SPORTS,
+            in_array($activity->type, TrainingSession::SWIM_SPORTS, true) => TrainingSession::SWIM_SPORTS,
+            default => null,
+        };
+
+        return $family
+            ? $open->first(fn ($s) => $s->type === 'cross_training' && in_array($s->sport_type, $family, true))
+            : null;
+    }
+
+    /**
+     * Eine geplante Einheit mit dieser Aktivität als erledigt markieren.
+     *
+     * Der Plan wird von den echten Werten überschrieben; vorher hält der
+     * Schnappschuss fest, was geplant war — sonst lässt sich hinterher nicht
+     * mehr sagen, ob die Einheit so gelaufen wurde wie vorgesehen.
+     * Dieselbe Stelle für den Import und das Verbinden von Hand.
+     */
+    public function completeSession(TrainingSession $session, Activity $activity): void
+    {
+        $isRunLike = in_array($activity->type, TrainingSession::RUN_SPORTS, true);
+        $distKm    = $activity->distance > 0 ? round($activity->distance / 1000, 2) : null;
+        $durMin    = $activity->moving_time > 0 ? (int) round($activity->moving_time / 60) : null;
+
+        $update = [
+            'planned_snapshot' => $session->planned_snapshot ?? [
+                'type'         => $session->type,
+                'title'        => $session->title,
+                'distance_km'  => $session->distance_km,
+                'duration_min' => $session->duration_min,
+                'pace_target'  => $session->pace_target,
+                'zone'         => $session->zone,
+                'intensity'    => $session->intensity,
+            ],
+            'status'       => 'completed',
+            'activity_id'  => $activity->id,
+            'duration_min' => $durMin ?? $session->duration_min,
+        ];
+
+        if ($isRunLike && in_array($session->type, \App\Services\TrainingPlanValidator::RUN_TYPES, true)) {
+            $update['distance_km'] = $distKm ?? $session->distance_km;
+            $update['pace_target'] = $this->paceFromSpeed($activity->average_speed) ?? $session->pace_target;
+            // NULL heißt Laufen; ein Trail- oder Laufbandlauf trägt seine Art.
+            $update['sport_type']  = $activity->type === 'Run' ? null : $activity->type;
+        } else {
+            $update['sport_type']  = $activity->type;
+            // Nur Laufkilometer zählen in den Wochenumfang.
+            $update['distance_km'] = $isRunLike ? ($distKm ?? $session->distance_km) : null;
+        }
+
+        $session->update($update);
+
+        // Testlauf erledigt: Schwelle sofort neu rechnen, ohne Wartezeit.
+        if ($session->type === 'test_run') {
+            $this->dispatchCalculationForTestRun($session->user_id);
+        }
+    }
+
+    /**
+     * Eine Aktivität von Hand mit einer geplanten Einheit verbinden
+     * (Jan, 28.11.2026) — der Rückfall, falls der Import danebenliegt.
+     *
+     * Eine bestehende Zuordnung wird zuerst gelöst (eine vom Import angelegte
+     * Zusatzeinheit verschwindet, eine andere geplante steht wieder offen).
+     * Bewertung und Coach-Review ziehen mit um: sie beschreiben den Lauf,
+     * nicht den Eintrag. Lag die Einheit auf einem anderen Tag, rückt sie auf
+     * den Tag der Aktivität; der leere Plantag bekommt einen Ruhetag.
+     */
+    public function linkToSession(Activity $activity, TrainingSession $session): void
+    {
+        if ($session->activity_id === $activity->id) {
+            return;
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($activity, $session) {
+            $carry = [];
+            $old   = TrainingSession::where('activity_id', $activity->id)->get();
+            foreach (['coach_review', 'review_question', 'review_options', 'review_feedback', 'reviewed_at',
+                      'rating', 'effort_perceived', 'feeling_notes'] as $field) {
+                $value = $old->first(fn ($s) => $s->{$field} !== null)?->{$field};
+                if ($value !== null && $session->{$field} === null) {
+                    $carry[$field] = $value;
+                }
+            }
+
+            app(ActivityDeletionService::class)->unlink($activity);
+
+            $session->refresh();
+            $from = $session->planned_date->toDateString();
+            $to   = $activity->start_date->toDateString();
+
+            $this->completeSession($session, $activity);
+
+            $session->update(array_merge($carry, $from !== $to ? ['planned_date' => $to] : []));
+
+            if ($from !== $to) {
+                app(SessionScheduleService::class)->sealVacatedDay($session->user, $from, 'an einem anderen Tag gelaufen');
+            }
+        });
+
+        Log::info('Aktivität von Hand mit Einheit verbunden', [
+            'user_id' => $activity->user_id, 'activity_id' => $activity->id, 'session_id' => $session->id,
+        ]);
+    }
+
+    /**
+     * Match an activity to a planned training session,
      * or create an unplanned completed entry for any activity type.
      */
     public function matchActivityToSession(int $userId, Activity $activity): void
     {
-        $date = $activity->start_date->toDateString();
+        // Schon zugeordnet (Import läuft doppelt, Strava und Garmin): nichts tun.
+        if (TrainingSession::where('user_id', $userId)->where('activity_id', $activity->id)->exists()) {
+            return;
+        }
 
-        // Strength activities (gym, kettlebell, …) come in as WeightTraining/Workout.
-        $isStrength = in_array($activity->type, ['WeightTraining', 'Workout'], true);
+        $date      = $activity->start_date->toDateString();
+        $isRunLike = in_array($activity->type, TrainingSession::RUN_SPORTS, true);
+        $session   = $this->sessionFor($activity);
 
-        // Non-Run activities skip the run-session matching below.
-        if ($activity->type !== 'Run') {
-            $distKm = $activity->distance > 0 ? round($activity->distance / 1000, 2) : null;
-            $durMin = $activity->moving_time > 0 ? (int) round($activity->moving_time / 60) : null;
+        $distKm = $activity->distance > 0 ? round($activity->distance / 1000, 2) : null;
+        $durMin = $activity->moving_time > 0 ? (int) round($activity->moving_time / 60) : null;
+        $pace   = $this->paceFromSpeed($activity->average_speed);
 
-            // Strength activity → complete a planned strength/core/mobility session on this date
-            if ($isStrength) {
-                $strengthSession = TrainingSession::where('user_id', $userId)
-                    ->whereDate('planned_date', $date)
-                    ->where('status', 'planned')
-                    ->whereIn('type', ['strength', 'core', 'mobility'])
-                    ->whereHas('trainingPlan', fn ($q) => $q->where('is_active', true))
-                    ->first();
+        if ($session && $session->type === 'rest') {
+            // Gelaufen an einem Ruhetag — der Ruhetag weicht dem echten Lauf.
+            $plan = $session->trainingPlan
+                ?? TrainingPlan::where('user_id', $userId)->where('is_active', true)->latest()->first();
+            $session->delete();
+            TrainingSession::create([
+                'user_id'          => $userId,
+                'training_plan_id' => $plan?->id,
+                'event_id'         => $plan?->event_id,
+                'activity_id'      => $activity->id,
+                'planned_date'     => $date,
+                // Geplant war Ruhe — das ist keine erfuellte Einheit.
+                'was_unplanned'    => true,
+                'planned_snapshot' => ['type' => 'rest', 'title' => $session->title],
+                'type'             => 'easy_run',
+                'sport_type'       => $activity->type === 'Run' ? null : $activity->type,
+                'title'            => $activity->name,
+                'distance_km'      => $distKm,
+                'duration_min'     => $durMin,
+                'pace_target'      => $pace,
+                'zone'             => null,
+                'intensity'        => 'medium',
+                'status'           => 'completed',
+                'sort_order'       => 0,
+            ]);
 
-                if ($strengthSession) {
-                    $strengthSession->update([
-                        'status'       => 'completed',
-                        'activity_id'  => $activity->id,
-                        'sport_type'   => $activity->type,
-                        'duration_min' => $durMin ?? $strengthSession->duration_min,
-                    ]);
-                    return;
-                }
-            }
+            return;
+        }
 
-            // Rad → die geplante Radeinheit des Tages. Eine Fahrt draußen
-            // erfüllt die Zwift-Einheit genauso; was geplant war, hält der
-            // Schnappschuss fest.
-            // Schwimmen genauso: die Schwimmeinheit des Tages (vorher kannte
-            // der Abgleich nur Rad, ein Schwimmen landete daneben als ungeplant).
-            $family = match (true) {
-                in_array($activity->type, TrainingSession::BIKE_SPORTS, true) => TrainingSession::BIKE_SPORTS,
-                in_array($activity->type, TrainingSession::SWIM_SPORTS, true) => TrainingSession::SWIM_SPORTS,
-                default => null,
-            };
-            if ($family) {
-                $bikeSession = TrainingSession::where('user_id', $userId)
-                    ->whereDate('planned_date', $date)
-                    ->where('status', 'planned')
-                    ->where('type', 'cross_training')
-                    ->whereIn('sport_type', $family)
-                    ->whereHas('trainingPlan', fn ($q) => $q->where('is_active', true))
-                    ->first();
+        if ($session) {
+            // BEWUSST KEINE Neuberechnung: der Athlet ist gelaufen, was im
+            // Plan stand. Die Einheit fliesst ueber den Kontext in die
+            // naechste planmaessige Berechnung ein.
+            $this->completeSession($session, $activity);
 
-                if ($bikeSession) {
-                    $bikeSession->update([
-                        'planned_snapshot' => $bikeSession->planned_snapshot ?? [
-                            'type'         => $bikeSession->type,
-                            'title'        => $bikeSession->title,
-                            'duration_min' => $bikeSession->duration_min,
-                            'intensity'    => $bikeSession->intensity,
-                        ],
-                        'status'       => 'completed',
-                        'activity_id'  => $activity->id,
-                        'sport_type'   => $activity->type,
-                        'duration_min' => $durMin ?? $bikeSession->duration_min,
-                    ]);
-                    return;
-                }
-            }
+            return;
+        }
 
-            // No matching planned session → create an unplanned completed entry
-            if (TrainingSession::where('user_id', $userId)->where('activity_id', $activity->id)->exists()) {
-                return;
-            }
-            $activePlan = TrainingPlan::where('user_id', $userId)->where('is_active', true)->latest()->first();
-            if (! $activePlan) return;
+        // Keine passende Einheit → ein ungeplanter Eintrag im aktiven Plan.
+        $activePlan = TrainingPlan::where('user_id', $userId)->where('is_active', true)->latest()->first();
+        if (! $activePlan) {
+            return;
+        }
 
-            // Die Sportart wird mitgefuehrt. Vorher landete alles, was nicht
-            // Lauf und nicht Kraft war — Schwimmen, Radfahren, Yoga — als
-            // `easy_run` in der Datenbank. Der Coach las den Trainingstyp,
-            // sah "Lockerer Lauf" und fragte den Athleten nach seinem Lauf.
-            $isRunLike = in_array($activity->type, TrainingSession::RUN_SPORTS, true);
+        if (! $isRunLike) {
+            // Die Sportart wird mitgefuehrt; `cross_training` faellt aus jeder
+            // Laufauswertung schon am Typ heraus.
+            $isStrength = in_array($activity->type, ['WeightTraining', 'Workout'], true);
 
             TrainingSession::create([
                 'user_id'          => $userId,
@@ -302,115 +441,22 @@ class ActivityImportService
                 'event_id'         => $activePlan->event_id,
                 'activity_id'      => $activity->id,
                 'planned_date'     => $date,
-                // Kein Lauf-Platzhalter mehr. `cross_training` faellt aus
-                // jeder Laufauswertung schon am Typ heraus — auch dort, wo
-                // jemand vergisst, zusaetzlich die Sportart zu pruefen.
                 'type'             => $isStrength ? 'strength' : 'cross_training',
                 'sport_type'       => $activity->type,
                 'title'            => $activity->name,
-                // Nur Laufkilometer zaehlen in den Wochenumfang. Eine
-                // 1,5-km-Schwimmeinheit neben einem 20-km-Longrun waere sonst
-                // in jeder Statistik dieselbe Einheit "Kilometer".
-                'distance_km'      => ($isStrength || ! $isRunLike) ? null : $distKm,
+                // Nur Laufkilometer zaehlen in den Wochenumfang.
+                'distance_km'      => null,
                 'duration_min'     => $durMin,
                 'pace_target'      => null,
                 'zone'             => null,
                 'intensity'        => 'medium',
-                // Kein Planeintrag dahinter — als ungeplant kennzeichnen.
                 'was_unplanned'    => true,
                 'status'           => 'completed',
                 'sort_order'       => 999,
             ]);
+
             return;
         }
-
-        // 1. Find any planned RUN session in the active plan on the same date
-        //    (strength/core/mobility sessions are only completed by strength activities)
-        $session = TrainingSession::where('user_id', $userId)
-            ->whereDate('planned_date', $date)
-            ->where('status', 'planned')
-            // Eine geplante Radeinheit erfüllt ein Lauf nicht — sie wartet auf die Fahrt.
-            ->whereNotIn('type', ['strength', 'core', 'mobility', 'cross_training'])
-            ->whereHas('trainingPlan', fn ($q) => $q->where('is_active', true))
-            ->first();
-
-        $distKm = $activity->distance > 0 ? round($activity->distance / 1000, 2) : null;
-        $durMin = $activity->moving_time > 0 ? (int) round($activity->moving_time / 60) : null;
-        $pace   = $this->paceFromSpeed($activity->average_speed);
-
-        if ($session) {
-            if ($session->type === 'rest') {
-                // User ran on a rest day — delete rest entry, create real run entry
-                $plan = $session->trainingPlan;
-                $session->delete();
-                TrainingSession::create([
-                    'user_id'          => $userId,
-                    'training_plan_id' => $plan->id,
-                    'event_id'         => $plan->event_id,
-                    'activity_id'      => $activity->id,
-                    'planned_date'     => $date,
-                    // Geplant war Ruhe — das ist keine erfuellte Einheit.
-                    'was_unplanned'    => true,
-                    'planned_snapshot' => ['type' => 'rest', 'title' => $session->title],
-                    'type'             => 'easy_run',
-                    'title'            => $activity->name,
-                    'distance_km'      => $distKm,
-                    'duration_min'     => $durMin,
-                    'pace_target'      => $pace,
-                    'zone'             => null,
-                    'intensity'        => 'medium',
-                    'status'           => 'completed',
-                    'sort_order'       => 0,
-                ]);
-            } else {
-                // Der Plan wird hier von den echten Werten ueberschrieben.
-                // Vorher festhalten, was geplant war — sonst laesst sich
-                // hinterher nicht mehr sagen, ob die Einheit so gelaufen
-                // wurde wie vorgesehen. Das Coach-Review las bis dahin fuer
-                // "Geplant" und "Absolviert" dieselben Felder.
-                $session->update([
-                    'planned_snapshot' => $session->planned_snapshot ?? [
-                        'type'         => $session->type,
-                        'title'        => $session->title,
-                        'distance_km'  => $session->distance_km,
-                        'duration_min' => $session->duration_min,
-                        'pace_target'  => $session->pace_target,
-                        'zone'         => $session->zone,
-                        'intensity'    => $session->intensity,
-                    ],
-                    'status'       => 'completed',
-                    'activity_id'  => $activity->id,
-                    'distance_km'  => $distKm ?? $session->distance_km,
-                    'duration_min' => $durMin ?? $session->duration_min,
-                    'pace_target'  => $pace ?? $session->pace_target,
-                ]);
-
-                // Test run completed: bypass 24h cooldown and recalculate threshold immediately
-                if ($session->type === 'test_run') {
-                    $this->dispatchCalculationForTestRun($userId);
-                }
-            }
-            // BEWUSST KEINE Neuberechnung: der Athlet ist gelaufen, was im
-            // Plan stand. Frueher warf jeder Import den gesamten Restplan neu,
-            // und weil das Modell nicht deterministisch ist, sah die Woche
-            // danach anders aus als vorher — ohne dass sich etwas geaendert
-            // haette. Die Einheit fliesst ueber den Kontext in die naechste
-            // planmaessige Berechnung ein.
-            return;
-        }
-
-        // 2. No planned session – check if an unplanned entry for this activity already exists
-        if (TrainingSession::where('user_id', $userId)->where('activity_id', $activity->id)->exists()) {
-            return;
-        }
-
-        // Create an unplanned completed entry in the active plan
-        $activePlan = TrainingPlan::where('user_id', $userId)
-            ->where('is_active', true)
-            ->latest()
-            ->first();
-
-        if (! $activePlan) return;
 
         TrainingSession::create([
             'user_id'          => $userId,
@@ -419,6 +465,7 @@ class ActivityImportService
             'activity_id'      => $activity->id,
             'planned_date'     => $date,
             'type'             => 'easy_run',
+            'sport_type'       => $activity->type === 'Run' ? null : $activity->type,
             'title'            => $activity->name,
             'distance_km'      => $distKm,
             'duration_min'     => $durMin,
@@ -432,9 +479,7 @@ class ActivityImportService
         ]);
 
         // Ein ungeplanter Lauf ist echte Zusatzbelastung und bleibt damit ein
-        // Anlass. Die naechsten Tage sind davon geschuetzt (siehe
-        // RegeneratePlanJob::FREEZE_DAYS) — die Anpassung greift ab dem
-        // vierten Tag.
+        // Anlass (siehe RegeneratePlanJob::FREEZE_DAYS).
         $activePlan->needs_plan_update = true;
         $activePlan->save();
     }

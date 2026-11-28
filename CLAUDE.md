@@ -837,6 +837,14 @@ Inertia.js — no API calls, all data passed as props from Laravel controllers.
 
 Gemeldet von Jan: Lauf um 9:44, die App zeigte 8:44. Die Server-Uhr stimmte; `activities.start_date` stand in **UTC**, während `app.timezone` Europe/Berlin ist und Eloquent die Spalte als Berliner Zeit las. Dieselbe Verschiebung traf jede Abfrage mit `now()`/`today()`/`whereDate` (ein Lauf um 0:30 zählte zum Vortag) und das Wetter (stündlich in Ortszeit). Jetzt rechnet der Setter `Activity::startDate()` jeden Wert einmal in die App-Zeitzone um (Carbon mit Zone, `…Z`-Text, UTC-Sekunden; ein Text ohne Zone gilt als Berlin), die Migration `2026_11_22_120000` hat den Bestand je Zeile mit Sommer-/Winterzeit umgerechnet. **Wer `start_date` abfragt, vergleicht mit Berliner Zeit, nie mit `->utc()`.** Die Kennungen `*_start` (UTC-Sekunden) bleiben UTC. Tests: `ActivityStartTimeTest`.
 
+### Aktivität ↔ Einheit zuordnen (seit 28.11.2026)
+
+Gemeldet von Jan: „Lockerer Formhaltelauf“ 5,5 km geplant, 5,5 km gelaufen, die Einheit blieb offen und der Lauf stand als ungeplante Zusatzeinheit daneben. Der Abgleich (`ActivityImportService::matchActivityToSession()`) suchte nur Einheiten des **aktiven Plans**; Jans Einheit hatte `training_plan_id = NULL` wie jeder angenommene Tagesvorschlag vor dem Planstart (`AIController::acceptRecommendation()`), jedes eingeplante Builder-Workout und was der Coach vor dem Planstart einträgt. Jetzt:
+
+- **`openSessionsOn()`** ist die eine Regel: offene Einheiten des Tages aus dem aktiven Plan **oder ohne Plan**, nach `sort_order`. Einheiten alter, abgeschalteter Pläne bleiben draußen. **`sessionFor()`** wählt: Lauf (alle `RUN_SPORTS`, auch Trail/Laufband) → Laufeinheit vor Ruhetag; Kraft → Kraft/Rumpf/Mobilität; Rad/Schwimmen → die passende `cross_training`-Einheit. **`completeSession()`** schreibt Schnappschuss und Ist-Werte, für Import und Hand gleich.
+- **Von Hand verbinden:** die Aktivitätsseite listet unter „Mit Einheit verbinden“ offene Einheiten ±3 Tage (ohne Ruhetage), solange die Aktivität keiner geplanten Einheit gehört; `POST /activities/{activity}/link` → `linkToSession()`: alte Zuordnung lösen (`ActivityDeletionService::unlink()`), Review und Bewertung ziehen mit, eine Einheit von einem anderen Tag rückt auf den Tag der Aktivität, der leere Plantag bekommt einen Ruhetag.
+- Die Migration `2026_11_28_190000` hat ungeplante Einheiten der letzten 60 Tage nach derselben Regel nachträglich verbunden. Tests: `ActivitySessionMatchingTest`.
+
 ### Deleting an activity
 
 `DELETE /activities/{activity}` → `ActivityDeletionService`. A bare `$activity->delete()` is not enough:

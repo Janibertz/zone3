@@ -42,7 +42,33 @@ const props = defineProps({
     // Einheit beim letzten Mal.
     chart:         Object,
     comparison:    Object,
+    // Offene Einheiten rund um den Tag, mit denen sich die Aktivität von Hand
+    // verbinden lässt (nur solange sie keiner geplanten Einheit gehört).
+    linkable:      { type: Array, default: () => [] },
 });
+
+// ── Mit einer Einheit verbinden ──────────────────────────────────
+// Der Rückfall, falls der Import danebenliegt (Jan, 28.11.2026).
+const linkTarget = ref(null);
+const linking    = ref(false);
+const linkLine = (s) => {
+    const parts = [new Date(`${s.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })];
+    if (s.distance_km) parts.push(`${fmtNum(s.distance_km, s.distance_km % 1 ? 1 : 0)} km`);
+    if (s.duration_min) parts.push(`${s.duration_min} min`);
+    return parts.join(' · ');
+};
+const linkMessage = computed(() => {
+    if (!linkTarget.value) return '';
+    const moved = linkTarget.value.same_day ? '' : ' Sie rückt auf den Tag dieser Aktivität.';
+    return `„${linkTarget.value.title}“ gilt dann als erledigt, mit den Werten dieser Aktivität.${moved}`;
+});
+function linkSession() {
+    linking.value = true;
+    router.post(route('activities.link', props.activity.id), { session_id: linkTarget.value.id }, {
+        preserveScroll: true,
+        onFinish: () => { linking.value = false; linkTarget.value = null; },
+    });
+}
 
 // ── Soll und Ist ─────────────────────────────────────────────────
 const showHow = ref(false);
@@ -718,6 +744,24 @@ const routeSegments = computed(() => {
                         </div>
                     </section>
 
+                    <!-- ── Mit einer Einheit verbinden ────────────── -->
+                    <section v-if="linkable.length">
+                        <SectionHeader title="Mit Einheit verbinden" />
+                        <p class="mb-2 px-1 text-[13px] text-ink-3">Gehört dieser Lauf zu einer geplanten Einheit? Tippe sie an.</p>
+                        <div class="divide-y divide-line overflow-hidden rounded-card bg-surface">
+                            <button v-for="s in linkable" :key="s.id" type="button"
+                                class="flex min-h-[44px] w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"
+                                @click="linkTarget = s">
+                                <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="sessionType(s.type).dot" aria-hidden="true" />
+                                <span class="min-w-0 flex-1">
+                                    <span class="block truncate text-[17px] text-ink">{{ s.title }}</span>
+                                    <span class="block text-[13px] text-ink-3">{{ linkLine(s) }}</span>
+                                </span>
+                                <span class="shrink-0 text-[15px] text-accent">Verbinden</span>
+                            </button>
+                        </div>
+                    </section>
+
                     <!-- ── Herkunft und Löschen ───────────────────── -->
                     <section class="space-y-3">
                         <div v-if="activity.strava_id || activity.garmin_activity_id || activity.coros_label_id || activity.from_polar || activity.from_whoop || activity.intervals_activity_id || activity.from_rouvy" class="divide-y divide-line overflow-hidden rounded-card bg-surface">
@@ -800,6 +844,16 @@ const routeSegments = computed(() => {
                 @close="confirmDelete = false"
             />
         </div>
+        <ConfirmSheet
+            :show="!!linkTarget"
+            title="Mit Einheit verbinden?"
+            :message="linkMessage"
+            confirm-label="Verbinden"
+            tone="primary"
+            :loading="linking"
+            @confirm="linkSession"
+            @close="linkTarget = null"
+        />
         <ShareRunSheet :show="shareOpen" :data="shareData" @close="shareOpen = false" />
     </AuthenticatedLayout>
 </template>

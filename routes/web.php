@@ -796,6 +796,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::post('/activities/upload', [ActivityController::class, 'upload'])->name('activities.upload');
     Route::get('/activities/{activity}', [ActivityController::class, 'show'])->name('activities.show');
     Route::delete('/activities/{activity}', [ActivityController::class, 'destroy'])->name('activities.destroy');
+    Route::post('/activities/{activity}/link', [ActivityController::class, 'link'])->name('activities.link');
     Route::get('/statistics', [StatisticsController::class, 'index'])->name('statistics.index');
 
     // Wrapped / Rückblick
