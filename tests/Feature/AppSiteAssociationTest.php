@@ -39,4 +39,15 @@ class AppSiteAssociationTest extends TestCase
     {
         $this->get('/tagesform')->assertRedirect('/dashboard?tagesform=1');
     }
+
+    public function test_the_iphone_gets_a_page_that_opens_the_app_by_its_scheme(): void
+    {
+        // Telegrams eingebauter Browser kennt keine Universal Links.
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148')
+            ->get('/tagesform')
+            ->assertOk()
+            ->assertSee('href="zone3://tagesform"', false)
+            ->assertSee('href="/dashboard?tagesform=1"', false)
+            ->assertSee('window.Capacitor', false);
+    }
 }

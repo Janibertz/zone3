@@ -99,7 +99,20 @@ Route::get('/.well-known/apple-app-site-association', fn () => response()->json(
 Route::permanentRedirect('/support', '/privacy')->name('support');
 // Eigener kurzer Pfad, damit nur dieser Knopf die App öffnet — /dashboard als
 // Universal Link würde jeden Link auf „Heute“ in die App ziehen (26.11.2026).
-Route::redirect('/tagesform', '/dashboard?tagesform=1')->name('tagesform');
+// Telegram öffnet den Knopf in seinem eigenen Browser, dort greift kein
+// Universal Link. Auf dem iPhone darum eine Zwischenseite mit zone3:// (28.11.2026).
+Route::get('/tagesform', function (\Illuminate\Http\Request $request) {
+    $web = '/dashboard?tagesform=1';
+    if (! preg_match('/iPhone|iPod/', (string) $request->userAgent())) {
+        return redirect($web);
+    }
+
+    return response()->view('open-in-app', [
+        'title' => 'Tagesform eintragen',
+        'app'   => 'zone3://tagesform',
+        'web'   => $web,
+    ])->header('Cache-Control', 'no-store');
+})->name('tagesform');
 
 // Newsletter unsubscribe — public, no auth required
 Route::get('/newsletter/unsubscribe/{token}', [NewsletterController::class, 'unsubscribe'])->name('newsletter.unsubscribe');

@@ -76,6 +76,13 @@ export function listenForAppLinks() {
         } catch {
             return;
         }
+        // zone3://tagesform → /tagesform (eigenes Schema, für Links aus
+        // Telegrams eingebautem Browser, wo Universal Links nicht greifen).
+        if (target.protocol === 'zone3:') {
+            const path = '/' + [target.host, target.pathname.replace(/^\/+/, '')].filter(Boolean).join('/');
+            window.location.assign(path + target.search + target.hash);
+            return;
+        }
         if (target.protocol !== 'https:' || target.host !== window.location.host) return;
         window.location.assign(target.pathname + target.search + target.hash);
     });
