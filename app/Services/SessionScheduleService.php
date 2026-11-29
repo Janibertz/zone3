@@ -66,6 +66,10 @@ class SessionScheduleService
         }
 
         $this->forgetRecommendation($user);
+
+        if (! $session->training_plan_id) {
+            self::clearTodayIfLeft($user, $from);
+        }
     }
 
     public function delete(TrainingSession $session): void
@@ -93,7 +97,8 @@ class SessionScheduleService
      * Ohne Plan gibt es keinen Ruhetag, der den Tag füllt. Ist heute nichts
      * mehr eingeplant, bleibt Heute leer, statt sofort einen neuen
      * Tagesvorschlag zu schreiben (Jan, 28.11.2026: „Leer, Vorschlag nur auf
-     * Wunsch“). Gilt fürs Löschen und für „Kein Training heute“.
+     * Wunsch“). Gilt fürs Löschen, für „Kein Training heute“ und fürs
+     * Verschieben weg von heute (Jan, 29.11.2026).
      */
     public static function clearTodayIfLeft(User $user, string $date): void
     {

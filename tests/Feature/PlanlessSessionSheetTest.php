@@ -198,6 +198,31 @@ class PlanlessSessionSheetTest extends TestCase
         $this->assertFalse($user->runnerProfile->fresh()->clearedToday());
     }
 
+    public function test_moving_todays_planless_session_away_leaves_today_empty(): void
+    {
+        $user = User::factory()->onboarded()->create();
+        $this->planStartingLater($user);
+        $session = $this->planless($user, '2026-11-28');
+
+        $this->actingAs($user)->patchJson(route('training-sessions.move', $session), ['date' => '2026-11-29'])->assertOk();
+
+        $this->assertSame('2026-11-29', $session->fresh()->planned_date->toDateString());
+        $this->assertTrue($user->runnerProfile->fresh()->clearedToday());
+        $this->getJson(route('ai.recommendation.today'))->assertOk()->assertJsonPath('recommendation', null);
+    }
+
+    public function test_moving_one_of_two_sessions_away_keeps_today(): void
+    {
+        $user = User::factory()->onboarded()->create();
+        $this->planStartingLater($user);
+        $this->planless($user, '2026-11-28', ['type' => 'strength', 'title' => 'Kraft', 'steps' => null]);
+        $run = $this->planless($user, '2026-11-28');
+
+        $this->actingAs($user)->patchJson(route('training-sessions.move', $run), ['date' => '2026-11-29'])->assertOk();
+
+        $this->assertFalse($user->runnerProfile->fresh()->clearedToday());
+    }
+
     public function test_the_empty_day_ends_at_midnight(): void
     {
         $user = User::factory()->onboarded()->create();
