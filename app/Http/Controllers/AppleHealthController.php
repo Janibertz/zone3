@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Services\Apple\AppleHealthImporter;
 use App\Services\Apple\AppleWorkoutImporter;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -60,7 +61,8 @@ class AppleHealthController extends Controller
             'days.*.respiration' => 'nullable|numeric|min:3|max:60',
         ]);
 
-        $written = $health->store($request->user(), $data['days']);
+        $user    = $request->user();
+        $written = self::oneAtATime($user->id, 'metrics', fn () => $health->store($user, $data['days']));
 
         return response()->json(['accepted' => $written !== null, 'written' => $written ?? []]);
     }
@@ -87,9 +89,20 @@ class AppleHealthController extends Controller
             'workouts.*.stream.*.*'      => 'numeric|min:0',
         ]);
 
-        $outcomes = $workouts->store($request->user(), $data['workouts']);
+        $user     = $request->user();
+        $outcomes = self::oneAtATime($user->id, 'workouts', fn () => $workouts->store($user, $data['workouts']));
 
         return response()->json(['accepted' => $outcomes !== null, 'outcomes' => $outcomes ?? []]);
+    }
+
+    /**
+     * Ein Abgleich je Athlet und Art zur Zeit. Die App schickt beim Öffnen
+     * und die Karte im Profil mit „force“ — beide zugleich legten denselben
+     * Tag doppelt an (29.11.2026, Duplicate entry auf user_id+date).
+     */
+    private static function oneAtATime(int $userId, string $kind, \Closure $work): mixed
+    {
+        return Cache::lock("apple-health:{$kind}:{$userId}", 120)->block(60, $work);
     }
 
     /** Was die App wissen muss, um zu lesen und zu schicken. Geteilt als `auth.appleHealth`. */

@@ -352,7 +352,17 @@ export function useAppleHealth() {
  * Jan, 29.11.2026, vorher 42). Danach reichen drei Tage — der Schlaf eines Tages kommt erst
  * nach dem Aufwachen, und die Watch gibt ein Training manchmal später ab.
  */
-export async function syncAppleHealth(state, { force = false } = {}) {
+// Läuft schon ein Abgleich (Öffnen der App und Karte im Profil zugleich),
+// wartet der zweite auf ihn statt dieselben Tage noch einmal zu schicken.
+let running = null;
+
+export function syncAppleHealth(state, options = {}) {
+    if (running) return running;
+    running = runAppleHealthSync(state, options).finally(() => { running = null; });
+    return running;
+}
+
+async function runAppleHealthSync(state, { force = false } = {}) {
     if (!state || (!state.metrics && !state.workouts)) return null;
     const health = useAppleHealth();
     if (!health.supported.value || !health.asked.value) return null;
