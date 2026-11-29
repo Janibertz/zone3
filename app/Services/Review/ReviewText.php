@@ -27,9 +27,19 @@ class ReviewText
     /**
      * @return list<string>  Was nicht passt, in Worten für die Nachfrage
      */
-    public static function problems(string $text, int $maxSentences, bool $emojiAllowed): array
+    /**
+     * @param  array<string>  $recent  die letzten Nachrichten des Coaches an diesen Athleten
+     */
+    public static function problems(string $text, int $maxSentences, bool $emojiAllowed, array $recent = []): array
     {
         $out = [];
+
+        // 27./28.11.2026: zwei Nachrichten hintereinander begannen mit
+        // „Bei gefühlt −5 Grad trotzdem rauszugehen …“ — der Prompt kannte
+        // die letzten Nachrichten, das Modell nahm denselben Einstieg trotzdem.
+        if (self::repeatsOpening($text, $recent)) {
+            $out[] = 'beginnt wie eine der letzten Nachrichten — anderer Einstieg';
+        }
         $sentences = self::sentences($text);
 
         if (count($sentences) > $maxSentences) {
@@ -60,6 +70,31 @@ class ReviewText
         }
 
         return $out;
+    }
+
+    /** Die ersten vier Wörter, ohne Satzzeichen und Groß-/Kleinschreibung. */
+    public static function opening(string $text): string
+    {
+        $words = preg_split('/\s+/u', trim(mb_strtolower(preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $text))), -1, PREG_SPLIT_NO_EMPTY);
+
+        return implode(' ', array_slice($words, 0, 4));
+    }
+
+    /** @param  array<string>  $recent */
+    public static function repeatsOpening(string $text, array $recent): bool
+    {
+        $own = self::opening($text);
+        if (count(explode(' ', $own)) < 4) {
+            return false;
+        }
+
+        foreach ($recent as $other) {
+            if (self::opening((string) $other) === $own) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

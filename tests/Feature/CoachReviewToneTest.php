@@ -356,4 +356,14 @@ class CoachReviewToneTest extends TestCase
         $this->assertSame("Stark.\n\nWeiter so.", \App\Services\Review\ReviewText::withoutTrailingQuestions("Stark.\n\nWeiter so."));
         $this->assertSame('Alles gut?', \App\Services\Review\ReviewText::withoutTrailingQuestions('Alles gut?'));
     }
+
+    /** 27./28.11.2026: zweimal „Bei gefühlt −5 Grad trotzdem rauszugehen …“. */
+    public function test_a_review_may_not_open_like_one_of_the_last_messages(): void
+    {
+        $recent = ['Bei gefühlt -5 Grad trotzdem rauszugehen, zeigt echten Einsatz! Samstag locker.'];
+        $text   = 'Bei gefühlt −5 Grad trotzdem rauszugehen, ist echter Einsatz. Dienstag wird hart.';
+
+        $this->assertContains('beginnt wie eine der letzten Nachrichten — anderer Einstieg', ReviewText::problems($text, 3, false, $recent));
+        $this->assertSame([], ReviewText::problems('Locker geblieben, genau richtig. Dienstag wird hart.', 3, false, $recent));
+    }
 }

@@ -170,7 +170,9 @@ class SessionContentService
 
         $max   = \App\Services\Review\SessionHighlights::SENTENCES[$highlight['length']] ?? 3;
         $data  = $this->askForReview($messages);
-        $issues = $data ? \App\Services\Review\ReviewText::problems($data['review'], $max, $highlight['emoji']) : [];
+        $recent = \App\Models\CoachMessage::where('user_id', $user->id)->where('role', 'assistant')
+            ->latest('id')->limit(5)->pluck('content')->all();
+        $issues = $data ? \App\Services\Review\ReviewText::problems($data['review'], $max, $highlight['emoji'], $recent) : [];
 
         // Einmal nachbessern lassen; die zweite Antwort gilt, auch wenn sie
         // nicht perfekt ist — eine etwas lange Nachricht ist besser als keine.

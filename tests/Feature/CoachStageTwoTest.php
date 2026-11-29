@@ -462,4 +462,26 @@ class CoachStageTwoTest extends TestCase
         $this->assertStringContainsString('Nachricht vom Samstag, 21.11.', $history);
         $this->assertStringNotContainsString('Nachricht vom Sonntag', $history);
     }
+
+    /** 28.11.2026: „Wie kann ich meine Apple Watch verbinden?“ — der Coach kannte Zone3 nicht. */
+    public function test_the_coach_knows_what_zone3_offers_and_how_the_athlete_uses_it(): void
+    {
+        [$user] = $this->sunday();
+        $user->forceFill(['seen_browser_on' => '2026-11-21', 'seen_app_on' => null])->save();
+
+        $this->ask($user->fresh(), 'Wie kann ich meine Apple Watch verbinden?', 'web');
+
+        $system = $this->requests[0]['messages'][0]['content'];
+        $this->assertStringContainsString(\App\Services\Coach\ZoneFacts::APP_STORE_URL, $system);
+        $this->assertStringContainsString('Geräte & Apps', $system);
+        $this->assertStringContainsString('NUR in der iPhone-App', $system);
+        $this->assertStringContainsString('ZUGANG zu Zone3: Browser (zuletzt 21.11.)', $system);
+    }
+
+    public function test_the_access_line_lists_the_latest_way_first(): void
+    {
+        $user = User::factory()->make(['seen_browser_on' => '2026-11-20', 'seen_app_on' => '2026-11-22']);
+        $this->assertSame('ZUGANG zu Zone3: iPhone-App (zuletzt 22.11.), Browser (zuletzt 20.11.).', \App\Services\Coach\ZoneFacts::accessLine($user));
+        $this->assertNull(\App\Services\Coach\ZoneFacts::accessLine(User::factory()->make()));
+    }
 }
