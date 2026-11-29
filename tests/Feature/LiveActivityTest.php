@@ -477,4 +477,80 @@ class LiveActivityTest extends TestCase
         $service->tick();
         $this->assertCount(0, collect($this->livePushes())->filter(fn ($r) => $r->data()['aps']['event'] === 'start'));
     }
+
+    /** Ein Lauf, der erst nach Apples 8 Stunden ankommt (29.11.2026). */
+    private function lateRun(bool $replaces, string $time = '17:09'): array
+    {
+        [$user, $plan] = $this->athlete();
+        $session = $this->plannedSession($plan, ['type' => 'easy_run', 'title' => 'Lockerer Erhaltungslauf', 'distance_km' => 6, 'duration_min' => 35, 'zone' => 2, 'intensity' => 'low']);
+        $this->checkIn($user);
+        $this->postJson("/widget/{$user->widget_token}/live-activity", ['kind' => 'start', 'token' => self::START_TOKEN] + ($replaces ? ['replaces' => '1'] : []))->assertOk();
+        LiveActivityDevice::query()->update(['started_on' => self::TODAY]);
+        LiveActivity::create(['user_id' => $user->id, 'activity_id' => 'A-1', 'day' => self::TODAY, 'push_token' => self::UPDATE_TOKEN, 'state_hash' => 'alt']);
+
+        $this->at($time);
+        $this->goneToken = self::UPDATE_TOKEN;
+        Http::fake(fn (Request $r) => str_contains($r->url(), '/3/device/' . self::UPDATE_TOKEN)
+            ? Http::response(['reason' => 'ExpiredToken'], 410)
+            : Http::response('', 200));
+        $activity = Activity::create([
+            'user_id' => $user->id, 'strava_id' => 77, 'name' => 'Erhaltungslauf', 'type' => 'Run',
+            'start_date' => self::TODAY . ' 16:33:00', 'distance' => 6100, 'moving_time' => 2100,
+            'elapsed_time' => 2110, 'average_speed' => 6100 / 2100,
+        ]);
+        $session->update(['status' => 'completed', 'activity_id' => $activity->id]);
+
+        return [$user, $activity];
+    }
+
+    private function starts(): \Illuminate\Support\Collection
+    {
+        return collect($this->livePushes())->filter(fn ($r) => $r->data()['aps']['event'] === 'start')->values();
+    }
+
+    public function test_a_run_after_apples_eight_hours_starts_a_fresh_done_card(): void
+    {
+        [$user, $activity] = $this->lateRun(replaces: true);
+        $service = app(LiveActivityService::class);
+
+        // Das Ende erreicht die abgelaufene Karte nicht mehr (410).
+        $service->tick();
+        $this->assertNotNull(LiveActivity::first()->ended_at);
+
+        $service->tick();
+        $this->assertCount(1, $this->starts());
+        $aps = $this->starts()[0]->data()['aps'];
+        $this->assertTrue($aps['content-state']['done']);
+        $this->assertSame('6,1', $aps['content-state']['metrics'][0]['v']);
+        $this->assertStringStartsWith('Erledigt: ', $aps['alert']['title']);
+
+        // Die App meldet die neue Activity; der Server beendet sie mit 3 h Sichtbarkeit.
+        $this->postJson("/widget/{$user->widget_token}/live-activity", ['kind' => 'update', 'token' => 'cc' . self::UPDATE_TOKEN, 'activity_id' => 'A-2', 'day' => self::TODAY])->assertOk();
+        $service->tick();
+        $end = collect($this->livePushes())->last()->data()['aps'];
+        $this->assertSame('end', $end['event']);
+        $this->assertTrue($end['content-state']['done']);
+        $this->assertSame(CarbonImmutable::now()->addHours(3)->timestamp, $end['dismissal-date']);
+
+        $service->tick();
+        $this->assertCount(1, $this->starts());
+    }
+
+    public function test_old_builds_get_no_done_card(): void
+    {
+        $this->lateRun(replaces: false);
+        $service = app(LiveActivityService::class);
+        $service->tick();
+        $service->tick();
+        $this->assertCount(0, $this->starts());
+    }
+
+    public function test_no_done_card_after_nine_in_the_evening(): void
+    {
+        $this->lateRun(replaces: true, time: '21:05');
+        $service = app(LiveActivityService::class);
+        $service->tick();
+        $service->tick();
+        $this->assertCount(0, $this->starts());
+    }
 }

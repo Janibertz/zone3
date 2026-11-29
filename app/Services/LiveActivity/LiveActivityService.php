@@ -25,7 +25,8 @@ use App\Http\Controllers\AIController;
  * und ohne Öffnen um 12:00 (Jan, 28.11.2026; vorher 6 h vor der üblichen
  * Laufzeit und erst nach der Tagesform). An jedem Tag mit einer Einheit
  * außer Ruhetagen — Lauf, Kraft, Rad (Jan). Läuft sie in Apples 8 Stunden
- * ab, startet eine Änderung eine neue (`restartAfterExpiry()`).
+ * ab, startet eine Änderung eine neue (`restartAfterExpiry()`), ebenso ein
+ * Lauf, der erst danach ankommt („Erledigt: …“, 29.11.2026).
  *
  * Alles läuft über den Server (`live-activities:tick`, jede Minute): die
  * App meldet nur die Tokens. Gepusht wird nur, wenn sich der Inhalt ändert.
@@ -208,11 +209,13 @@ class LiveActivityService
                 continue;
             }
             $this->ensureSuggestion($user, $today);
-            $state = $this->state($user, $today);
-            if (! $state || $state['done']) {
+            $state   = $this->state($user, $today);
+            $restart = Cache::has($this->restartKey($user, $today));
+            // Erledigt startet nur als Neustart: der Lauf kam nach Apples
+            // 8 Stunden an, und die alte Karte hätte ihn nie gezeigt.
+            if (! $state || ($state['done'] && ! $restart)) {
                 continue;
             }
-            $restart = Cache::has($this->restartKey($user, $today));
             if ($restart) {
                 // Nur iPhones, deren Build die abgelaufene Activity wegräumt.
                 $userDevices = $userDevices->where('replaces', true);
@@ -224,9 +227,9 @@ class LiveActivityService
                     'content-state'   => $state,
                     'attributes-type' => 'TrainingActivityAttributes',
                     'attributes'      => ['day' => $today->toDateString()],
-                    'stale-date'      => $now->addHours(8)->timestamp,
+                    'stale-date'      => $now->addHours($state['done'] ? self::DONE_VISIBLE_HOURS : 8)->timestamp,
                     'alert'           => [
-                        'title' => ($restart ? 'Geändert: ' : 'Heute: ') . $state['name'],
+                        'title' => ($state['done'] ? 'Erledigt: ' : ($restart ? 'Geändert: ' : 'Heute: ')) . $state['name'],
                         'body'  => collect($state['metrics'])->map(fn ($m) => "{$m['v']} {$m['u']}")->implode(' · ') ?: $state['title'],
                     ],
                 ]);
@@ -401,6 +404,16 @@ class LiveActivityService
             'ended_at'   => now(),
             'state_hash' => $state ? hash('sha256', json_encode($state)) : $activity->state_hash,
         ])->save();
+
+        // Kam der Lauf erst nach Apples 8 Stunden an, erreicht „Erledigt“ die
+        // alte Karte nicht mehr (29.11.2026: Start 08:16, Lauf 16:33, Ende um
+        // 17:09 mit 410 ExpiredToken — die Karte zeigte den Lauf weiter als
+        // offen). Dann eine neue Karte mit dem erledigten Stand (Jan).
+        $today = now()->toImmutable()->startOfDay();
+        if ($result === ApnsClient::GONE && ($state['done'] ?? false) && $activity->user
+            && $activity->day && $activity->day->isSameDay($today)) {
+            $this->restartAfterExpiry($activity->user, $today, now()->toImmutable());
+        }
 
         return true;
     }
