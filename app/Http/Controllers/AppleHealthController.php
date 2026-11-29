@@ -19,7 +19,7 @@ use Illuminate\Http\Request;
  */
 class AppleHealthController extends Controller
 {
-    /** Höchstens so viele Tage bzw. Trainings je Anfrage (Rückblick 30 bzw. 42 Tage). */
+    /** Höchstens so viele Tage bzw. Trainings je Anfrage (Rückblick 30 bzw. 90 Tage; die App schickt Trainings in Paketen zu 25). */
     public const MAX_DAYS = 60;
 
     public const MAX_WORKOUTS = 120;

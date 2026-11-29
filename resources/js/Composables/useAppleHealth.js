@@ -25,6 +25,13 @@ export const APPLE_HEALTH_TYPES = [
 // noch nicht entschieden ist, und die Karte soll dann wieder „Freigeben“ zeigen.
 const ASKED_KEY = 'apple_health_asked_v2';
 const SYNC_KEY = 'apple_health_sent_at';
+// Rückblick der Trainings: einmal je Gerät 90 Tage, auch für Konten, die vor
+// dem 29.11.2026 nur 42 Tage bekommen haben. Erst gesetzt, wenn alles ankam.
+const BACKFILL_KEY = 'apple_health_workouts_back_v90';
+const BACKFILL_DAYS = 90;
+// Der Server nimmt höchstens 120 Trainings je Anfrage; mit Messpunkten sind
+// 25 je Anfrage eine handliche Grösse.
+const WORKOUT_CHUNK = 25;
 
 /** Schlafphasen, die als Schlaf zählen; „im Bett“ und „wach“ nicht. */
 const ASLEEP = new Set(['asleep', 'rem', 'deep', 'light']);
@@ -275,7 +282,7 @@ export function useAppleHealth() {
             ({ workouts = [] } = await plugin.queryWorkouts({
                 startDate: start.toISOString(),
                 endDate: end.toISOString(),
-                limit: 200,
+                limit: 500,
                 ascending: true,
             }));
         } catch {
@@ -341,8 +348,8 @@ export function useAppleHealth() {
  * `auth.appleHealth` (null = keine Einwilligung → nichts lesen).
  *
  * Beim ersten Mal liest die App weiter zurück: 30 Tage Erholung (für die
- * Grundlinie), 42 Tage Trainings (Schwelle, Umfang und VDOT brauchen sechs
- * Wochen). Danach reichen drei Tage — der Schlaf eines Tages kommt erst
+ * Grundlinie), 90 Tage Trainings (Bestzeiten, Schwelle, Umfang und VDOT;
+ * Jan, 29.11.2026, vorher 42). Danach reichen drei Tage — der Schlaf eines Tages kommt erst
  * nach dem Aufwachen, und die Watch gibt ein Training manchmal später ab.
  */
 export async function syncAppleHealth(state, { force = false } = {}) {
@@ -364,8 +371,21 @@ export async function syncAppleHealth(state, { force = false } = {}) {
         result.metrics = (await axios.post(route('apple-health.metrics'), { days })).data;
     }
     if (state.workouts) {
-        const workouts = await health.readWorkouts(state.workouts_synced ? 3 : 42);
-        result.workouts = (await axios.post(route('apple-health.workouts'), { workouts })).data;
+        let backDone = false;
+        try { backDone = localStorage.getItem(BACKFILL_KEY) === '1'; } catch { /* privat */ }
+        const full = !state.workouts_synced || !backDone;
+        const workouts = await health.readWorkouts(full ? BACKFILL_DAYS : 3);
+        const outcomes = {};
+        // Auch ohne Trainings einmal schicken: der Server merkt sich den Abgleich.
+        for (let i = 0; i === 0 || i < workouts.length; i += WORKOUT_CHUNK) {
+            const { data } = await axios.post(route('apple-health.workouts'), { workouts: workouts.slice(i, i + WORKOUT_CHUNK) });
+            if (!data?.accepted) { result.workouts = data; return result; }
+            for (const [k, v] of Object.entries(data.outcomes ?? {})) outcomes[k] = (outcomes[k] ?? 0) + v;
+        }
+        result.workouts = { accepted: true, outcomes };
+        if (full) {
+            try { localStorage.setItem(BACKFILL_KEY, '1'); } catch { /* privat */ }
+        }
     }
     return result;
 }
