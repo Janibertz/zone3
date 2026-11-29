@@ -22,6 +22,7 @@ class RunnerProfile extends Model
         'has_completed_setup',
         'today_recommendation',
         'recommendation_date',
+        'today_cleared_on',
         'recommendation_wellbeing_id',
         'threshold_pace_calculated_at',
         'threshold_pace_history',
@@ -76,6 +77,7 @@ class RunnerProfile extends Model
         'strength_equipment'         => 'array',
         'return_to_run_dismissed_at' => 'datetime',
         'training_paused_until'      => 'date',
+        'today_cleared_on'           => 'date',
         'training_model_next_from'   => 'date',
         'has_lactate_meter'          => 'boolean',
         'hills_available'            => 'boolean',
@@ -339,5 +341,15 @@ class RunnerProfile extends Model
         $this->update([
             'coach_notes' => implode("\n", array_slice($lines, -self::MAX_COACH_NOTES)),
         ]);
+    }
+
+    /**
+     * Heute bewusst leer: die eingeplante Einheit ohne Plan wurde gelöscht
+     * oder ausgelassen. Dann kommt kein neuer Tagesvorschlag, bis der Athlet
+     * ihn holt (Jan, 28.11.2026).
+     */
+    public function clearedToday(): bool
+    {
+        return $this->today_cleared_on?->isToday() ?? false;
     }
 }

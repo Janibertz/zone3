@@ -9,6 +9,7 @@ import { activityType } from '@/Composables/useActivityTypes';
 import { clock, speedOf, distanceOf } from '@/Composables/useFormat';
 import SwipeRow from '@/Components/SwipeRow.vue';
 import DragGhost from '@/Components/UI/DragGhost.vue';
+import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { useDragToDay } from '@/Composables/useDragToDay';
 import { activityHref, completedActivityHref } from '@/Composables/useActivityLink';
@@ -203,9 +204,18 @@ function confirmDelete(session) {
     if (window.confirm(`„${session.title}“ löschen?`)) deleteSession(session);
 }
 
+// Eine Einheit ohne Plan hat keine Planseite: sie öffnet das Details-Sheet
+// (Mockup „Zone3 Details auf Heute“, Jan 28.11.2026). Vorher tat der Tipp nichts.
+const detailSessionId = ref(null);
+const opensSheet = (s) => s.planless && s.type !== 'rest' && ['planned', 'skipped'].includes(s.status);
+
 function openSession(s) {
     const done = completedActivityHref(s, '/calendar');
     if (done) return router.visit(done);
+    if (opensSheet(s)) {
+        detailSessionId.value = s.id;
+        return;
+    }
     if (s.event_id) router.visit(`/events/${s.event_id}/plan?open=${s.id}`);
 }
 
@@ -341,7 +351,7 @@ const LEGEND = [
                                 </button>
                             </template>
                             <div class="relative select-none"
-                                :class="[drag.active && drag.item?.id === s.id ? 'opacity-40' : '', s.status === 'skipped' ? 'opacity-50' : '', s.event_id ? 'cursor-pointer' : '']"
+                                :class="[drag.active && drag.item?.id === s.id ? 'opacity-40' : '', s.status === 'skipped' ? 'opacity-50' : '', s.event_id || opensSheet(s) ? 'cursor-pointer' : '']"
                                 :style="canChange(s) ? '-webkit-touch-callout: none' : null"
                                 @touchstart="canChange(s) && startDrag($event, s, s.planned_date, s.title)"
                                 @mousedown="canChange(s) && startDrag($event, s, s.planned_date, s.title)"
@@ -389,5 +399,6 @@ const LEGEND = [
             </div>
         </div>
         <DragGhost :drag="drag" />
+        <SessionDetailSheet :session-id="detailSessionId" @close="detailSessionId = null" @changed="reloadSessions" />
     </AuthenticatedLayout>
 </template>

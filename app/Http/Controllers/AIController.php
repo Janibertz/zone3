@@ -33,7 +33,21 @@ class AIController extends Controller
             'recommendation'         => $recommendation,
             'recommendation_message' => $message,
             'wellbeing_exists'       => $wellbeingExists,
+            // Heute bewusst leer: kein Vorschlag, nur auf Wunsch (Jan, 28.11.2026).
+            'cleared'                => (bool) $request->user()->runnerProfile?->clearedToday(),
         ]);
+    }
+
+    /**
+     * „Doch einen Vorschlag holen“: hebt das leere Heute auf. Danach holt die
+     * Seite den Vorschlag wie sonst über `ai.recommendation.today`. POST, weil
+     * der nächste Abruf ein Modell kosten kann.
+     */
+    public function restoreRecommendation(Request $request): JsonResponse
+    {
+        $request->user()->runnerProfile?->update(['today_cleared_on' => null]);
+
+        return response()->json(['success' => true]);
     }
 
     /**
@@ -50,6 +64,12 @@ class AIController extends Controller
     public function todayFor(\App\Models\User $user, bool $requireWellbeing = true): array
     {
         $runnerProfile = $user->runnerProfile;
+
+        // Heute bewusst leer (Einheit ohne Plan gelöscht oder ausgelassen):
+        // kein neuer Vorschlag, auch nicht für Widget und Live Activity.
+        if ($runnerProfile?->clearedToday()) {
+            return [null, null, $user->wellbeingEntries()->whereDate('date', Carbon::today()->toDateString())->exists()];
+        }
 
         $yesterday = Carbon::yesterday()->toDateString();
         $yesterdayActivity = $user->activities()

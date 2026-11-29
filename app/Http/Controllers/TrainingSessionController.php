@@ -17,6 +17,38 @@ use App\Services\WorkoutPaceResolver;
 class TrainingSessionController extends Controller
 {
     /**
+     * Eine Einheit für das Details-Sheet (Mockup „Zone3 Details auf Heute“,
+     * Jan 28.11.2026): Einheiten ohne Plan haben keine Planseite, also lädt
+     * Heute, „Als Nächstes“ und der Kalender sie hier.
+     */
+    public function show(TrainingSession $session)
+    {
+        abort_if($session->user_id !== Auth::id(), 403);
+
+        $user = Auth::user();
+
+        return response()->json(['session' => $this->formatSession($session) + [
+            'sport_type'   => $session->sport_type,
+            'steps'        => $session->steps,
+            'zwo_url'      => $session->hasBikeSteps() ? route('training-sessions.zwo', $session) : null,
+            'watch_url'    => \App\Services\Watch\AppleWorkoutWriter::offered($session, ! $user->offersAppleWatch())
+                ? route('training-sessions.apple-workout', $session) : null,
+            'fixed'        => $session->isFixedAppointment(),
+            'can_change'   => \App\Services\SessionScheduleService::canChange($session)
+                && $session->planned_date->toDateString() >= today()->toDateString(),
+            // „Eingeplant · vor dem Planstart am 30.11.“
+            'plan_starts_on' => $session->training_plan_id ? null : $this->laterPlanStart($user),
+        ]]);
+    }
+
+    private function laterPlanStart(\App\Models\User $user): ?string
+    {
+        $start = $user->activeTrainingPlan?->event?->plan_start_date;
+
+        return $start && $start->isAfter(today()) ? $start->toDateString() : null;
+    }
+
+    /**
      * Mark a session as completed and let the coach adapt the remaining plan.
      */
     public function complete(TrainingSession $session)
@@ -100,6 +132,11 @@ class TrainingSessionController extends Controller
             'status'      => 'skipped',
             'skip_reason' => $request->reason,
         ]);
+
+        // „Kein Training heute“ an einer Einheit ohne Plan: Heute bleibt leer.
+        if (! $session->training_plan_id) {
+            \App\Services\SessionScheduleService::clearTodayIfLeft($session->user, $session->planned_date->toDateString());
+        }
 
         // Eine ausgelassene Einheit IST ein Anlass — hier fehlt dem Plan
         // etwas, und der Athlet erwartet, dass der Coach darauf eingeht.

@@ -83,6 +83,33 @@ class SessionScheduleService
         }
 
         $this->forgetRecommendation($user);
+
+        if (! $hadPlan) {
+            self::clearTodayIfLeft($user, $date);
+        }
+    }
+
+    /**
+     * Ohne Plan gibt es keinen Ruhetag, der den Tag füllt. Ist heute nichts
+     * mehr eingeplant, bleibt Heute leer, statt sofort einen neuen
+     * Tagesvorschlag zu schreiben (Jan, 28.11.2026: „Leer, Vorschlag nur auf
+     * Wunsch“). Gilt fürs Löschen und für „Kein Training heute“.
+     */
+    public static function clearTodayIfLeft(User $user, string $date): void
+    {
+        if ($date !== today()->toDateString()) {
+            return;
+        }
+
+        $stillPlanned = TrainingSession::where('user_id', $user->id)
+            ->whereDate('planned_date', $date)
+            ->whereNull('training_plan_id')
+            ->where('status', 'planned')
+            ->exists();
+
+        if (! $stillPlanned) {
+            $user->runnerProfile?->update(['today_cleared_on' => $date]);
+        }
     }
 
     /**

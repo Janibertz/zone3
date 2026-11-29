@@ -232,6 +232,8 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
         'status'       => $s->status,
         'activity_id'  => $s->activity_id,
         'event_id'     => $s->event_id,
+        // Ohne Plan keine Planseite: Details öffnen das eigene Sheet (28.11.2026).
+        'planless'     => ! $s->training_plan_id,
         'plan_id'      => $activePlan?->id,
         'event_name'   => $s->training_plan_id ? $activePlan?->event?->name : null,
         'session_date' => $s->planned_date->format('Y-m-d'),
@@ -331,9 +333,11 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
                 'title'        => $t->title,
                 'distance_km'  => $t->distance_km ? (float) $t->distance_km : null,
                 'duration_min' => $t->duration_min ? (int) $t->duration_min : null,
+                // Ohne Plan öffnet die Kachel das Details-Sheet auf Heute (Jan, 28.11.2026).
                 'href'         => $t->training_plan_id && $activePlan->event_id
                     ? "/events/{$activePlan->event_id}/plan?open={$t->id}"
-                    : '/calendar',
+                    : null,
+                'sheet'        => ! $t->training_plan_id,
             ])
             ->values()
             ->all();
@@ -438,6 +442,8 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
         $sr = TrainingSession::where('user_id', $user->id)
             ->whereDate('planned_date', $todayStr)
             ->whereNull('training_plan_id')
+            // Ausgelassen heißt „Kein Training heute“: dann bleibt Heute leer.
+            ->where('status', '!=', 'skipped')
             ->orderBy('sort_order')
             ->first();
         // Dieselbe Form wie die Planeinheit: ist die Einheit erledigt, stehen
@@ -723,6 +729,7 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
 })->middleware(['auth', 'verified', 'onboarding'])->name('dashboard');
 
 Route::get('/api/ai/recommendation/today', [AIController::class, 'recommendToday'])->middleware(['auth', 'verified'])->name('ai.recommendation.today');
+Route::post('/api/ai/recommendation/restore', [AIController::class, 'restoreRecommendation'])->middleware(['auth', 'verified'])->name('ai.recommendation.restore');
 Route::post('/api/ai/recommendation/accept', [AIController::class, 'acceptRecommendation'])->middleware(['auth', 'verified'])->name('ai.recommendation.accept');
 Route::post('/api/ai/recommendation/adjust', [AIController::class, 'adjustRecommendation'])->middleware(['auth', 'verified'])->name('ai.recommendation.adjust');
 Route::get('/api/ai/daily-message', [AIController::class, 'dailyMessage'])->middleware(['auth', 'verified'])->name('ai.daily-message');
@@ -829,6 +836,8 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
             'skip_reason'  => $s->skip_reason,
             'rating'       => $s->rating,
             'event_id'     => $s->event_id,
+            // Ohne Plan keine Planseite: der Tipp öffnet das Details-Sheet.
+            'planless'     => ! $s->training_plan_id,
             'activity_id'  => $s->activity_id,
             'sport_type'   => $s->sport_type,
             'steps'        => $s->steps,
@@ -922,6 +931,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::post('/training-sessions/{session}/adjust', [TrainingSessionController::class, 'adjust'])->name('training-sessions.adjust');
     Route::post('/training-sessions/{session}/adjust-intensity', [TrainingSessionController::class, 'adjustIntensity'])->name('training-sessions.adjust-intensity');
     Route::post('/training-sessions/{session}/send-to-garmin', [TrainingSessionController::class, 'sendToGarmin'])->name('training-sessions.send-to-garmin');
+    Route::get('/training-sessions/{session}', [TrainingSessionController::class, 'show'])->name('training-sessions.show');
     Route::get('/training-sessions/{session}/steps', [TrainingSessionController::class, 'sessionSteps'])->name('training-sessions.steps');
     Route::get('/training-sessions/{session}/zwift.zwo', [TrainingSessionController::class, 'zwo'])->name('training-sessions.zwo');
     Route::get('/training-sessions/{session}/apple.workout', [TrainingSessionController::class, 'appleWorkout'])->name('training-sessions.apple-workout');

@@ -21,6 +21,7 @@ import { isIosApp, nativePlugin } from '@/Composables/useNativeApp';
 import { reloadWidget } from '@/Composables/useWidget';
 import SessionCard from '@/Components/UI/SessionCard.vue';
 import UpcomingSessions from '@/Components/Plan/UpcomingSessions.vue';
+import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import TodayHero from '@/Components/Today/TodayHero.vue';
 import SnapSlider from '@/Components/UI/SnapSlider.vue';
 import RaceCard from '@/Components/Today/RaceCard.vue';
@@ -530,6 +531,20 @@ const recommendationError = ref(null);
 const showRecommendation = ref(false);
 const recommendationHint = ref(null);
 const recommendationAccepted = ref(false);
+// Heute bewusst leer: die eingeplante Einheit ohne Plan wurde gelöscht oder
+// ausgelassen. Ein Vorschlag kommt nur auf Wunsch (Jan, 28.11.2026).
+const recommendationCleared = ref(false);
+const restoringRecommendation = ref(false);
+async function restoreRecommendation() {
+    restoringRecommendation.value = true;
+    try {
+        await axios.post(route('ai.recommendation.restore'));
+        await getTodayRecommendation();
+        reloadWidget();
+    } finally {
+        restoringRecommendation.value = false;
+    }
+}
 const adjustingDirection = ref(null); // 'harder' | 'softer' | null
 const acceptingRecommendation = ref(false);
 
@@ -820,9 +835,21 @@ const heroDetailsHref = computed(() => {
     if (heroKind.value === 'scheduled') return completedActivityHref(heroSession.value, '/dashboard');
     return null;
 });
+/**
+ * Eine offene Einheit ohne Plan hat keine Planseite: „Details“ öffnet das
+ * eigene Sheet (Mockup „Zone3 Details auf Heute“, Jan 28.11.2026).
+ */
+const detailSessionId = ref(null);
+const opensSheet = (s) => !!s?.id && s.planless && s.status === 'planned';
+const heroOpensSheet = computed(() => heroKind.value === 'scheduled' && !heroDetailsHref.value && opensSheet(heroSession.value));
+function sessionChanged() {
+    // Nach Löschen oder Auslassen weiß erst der Server, ob Heute leer bleibt.
+    router.reload({ preserveScroll: true, onFinish: () => getTodayRecommendation() });
+    reloadWidget();
+}
 const slideBadge = (s) => (s._main ? heroBadge.value : s.status === 'completed' ? 'Erledigt' : null);
 /** Details einer weiteren Folie: die Aktivität, sonst die Einheit im Plan. */
-const slideHref = (s) => completedActivityHref(s, '/dashboard')
+const slideHref = (s) => opensSheet(s) ? null : completedActivityHref(s, '/dashboard')
     ?? (s.activity_id ? activityHref(s.activity_id, '/dashboard') : null)
     ?? (s.id && s.event_id ? `/events/${s.event_id}/plan?open=${s.id}` : s.id ? route('calendar') : null);
 /** Kurze Datumszeile im Foto: „Di, 10. Nov · 8°“. */
@@ -1182,7 +1209,11 @@ async function getTodayRecommendation() {
     try {
         const response = await axios.get(route('ai.recommendation.today'));
         const data = response.data;
-        if (data.wellbeing_exists) {
+        recommendationCleared.value = !!data.cleared;
+        if (data.cleared) {
+            showRecommendation.value = false;
+            trainingRecommendation.value = null;
+        } else if (data.wellbeing_exists) {
             showRecommendation.value = true;
             trainingRecommendation.value = data.recommendation;
         } else {
@@ -1528,6 +1559,10 @@ async function resetLayout() {
                                 class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
                                 Details
                             </Link>
+                            <button v-else-if="opensSheet(item)" type="button" @click="detailSessionId = item.id"
+                                class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
+                                Details
+                            </button>
                         </div>
                         <!-- Readiness unter 25: Ruhetag empfohlen, der Athlet darf ablehnen (Jan, 18.11.2026) -->
                         <div v-else-if="heroKind === 'proposal' && heroSession.readiness_rest" class="flex flex-wrap items-center gap-2.5">
@@ -1561,6 +1596,10 @@ async function resetLayout() {
                                     class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
                                     Details
                                 </Link>
+                                <button v-else-if="heroOpensSheet" type="button" @click="detailSessionId = heroSession.id"
+                                    class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
+                                    Details
+                                </button>
                                 <button v-if="heroKind === 'plan' && heroSession.status === 'planned'" type="button" @click="openSwap"
                                     class="inline-flex h-11 items-center rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95">
                                     Tauschen
@@ -1941,6 +1980,13 @@ async function resetLayout() {
                                 </div>
                             </div>
 
+                            <!-- Heute bewusst leer (Jan, 28.11.2026): Vorschlag nur auf Wunsch. -->
+                            <AppCard v-else-if="recommendationCleared">
+                                <p class="text-[17px] font-bold text-ink">Heute steht nichts an</p>
+                                <p class="mt-1 text-[15px] text-ink-3">Du hast die Einheit von heute gestrichen. Willst du doch laufen, schlägt dir dein Coach etwas vor.</p>
+                                <AppButton size="sm" class="mt-4" :loading="restoringRecommendation" @click="restoreRecommendation">Doch einen Vorschlag holen</AppButton>
+                            </AppCard>
+
                             <!-- Fehlt nur die Tagesform, fragt die Karte oben danach. -->
                             <AppCard v-else-if="recommendationHint && checkinDone">
                                 <p class="text-[15px] font-bold text-ink">Fast geschafft</p>
@@ -2013,7 +2059,7 @@ async function resetLayout() {
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">Als Nächstes</h2>
                             <Link :href="props.todayPlanSession?.event_id ? `/events/${props.todayPlanSession.event_id}/plan` : '/events'" class="text-[15px] font-semibold text-accent">Plan</Link>
                         </div>
-                        <UpcomingSessions :sessions="props.upcomingSessions" />
+                        <UpcomingSessions :sessions="props.upcomingSessions" @open="detailSessionId = $event" />
                     </section>
                     <section v-if="shows('zuletzt') && props.lastActivities.length" aria-label="Zuletzt" class="min-w-0"
                         :class="shows('naechste') && props.upcomingSessions.length ? '' : 'lg:col-span-3'">
@@ -2611,6 +2657,8 @@ async function resetLayout() {
              ══════════════════════════════════════════════════
              Pfeile statt Ziehen: im Sheet kollidiert Ziehen mit dem
              Wischen, das das Sheet schliesst, und mit dem Scrollen. -->
+        <SessionDetailSheet :session-id="detailSessionId" @close="detailSessionId = null" @changed="sessionChanged" />
+
         <AppSheet dialog :show="notifySheet" title="Benachrichtigungen" subtitle="Telegram, Push oder beides" @close="notifySheet = false; refreshStarter()">
             <NotificationChoice :vapid-public-key="notifyOptions.vapidPublicKey" :telegram="notifyOptions.telegram" @changed="refreshStarter" />
         </AppSheet>
