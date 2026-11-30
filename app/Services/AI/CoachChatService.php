@@ -252,7 +252,7 @@ class CoachChatService
         $profileLines = [];
         if ($profile) {
             if ($profile->threshold_speed)      $profileLines[] = 'Schwellenpace: ' . $floatMinToMSS($profile->threshold_speed) . ' min/km';
-            if ($profile->isPausedOn())         $profileLines[] = 'TRAININGSPAUSE bis ' . $profile->training_paused_until->format('d.m.Y') . ($profile->training_pause_reason ? " ({$profile->training_pause_reason})" : '') . ' — kein Lauftraining empfehlen.';
+            if ($profile->isPausedOn())         $profileLines[] = 'TRAININGSPAUSE bis einschließlich ' . $this->dayLabel($profile->training_paused_until->toDateString()) . ($profile->training_pause_reason ? " ({$profile->training_pause_reason})" : '') . ' — kein Lauftraining empfehlen.';
             if ($vdot = $profile->vdotInfo())  $profileLines[] = 'VDOT (Daniels): ' . number_format($vdot['value'], 1, ',', '') . ' — ' . $vdot['label'];
             if ($profile->threshold_heart_rate) $profileLines[] = 'LTHR: ' . $profile->threshold_heart_rate . ' bpm';
             if ($profile->max_heart_rate)       $profileLines[] = 'Max HR: ' . $profile->max_heart_rate . ' bpm';
@@ -351,7 +351,7 @@ class CoachChatService
 
         if ($access = \App\Services\Coach\ZoneFacts::accessLine($user)) $ctx[] = $access;
 
-        $contextBlock = "\n\n=== ATHLETEN-DATEN ({$today}) ===\n".implode("\n\n",$ctx)."\n=== ENDE ===";
+        $contextBlock = "\n\n=== ATHLETEN-DATEN (heute " . $this->dayLabel($today) . substr($today, 0, 4) . ") ===\n" . $this->calendarLine($today) . "\n\n" . implode("\n\n", $ctx) . "\n=== ENDE ===";
         $coachName = $user->coach?->name ?? 'Coach';
 
         $instructions = $v2 ? $this->instructionsV2($user, $coachName, $foreignText) : (
@@ -1199,6 +1199,25 @@ class CoachChatService
     }
 
     /** „Sonntag, 23.08." — damit die Rückmeldung im Chat lesbar ist. */
+    /**
+     * Die nächsten 14 Tage mit Wochentag. Der Kontext trug nur „2026-11-30“,
+     * und das Modell rechnete den Wochentag selbst: am 30.11. (Montag) machte
+     * es aus „Pause bis Donnerstag“ den 04.12. — einen Freitag — und sagte
+     * trotzdem „bis einschließlich Donnerstag“.
+     */
+    public function calendarLine(string $today): string
+    {
+        $short = [1 => 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+        $start = \Carbon\CarbonImmutable::parse($today);
+        $days  = [];
+        for ($i = 0; $i < 14; $i++) {
+            $d      = $start->addDays($i);
+            $days[] = $short[$d->isoWeekday()] . ' ' . $d->toDateString() . ($i === 0 ? ' (heute)' : '');
+        }
+
+        return 'KALENDER (Wochentag → Datum, für jede Datumsangabe hier nachsehen, nie selbst rechnen): ' . implode(', ', $days);
+    }
+
     private function dayLabel(string $date): string
     {
         return app(\App\Services\Coach\SessionWriter::class)->dayLabel($date);
@@ -1475,10 +1494,10 @@ class CoachChatService
                 // Tagesempfehlung beschreibt einen Lauf, den es nicht gibt.
                 $this->invalidateCoachCaches($user);
 
-                $label = 'Pause bis ' . $this->dayLabel($until) . ($reason ? " ({$reason})" : '');
+                $label = 'Pause bis einschließlich ' . $this->dayLabel($until) . ($reason ? " ({$reason})" : '');
 
                 return [
-                    'message' => "Pause bis {$until} gespeichert, {$count} Einheiten übersprungen.",
+                    'message' => 'Pause bis einschließlich ' . $this->dayLabel($until) . " ({$until}) gespeichert, {$count} Einheiten übersprungen. Nenne dem Athleten genau diesen Tag.",
                     'action'  => ['type' => 'training_paused', 'label' => $label, 'reload' => true],
                 ];
             }

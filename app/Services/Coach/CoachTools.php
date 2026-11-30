@@ -76,7 +76,7 @@ class CoachTools
                 'mode'  => ['type' => 'string', 'enum' => PlanChange::MODES],
                 'steps' => ['type' => 'array', 'items' => $step, 'maxItems' => PlanChange::MAX_STEPS],
             ], ['mode', 'steps']),
-            $fn('set_pause', 'Mehrtägige Trainingspause (Krankheit, Verletzung, OP, Urlaub) bis einschließlich until festlegen — überspringt die geplanten Einheiten bis dahin. until weglassen beendet eine laufende Pause.', [
+            $fn('set_pause', 'Mehrtägige Trainingspause (Krankheit, Verletzung, OP, Urlaub) bis einschließlich until festlegen — until ist der LETZTE Pausentag (\"bis Donnerstag\" = das Datum des Donnerstags aus KALENDER, nicht der Tag danach). Überspringt die geplanten Einheiten bis dahin. until weglassen beendet eine laufende Pause.', [
                 'until'  => $date,
                 'reason' => ['type' => 'string'],
             ]),
@@ -299,8 +299,8 @@ class CoachTools
         $this->writer->invalidateCoachCaches($user);
 
         return [
-            'message' => "Pause bis {$until} gespeichert, {$count} Einheiten übersprungen.",
-            'action'  => ['type' => 'training_paused', 'label' => 'Pause bis ' . $this->writer->dayLabel($until) . ($reason ? " ({$reason})" : ''), 'reload' => true],
+            'message' => 'Pause bis einschließlich ' . $this->writer->dayLabel($until) . " ({$until}) gespeichert, {$count} Einheiten übersprungen. Nenne dem Athleten genau diesen Tag; war ein anderer gemeint, set_pause gleich mit dem richtigen Datum wiederholen.",
+            'action'  => ['type' => 'training_paused', 'label' => 'Pause bis einschließlich ' . $this->writer->dayLabel($until) . ($reason ? " ({$reason})" : ''), 'reload' => true],
         ];
     }
 

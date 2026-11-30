@@ -484,4 +484,36 @@ class CoachStageTwoTest extends TestCase
         $this->assertSame('ZUGANG zu Zone3: iPhone-App (zuletzt 22.11.), Browser (zuletzt 20.11.).', \App\Services\Coach\ZoneFacts::accessLine($user));
         $this->assertNull(\App\Services\Coach\ZoneFacts::accessLine(User::factory()->make()));
     }
+
+    /**
+     * 30.11.2026: „Pause bis Donnerstag“ am Montag wurde set_pause bis 04.12.
+     * (Freitag), der Coach sagte „bis einschließlich Donnerstag“. Der Kontext
+     * trug nur das Datum ohne Wochentag. Jetzt: Kalender mit Wochentagen im
+     * Kontext, und die Werkzeug-Antwort nennt den Wochentag des letzten Tages.
+     */
+    public function test_the_context_has_a_weekday_calendar_and_the_pause_names_its_last_day(): void
+    {
+        [$user, , , $easy, $tempo] = $this->sunday();
+        $this->script = [
+            [['set_pause', ['until' => '2026-11-23', 'reason' => 'Antibiotikum']]],
+            'Pause bis einschließlich Montag.',
+        ];
+
+        $reply = $this->ask($user, 'Pause bis Montag wegen Antibiotikum');
+
+        $system = $this->requests[0]['messages'][0]['content'];
+        $this->assertStringContainsString('ATHLETEN-DATEN (heute Sonntag, 22.11.2026)', $system);
+        $this->assertStringContainsString('So 2026-11-22 (heute), Mo 2026-11-23, Di 2026-11-24', $system);
+        $this->assertStringContainsString('Do 2026-11-26', $system);
+
+        $this->assertStringContainsString('Pause bis einschließlich Montag, 23.11. (2026-11-23)', $this->toolResult(1)['raw']);
+        $this->assertSame('Pause bis einschließlich Montag, 23.11. (Antibiotikum)', $reply->actions[0]['label']);
+
+        // Bis einschließlich: Montag fällt aus, Dienstag bleibt.
+        $this->assertSame('skipped', $easy->fresh()->status);
+        $this->assertSame('planned', $tempo->fresh()->status);
+        $profile = $user->runnerProfile->fresh();
+        $this->assertTrue($profile->isPausedOn('2026-11-23'));
+        $this->assertFalse($profile->isPausedOn('2026-11-24'));
+    }
 }
