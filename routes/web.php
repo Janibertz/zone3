@@ -481,6 +481,8 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
         'todayMore'        => $todayMore,
         'todayRecommendationSession' => $todayRecommendationSession,
         'coachRecommendation'        => $coachRecommendation,
+        // Stufe 4: ein Einstellungsvorschlag aus einem Muster (höchstens einer je Woche).
+        'settingProposal'            => \App\Services\Coach\SettingProposals::open($user),
         'hasActivePlan' => (bool) $activePlan,
         'bridgeToPlan'  => $bridgeToPlan ? $planStartsLater : null,
         'weekPlan' => $weekPlan,
@@ -564,13 +566,15 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
         // 80/20 nach dem, was gelaufen wurde — nicht nach dem Plan.
         'intensityDistribution' => app(\App\Services\IntensityDistributionService::class)->forUser($user->id, $runnerProfile?->vdot(), null, $runnerProfile?->trainingModelOn() ?? 'polarized'),
 
-        // Weekly AI review (generated every Monday, cached for the week)
+        // Wochenrückblick (Sonntagnacht, Stufe 4)
         'weeklyReview' => (function () use ($user) {
-            $weekStart = Carbon::now()->startOfWeek(Carbon::MONDAY)->subWeek()->toDateString();
+            // Seit Stufe 4 Sonntagnacht geschrieben: der neueste aus dieser
+            // oder der letzten Woche.
             $review = WeeklyReview::where('user_id', $user->id)
-                ->where('week_start', $weekStart)
+                ->whereDate('week_start', '>=', Carbon::now()->startOfWeek(Carbon::MONDAY)->subWeek()->toDateString())
+                ->orderByDesc('week_start')
                 ->first();
-            return $review ? ['content' => $review->content, 'week_start' => $weekStart] : null;
+            return $review ? ['content' => $review->content, 'week_start' => $review->week_start->toDateString()] : null;
         })(),
 
         // Pending PR celebration from coach — generated off-request by a job
@@ -746,6 +750,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::patch('/mehr/gedaechtnis/{entry}', [\App\Http\Controllers\CoachMemoryController::class, 'update'])->name('more.memory.update');
     Route::delete('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'destroyAll'])->name('more.memory.destroy-all');
     Route::delete('/mehr/gedaechtnis/{entry}', [\App\Http\Controllers\CoachMemoryController::class, 'destroy'])->name('more.memory.destroy');
+    Route::delete('/mehr/gedaechtnis/rueckblicke/{review}', [\App\Http\Controllers\CoachMemoryController::class, 'destroyReview'])->name('more.memory.review.destroy');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('/profile/avatar', [ProfileController::class, 'updateAvatar'])->name('profile.avatar');
@@ -999,6 +1004,8 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     // Ueber einen Vorschlag des Coaches entscheiden. Der Athlet, nicht der Job.
     Route::post('/recommendations/{recommendation}/accept', [\App\Http\Controllers\SessionRecommendationController::class, 'accept'])->name('recommendations.accept');
     Route::post('/recommendations/{recommendation}/reject', [\App\Http\Controllers\SessionRecommendationController::class, 'reject'])->name('recommendations.reject');
+    Route::post('/setting-proposals/{proposal}/accept', [\App\Http\Controllers\SettingProposalController::class, 'accept'])->name('setting-proposals.accept');
+    Route::post('/setting-proposals/{proposal}/reject', [\App\Http\Controllers\SettingProposalController::class, 'reject'])->name('setting-proposals.reject');
 
     Route::post('/api/coach/changes/{change}/undo', [CoachChatController::class, 'undoChange'])->name('coach.changes.undo');
     Route::delete('/api/coach/messages', [CoachChatController::class, 'destroyMessages'])->name('coach.messages.destroy');

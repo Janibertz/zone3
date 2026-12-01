@@ -271,82 +271,118 @@ PROMPT;
     }
 
     /**
-     * Generate a weekly review for the athlete (runs every Monday, cached in DB).
+     * Der Wochenrückblick (Stufe 4 „Lernen“, seit 01.12.2026): Sonntagnacht,
+     * kleines Modell. Er steht Montag auf Heute, und der Coach liest die
+     * letzten vier im Chat — eine Quelle für beides.
+     *
+     * Eingang: Plan gegen Erledigtes, Aktivitäten ohne Strava-only-Zeilen
+     * (Policy §5.3), Tagesform, was der Athlet im Chat geschrieben hat, und
+     * die Muster ({@see \App\Services\Coach\CoachPatterns}).
      */
     public function generateWeeklyReview(\App\Models\User $user, string $weekStart, string $weekEnd): ?string
     {
-        // Strava activities this week (ground truth – one entry per actual workout)
         $activities = $user->activities()
-            ->whereBetween(\DB::raw('DATE(start_date)'), [$weekStart, $weekEnd])
+            ->withoutStravaOnly()
+            ->whereDate('start_date', '>=', $weekStart)
+            ->whereDate('start_date', '<=', $weekEnd)
             ->orderBy('start_date')
             ->get();
 
-        // Build a map: strava activity_id → linked training session (for rating/RPE)
-        $linkedActivityIds = $activities->pluck('id')->filter()->all();
-        $sessionsByActivity = \App\Models\TrainingSession::where('user_id', $user->id)
-            ->whereIn('activity_id', $linkedActivityIds)
-            ->get()
-            ->keyBy('activity_id');
-
-        // Skipped plan sessions (no Strava activity for that day)
-        $skipped = \App\Models\TrainingSession::where('user_id', $user->id)
-            ->where('status', 'skipped')
-            ->whereBetween('planned_date', [$weekStart, $weekEnd])
-            ->count();
-
-        // Wellbeing this week
-        $wellbeing = $user->wellbeingEntries()
-            ->whereBetween('date', [$weekStart, $weekEnd])
+        $sessions = \App\Models\TrainingSession::where('user_id', $user->id)
+            ->whereDate('planned_date', '>=', $weekStart)
+            ->whereDate('planned_date', '<=', $weekEnd)
+            ->where('type', '!=', 'rest')
+            ->with('activity')
+            ->orderBy('planned_date')->orderBy('sort_order')
             ->get();
 
-        if ($activities->isEmpty() && $wellbeing->isEmpty()) {
-            return null; // Nothing to review
+        $wellbeing = $user->wellbeingEntries()
+            ->whereDate('date', '>=', $weekStart)
+            ->whereDate('date', '<=', $weekEnd)
+            ->get();
+
+        // Was der Athlet selbst geschrieben hat (ohne Text aus Bildern oder
+        // weitergeleiteten Nachrichten — das ist Fremdtext).
+        $said = \App\Models\CoachMessage::where('user_id', $user->id)
+            ->where('role', 'user')
+            ->whereDate('created_at', '>=', $weekStart)
+            ->whereDate('created_at', '<=', $weekEnd)
+            ->orderBy('created_at')
+            ->get()
+            ->map(fn ($m) => trim((string) $m->content))
+            ->filter()
+            ->take(-25)
+            ->map(fn ($t) => '- ' . \Illuminate\Support\Str::limit(preg_replace('/\s+/u', ' ', $t), 240))
+            ->implode("\n");
+
+        if ($activities->isEmpty() && $sessions->isEmpty() && $wellbeing->isEmpty() && $said === '') {
+            return null;
         }
 
-        // Build session summary from Strava activities (correct names, no duplicates)
-        $totalKm  = $activities->sum(fn ($a) => ($a->distance ?? 0) / 1000);
-        $totalMin = $activities->sum(fn ($a) => round(($a->moving_time ?? 0) / 60));
-
-        $sessionLines = $activities->map(function ($a) use ($sessionsByActivity) {
-            $session = $sessionsByActivity[$a->id] ?? null;
-            $km  = number_format(($a->distance ?? 0) / 1000, 1);
-            $min = round(($a->moving_time ?? 0) / 60);
-            $day = $a->start_date->format('D');
+        $statusWord = fn ($s) => match (true) {
+            $s->status === 'completed' => 'erledigt',
+            $s->status === 'skipped'   => 'ausgelassen' . ($s->skip_reason ? " ({$s->skip_reason})" : ''),
+            default                    => 'nicht gemacht',
+        };
+        $planLines = $sessions->map(function ($s) use ($statusWord) {
+            $day   = $s->planned_date->locale('de')->isoFormat('dd');
+            $title = $s->planned_snapshot['title'] ?? $s->title;
             $extra = '';
-            if ($session) {
-                if ($session->rating)           $extra .= ", Bewertung: {$session->rating}/5⭐";
-                if ($session->effort_perceived) $extra .= ", RPE {$session->effort_perceived}/10";
+            if ($s->status === 'completed' && $s->activity && ! $s->activity->isStravaOnly() && $s->activity->distance > 0) {
+                $extra = ', gelaufen ' . number_format($s->activity->distance / 1000, 1, ',', '') . ' km';
+                if ($planned = (float) ($s->planned_snapshot['distance_km'] ?? 0)) {
+                    $extra .= ' von ' . number_format($planned, 1, ',', '') . ' km';
+                }
             }
-            return "- [{$day}] {$a->name}: {$km} km, {$min} min{$extra}";
+            if ($s->rating) $extra .= ", Bewertung {$s->rating}/5";
+            if ($s->effort_perceived) $extra .= ", Anstrengung {$s->effort_perceived}/10";
+
+            return "- {$day} {$title}: {$statusWord($s)}{$extra}";
         })->implode("\n");
 
-        $wellbeingLines = '';
+        $linked = $sessions->pluck('activity_id')->filter()->flip();
+        $extraLines = $activities->reject(fn ($a) => isset($linked[$a->id]))->map(function ($a) {
+            $day = $a->start_date->locale('de')->isoFormat('dd');
+            $km  = $a->distance > 0 ? ', ' . number_format($a->distance / 1000, 1, ',', '') . ' km' : '';
+
+            return "- {$day} {$a->name} ({$a->type}){$km}, " . (int) round(($a->moving_time ?? 0) / 60) . ' min';
+        })->implode("\n");
+
+        $runKm = $activities->filter(fn ($a) => in_array($a->type, \App\Models\TrainingSession::RUN_SPORTS, true))
+            ->sum(fn ($a) => ($a->distance ?? 0) / 1000);
+
+        $wellbeingLine = '';
         if ($wellbeing->isNotEmpty()) {
-            $avgE = round($wellbeing->avg('energy_level'), 1);
-            $avgS = round($wellbeing->avg('sleep_quality'), 1);
-            $avgM = round($wellbeing->avg('muscle_soreness'), 1);
             $sick = $wellbeing->where('is_sick', true)->count();
-            $wellbeingLines = "Tagesform Ø: Energie {$avgE}/10 | Schlaf {$avgS}/10 | Muskelkater {$avgM}/10" . ($sick > 0 ? " | {$sick} Krankheitstage" : '');
+            $wellbeingLine = 'Tagesform im Schnitt: Energie ' . round($wellbeing->avg('energy_level'), 1) . '/10, Schlaf ' . round($wellbeing->avg('sleep_quality'), 1)
+                . '/10, Muskelkater ' . round($wellbeing->avg('muscle_soreness'), 1) . '/10' . ($sick > 0 ? ", {$sick} Tage krank" : '');
         }
 
-        $totalKmFormatted = number_format($totalKm, 1);
+        $patterns = implode("\n", array_map(fn ($l) => "- {$l}", app(\App\Services\Coach\CoachPatterns::class)->facts($user, \Carbon\CarbonImmutable::parse($weekEnd)->addDay())));
+
+        $from = \Carbon\Carbon::parse($weekStart)->format('d.m.');
+        $to   = \Carbon\Carbon::parse($weekEnd)->format('d.m.');
+        $blocks = array_filter([
+            $planLines !== '' ? "Plan dieser Woche:\n{$planLines}" : 'Kein Plan diese Woche.',
+            $extraLines !== '' ? "Zusätzlich trainiert:\n{$extraLines}" : null,
+            'Gelaufen insgesamt: ' . number_format($runKm, 1, ',', '') . ' km',
+            $wellbeingLine ?: null,
+            $said !== '' ? "Was der Athlet dir diese Woche geschrieben hat:\n{$said}" : null,
+            $patterns !== '' ? "Muster über die letzten Wochen (von Zone3 erkannt):\n{$patterns}" : null,
+        ]);
+        $data = implode("\n\n", $blocks);
 
         $prompt = <<<PROMPT
-Du bist Lauf-Coach. Schreibe einen kurzen, motivierenden Wochenrückblick für deinen Athleten. Sei direkt, konkret und ehrlich — weder überschwänglich noch demotivierend.
+Schreibe deinem Athleten den Rückblick auf seine Trainingswoche {$from}–{$to}. Er liest ihn Montag in der App, und du selbst liest ihn in den nächsten Wochen wieder, wenn er dir schreibt — halte also fest, was zählt.
 
-**Trainingswoche {$weekStart} – {$weekEnd}:**
-{$sessionLines}
-Übersprungene Einheiten: {$skipped}
-Gesamt: {$totalKmFormatted} km / {$totalMin} min
+{$data}
 
-{$wellbeingLines}
-
-**Dein Review (max. 150 Wörter):**
-- Was lief gut diese Woche?
-- Was fiel auf (Belastung, Tagesform, Konstanz)?
-- Eine konkrete Empfehlung für die kommende Woche
-
-Schreibe fließend, kein JSON, kein Markdown mit #-Überschriften. Direkte Ansprache (du).
+So schreibst du:
+- Höchstens 120 Wörter, drei kurze Absätze, direkte Ansprache (du).
+- 1. Was lief (Plan gegen Erledigtes, ehrlich, ohne Übertreibung).
+- 2. Was auffiel: Tagesform, ausgefallene oder gekürzte Einheiten und was er dazu geschrieben hat. Ein Muster nur, wenn es diese Woche wieder zu sehen war.
+- 3. Ein konkreter Gedanke für die nächste Woche.
+- Erfinde nichts, was oben nicht steht. Höchstens drei Zahlen. Kein Markdown, keine Überschriften, kein Emoji.
 PROMPT;
 
         $this->forUser($user->id);
@@ -354,7 +390,7 @@ PROMPT;
         $text = $this->ai->chat('weekly_review', [
             ['role' => 'system', 'content' => $this->ai->systemPrompt('Antworte auf Deutsch, kurz und präzise.')],
             ['role' => 'user',   'content' => $prompt],
-        ], 0.7, 1000, 60, $this->ai->mini(), background: true);
+        ], 0.7, 1500, 60, $this->ai->mini(), background: true);
 
         return ($text && trim($text) !== '') ? trim($text) : null;
     }

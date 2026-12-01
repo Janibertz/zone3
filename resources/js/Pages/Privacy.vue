@@ -147,7 +147,7 @@ const empfaenger = [
                     <li><strong class="text-ink">Erholungswerte von Garmin:</strong> nur wenn du Garmin verbindest. Tageswerte für Schlafdauer und Schlafscore, HRV, Ruhepuls, Stress, Body Battery, Schritte und VO2max.</li>
                     <li><strong class="text-ink">Ziele und Pläne:</strong> Rennen, Zielzeiten, Trainingspläne und -einheiten, deine Bewertungen und Notizen dazu, Antworten im Plan-Interview.</li>
                     <li><strong class="text-ink">Tagesform:</strong> freiwillige Selbsteinschätzung (Energie, Schlaf, Muskelkater, Stress, krank oder verletzt, Notiz).</li>
-                    <li><strong class="text-ink">Coach:</strong> deine Nachrichten an den Coach, seine Antworten und sein Gedächtnis: kurze Einträge zu Vorlieben, Beschwerden und Umständen, die du ihm erzählst oder selbst einträgst.</li>
+                    <li><strong class="text-ink">Coach:</strong> deine Nachrichten an den Coach, seine Antworten und sein Gedächtnis: kurze Einträge zu Vorlieben, Beschwerden und Umständen, die du ihm erzählst oder selbst einträgst, seine Wochenrückblicke und Einstellungsvorschläge sowie, wann du eine Einheit verschoben hast.</li>
                     <li><strong class="text-ink">Verbindungen:</strong> Zugangstoken für Strava, Garmin, COROS, Polar, WHOOP, intervals.icu und ROUVY, deine Telegram-Chat-ID, das Token deines Kalender-Abos, Push-Abonnements.</li>
                     <li><strong class="text-ink">Support und Kontakt:</strong> Inhalt deiner Support-Anfragen; über das Kontaktformular im Impressum außerdem Name (freiwillig), E-Mail-Adresse und Nachricht.</li>
                     <li><strong class="text-ink">Technische Daten:</strong> IP-Adresse, Zeitpunkt und aufgerufene Adresse in Server-Logs.</li>
@@ -325,7 +325,20 @@ const empfaenger = [
                     genannten Datum. Abgelaufene oder ersetzte Einträge löschen wir nach 30 Tagen. Messwerte,
                     Arztbefunde und Angaben über andere Menschen merkt sich der Coach nicht. Die Einträge gehen wie
                     deine übrigen Daten an OpenAI, wenn sie für Plan, Chat, Tagesvorschlag oder die Nachricht nach
-                    einer Einheit gebraucht werden.
+                    einer Einheit gebraucht werden. Einmal in der Woche lässt der Coach doppelte oder überholte
+                    Einträge über OpenAI prüfen und nimmt sie heraus; was du selbst eingetragen hast, bleibt.
+                </p>
+                <p class="mt-3">
+                    <strong class="text-ink">Wochenrückblick und Muster:</strong> Sonntagabend schreibt der Coach
+                    einen Rückblick auf deine Woche. Dafür gehen Plan und Erledigtes, deine Tagesform und deine
+                    Nachrichten an den Coach aus dieser Woche an OpenAI. Den Rückblick siehst du auf Heute und unter
+                    <strong class="text-ink">Mehr → Was der Coach sich merkt</strong>, wo du ihn löschen kannst; die
+                    letzten vier liest der Coach im Chat mit, nach zwölf Wochen löschen wir ihn. Daneben erkennt
+                    Zone3 ohne KI Muster in deinen Daten (etwa einen Wochentag, an dem das Training oft ausfällt, oder
+                    zu schnelle lockere Läufe) und gibt sie dem Coach als Hinweis. Daraus kann ein Vorschlag für deine
+                    Einstellungen werden, höchstens einer in der Woche; er gilt erst, wenn du ihn annimmst. Verschiebst
+                    du eine Einheit, speichern wir von wo nach wo, für solche Muster, und löschen es nach zwölf Wochen.
+                    Daten, die nur von Strava kommen, nutzt keiner dieser Schritte.
                 </p>
                 <p class="mt-3">
                     <strong class="text-ink">Sprachnachrichten und Fotos an den Coach</strong> (über Telegram): Zone3

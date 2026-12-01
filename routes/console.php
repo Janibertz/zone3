@@ -19,8 +19,10 @@ Schedule::command('telegram:briefing')->everyMinute();
 // auf Erledigt stellen, beenden. Pusht nur, wenn sich etwas geändert hat.
 Schedule::command('live-activities:tick')->everyMinute()->withoutOverlapping(10);
 
-// Every Monday at 07:00: generate weekly AI review for all athletes
-Schedule::command('ai:weekly-review')->weeklyOn(1, '07:00');
+// Sonntagnacht: Wochenrückblick (Stufe 4 — Heute zeigt ihn Montag, der Coach liest die letzten 4)
+Schedule::command('ai:weekly-review')->weeklyOn(0, '21:30');
+// Danach räumt der Coach sein Gedächtnis auf (doppelt, veraltet; Stufe 4).
+Schedule::command('coach:clean-memories')->weeklyOn(0, '22:30');
 
 // Sonntag 18:00: an die Wochenabfrage erinnern. Der Command prueft selbst,
 // ob sie bei dem Nutzer ueberhaupt noch aussteht. Bewusst am Abend — Montag
@@ -63,6 +65,12 @@ Schedule::command('garmin:prune-webhook-payloads')->dailyAt('04:40');
 // geleert, Kosten und Token bleiben (siehe PruneAiLogContent).
 Schedule::command('ai:prune-logs')->dailyAt('04:45');
 Schedule::command('coach:prune-memories')->dailyAt('04:50');
+
+// Coach Stufe 4 (Lernen): Einstellungsvorschläge aus Mustern montags, umgesetzt
+// Sonntag vor plan:write-week (19:00) und nachts als Netz.
+Schedule::command('coach:setting-proposals')->weeklyOn(1, '09:00');
+Schedule::command('coach:setting-proposals --apply')->weeklyOn(0, '18:50');
+Schedule::command('coach:setting-proposals --apply')->dailyAt('00:20');
 
 // Plan automatisch auf die Uhr (Training API): die naechsten 7 Tage. Der
 // Beobachter auf den Einheiten ist der schnelle Weg; stuendlich ist das Netz

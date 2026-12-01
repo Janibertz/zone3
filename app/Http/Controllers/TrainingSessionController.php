@@ -170,7 +170,7 @@ class TrainingSessionController extends Controller
         $data = $request->validate(['date' => 'required|date_format:Y-m-d']);
 
         try {
-            $schedule->move($session, $data['date']);
+            \App\Models\SessionMove::as('athlet', fn () => $schedule->move($session, $data['date']));
         } catch (\InvalidArgumentException $e) {
             return response()->json(['error' => $e->getMessage()], 422);
         }

@@ -11,16 +11,18 @@ use Illuminate\Console\Command;
 class GenerateWeeklyReview extends Command
 {
     protected $signature   = 'ai:weekly-review {--user=* : Specific user IDs to process}';
-    protected $description = 'Generate AI weekly review for all athletes (runs every Monday)';
+    protected $description = 'Wochenrückblick für alle Athleten (Sonntagnacht, die Woche bis heute; sonst die letzte volle Woche)';
 
     public function handle(CoachingTextService $text): void
     {
-        // Last Monday (start of the past week Mon–Sun)
-        $weekStart = Carbon::now()->startOfWeek(Carbon::MONDAY)->subWeek()->toDateString();
-        $weekEnd   = Carbon::now()->startOfWeek(Carbon::MONDAY)->subDay()->toDateString();  // last Sunday
+        // Stufe 4: läuft Sonntagnacht für die Woche, die gerade endet. An
+        // jedem anderen Tag (von Hand) die letzte volle Woche Mo–So.
+        $weekEndC  = Carbon::today()->isSunday() ? Carbon::today() : Carbon::today()->previous(Carbon::SUNDAY);
+        $weekEnd   = $weekEndC->toDateString();
+        $weekStart = $weekEndC->copy()->subDays(6)->toDateString();
 
         $userIds = $this->option('user');
-        $query   = User::query();
+        $query   = User::query()->whereNull('waitlisted_at');
         if (! empty($userIds)) {
             $query->whereIn('id', $userIds);
         }
@@ -33,7 +35,12 @@ class GenerateWeeklyReview extends Command
                 }
 
                 $text->withCoach($user->coach?->personality_prompt);
-                $content = $text->generateWeeklyReview($user, $weekStart, $weekEnd);
+                try {
+                    $content = $text->generateWeeklyReview($user, $weekStart, $weekEnd);
+                } catch (\Throwable $e) {
+                    report($e);
+                    continue;
+                }
 
                 if ($content) {
                     WeeklyReview::create([

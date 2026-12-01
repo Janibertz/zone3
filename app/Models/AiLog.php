@@ -218,6 +218,7 @@ class AiLog extends Model
         'adjust_recommendation' => 'Tagesvorschlag anpassen',
         'adjust_session'        => 'Vorschlag zur Tagesform',
         'weekly_review'         => 'Wochenrückblick',
+        'memory_cleanup'        => 'Gedächtnis aufräumen',
         'threshold_pace'        => 'Schwelle',
         'pace_zones'            => 'Pace-Zonen',
         'profile_estimation'    => 'Profil-Schätzung',

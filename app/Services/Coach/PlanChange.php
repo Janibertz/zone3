@@ -279,7 +279,7 @@ class PlanChange
         $session->planned_date = $to;
         $session->sort_order   = (int) TrainingSession::where('user_id', $user->id)->whereDate('planned_date', $to)->max('sort_order') + 1;
         $session->pinned_at    = now();
-        $session->save();
+        \App\Models\SessionMove::as('coach', fn () => $session->save());
         $this->dates[$from] = $this->dates[$to] = true;
 
         $this->sealVacated($user, $from);

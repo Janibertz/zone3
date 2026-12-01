@@ -317,6 +317,25 @@ class TelegramWebhookController extends Controller
             return;
         }
 
+        if ($user && preg_match('/^sp:(accept|reject):(\d+)$/', (string) ($callback['data'] ?? ''), $sp)) {
+            $proposal  = \App\Models\SettingProposal::where('id', (int) $sp[2])->where('user_id', $user->id)->first();
+            $proposals = app(\App\Services\Coach\SettingProposals::class);
+            if (! $proposal || ! $proposal->isOpen()) {
+                $reply = 'Darüber ist schon entschieden.';
+            } elseif ($sp[1] === 'accept') {
+                $proposals->accept($proposal);
+                $reply = 'Angenommen — gilt ab Montag, ' . $proposal->fresh()->applies_from->format('d.m.') . '.';
+            } else {
+                $proposals->reject($proposal);
+                $reply = 'Abgelehnt — alles bleibt, wie es ist.';
+            }
+            $this->telegram->answerCallback((string) ($callback['id'] ?? ''));
+            $this->telegram->clearButtons($chatId, $messageId);
+            $this->telegram->sendMessage($chatId, $reply);
+
+            return;
+        }
+
         if (! $user || ! preg_match('/^rec:(accept|reject):(\d+)$/', (string) ($callback['data'] ?? ''), $m)) {
             $this->telegram->answerCallback((string) ($callback['id'] ?? ''));
 

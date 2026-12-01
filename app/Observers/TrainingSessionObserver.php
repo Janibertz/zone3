@@ -18,6 +18,14 @@ use App\Models\TrainingSession;
  */
 class TrainingSessionObserver
 {
+    /** Stufe 4: jede Verschiebung aufzeichnen (Muster daraus erst später). */
+    public function updated(TrainingSession $session): void
+    {
+        if ($session->wasChanged('planned_date')) {
+            \App\Models\SessionMove::record($session);
+        }
+    }
+
     public function saved(TrainingSession $session): void
     {
         $this->queue($session);

@@ -186,6 +186,22 @@ class CoachMemory
         return $entry;
     }
 
+    /**
+     * Stufe 4: der Coach räumt auf (doppelt oder veraltet). Nicht hart
+     * gelöscht wie bei „Vergessen“, sondern abgelöst ($keep) oder
+     * abgelaufen — so bleibt er 30 Tage zum Nachsehen, dann räumt
+     * {@see prune()} ihn weg.
+     */
+    public static function retire(User $user, MemoryEntry $entry, ?int $keep = null): void
+    {
+        if ($keep && $keep !== $entry->id && self::active($user)->whereKey($keep)->exists()) {
+            $entry->update(['replaced_by' => $keep]);
+        } else {
+            $entry->update(['valid_until' => CarbonImmutable::yesterday()->toDateString()]);
+        }
+        self::dropNotes($user, [$entry->text]);
+    }
+
     /** „Alles vergessen“: Einträge und das alte Textfeld. */
     public static function forgetAll(User $user): int
     {

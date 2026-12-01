@@ -204,6 +204,7 @@ const callTypeLabel = (t) => ({
     plan:                  'Trainingsplan',
     event_plan:            'Event-Plan',
     weekly_review:         'Wochenrückblick',
+    memory_cleanup:        'Gedächtnis aufräumen',
     pace_zones:            'Pace-Zonen',
     threshold_pace:        'Schwellenpace',
     nutrition:             'Ernährung',

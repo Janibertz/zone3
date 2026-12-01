@@ -13,6 +13,8 @@ on:
     branches: [main]
     paths:
       - 'app/Services/AI/**'
+      - 'app/Services/Coach/**'
+      - 'app/Models/WeeklyReview.php'
       - 'app/Jobs/CoachReplyJob.php'
       - 'app/Models/CoachMessage.php'
       - 'app/Services/Run/**'

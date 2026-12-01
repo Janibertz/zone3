@@ -21,6 +21,9 @@ const props = defineProps({
     coach:     { type: String, default: null },
     max:       { type: Number, default: 40 },
     maxLength: { type: Number, default: 200 },
+    // Stufe 4: Wochenrückblicke [{id, week_start, week_end, content, read}]
+    reviews:   { type: Array, default: () => [] },
+    keepWeeks: { type: Number, default: 12 },
 });
 
 const coachName = computed(() => props.coach || 'Dein Coach');
@@ -87,6 +90,17 @@ function forget(e) {
     });
 }
 
+/* ── Wochenrückblicke ───────────────────────────────────────────────── */
+const openReview = ref(null);
+const weekLabel = (r) => `${fmt(r.week_start)}–${fmt(r.week_end)}`;
+function forgetReview(r) {
+    removing.value = `r${r.id}`;
+    router.delete(route('more.memory.review.destroy', r.id), {
+        preserveScroll: true,
+        onFinish: () => { removing.value = null; openReview.value = null; },
+    });
+}
+
 const confirmAll = ref(false);
 const clearing = ref(false);
 function forgetAll() {
@@ -144,7 +158,27 @@ function forgetAll() {
                     <p v-if="HINTS[g.kind]" class="mx-4 mt-1.5 text-[13px] text-ink-3">{{ HINTS[g.kind] }}</p>
                 </section>
 
-                <div v-if="enabled && entries.length" class="space-y-2">
+                <section v-if="reviews.length">
+                    <h2 class="mx-4 mb-1.5 text-[13px] text-ink-3">Wochenrückblicke</h2>
+                    <div class="overflow-hidden rounded-card bg-surface">
+                        <SwipeRow v-for="(r, i) in reviews" :key="r.id" :right-width="96" content-class="bg-surface">
+                            <template #right="{ close }">
+                                <button type="button" class="flex w-full items-center justify-center bg-danger text-[15px] font-semibold text-white"
+                                    :disabled="removing === `r${r.id}`" @click="forgetReview(r); close()">Löschen</button>
+                            </template>
+                            <button type="button" class="block w-full px-4 py-3 text-left transition-colors active:bg-surface-2"
+                                :class="i ? 'border-t-[0.5px] border-line' : ''" @click="openReview = r">
+                                <span class="block text-[13px] text-ink-3">Woche {{ weekLabel(r) }}<template v-if="r.read"> · liest {{ coachName }} mit</template></span>
+                                <span class="mt-0.5 line-clamp-2 text-[17px] leading-snug text-ink sm:text-[15px]">{{ r.content }}</span>
+                            </button>
+                        </SwipeRow>
+                    </div>
+                    <p class="mx-4 mt-1.5 text-[13px] text-ink-3">
+                        Schreibt {{ coachName }} jeden Sonntagabend. Die letzten vier liest er im Chat mit, nach {{ keepWeeks }} Wochen sind sie weg.
+                    </p>
+                </section>
+
+                <div v-if="enabled && (entries.length || reviews.length)" class="space-y-2">
                     <p class="mx-1 text-[13px] text-ink-3">
                         {{ fine ? 'Antippen zum Ändern und Löschen.' : 'Antippen zum Ändern, nach links wischen zum Löschen.' }} Gelöschtes ist sofort weg. {{ entries.length }} von {{ max }} Einträgen.
                     </p>
@@ -194,8 +228,15 @@ function forgetAll() {
             </template>
         </AppSheet>
 
+        <AppSheet :show="openReview !== null" :title="openReview ? `Woche ${weekLabel(openReview)}` : ''" @close="openReview = null">
+            <p v-if="openReview" class="whitespace-pre-line text-[17px] leading-relaxed text-ink-2">{{ openReview.content }}</p>
+            <template #footer>
+                <AppButton v-if="openReview" block variant="danger" :loading="removing === `r${openReview.id}`" @click="forgetReview(openReview)">Löschen</AppButton>
+            </template>
+        </AppSheet>
+
         <ConfirmSheet :show="confirmAll" title="Alles vergessen?" :loading="clearing" confirm-label="Alles vergessen"
-            :message="`${coachName} vergisst alles, was hier steht. Der Gesprächsverlauf bleibt.`"
+            :message="`${coachName} vergisst alles, was hier steht, auch die Wochenrückblicke. Der Gesprächsverlauf bleibt.`"
             @confirm="forgetAll" @close="confirmAll = false" />
     </AuthenticatedLayout>
 </template>

@@ -97,6 +97,8 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    // Einstellungsvorschlag aus einem Muster (Stufe 4): {id, question, reason}
+    settingProposal: { type: Object, default: null },
     // Plan beginnt später: bis dahin der Tagesvorschlag ({race, date, days}).
     bridgeToPlan: { type: Object, default: null },
     hasActivePlan: {
@@ -365,6 +367,16 @@ function workoutSummary(w) {
 }
 
 const recommendationBusy = ref(false);
+
+const proposalBusy = ref(false);
+function decideProposal(action) {
+    if (!props.settingProposal || proposalBusy.value) return;
+    proposalBusy.value = true;
+    router.post(route(`setting-proposals.${action}`, props.settingProposal.id), {}, {
+        preserveScroll: true,
+        onFinish: () => { proposalBusy.value = false; },
+    });
+}
 
 function decideRecommendation(action) {
     if (!props.coachRecommendation || recommendationBusy.value) return;
@@ -1821,6 +1833,29 @@ async function resetLayout() {
                             Ablehnen
                         </AppButton>
                         <AppButton block :disabled="recommendationBusy" @click="decideRecommendation('accept')">
+                            Annehmen
+                        </AppButton>
+                    </div>
+                </div>
+
+                <!--
+                    Einstellungsvorschlag aus einem Muster (Stufe 4, 01.12.2026):
+                    gleiche Form wie der Vorschlag zur Einheit, gilt ab Montag.
+                -->
+                <div v-if="props.settingProposal" class="rounded-card bg-surface p-5">
+                    <p class="flex items-center gap-2 text-[15px] font-semibold text-accent-ink">
+                        <svg class="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                        </svg>
+                        Vorschlag für deine Woche
+                    </p>
+                    <p class="mt-2.5 text-[20px] font-bold leading-7 tracking-tight text-ink">{{ props.settingProposal.question }}</p>
+                    <p class="mt-2 text-[15px] leading-snug text-ink-2">{{ props.settingProposal.reason }}</p>
+                    <div class="mt-4 grid grid-cols-2 gap-2">
+                        <AppButton variant="secondary" block :disabled="proposalBusy" @click="decideProposal('reject')">
+                            Ablehnen
+                        </AppButton>
+                        <AppButton block :disabled="proposalBusy" @click="decideProposal('accept')">
                             Annehmen
                         </AppButton>
                     </div>

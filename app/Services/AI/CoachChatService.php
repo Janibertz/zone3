@@ -315,6 +315,12 @@ class CoachChatService
             $coachNotes = $profile?->coach_notes ? trim($profile->coach_notes) : null;
             if ($coachNotes) $ctx[] = "WAS ICH ÜBER DICH WEISS:\n{$coachNotes}";
         }
+        if ($v2) {
+            // Stufe 4: was die Daten über Wochen zeigen und was der Coach
+            // aus den letzten Wochen mitnimmt.
+            if ($patterns = app(\App\Services\Coach\CoachPatterns::class)->contextBlock($user)) $ctx[] = $patterns;
+            if ($reviews = \App\Models\WeeklyReview::contextBlock($user)) $ctx[] = $reviews;
+        }
         if ($profileLines) $ctx[] = "ATHLETENPROFIL:\n".implode("\n",$profileLines);
         if ($weeklyLines)  $ctx[] = "WOCHENKILOMETER:\n".implode("\n",$weeklyLines);
         if ($distLines)    $ctx[] = "TRAININGSVERTEILUNG (30 Tage):\n".implode(', ',$distLines);
@@ -1433,7 +1439,7 @@ class CoachChatService
                     // Der Ablauf haengt nicht am Datum — er wandert mit.
                     $m->planned_date   = $to;
                     $m->pinned_at      = now();
-                    $m->save();
+                    \App\Models\SessionMove::as('coach', fn () => $m->save());
                 }
 
                 // Der Herkunftstag ist jetzt womoeglich leer.
