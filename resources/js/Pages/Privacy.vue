@@ -63,7 +63,7 @@ const empfaenger = [
     {
         name: 'OpenAI Ireland Ltd.',
         ort: 'Irland, USA',
-        zweck: 'Erzeugung von Trainingsplänen, Auswertungen und Antworten des Coachs. Übermittelt werden die dafür nötigen Trainingsdaten (Aktivitäten, Pace, Herzfrequenz, Ziele und Rennen, Trainingsprofil), deine Tagesform-Einträge, Coach-Notizen und deine Chat-Nachrichten sowie dein Name; Sprachnachrichten und Fotos, die du dem Coach über Telegram schickst (zum Umwandeln in Text, siehe Abschnitt 7). Hast du Garmin, Polar oder WHOOP verbunden oder bei COROS oder Apple Health in die Datenübernahme eingewilligt, außerdem Wochenmittel und Tageswerte deiner Erholung (Schlaf, HRV, Ruhepuls, Stress, Body Battery, Blutsauerstoff, Atemfrequenz). Nicht zum Training von KI-Modellen, siehe Abschnitt 7. E-Mail-Adresse, Passwort und Zugangsdaten werden nicht übermittelt. OpenAI verarbeitet die Daten in unserem Auftrag (Vertrag nach Art. 28 DSGVO); gibt OpenAI Ireland sie an OpenAI in den USA weiter, gelten die EU-Standardvertragsklauseln.',
+        zweck: 'Erzeugung von Trainingsplänen, Auswertungen und Antworten des Coachs. Übermittelt werden die dafür nötigen Trainingsdaten (Aktivitäten, Pace, Herzfrequenz, Ziele und Rennen, Trainingsprofil), deine Tagesform-Einträge, was sich der Coach über dich gemerkt hat (Gedächtnis) und deine Chat-Nachrichten sowie dein Name; Sprachnachrichten und Fotos, die du dem Coach über Telegram schickst (zum Umwandeln in Text, siehe Abschnitt 7). Hast du Garmin, Polar oder WHOOP verbunden oder bei COROS oder Apple Health in die Datenübernahme eingewilligt, außerdem Wochenmittel und Tageswerte deiner Erholung (Schlaf, HRV, Ruhepuls, Stress, Body Battery, Blutsauerstoff, Atemfrequenz). Nicht zum Training von KI-Modellen, siehe Abschnitt 7. E-Mail-Adresse, Passwort und Zugangsdaten werden nicht übermittelt. OpenAI verarbeitet die Daten in unserem Auftrag (Vertrag nach Art. 28 DSGVO); gibt OpenAI Ireland sie an OpenAI in den USA weiter, gelten die EU-Standardvertragsklauseln.',
     },
     {
         name: 'Telegram',
@@ -147,7 +147,7 @@ const empfaenger = [
                     <li><strong class="text-ink">Erholungswerte von Garmin:</strong> nur wenn du Garmin verbindest. Tageswerte für Schlafdauer und Schlafscore, HRV, Ruhepuls, Stress, Body Battery, Schritte und VO2max.</li>
                     <li><strong class="text-ink">Ziele und Pläne:</strong> Rennen, Zielzeiten, Trainingspläne und -einheiten, deine Bewertungen und Notizen dazu, Antworten im Plan-Interview.</li>
                     <li><strong class="text-ink">Tagesform:</strong> freiwillige Selbsteinschätzung (Energie, Schlaf, Muskelkater, Stress, krank oder verletzt, Notiz).</li>
-                    <li><strong class="text-ink">Coach:</strong> deine Nachrichten an den Coach, seine Antworten und Notizen, die er sich über dich merkt.</li>
+                    <li><strong class="text-ink">Coach:</strong> deine Nachrichten an den Coach, seine Antworten und sein Gedächtnis: kurze Einträge zu Vorlieben, Beschwerden und Umständen, die du ihm erzählst oder selbst einträgst.</li>
                     <li><strong class="text-ink">Verbindungen:</strong> Zugangstoken für Strava, Garmin, COROS, Polar, WHOOP, intervals.icu und ROUVY, deine Telegram-Chat-ID, das Token deines Kalender-Abos, Push-Abonnements.</li>
                     <li><strong class="text-ink">Support und Kontakt:</strong> Inhalt deiner Support-Anfragen; über das Kontaktformular im Impressum außerdem Name (freiwillig), E-Mail-Adresse und Nachricht.</li>
                     <li><strong class="text-ink">Technische Daten:</strong> IP-Adresse, Zeitpunkt und aufgerufene Adresse in Server-Logs.</li>
@@ -317,6 +317,17 @@ const empfaenger = [
                     Plan kommt, und Änderungen an der heutigen Einheit schlägt der Coach nur vor: du entscheidest.
                 </p>
                 <p class="mt-3">
+                    <strong class="text-ink">Was der Coach sich merkt:</strong> Erzählst du dem Coach etwas, das länger
+                    gilt (etwa „ich laufe ungern vor 7 Uhr“ oder „das Knie zwickt“), legt er dazu einen kurzen Eintrag
+                    an und zeigt ihn dir im Chat. Alle Einträge stehen unter <strong class="text-ink">Mehr → Was der
+                    Coach sich merkt</strong>; dort kannst du sie ändern, selbst schreiben und einzeln oder alle
+                    löschen, gelöscht ist sofort endgültig. Eine Beschwerde gilt 14 Tage, Vorübergehendes bis zum
+                    genannten Datum. Abgelaufene oder ersetzte Einträge löschen wir nach 30 Tagen. Messwerte,
+                    Arztbefunde und Angaben über andere Menschen merkt sich der Coach nicht. Die Einträge gehen wie
+                    deine übrigen Daten an OpenAI, wenn sie für Plan, Chat, Tagesvorschlag oder die Nachricht nach
+                    einer Einheit gebraucht werden.
+                </p>
+                <p class="mt-3">
                     <strong class="text-ink">Sprachnachrichten und Fotos an den Coach</strong> (über Telegram): Zone3
                     lädt die Datei von Telegram, schickt sie an OpenAI und bekommt eine Abschrift bzw. eine
                     Beschreibung des Bildes zurück. Gespeichert wird nur dieser Text in deinem Chatverlauf; die
@@ -385,7 +396,7 @@ const empfaenger = [
                 <h2 class="mb-3 text-[22px] font-bold text-ink">9. Speicherdauer und Löschung</h2>
                 <p>
                     Deine Daten bleiben gespeichert, solange dein Konto besteht. Einzelne Aktivitäten, Rennen,
-                    Coach-Nachrichten und Coach-Notizen kannst du selbst löschen.
+                    Coach-Nachrichten und das Gedächtnis des Coachs kannst du selbst löschen.
                 </p>
                 <p class="mt-3">
                     Löschst du dein Konto unter <strong class="text-ink">Profil → Konto löschen</strong>, werden alle

@@ -763,7 +763,11 @@ PROMPT;
             return '';
         }
 
-        return "\n\n**Was der Athlet zuletzt über sich gesagt hat:**\n" . implode("\n", $keep);
+        $head = \App\Services\Coach\CoachMemory::enabled()
+            ? "**Was sich der Coach über den Athleten gemerkt hat** (Gerüst und Zahlen gehen vor; nur für Titel, Beschreibung und die Wahl unter erlaubten Bausteinen):"
+            : '**Was der Athlet zuletzt über sich gesagt hat:**';
+
+        return "\n\n{$head}\n" . implode("\n", $keep);
     }
 
     /** Ein Satz, wenn die lockeren Läufe zuletzt zu schnell waren — ohne Pace, die steht im Ablauf. */

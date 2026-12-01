@@ -209,6 +209,7 @@ class AIController extends Controller
                     $user->planStartsLater(),
                     $health,
                     $readiness,
+                    \App\Services\Coach\CoachMemory::enabled() ? (\App\Services\Coach\CoachMemory::forPrompts($user, 6) ?: null) : null,
                 );
 
                 if ($recommendation) {

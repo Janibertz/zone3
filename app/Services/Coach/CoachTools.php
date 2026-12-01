@@ -31,6 +31,9 @@ class CoachTools
     /** Die Nachricht des Athleten — für die Prüfung „heute gemeint, anderer Tag getroffen“. */
     public string $question = '';
     private bool $todayWarned = false;
+    /** Für das Gedächtnis: aus welcher Nachricht und über welchen Weg. */
+    public ?int $messageId = null;
+    public string $source = 'chat';
 
     public function __construct(private PlanChange $planChange, private SessionWriter $writer) {}
 
@@ -85,7 +88,17 @@ class CoachTools
                 'hours'    => ['type' => 'integer'],
                 'minutes'  => ['type' => 'integer'],
             ], ['event_id', 'hours', 'minutes']),
-            $fn('remember', 'Eine dauerhafte Tatsache über den Athleten merken (Vorlieben, Verletzungen, feste Termine).', ['fact' => ['type' => 'string']], ['fact']),
+            ...(CoachMemory::enabled() ? [
+                $fn('remember', 'Etwas merken, das der Athlet über sich sagt und das keinen festen Platz in Zone3 hat. Ein Satz in seinen Worten, höchstens 200 Zeichen, eine Sache je Eintrag (zwei Vorlieben = zwei Aufrufe). kind: vorliebe, beschwerde (gilt 14 Tage), lebensumstand, motivation, voruebergehend (bis until, sonst 7 Tage). replaces = ID eines Eintrags aus GEDÄCHTNIS, den dieser ablöst. Die Antwort nennt den gespeicherten Satz.', [
+                    'kind'     => ['type' => 'string', 'enum' => \App\Models\MemoryEntry::WRITABLE_KINDS],
+                    'text'     => ['type' => 'string'],
+                    'until'    => $date + ['description' => 'Letzter Tag (nur voruebergehend/beschwerde, wenn der Athlet einen nennt)'],
+                    'replaces' => ['type' => 'integer', 'description' => 'ID [M…] des abgelösten Eintrags'],
+                ], ['kind', 'text']),
+                $fn('forget', 'Einen Eintrag aus dem Gedächtnis löschen („vergiss das mit …“, Beschwerde vorbei). id = die Zahl aus [M…].', ['id' => ['type' => 'integer']], ['id']),
+            ] : [
+                $fn('remember', 'Eine dauerhafte Tatsache über den Athleten merken (Vorlieben, Verletzungen, feste Termine).', ['fact' => ['type' => 'string']], ['fact']),
+            ]),
             $fn('undo_change', 'Eine frühere Änderung des Coaches zurücknehmen, wenn der Athlet das will. change_id steht im Protokoll; ohne die letzte.', ['change_id' => ['type' => 'integer']]),
         ];
     }
@@ -117,7 +130,8 @@ class CoachTools
                 'plan_change'        => $this->planChange($user, $args, $json),
                 'set_pause'          => $this->setPause($user, $args),
                 'update_race_target' => $this->updateRaceTarget($user, $args),
-                'remember'           => $this->remember($user, (string) ($args['fact'] ?? '')),
+                'remember'           => CoachMemory::enabled() ? $this->rememberEntry($user, $args) : $this->remember($user, (string) ($args['fact'] ?? '')),
+                'forget'             => $this->forget($user, (int) ($args['id'] ?? 0)),
                 'undo_change'        => $this->undo($user, $args),
                 default              => ['message' => 'Unbekanntes Werkzeug.', 'action' => null],
             };
@@ -329,6 +343,71 @@ class CoachTools
         $profile->rememberNote($fact);
 
         return ['message' => 'Gemerkt.', 'action' => ['type' => 'memory', 'label' => 'Gemerkt: ' . mb_substr($fact, 0, 80)]];
+    }
+
+    /**
+     * Stufe 3: ein Eintrag mit Art. Was einen festen Platz hat (Pause,
+     * Zielzeit, eine Einheit), lehnt das Werkzeug ab und nennt den richtigen
+     * Weg — eine Notiz wirkt nicht auf den Plan (Weisheitszahn-OP).
+     */
+    private function rememberEntry(User $user, array $args): array
+    {
+        $text = trim((string) ($args['text'] ?? $args['fact'] ?? ''));
+        $kind = (string) ($args['kind'] ?? 'vorliebe');
+
+        if ($misplaced = self::misplaced($text)) {
+            return ['message' => "Nicht gemerkt: {$misplaced}", 'action' => null];
+        }
+
+        $result = CoachMemory::remember(
+            $user,
+            in_array($kind, \App\Models\MemoryEntry::WRITABLE_KINDS, true) ? $kind : 'vorliebe',
+            $text,
+            $this->source,
+            isset($args['until']) ? (string) $args['until'] : null,
+            ! empty($args['replaces']) ? (int) $args['replaces'] : null,
+            $this->messageId,
+        );
+
+        if (! $result['ok']) {
+            return ['message' => 'Nicht gemerkt: ' . $result['error'], 'action' => null];
+        }
+
+        $entry = $result['entry'];
+        $until = $entry->valid_until ? ' (gilt bis ' . $this->writer->dayLabel($entry->valid_until->toDateString()) . ')' : '';
+        $what  = $result['refreshed'] ? 'Stand schon im Gedächtnis, aufgefrischt' : ($result['replaced'] ? "Gemerkt, ersetzt [M{$result['replaced']->id}]" : 'Gemerkt');
+
+        return [
+            'message' => "{$what}: [M{$entry->id}] {$entry->label()}{$until}: „{$entry->text}“. Bestätige dem Athleten genau diesen Satz.",
+            'action'  => ['type' => 'memory', 'memory_id' => $entry->id, 'label' => 'Gemerkt: ' . $entry->text],
+        ];
+    }
+
+    private function forget(User $user, int $id): array
+    {
+        if (! CoachMemory::enabled()) {
+            return ['message' => 'Unbekanntes Werkzeug.', 'action' => null];
+        }
+        $entry = CoachMemory::forget($user, $id);
+        if (! $entry) {
+            return ['message' => "Eintrag {$id} gibt es nicht — IDs stehen im GEDÄCHTNIS. Nichts gelöscht.", 'action' => null];
+        }
+
+        return ['message' => "Gelöscht: [M{$id}] „{$entry->text}“.", 'action' => ['type' => 'memory_forgotten', 'label' => 'Vergessen: ' . $entry->text]];
+    }
+
+    /** Hat der Satz einen festen Platz? Dann der Hinweis auf das richtige Werkzeug. */
+    public static function misplaced(string $text): ?string
+    {
+        $t = mb_strtolower($text);
+        if (preg_match('/\b(krank|erkältet|grippe|corona|covid|op\b|operation|operiert|pausier|laufpause|trainingspause)/u', $t)) {
+            return 'Krankheit, OP oder Pause gehört in set_pause (bis zum letzten Pausentag), nicht ins Gedächtnis.';
+        }
+        if (preg_match('/\bzielzeit\b/u', $t)) {
+            return 'Eine Zielzeit gehört zum Rennen: update_race_target.';
+        }
+
+        return null;
     }
 
     private function undo(User $user, array $args): array

@@ -12,6 +12,13 @@ class RunnerProfile extends Model
 {
     use HasFactory;
 
+    /**
+     * Was der Athlet dem Coach erzählt hat, geht nie ans Frontend — auch
+     * nicht über `user.runner_profile` auf der Admin-Seite (Stufe 3: Admin
+     * und Diagnose sehen nur die Anzahl).
+     */
+    protected $hidden = ['coach_notes'];
+
     protected $fillable = [
         'user_id',
         'threshold_heart_rate',

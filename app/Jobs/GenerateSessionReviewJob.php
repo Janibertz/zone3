@@ -517,6 +517,14 @@ class GenerateSessionReviewJob implements ShouldQueue
             }
         }
 
+        // Stufe 3: was der Coach sich gemerkt hat (Beschwerden zuerst) —
+        // nur aufgreifen, wenn es zu dieser Einheit passt, nie aufzählen.
+        if (\App\Services\Coach\CoachMemory::enabled()
+            && ($memory = \App\Services\Coach\CoachMemory::promptLines($user, 5))) {
+            $lines[] = 'Was du dir über den Athleten gemerkt hast (nur aufgreifen, wenn es zu dieser Einheit passt; eine abgelaufene Beschwerde nicht als aktuell behandeln): '
+                . implode(' · ', array_map(fn ($l) => ltrim($l, '- '), $memory));
+        }
+
         $recent = $recentRaw
             ->map(fn ($c) => '„' . mb_strimwidth(preg_replace('/\s+/', ' ', $c), 0, 140, '…') . '"')
             ->all();

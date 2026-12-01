@@ -162,6 +162,7 @@ async function fetchMessages() {
     try {
         const res = await axios.get(route('coach.messages'));
         messages.value = res.data.messages ?? [];
+        memoryEnabled.value = !!res.data.memory;
     } catch {
         // leer lassen
     } finally {
@@ -375,6 +376,30 @@ async function undoChange(action) {
     }
 }
 
+/* ── Gedächtnis (Stufe 3): „Gemerkt: …“ mit Vergessen ─────────────────── */
+const memoryEnabled = ref(false);
+const forgetting = ref(null);
+const canForget = (a) => a.type === 'memory' && a.memory_id && !a.forgotten;
+
+async function forgetMemory(action) {
+    if (forgetting.value) return;
+    forgetting.value = action.memory_id;
+    try {
+        await axios.delete(route('more.memory.destroy', action.memory_id), { headers: { Accept: 'application/json' } });
+    } catch {
+        // schon weg (404) heißt auch vergessen
+    } finally {
+        action.forgotten = true;
+        forgetting.value = null;
+    }
+}
+
+function openMemory() {
+    sheet.value = null;
+    close();
+    router.visit(route('more.memory'));
+}
+
 async function decideProposal(action, decision) {
     if (deciding.value) return;
     deciding.value = action.recommendation_id;
@@ -403,6 +428,7 @@ const changeIcons = {
     plan_change: 'M3 8.5 6.5 12 13 4.5',
     plan_undone: 'M6 3 3 6l3 3M3 6h6.5a3.5 3.5 0 0 1 0 7H7',
     memory:            'M8 2.5a3.5 3.5 0 0 0-2 6.37V11h4V8.87A3.5 3.5 0 0 0 8 2.5ZM6.5 13.5h3',
+    memory_forgotten:  'M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5',
     session_created:   'M8 3v10M3 8h10',
     session_moved:     'M5.5 4.5 3 7l2.5 2.5M3 7h8M10.5 11.5 13 9l-2.5-2.5M13 9H5',
     session_deleted:   'M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5',
@@ -705,7 +731,10 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             <p v-else-if="r.kind === 'change'" class="mx-6 mt-2.5 flex items-start justify-center gap-1.5 text-center text-[11px] leading-4 text-ink-3">
                                 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 shrink-0" aria-hidden="true"><path :d="changeIcons[r.a.type] ?? editIcon" /></svg>
                                 <span>
-                                    <b class="font-semibold text-ink-2" :class="r.a.undone ? 'line-through' : ''">{{ r.a.label }}</b>
+                                    <b class="font-semibold text-ink-2" :class="r.a.undone || r.a.forgotten ? 'line-through' : ''">{{ r.a.label }}</b>
+                                    <template v-if="canForget(r.a)"> · <button type="button" class="font-semibold text-accent-ink transition active:opacity-60 disabled:opacity-40"
+                                        :disabled="forgetting === r.a.memory_id" @click="forgetMemory(r.a)">Vergessen</button></template>
+                                    <template v-else-if="r.a.type === 'memory' && r.a.forgotten"> · Vergessen</template>
                                     <template v-if="canUndo(r.a)"> · <button type="button" class="font-semibold text-accent-ink transition active:opacity-60 disabled:opacity-40"
                                         :disabled="undoing === r.a.change_id" @click="undoChange(r.a)">Rückgängig</button></template>
                                     <template v-else-if="r.a.undo && r.a.undone"> · Rückgängig gemacht</template>
@@ -814,7 +843,11 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             <button class="block w-full px-4 py-3 text-left text-[17px] text-danger active:bg-surface-2 sm:text-[15px]" @click="confirming = 'messages'">
                                 Gesprächsverlauf löschen
                             </button>
-                            <button class="block w-full border-t-[0.5px] border-line px-4 py-3 text-left text-[17px] text-danger active:bg-surface-2 sm:text-[15px]" @click="confirming = 'notes'">
+                            <button v-if="memoryEnabled" class="block w-full border-t-[0.5px] border-line px-4 py-3 text-left text-[17px] text-accent active:bg-surface-2 sm:text-[15px]" @click="openMemory">
+                                Was {{ coachName }} sich merkt
+                                <span class="mt-0.5 block text-[13px] text-ink-3">Ansehen, ändern, vergessen</span>
+                            </button>
+                            <button v-else class="block w-full border-t-[0.5px] border-line px-4 py-3 text-left text-[17px] text-danger active:bg-surface-2 sm:text-[15px]" @click="confirming = 'notes'">
                                 Gemerktes löschen
                                 <span class="mt-0.5 block text-[13px] text-ink-3">Was {{ coachName }} über dich weiß</span>
                             </button>

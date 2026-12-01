@@ -85,10 +85,18 @@ class CreateTestDevUser extends Command
             ]);
         }
 
+        // Gedächtnis (Stufe 3): zwei erfundene Einträge, einer davon mit
+        // „Gemerkt: …“ unter der Coach-Nachricht.
+        \App\Models\MemoryEntry::where('user_id', $user->id)->delete();
+        $early = \App\Models\MemoryEntry::create(['user_id' => $user->id, 'kind' => 'vorliebe', 'text' => 'Läuft ungern vor 7 Uhr', 'source' => 'chat']);
+        \App\Models\MemoryEntry::create(['user_id' => $user->id, 'kind' => 'beschwerde', 'text' => 'Knie zwickt bei langen Läufen bergab',
+            'source' => 'chat', 'valid_until' => CarbonImmutable::today()->addDays(10)]);
+
         CoachMessage::create([
             'user_id' => $user->id,
             'role'    => 'assistant',
             'content' => 'Willkommen im Testkonto. Diese Nachricht hat kein Modell geschrieben.',
+            'actions' => [['type' => 'memory', 'memory_id' => $early->id, 'label' => 'Gemerkt: Läuft ungern vor 7 Uhr']],
         ]);
 
         $this->info('Testkonto bereit: '.self::EMAIL);

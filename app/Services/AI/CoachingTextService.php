@@ -42,7 +42,7 @@ class CoachingTextService
         return "Wetter heute am Trainingsort: {$line}.{$hint}\n";
     }
 
-    public function generateTodayRecommendation(?array $runnerProfile, ?array $yesterdayActivity, ?array $wellbeingEntry, ?array $goal, array $progress, array $upcomingEvents = [], ?array $todayAvailability = null, ?array $weather = null, ?array $returnToRun = null, ?array $planStart = null, ?array $health = null, ?array $readiness = null): ?array
+    public function generateTodayRecommendation(?array $runnerProfile, ?array $yesterdayActivity, ?array $wellbeingEntry, ?array $goal, array $progress, array $upcomingEvents = [], ?array $todayAvailability = null, ?array $weather = null, ?array $returnToRun = null, ?array $planStart = null, ?array $health = null, ?array $readiness = null, ?string $memory = null): ?array
     {
         $profileText = $runnerProfile ? "Runner Profile:\n- LTHR: {$runnerProfile['threshold_heart_rate']} bpm\n- Max HR: {$runnerProfile['max_heart_rate']} bpm\n" : "Kein Runner Profile vorhanden.\n";
         // Die Tempi aus dem VDOT, wie im Plan. Vorher stand hier nur die
@@ -149,6 +149,12 @@ class CoachingTextService
             ? "PLANSTART: Der Trainingsplan für {$planStart['race']} beginnt am {$planStart['date']} (in {$planStart['days']} Tagen). Bis dahin die Form halten: überwiegend locker, Umfang nicht steigern, nichts, was den Start gefährdet. Eine kurze lebhafte Einheit ist in Ordnung, wenn die Tagesform es hergibt.\n"
             : '';
 
+        // Stufe 3: was sich der Coach gemerkt hat (Beschwerden zuerst). Es
+        // färbt die Wahl, die Zahlen oben und die Regeln gehen vor.
+        $memoryText = $memory
+            ? "Was du dir über den Athleten gemerkt hast (Vorlieben, Beschwerden, Umstände — berücksichtige es bei der Wahl; Messwerte, Wettkämpfe und Regeln oben gehen vor):\n{$memory}\n"
+            : '';
+
         $prompt = <<<PROMPT
 Du bist ein präziser Lauf-Coach. Erstelle eine Trainingsempfehlung für heute als JSON-Objekt.
 
@@ -161,7 +167,7 @@ Du bist ein präziser Lauf-Coach. Erstelle eine Trainingsempfehlung für heute a
 {$availabilityText}
 {$returnToRunText}
 {$planStartText}
-{$weatherText}
+{$memoryText}{$weatherText}
 Antworte NUR mit einem JSON-Objekt (kein Markdown, kein Text davor/danach):
 {
   "type": "easy_run|tempo_run|interval|long_run|progressive_run|test_run|rest",

@@ -740,6 +740,12 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/mehr', \App\Http\Controllers\MoreController::class)->name('more');
     Route::get('/mehr/geraete', [\App\Http\Controllers\MoreController::class, 'devices'])->name('more.devices');
     Route::get('/mehr/einladen', [\App\Http\Controllers\MoreController::class, 'invite'])->name('more.invite');
+    // Gedächtnis des Coaches (Stufe 3): sehen, schreiben, ändern, löschen.
+    Route::get('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'index'])->name('more.memory');
+    Route::post('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'store'])->name('more.memory.store');
+    Route::patch('/mehr/gedaechtnis/{entry}', [\App\Http\Controllers\CoachMemoryController::class, 'update'])->name('more.memory.update');
+    Route::delete('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'destroyAll'])->name('more.memory.destroy-all');
+    Route::delete('/mehr/gedaechtnis/{entry}', [\App\Http\Controllers\CoachMemoryController::class, 'destroy'])->name('more.memory.destroy');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('/profile/avatar', [ProfileController::class, 'updateAvatar'])->name('profile.avatar');

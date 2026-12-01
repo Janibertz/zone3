@@ -133,6 +133,8 @@ class AdminUserController extends Controller
             // Neuberechnungen es gab und warum, was im aktiven Plan steht,
             // und welche Einheiten ohne Plan dastehen.
             'planDiagnostics'  => app(\App\Services\SystemHealth::class)->forUser($user),
+            // Gedächtnis des Coaches: nur die Anzahl, nie die Texte (Jan, 30.11.2026).
+            'memoryCounts'     => \App\Services\Coach\CoachMemory::counts($user),
         ]);
     }
 

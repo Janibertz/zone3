@@ -307,6 +307,16 @@ class TelegramWebhookController extends Controller
             return;
         }
 
+        if ($user && preg_match('/^cmf:(\d+)$/', (string) ($callback['data'] ?? ''), $cmf)) {
+            // Nur eigene Einträge; weg ist weg, auch wenn er schon gelöscht war.
+            \App\Services\Coach\CoachMemory::forget($user, (int) $cmf[1]);
+            $this->telegram->answerCallback((string) ($callback['id'] ?? ''), 'Vergessen.');
+            $this->telegram->clearButtons($chatId, $messageId);
+            $this->telegram->sendMessage($chatId, 'Vergessen. Alles, was ich mir merke, steht in der App unter Mehr → Was der Coach sich merkt.');
+
+            return;
+        }
+
         if (! $user || ! preg_match('/^rec:(accept|reject):(\d+)$/', (string) ($callback['data'] ?? ''), $m)) {
             $this->telegram->answerCallback((string) ($callback['id'] ?? ''));
 
