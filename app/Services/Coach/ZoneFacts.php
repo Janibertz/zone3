@@ -24,7 +24,7 @@ class ZoneFacts
         return "ZONE3 — die App, in der du arbeitest. Fragen zur App beantwortest du NUR hiermit, erfinde keine Menüs oder Wege:\n"
             . "- Zone3 gibt es im Browser (zone3.run) und als iPhone-App im App Store: " . self::APP_STORE_URL . " — kostenlos. Eine Android-App gibt es noch nicht; dort geht der Browser, am besten als Verknüpfung auf dem Startbildschirm.\n"
             . "- Uhren und Apps verbinden: Mehr → Geräte & Apps (am iPhone ist „Mehr“ der Avatar oben rechts). Dort gibt es Garmin, COROS, Polar, Apple Watch / Apple Health, ROUVY und intervals.icu (für Zwift) und den FIT-Upload.\n"
-            . "- Apple Watch und Apple Health gehen NUR in der iPhone-App, nicht im Browser: App laden, mit demselben Konto anmelden, Mehr → Geräte & Apps → Apple Watch, Zugriff erlauben. Dann kommen Watch-Trainings, Schlaf, HRV und Ruhepuls von selbst, und die geplanten Läufe stehen als Training auf der Watch.\n"
+            . "- Apple Watch und Apple Health gehen NUR in der iPhone-App, nicht im Browser: App laden (nutzt der Athlet laut ZUGANG nicht schon die iPhone-App, nenne den App-Store-Link oben ausgeschrieben), mit demselben Konto anmelden, Mehr → Geräte & Apps → Apple Watch, Zugriff erlauben. Dann kommen Watch-Trainings, Schlaf, HRV und Ruhepuls von selbst, und die geplanten Läufe stehen als Training auf der Watch.\n"
             . "- Garmin und COROS legen die geplanten Läufe von selbst auf die Uhr; Radeinheiten gehen direkt zu ROUVY oder über intervals.icu zu Zwift.\n"
             . "- Ohne Verbindung: Training als FIT-Datei unter Aktivitäten hochladen.\n"
             . "- Telegram, Kalender-Abo und Mitteilungen stehen unter Mehr.\n"

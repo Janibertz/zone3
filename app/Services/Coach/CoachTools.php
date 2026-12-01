@@ -89,7 +89,7 @@ class CoachTools
                 'minutes'  => ['type' => 'integer'],
             ], ['event_id', 'hours', 'minutes']),
             ...(CoachMemory::enabled() ? [
-                $fn('remember', 'Etwas merken, das der Athlet über sich sagt und das keinen festen Platz in Zone3 hat. Ein Satz in seinen Worten, höchstens 200 Zeichen. kind: vorliebe, beschwerde (gilt 14 Tage), lebensumstand, motivation, voruebergehend (bis until, sonst 7 Tage). replaces = ID eines Eintrags aus GEDÄCHTNIS, den dieser ablöst. Die Antwort nennt den gespeicherten Satz.', [
+                $fn('remember', 'Etwas merken, das der Athlet über sich sagt und das keinen festen Platz in Zone3 hat. Ein Satz in seinen Worten, höchstens 200 Zeichen, eine Sache je Eintrag (zwei Vorlieben = zwei Aufrufe). kind: vorliebe, beschwerde (gilt 14 Tage), lebensumstand, motivation, voruebergehend (bis until, sonst 7 Tage). replaces = ID eines Eintrags aus GEDÄCHTNIS, den dieser ablöst. Die Antwort nennt den gespeicherten Satz.', [
                     'kind'     => ['type' => 'string', 'enum' => \App\Models\MemoryEntry::WRITABLE_KINDS],
                     'text'     => ['type' => 'string'],
                     'until'    => $date + ['description' => 'Letzter Tag (nur voruebergehend/beschwerde, wenn der Athlet einen nennt)'],
