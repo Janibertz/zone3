@@ -31,6 +31,15 @@ class WorkoutExecution
     /** Punkte je Sekunde/km neben dem Bereich. */
     public const POINTS_PER_SECOND = 8;
 
+    /**
+     * Belastungsblöcke dürfen so viel schneller sein als der Bereich, ohne
+     * dass es kostet; was darüber liegt, kostet halb so viel wie zu langsam
+     * (Jan, 01.12.2026, nach Sörens Fahrtspiel: 3:36 statt 3:52–3:57).
+     */
+    public const FAST_SLACK_SECONDS = 10;
+
+    public const FAST_FACTOR = 0.5;
+
     /** Lockere Teile dürfen so viel schneller sein, ohne dass es kostet. */
     public const EASY_SLACK_SECONDS = 10;
 
@@ -389,7 +398,14 @@ class WorkoutExecution
             }
         }
 
-        $paceScore = $range && $pace !== null ? max(0, 100 - self::POINTS_PER_SECOND * abs($off)) : 100;
+        // Sekunden, die etwas kosten: zu langsam voll; zu schnell bei einem
+        // Belastungsblock erst nach FAST_SLACK_SECONDS und nur halb.
+        $penalty = match (true) {
+            $off >= 0         => $off,
+            $kind === 'work'  => max(0, -$off - self::FAST_SLACK_SECONDS) * self::FAST_FACTOR,
+            default           => -$off,
+        };
+        $paceScore = $range && $pace !== null ? max(0, 100 - self::POINTS_PER_SECOND * $penalty) : 100;
         $score     = (int) round($paceScore * min(1, max(0, $completion)));
 
         $easyScore = null;
@@ -400,7 +416,8 @@ class WorkoutExecution
 
         $status = match (true) {
             $completion < 0.9            => 'short',
-            $off <= -1                   => 'fast',
+            $off <= -1 && $penalty > 0   => 'fast',
+            $off <= -1                   => 'quick',
             $off >= 1                    => 'slow',
             default                      => 'ok',
         };
@@ -412,6 +429,7 @@ class WorkoutExecution
             'easy_score'     => $easyScore,
             'status'         => $status,
             'off'            => (int) round($off),
+            'penalty'        => $penalty,
             'weight'         => max(0.5, $planMin),
             'planned_min'    => $open ? 10 : max(0.5, $planMin),
             'planned_zone'   => $planZone,
@@ -488,7 +506,7 @@ class WorkoutExecution
         // Die größte Abweichung, wenn es eine gibt.
         $worst = null;
         foreach ($blocks as $i => $b) {
-            if (abs($b['off']) >= 3 && (! $worst || abs($b['off']) > abs($worst[1]['off']))) {
+            if (abs($b['off']) >= 3 && $b['penalty'] > 0 && (! $worst || $b['penalty'] > $worst[1]['penalty'])) {
                 $worst = [$i + 1, $b];
             }
         }

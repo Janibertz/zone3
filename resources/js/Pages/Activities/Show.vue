@@ -73,7 +73,7 @@ function linkSession() {
 // ── Soll und Ist ─────────────────────────────────────────────────
 const showHow = ref(false);
 const ZONE_BAR_BG = { 1: 'bg-ink-3', 2: 'bg-success', 3: 'bg-accent', 4: 'bg-warn', 5: 'bg-danger' };
-const BLOCK_STATUS = { ok: 'im Bereich', fast: 'zu schnell', slow: 'zu langsam', short: 'zu kurz' };
+const BLOCK_STATUS = { ok: 'im Bereich', quick: 'etwas schneller', fast: 'zu schnell', slow: 'zu langsam', short: 'zu kurz' };
 const scoreTone = (n) => (n >= 80 ? 'text-success-ink' : n >= 60 ? 'text-warn-ink' : 'text-danger-ink');
 
 // ── Kraft ────────────────────────────────────────────────────────

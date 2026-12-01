@@ -381,4 +381,84 @@ class CorosActivityImportTest extends TestCase
         $this->assertSame(1 + CorosActivityImporter::FIT_RETRIES, $fetches);
         $this->assertSame(1, Activity::where('coros_label_id', 400000000000000012)->count());
     }
+
+    /** Eine Antwort von querySportRecords, je Aufruf frei waehlbar. */
+    private function fakeList(string &$text, array &$calls = []): void
+    {
+        Http::fake([
+            'mcpeu.coros.com/mcp' => function (Request $request) use (&$text, &$calls) {
+                $calls[] = [$request['params']['name'], (array) ($request['params']['arguments'] ?? [])];
+
+                return Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [['type' => 'text', 'text' => $request['params']['name'] === 'querySportRecords' ? $text : '']]]]);
+            },
+        ]);
+    }
+
+    /** Zwei Stunden vor dem Lauf aus der Liste, damit der Import sie nicht als dieselbe Einheit sieht. */
+    private function storedCorosRun(int $label, string $source = 'coros'): Activity
+    {
+        return Activity::create([
+            'user_id' => $this->user->id, 'source' => $source, 'coros_label_id' => $label,
+            'name' => 'Lauf', 'type' => 'Run', 'distance' => 6000, 'moving_time' => 1800, 'elapsed_time' => 1800,
+            'average_speed' => 3.333, 'start_date' => Carbon::createFromTimestampUTC($this->start() - 7200),
+        ]);
+    }
+
+    public function test_a_run_deleted_in_coros_is_deleted_here_with_its_session_restored(): void
+    {
+        $gone    = $this->storedCorosRun(400000000000000021);
+        $session = \App\Models\TrainingSession::create([
+            'user_id' => $this->user->id, 'planned_date' => '2026-11-06', 'type' => 'easy_run', 'title' => 'Locker',
+            'status' => 'completed', 'intensity' => 'low', 'activity_id' => $gone->id, 'distance_km' => 6.0, 'duration_min' => 30,
+            'planned_snapshot' => ['distance_km' => 7.0, 'duration_min' => 40],
+        ]);
+        $kept = $this->storedCorosRun(400000000000000001);
+
+        $text  = $this->list();
+        $calls = [];
+        $this->fakeList($text, $calls);
+        $result = app(CorosActivityImporter::class)->sync($this->user);
+
+        $this->assertSame(1, $result['deleted']);
+        $this->assertNull(Activity::find($gone->id));
+        $this->assertNotNull(Activity::find($kept->id));
+        $this->assertSame('planned', $session->fresh()->status);
+        $this->assertSame(CorosActivityImporter::LIST_LIMIT, $calls[0][1]['limit'], 'Ohne limit liefert COROS nur 20 Eintraege.');
+    }
+
+    public function test_an_empty_list_only_deletes_when_coros_says_so(): void
+    {
+        $run   = $this->storedCorosRun(400000000000000021);
+        $text  = 'Etwas ging schief.';
+        $this->fakeList($text);
+
+        app(CorosActivityImporter::class)->sync($this->user);
+        $this->assertNotNull(Activity::find($run->id), 'Ein Text ohne Eintraege ist keine leere Liste.');
+
+        $text = '"No sport records found from 2026-11-04 to 2026-11-06."';
+        app(CorosActivityImporter::class)->sync($this->user->fresh());
+        $this->assertNull(Activity::find($run->id));
+    }
+
+    public function test_a_list_that_does_not_add_up_deletes_nothing(): void
+    {
+        $run  = $this->storedCorosRun(400000000000000021);
+        // Kopf sagt drei, gelesen werden zwei: lieber nichts loeschen.
+        $text = str_replace('(2 records)', '(3 records)', $this->list());
+        $this->fakeList($text);
+
+        $this->assertSame(0, app(CorosActivityImporter::class)->sync($this->user)['deleted']);
+        $this->assertNotNull(Activity::find($run->id));
+    }
+
+    public function test_a_run_another_source_created_only_loses_its_coros_id(): void
+    {
+        $run  = $this->storedCorosRun(400000000000000021, 'garmin');
+        $text = $this->list();
+        $this->fakeList($text);
+
+        app(CorosActivityImporter::class)->sync($this->user);
+
+        $this->assertNull($run->fresh()->coros_label_id);
+    }
 }

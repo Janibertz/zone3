@@ -61,6 +61,12 @@ class CorosActivityImporter
      */
     public const FIT_RETRIES = 3;
 
+    /** So viele Eintraege fragt ein Abruf hoechstens ab (COROS-Vorgabe waeren 20). */
+    public const LIST_LIMIT = 200;
+
+    /** Hoechstens so viele Loeschungen je Abruf — eine Notbremse, falls die Liste spinnt. */
+    public const MAX_DELETE_PER_RUN = 3;
+
     /** Hoechstens so viele Auffrischungen je Abruf (jede kostet eine FIT-Datei). */
     public const MAX_REFRESH_PER_RUN = 5;
 
@@ -93,9 +99,13 @@ class CorosActivityImporter
         $text = $this->client->callTool($connection, 'querySportRecords', [
             'startDate' => now()->subDays($days - 1)->format('Ymd'),
             'endDate'   => now()->format('Ymd'),
+            // Ohne Angabe liefert COROS hoechstens 20 Eintraege — der
+            // Rueckblick ueber sechs Wochen verlor so stillschweigend die aelteren.
+            'limit'     => self::LIST_LIMIT,
         ]);
 
         $records = $this->parser->records($text);
+        $outcomesDeleted = $this->removeDeleted($user, $text, $records, $days);
 
         $stored = Activity::where('user_id', $user->id)
             ->whereIn('coros_label_id', array_column($records, 'label_id'))
@@ -110,7 +120,7 @@ class CorosActivityImporter
         usort($new, fn ($a, $b) => ($b['start'] ?? 0) <=> ($a['start'] ?? 0));
         $batch = array_slice($new, 0, self::MAX_NEW_PER_RUN);
 
-        $outcomes = ['imported' => 0, 'attached' => 0, 'without_fit' => 0, 'in_progress' => 0, 'refreshed' => 0, 'pending' => count($new) - count($batch)];
+        $outcomes = ['imported' => 0, 'attached' => 0, 'without_fit' => 0, 'in_progress' => 0, 'refreshed' => 0, 'deleted' => $outcomesDeleted, 'pending' => count($new) - count($batch)];
 
         if ($batch !== [] && ! $connection->device_name) {
             try {
@@ -283,6 +293,55 @@ class CorosActivityImporter
         ]);
 
         return true;
+    }
+
+    /**
+     * In COROS geloescht, also hier auch (Jan, 01.12.2026). Geloescht wird nur,
+     * was COROS angelegt hat, im abgefragten Zeitraum liegt und in einer
+     * Liste fehlt, der man trauen kann: Kopfzeile da, nicht am Limit
+     * abgeschnitten, und eine leere Liste nur mit COROS' eigenem „No sport
+     * records found“. Ein Parserfehler darf nie Laeufe loeschen. Hat eine
+     * andere Quelle die Zeile angelegt, geht nur COROS' Kennung.
+     */
+    private function removeDeleted(User $user, string $text, array $records, int $days): int
+    {
+        $empty   = (bool) preg_match('/No sport records found/i', $text);
+        $trusted = ($records !== [] && count($records) < self::LIST_LIMIT
+                && preg_match('/Sport Records/i', $text)
+                && (! preg_match('/\((\d+)\s+records?\)/i', $text, $m) || (int) $m[1] === count($records)))
+            || ($records === [] && $empty);
+        if (! $trusted) {
+            return 0;
+        }
+
+        // Der erste Tag des Zeitraums bleibt aussen vor: ob COROS ihn nach
+        // Berliner Zeit oder UTC abgrenzt, ist nicht dokumentiert, und ein Lauf
+        // um 0:30 fehlte sonst womoeglich nur scheinbar.
+        $from   = now()->subDays($days - 2)->startOfDay();
+        $listed = array_column($records, 'label_id');
+        $gone   = Activity::where('user_id', $user->id)
+            ->whereNotNull('coros_label_id')
+            ->where('start_date', '>=', $from)
+            ->get()
+            ->reject(fn (Activity $a) => in_array((int) $a->coros_label_id, $listed, true));
+
+        if ($gone->count() > self::MAX_DELETE_PER_RUN) {
+            Log::warning('COROS: zu viele Aktivitaeten fehlen in der Liste, nichts geloescht', ['user_id' => $user->id, 'missing' => $gone->count()]);
+
+            return 0;
+        }
+
+        foreach ($gone as $activity) {
+            if ($activity->source !== Activity::SOURCE_COROS) {
+                $activity->update(['coros_label_id' => null]);
+                continue;
+            }
+
+            $this->deletion->delete($activity);
+            Log::info('COROS-Aktivitaet in COROS geloescht, hier auch', ['user_id' => $user->id, 'coros_label_id' => $activity->coros_label_id, 'activity_id' => $activity->id]);
+        }
+
+        return $gone->count();
     }
 
     /**

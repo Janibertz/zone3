@@ -82,16 +82,36 @@ class WorkoutExecutionTest extends TestCase
         $this->assertSame(172, $out['blocks'][0]['hr']);
     }
 
-    public function test_a_block_too_fast_costs_points_and_is_named(): void
+    public function test_a_block_a_little_too_fast_costs_nothing(): void
     {
         $user = User::factory()->onboarded()->create();
-        // Block 3 in 3:53 — 7 s schneller als der Bereich.
+        // Block 3 in 3:53 — 7 s schneller als der Bereich, innerhalb der 10 s.
         $out = app(WorkoutExecution::class)->compare($this->steps(), $this->activity($user, $this->intervalLaps(233)));
+
+        $this->assertSame(100, $out['blocks'][2]['score']);
+        $this->assertSame('quick', $out['blocks'][2]['status']);
+        $this->assertSame('Alle drei Blöcke geschafft.', $out['sentence']);
+    }
+
+    public function test_a_block_much_too_fast_costs_half_and_is_named(): void
+    {
+        $user = User::factory()->onboarded()->create();
+        // Block 3 in 3:36 — 24 s schneller: 14 s über der Toleranz, halb gezählt = 7 s × 8.
+        $out = app(WorkoutExecution::class)->compare($this->steps(), $this->activity($user, $this->intervalLaps(216)));
 
         $this->assertSame(44, $out['blocks'][2]['score']);
         $this->assertSame('fast', $out['blocks'][2]['status']);
-        $this->assertSame('Zwei von drei Blöcken geschafft. Block 3 war im Schnitt 7 s zu schnell.', $out['sentence']);
-        $this->assertLessThan(100, $out['score']);
+        $this->assertSame('Zwei von drei Blöcken geschafft. Block 3 war im Schnitt 24 s zu schnell.', $out['sentence']);
+    }
+
+    public function test_too_slow_still_costs_full(): void
+    {
+        $user = User::factory()->onboarded()->create();
+        // Block 3 in 4:17 — 7 s langsamer: 100 − 56.
+        $out = app(WorkoutExecution::class)->compare($this->steps(), $this->activity($user, $this->intervalLaps(257)));
+
+        $this->assertSame(44, $out['blocks'][2]['score']);
+        $this->assertSame('slow', $out['blocks'][2]['status']);
     }
 
     public function test_laps_that_do_not_match_the_plan_give_no_comparison(): void
@@ -250,7 +270,7 @@ class WorkoutExecutionTest extends TestCase
         $this->assertNotNull($out);
         $this->assertSame('stream', $out['method']);
         $this->assertCount(3, $out['blocks']);
-        $this->assertSame('fast', $out['blocks'][0]['status']);
+        $this->assertSame('quick', $out['blocks'][0]['status']);
         $this->assertEqualsWithDelta(233, $this->secs($out['blocks'][0]['actual']), 2);
         $this->assertCount(7, $out['windows']);
         $this->assertSame(0, $out['windows'][0]['from']);
