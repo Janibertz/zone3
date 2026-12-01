@@ -32,8 +32,7 @@ class AdminMoreController extends Controller
         $topSource = User::whereNotNull('signup_source')->where('created_at', '>=', now()->subDays(30))
             ->selectRaw('signup_source, COUNT(*) as n')->groupBy('signup_source')->orderByDesc('n')->value('signup_source');
 
-        $exercises = StrengthExercise::count();
-        $noVideo   = StrengthExercise::where('active', true)->whereNull('youtube_id')->count();
+        $exercises = StrengthExercise::where('active', true)->count();
         $custom    = collect(OnboardingTexts::forAdmin())->where('custom', true)->count();
         $drafts    = Newsletter::whereNull('sent_at')->count();
 
@@ -49,7 +48,7 @@ class AdminMoreController extends Controller
                 'invitations' => "{$open} offen · {$referrals} Freunde-Links",
                 'sources'     => $topSource ? "{$topSource} vorn" : 'noch keine',
                 'coaches'     => (string) Coach::count(),
-                'exercises'   => $exercises . ($noVideo ? " · {$noVideo} ohne Video" : ''),
+                'exercises'   => "{$exercises} aktiv",
                 'workouts'    => (string) Workout::where('is_public', true)->count(),
                 'onboarding'  => $custom === 0 ? 'Vorgabe' : ($custom === 1 ? '1 geändert' : "{$custom} geändert"),
                 'push'        => 'an alle, Gruppe oder einen',

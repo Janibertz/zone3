@@ -8,13 +8,12 @@ use App\Models\User;
 use App\Services\Strength\StrengthCatalog;
 use App\Services\TrainingPlanValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
- * Kraft-Katalog (05.11.2026): das Modell wählt Übungen aus dem Katalog,
- * statt Namen zu erfinden; Bild, Ausführung und Quelle kommen dazu.
+ * Kraft-Katalog (05.11.2026, seit 01.12.2026 aus RepDB): das Modell wählt
+ * Übungen aus dem Katalog, statt Namen zu erfinden; Bilder, Ausführung und
+ * Muskeln kommen beim Anzeigen dazu.
  */
 class StrengthCatalogTest extends TestCase
 {
@@ -28,13 +27,34 @@ class StrengthCatalogTest extends TestCase
         return $c;
     }
 
-    public function test_the_start_catalog_is_seeded_with_images(): void
+    public function test_the_catalog_holds_all_repdb_exercises(): void
     {
-        $this->assertSame(49, StrengthExercise::count());
-        $this->assertSame(37, \App\Models\StrengthExerciseImage::count());
+        $this->assertSame(708 + 6, StrengthExercise::count(), '708 aus RepDB plus sechs alte ohne Gegenstück');
+        $this->assertSame(708, StrengthExercise::whereNotNull('repdb_id')->count());
+        $active = StrengthExercise::where('active', true)->count();
+        $this->assertGreaterThanOrEqual(95, $active);
+        $this->assertLessThanOrEqual(110, $active);
 
+        // Die alten Schlüssel bleiben, Bild und Ausführung kommen von RepDB.
         $squat = StrengthExercise::where('key', 'goblet_squat')->first();
-        $this->assertSame('Bild: philip, CC-BY-SA 4.0, wger.de', $squat->credit());
+        $this->assertSame('goblet-squat', $squat->repdb_id);
+        $this->assertSame('Goblet Squat', $squat->name);
+        $this->assertNotEmpty($squat->steps);
+        $this->assertSame('/images/exercises/goblet-squat-start.webp', $squat->images()['start']);
+        $this->assertSame('/images/exercises/goblet-squat-peak.webp', $squat->images()['end']);
+        $this->assertSame('HIP_RAISE/KETTLEBELL_SWING', StrengthExercise::where('key', 'kettlebell_swing')->first()->aliasFor('garmin'));
+
+        // Ohne Gegenstück: aus, aber noch da (alte Einheiten bleiben lesbar).
+        $this->assertFalse(StrengthExercise::where('key', 'tibialis_raise')->first()->active);
+    }
+
+    public function test_every_image_of_an_exercise_is_in_the_repo(): void
+    {
+        foreach (StrengthExercise::whereNotNull('repdb_id')->get() as $e) {
+            foreach (array_filter($e->images()) as $url) {
+                $this->assertFileExists(public_path(ltrim($url, '/')), $e->key);
+            }
+        }
     }
 
     public function test_available_respects_equipment_and_experience(): void
@@ -110,38 +130,30 @@ class StrengthCatalogTest extends TestCase
         $this->assertSame(['mobilitaet'], StrengthExercise::whereIn('key', array_column($mobility, 'key'))->pluck('group')->unique()->values()->all());
     }
 
-    public function test_present_adds_image_instructions_and_credit(): void
+    public function test_present_adds_images_steps_and_muscles(): void
     {
         $shown = $this->catalog()->present([
             ['key' => 'goblet_squat', 'name' => 'Goblet Squat', 'sets' => 3, 'reps' => '10'],
-            ['key' => 'glute_bridge', 'name' => 'Glute Bridge', 'sets' => 3, 'reps' => '15'],
+            ['key' => 'plank', 'name' => 'Unterarmstütz', 'sets' => 3, 'reps' => '45 s'],
             ['name' => 'Alte freie Übung', 'sets' => 2, 'reps' => '8'],
         ]);
 
-        $this->assertStringContainsString('/exercise-images/', $shown[0]['image_url']);
-        $this->assertSame('Bild: philip, CC-BY-SA 4.0, wger.de', $shown[0]['credit']);
+        $this->assertSame('/images/exercises/goblet-squat-start.webp', $shown[0]['image_url']);
+        $this->assertSame('/images/exercises/goblet-squat-peak.webp', $shown[0]['image_end']);
         $this->assertNotEmpty($shown[0]['instructions']);
+        $this->assertNotEmpty($shown[0]['steps']);
+        $this->assertNotEmpty($shown[0]['tips']);
         $this->assertSame(3, $shown[0]['sets']);
+        $this->assertContains('Oberschenkel vorn', $shown[0]['muscles']['primary']);
+        $this->assertArrayNotHasKey('credit', $shown[0]);
+        $this->assertArrayNotHasKey('easier', $shown[0], 'Alternativen nur mit Athletenkontext');
 
-        $this->assertNull($shown[1]['image_url'], 'ohne Bild keine Bildquelle');
-        $this->assertNull($shown[1]['credit']);
+        // Halteübung: ein Bild, kein Ende.
+        $this->assertSame('/images/exercises/plank-main.webp', $shown[1]['image_url']);
+        $this->assertNull($shown[1]['image_end']);
+        $this->assertTrue($shown[1]['hold']);
 
         $this->assertSame(['name' => 'Alte freie Übung', 'sets' => 2, 'reps' => '8'], $shown[2]);
-    }
-
-    public function test_the_image_route_serves_the_stored_jpeg(): void
-    {
-        $user = User::factory()->create(['onboarding_completed_at' => now()]);
-        $exercise = StrengthExercise::where('key', 'goblet_squat')->first();
-
-        $this->get(route('exercise-images.show', $exercise))->assertRedirect();
-
-        $res = $this->actingAs($user)->get(route('exercise-images.show', $exercise));
-        $res->assertOk()->assertHeader('Content-Type', 'image/jpeg');
-        $this->assertStringStartsWith("\xFF\xD8", $res->getContent());
-
-        $glute = StrengthExercise::where('key', 'glute_bridge')->first();
-        $this->actingAs($user)->get(route('exercise-images.show', $glute))->assertNotFound();
     }
 
     public function test_the_validator_replaces_invented_exercises(): void
@@ -215,41 +227,18 @@ class StrengthCatalogTest extends TestCase
 
         $admin = User::factory()->create(['is_admin' => true]);
         $props = $this->actingAs($admin)->get('/admin/strength-exercises')->assertOk()->viewData('page')['props'];
-        $this->assertCount(49, $props['exercises']);
+        $this->assertCount(714, $props['exercises']);
+        $this->assertSame('/images/exercises/goblet-squat-start.webp', collect($props['exercises'])->firstWhere('key', 'goblet_squat')['images']['start']);
     }
 
-    public function test_admin_creates_an_exercise_with_a_wger_image(): void
+    public function test_admin_can_no_longer_create_exercises_by_hand(): void
     {
-        Cache::forget(\App\Services\Strength\WgerClient::CACHE_KEY);
-        $png = $this->png();
-
-        Http::fake([
-            'wger.de/api/v2/exerciseinfo/*' => Http::response(['next' => null, 'results' => [[
-                'id' => 4242,
-                'category' => ['name' => 'Legs'],
-                'equipment' => [['name' => 'none (bodyweight exercise)']],
-                'translations' => [['language' => 2, 'name' => 'Cossack Squat'], ['language' => 1, 'name' => 'Kosakenkniebeuge']],
-                'images' => [['image' => 'https://wger.de/media/exercise-images/4242/x.png', 'is_main' => true, 'license' => 2, 'license_author' => 'jemand', 'is_ai_generated' => false]],
-            ]]]),
-            'wger.de/media/*' => Http::response($png, 200, ['Content-Type' => 'image/png']),
-        ]);
-
         $admin = User::factory()->create(['is_admin' => true]);
 
-        $search = $this->actingAs($admin)->getJson('/admin/strength-exercises/wger?q=kosak')->assertOk()->json('results');
-        $this->assertSame(4242, $search[0]['id']);
-
-        $this->actingAs($admin)->post('/admin/strength-exercises', [
-            'name' => 'Kosakenkniebeuge', 'instructions' => 'Breit stehen, seitlich tief.',
-            'group' => 'beine', 'equipment' => ['bodyweight'], 'level' => 'intermediate',
-            'default_sets' => 3, 'default_reps' => '6 je Seite', 'wger_id' => 4242,
-        ])->assertRedirect()->assertSessionHas('success');
-
-        $e = StrengthExercise::where('key', 'kosakenkniebeuge')->firstOrFail();
-        $this->assertSame('CC-BY-SA 4.0', $e->license);
-        $this->assertSame('jemand', $e->license_author);
-        $this->assertNotNull($e->image);
-        $this->assertStringStartsWith("\xFF\xD8", base64_decode($e->image->data), 'als JPEG gespeichert');
+        // Ein Stil: alles kommt aus RepDB, keine Übung von Hand.
+        $this->actingAs($admin)->post('/admin/strength-exercises', ['name' => 'Kosakenkniebeuge'])->assertStatus(405);
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.strength-exercises.wger'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('exercise-images.show'));
     }
 
     public function test_admin_switches_an_exercise_off_instead_of_deleting(): void
@@ -259,45 +248,7 @@ class StrengthCatalogTest extends TestCase
 
         $this->actingAs($admin)->patch("/admin/strength-exercises/{$e->id}/toggle")->assertRedirect();
         $this->assertFalse($e->fresh()->active);
-        $this->assertSame(49, StrengthExercise::count());
-    }
-
-    public function test_youtube_links_become_a_video_id(): void
-    {
-        foreach ([
-            'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s',
-            'https://youtu.be/dQw4w9WgXcQ?si=abc',
-            'youtube.com/shorts/dQw4w9WgXcQ',
-            'https://m.youtube.com/embed/dQw4w9WgXcQ',
-            'dQw4w9WgXcQ',
-        ] as $link) {
-            $this->assertSame('dQw4w9WgXcQ', StrengthExercise::youtubeId($link), $link);
-        }
-
-        $this->assertNull(StrengthExercise::youtubeId('https://vimeo.com/123456789'));
-        $this->assertNull(StrengthExercise::youtubeId('https://evil.example/watch?v=dQw4w9WgXcQ'));
-        $this->assertNull(StrengthExercise::youtubeId(''));
-    }
-
-    public function test_admin_adds_a_video_and_the_session_shows_it(): void
-    {
-        $admin = User::factory()->create(['is_admin' => true]);
-        $e = StrengthExercise::where('key', 'squat')->first();
-        $form = [
-            'name' => $e->name, 'group' => $e->group, 'equipment' => $e->equipment, 'level' => $e->level,
-            'default_sets' => 3, 'default_reps' => '10',
-        ];
-
-        $this->actingAs($admin)->patch("/admin/strength-exercises/{$e->id}", $form + ['youtube' => 'https://vimeo.com/1'])
-            ->assertSessionHasErrors('youtube');
-
-        $this->actingAs($admin)->patch("/admin/strength-exercises/{$e->id}", $form + ['youtube' => 'https://youtu.be/dQw4w9WgXcQ'])
-            ->assertSessionHasNoErrors();
-        $this->assertSame('dQw4w9WgXcQ', $e->fresh()->youtube_id);
-
-        $catalog = app(StrengthCatalog::class);
-        $catalog->forget();
-        $this->assertSame('dQw4w9WgXcQ', $catalog->present([['key' => 'squat', 'sets' => 3, 'reps' => '10']])[0]['youtube_id']);
+        $this->assertSame(714, StrengthExercise::count());
     }
 
     public function test_admin_sets_the_muscles_of_an_exercise(): void
@@ -321,14 +272,5 @@ class StrengthCatalogTest extends TestCase
         // Ein Formular ohne Muskeln lässt sie stehen.
         $this->actingAs($admin)->patch("/admin/strength-exercises/{$e->id}", $form)->assertSessionHasNoErrors();
         $this->assertSame(['quads', 'glutes'], $e->fresh()->muscles['primary']);
-    }
-
-    private function png(): string
-    {
-        $img = imagecreatetruecolor(800, 600);
-        ob_start();
-        imagepng($img);
-
-        return ob_get_clean();
     }
 }

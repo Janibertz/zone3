@@ -258,7 +258,8 @@ class ActivityImportService
         }
 
         if (in_array($activity->type, ['WeightTraining', 'Workout'], true)) {
-            return $open->first(fn ($s) => in_array($s->type, ['strength', 'core', 'mobility'], true));
+            return $open->first(fn ($s) => in_array($s->type, ['strength', 'core', 'mobility'], true))
+                ?? $this->guidedStrengthOn($activity->user_id, $activity->start_date->toDateString());
         }
 
         $family = match (true) {
@@ -270,6 +271,25 @@ class ActivityImportService
         return $family
             ? $open->first(fn ($s) => $s->type === 'cross_training' && in_array($s->sport_type, $family, true))
             : null;
+    }
+
+    /**
+     * Eine Krafteinheit, die heute schon im geführten Training erledigt wurde
+     * und noch keine Aktivität hat (Jan, 01.12.2026: „Erledigt, Uhr hängt sich
+     * an"). Die Aufzeichnung der Uhr bringt Puls und Dauer dazu, das
+     * Protokoll der Sätze bleibt.
+     */
+    private function guidedStrengthOn(int $userId, string $date): ?TrainingSession
+    {
+        return TrainingSession::where('user_id', $userId)
+            ->whereDate('planned_date', $date)
+            ->where('status', 'completed')
+            ->whereNull('activity_id')
+            ->whereNotNull('strength_log')
+            ->whereIn('type', ['strength', 'core', 'mobility'])
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->first();
     }
 
     /**

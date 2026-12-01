@@ -643,7 +643,9 @@ class TrainingPlanController extends Controller
             'pace_target'  => $s->pace_target,
             'zone'         => $s->zone,
             'intensity'    => $s->intensity,
-            'exercises'    => app(\App\Services\Strength\StrengthCatalog::class)->present($s->exercises) ?: null,
+            'exercises'    => app(\App\Services\Strength\StrengthCatalog::class)->presentFor($s),
+            'strength_log' => $s->strength_log,
+            'can_train'    => \App\Services\Strength\StrengthCatalog::canSwap($s),
             // Der Plan, bevor Strava die Ist-Werte darueber geschrieben hat.
             'planned_snapshot' => $s->planned_snapshot,
             'was_unplanned'    => (bool) $s->was_unplanned,

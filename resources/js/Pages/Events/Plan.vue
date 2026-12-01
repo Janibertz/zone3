@@ -1,5 +1,5 @@
 <script setup>
-import ExerciseVideo from '@/Components/UI/ExerciseVideo.vue';
+import StrengthSession from '@/Components/Strength/StrengthSession.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
@@ -423,10 +423,11 @@ function plannedDiffers(session) {
 const STRENGTH_TYPES = ['strength', 'core', 'mobility'];
 const isStrengthType = (t) => STRENGTH_TYPES.includes(t);
 
-// YouTube search link so the athlete can look up how to perform an exercise.
-function exerciseVideoUrl(name) {
-    return 'https://www.youtube.com/results?search_query=' +
-        encodeURIComponent((name || '') + ' Übung richtige Ausführung');
+// Kraft: Übungen getauscht oder geführtes Training fertig (01.12.2026).
+const strengthRef = ref(null);
+function onStrengthUpdated(updated) {
+    updateSessionInList(updated);
+    if (detailSession.value?.id === updated.id) detailSession.value = { ...detailSession.value, ...updated };
 }
 
 
@@ -1663,7 +1664,21 @@ const lapHeightPct = computed(() => {
                     stand hier der ganze Text („E 4:59–5:58 min/km; T 4:20")
                     und lief am iPhone aus dem Bild.
                 -->
-                <div class="grid grid-cols-[1fr_1fr_1.5fr] gap-3 sm:max-w-lg">
+                <div v-if="detailIsStrength && detailSession.exercises?.length" class="grid grid-cols-3 gap-3 sm:max-w-lg">
+                    <div v-if="detailSession.duration_min" class="min-w-0">
+                        <p class="text-[13px] text-ink-3">Dauer</p>
+                        <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSession.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-[13px] text-ink-3">Übungen</p>
+                        <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSession.exercises.length }}</p>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-[13px] text-ink-3">Sätze</p>
+                        <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSession.exercises.reduce((n, e) => n + (Number(e.sets) || 0), 0) }}</p>
+                    </div>
+                </div>
+                <div v-else class="grid grid-cols-[1fr_1fr_1.5fr] gap-3 sm:max-w-lg">
                     <div v-if="detailSession.distance_km" class="min-w-0">
                         <p class="text-[13px] text-ink-3">Distanz</p>
                         <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ fmtNum(detailSession.distance_km) }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">km</span></p>
@@ -1691,41 +1706,10 @@ const lapHeightPct = computed(() => {
                         {{ detailSession.description }}
                     </p>
 
-                    <!-- Übungen -->
+                    <!-- Übungen: Liste mit Bild, am Desktop Übung rechts (Mockup „Kraft neu“) -->
                     <section v-if="detailIsStrength && detailSession.exercises && detailSession.exercises.length" class="lg:col-span-2">
                         <h3 class="mb-3 text-[22px] font-bold tracking-tight text-ink">Übungen</h3>
-                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <div v-for="(ex, i) in detailSession.exercises" :key="ex.key ?? i" class="overflow-hidden rounded-card bg-surface-2">
-                                <!-- Video aus dem Katalog: Vorschau mit dem Katalogbild, spielt in der App -->
-                                <ExerciseVideo v-if="ex.youtube_id" :youtube-id="ex.youtube_id" :poster="ex.image_url" :title="ex.name" />
-                                <!-- Bild aus dem Kraft-Katalog (wger.de, Quelle darunter) -->
-                                <div v-else-if="ex.image_url" class="flex aspect-[4/3] items-center justify-center bg-white">
-                                    <img :src="ex.image_url" :alt="ex.name" loading="lazy" class="h-full w-full object-contain" />
-                                </div>
-                                <div class="p-4">
-                                    <div class="flex flex-wrap items-baseline gap-2">
-                                        <span class="text-[17px] font-semibold text-ink">{{ ex.name }}</span>
-                                        <span v-if="ex.sets || ex.reps" class="text-[15px] font-semibold tabular-nums text-accent-ink">
-                                            {{ [ex.sets, ex.reps].filter(Boolean).join(' × ') }}
-                                        </span>
-                                        <span v-if="ex.load" class="text-[15px] text-ink-3">· {{ ex.load }}</span>
-                                    </div>
-                                    <p v-if="ex.note" class="mt-0.5 text-[13px] italic text-ink-3">{{ ex.note }}</p>
-                                    <p v-if="ex.instructions" class="mt-2 text-[15px] leading-snug text-ink-2">{{ ex.instructions }}</p>
-                                    <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                                        <a v-if="!ex.youtube_id" :href="exerciseVideoUrl(ex.name)" target="_blank" rel="noopener noreferrer"
-                                            class="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent-ink hover:underline">
-                                            <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
-                                                <path d="M21.582 6.186a2.506 2.506 0 0 0-1.768-1.768C18.254 4 12 4 12 4s-6.254 0-7.814.418c-.86.23-1.538.908-1.768 1.768C2 7.746 2 12 2 12s0 4.254.418 5.814c.23.86.908 1.538 1.768 1.768C5.746 20 12 20 12 20s6.254 0 7.814-.418a2.506 2.506 0 0 0 1.768-1.768C22 16.254 22 12 22 12s0-4.254-.418-5.814ZM10 15.464V8.536L16 12l-6 3.464Z" />
-                                            </svg>
-                                            Video ansehen
-                                        </a>
-                                        <a v-if="ex.credit" :href="ex.source_url" target="_blank" rel="noopener noreferrer"
-                                            class="text-[11px] text-ink-3">{{ ex.credit }}</a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        <StrengthSession ref="strengthRef" :session="detailSession" @updated="onStrengthUpdated" />
                     </section>
 
                     <!-- Trainingsstruktur -->
@@ -1965,8 +1949,10 @@ const lapHeightPct = computed(() => {
                             Zu Garmin senden
                         </AppButton>
                     </template>
+                    <AppButton v-if="detailSession.can_train" block @click="strengthRef?.start()">Training starten</AppButton>
                     <AppButton
                         block
+                        :variant="detailSession.can_train ? 'secondary' : 'primary'"
                         :loading="completingId === detailSession.id"
                         @click="completeSession(detailSession)"
                     >

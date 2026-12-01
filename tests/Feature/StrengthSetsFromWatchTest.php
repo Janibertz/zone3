@@ -301,9 +301,14 @@ class StrengthSetsFromWatchTest extends TestCase
                 ->has('muscleLabels'));
     }
 
-    public function test_every_catalog_exercise_has_muscles(): void
+    public function test_every_active_catalog_exercise_has_muscles(): void
     {
+        // Inaktiv ohne Muskeln sind nur Unterarm-Übungen — die Körpergrafik
+        // hat keine Unterarme.
         foreach (StrengthExercise::all() as $e) {
+            if (! $e->active && empty($e->muscles['primary'])) {
+                continue;
+            }
             $this->assertNotEmpty($e->muscles['primary'] ?? [], "{$e->key} hat keine Muskeln");
             foreach (array_merge($e->muscles['primary'], $e->muscles['secondary']) as $m) {
                 $this->assertArrayHasKey($m, Muscles::LABELS);

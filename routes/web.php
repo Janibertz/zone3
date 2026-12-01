@@ -925,6 +925,9 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
 
     // Training Sessions
     Route::patch('/training-sessions/{session}/complete', [TrainingSessionController::class, 'complete'])->name('training-sessions.complete');
+    // Kraft: Übung tauschen (Leichter/Schwerer) und das geführte Training abschließen.
+    Route::post('/training-sessions/{session}/exercises/swap', [TrainingSessionController::class, 'swapExercise'])->name('training-sessions.exercises.swap');
+    Route::post('/training-sessions/{session}/strength-log', [TrainingSessionController::class, 'strengthLog'])->name('training-sessions.strength-log');
     Route::patch('/training-sessions/{session}/skip', [TrainingSessionController::class, 'skip'])->name('training-sessions.skip');
     Route::patch('/training-sessions/{session}/move', [TrainingSessionController::class, 'move'])->name('training-sessions.move');
     Route::delete('/training-sessions/{session}', [TrainingSessionController::class, 'destroy'])->name('training-sessions.destroy');
@@ -935,8 +938,6 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/training-sessions/{session}/steps', [TrainingSessionController::class, 'sessionSteps'])->name('training-sessions.steps');
     Route::get('/training-sessions/{session}/zwift.zwo', [TrainingSessionController::class, 'zwo'])->name('training-sessions.zwo');
     Route::get('/training-sessions/{session}/apple.workout', [TrainingSessionController::class, 'appleWorkout'])->name('training-sessions.apple-workout');
-    // Bild einer Kraftübung aus der Datenbank (Versionsanhang ?v= im Link).
-    Route::get('/exercise-images/{exercise}', \App\Http\Controllers\StrengthExerciseImageController::class)->name('exercise-images.show');
     Route::patch('/training-sessions/{session}/rate', [TrainingSessionController::class, 'rate'])->name('training-sessions.rate');
     Route::patch('/training-sessions/skip-rating', [TrainingSessionController::class, 'skipRating'])->name('training-sessions.skip-rating');
     Route::patch('/training-sessions/{session}/review-feedback', [TrainingSessionController::class, 'reviewFeedback'])->name('training-sessions.review-feedback');

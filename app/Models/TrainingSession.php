@@ -194,6 +194,7 @@ class TrainingSession extends Model
         'nutrition_tips',
         'steps',
         'exercises',
+        'strength_log',
     ];
 
     protected $casts = [
@@ -211,6 +212,7 @@ class TrainingSession extends Model
         'nutrition_tips'   => 'array',
         'steps'            => 'array',
         'exercises'        => 'array',
+        'strength_log'     => 'array',
     ];
 
     public function user()        { return $this->belongsTo(User::class); }

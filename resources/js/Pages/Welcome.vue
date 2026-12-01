@@ -8,6 +8,7 @@ import AppStoreBadge from '@/Components/Brand/AppStoreBadge.vue';
 import { APP_STORE_URL } from '@/appstore';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import { DONATE_URL } from '@/donate';
+import { RepDbCredit } from '@/credits';
 
 // Spenden nur im Browser (Apple/Google: in Apps nur für Gemeinnützige).
 const showDonate = !isNativeApp();
@@ -605,6 +606,7 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                     <Link :href="route('impressum')" class="transition hover:text-ink-2">Impressum</Link>
                     <Link v-if="canLogin" :href="route('login')" class="transition hover:text-ink-2">Anmelden</Link>
                 </div>
+                <a :href="RepDbCredit.url" target="_blank" rel="noopener noreferrer" class="text-[12px] transition hover:text-ink-2">{{ RepDbCredit.text }}</a>
             </div>
         </footer>
     </div>

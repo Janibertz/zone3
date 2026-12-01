@@ -1,6 +1,7 @@
 <script setup>
 import { isIosApp, isNativeApp } from '@/Composables/useNativeApp';
 import { DONATE_URL } from '@/donate';
+import { RepDbCredit } from '@/credits';
 import { clearWidget } from '@/Composables/useWidget';
 import { computed } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
@@ -178,6 +179,11 @@ const groups = computed(() => [
                         Abmelden
                     </Link>
                 </div>
+
+                <!-- Quellenangabe, die die RepDB-Lizenz verlangt (Kraftübungen) -->
+                <p class="mx-4 text-center text-[13px] text-ink-3">
+                    Kraftübungen: <a :href="RepDbCredit.url" target="_blank" rel="noopener noreferrer" class="text-accent-ink">{{ RepDbCredit.text }}</a>
+                </p>
             </div>
         </div>
     </AuthenticatedLayout>

@@ -2,17 +2,18 @@
 
 namespace App\Models;
 
+use App\Services\Strength\RepDb;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Eine Übung aus dem Kraft-Katalog (siehe `StrengthCatalog`).
  *
  * `key` ist, was das Modell wählt und was an der Einheit gespeichert wird —
- * er ändert sich nie. Name, Ausführung und Bild darf der Admin ändern; eine
- * Einheit zeigt dann den neuen Stand.
+ * er ändert sich nie. Ausführung, Schritte, Tipps und Bilder kommen von RepDB
+ * (siehe `RepDb`); Name, Gruppe, Vorgaben und Muskeln darf der Admin ändern,
+ * eine Einheit zeigt dann den neuen Stand.
  */
 class StrengthExercise extends Model
 {
@@ -54,41 +55,10 @@ class StrengthExercise extends Model
         return $list ??= json_decode(file_get_contents(database_path('data/strength/garmin-exercises.json')), true);
     }
 
-    /**
-     * Die Video-ID aus einem YouTube-Link: watch?v=, youtu.be/, shorts/,
-     * embed/, live/ — oder die nackte ID. Sonst null.
-     */
-    public static function youtubeId(?string $input): ?string
-    {
-        $input = trim((string) $input);
-        if ($input === '') {
-            return null;
-        }
-        if (preg_match('/^[A-Za-z0-9_-]{11}$/', $input)) {
-            return $input;
-        }
-
-        $parts = parse_url(str_contains($input, '://') ? $input : 'https://' . $input);
-        $host  = strtolower(preg_replace('/^(www\.|m\.)/', '', $parts['host'] ?? ''));
-        $path  = $parts['path'] ?? '';
-
-        if ($host === 'youtu.be') {
-            $id = ltrim($path, '/');
-        } elseif (in_array($host, ['youtube.com', 'youtube-nocookie.com', 'music.youtube.com'], true)) {
-            parse_str($parts['query'] ?? '', $query);
-            $id = $query['v'] ?? (preg_match('#^/(?:shorts|embed|live|v)/([^/?]+)#', $path, $m) ? $m[1] : null);
-        } else {
-            return null;
-        }
-
-        return is_string($id) && preg_match('/^[A-Za-z0-9_-]{11}$/', $id) ? $id : null;
-    }
-
     protected $fillable = [
         'key', 'name', 'instructions', 'group', 'equipment', 'level',
-        'default_sets', 'default_reps', 'default_load',
-        'wger_id', 'license', 'license_author', 'active', 'sort', 'muscles',
-        'youtube_id',
+        'default_sets', 'default_reps', 'default_load', 'active', 'sort', 'muscles',
+        'repdb_id', 'steps', 'tips', 'tags', 'variation', 'unilateral', 'force_type', 'poses',
     ];
 
     protected $casts = [
@@ -96,14 +66,13 @@ class StrengthExercise extends Model
         'muscles' => 'array',
         'active' => 'boolean',
         'default_sets' => 'integer',
-        'wger_id' => 'integer',
         'sort' => 'integer',
+        'steps' => 'array',
+        'tips' => 'array',
+        'tags' => 'array',
+        'poses' => 'array',
+        'unilateral' => 'boolean',
     ];
-
-    public function image(): HasOne
-    {
-        return $this->hasOne(StrengthExerciseImage::class);
-    }
 
     public function aliases(): HasMany
     {
@@ -153,24 +122,25 @@ class StrengthExercise extends Model
         return $q->where('active', true);
     }
 
-    /** Bild-URL mit Versionsanhang, damit ein neues Bild den Browser-Cache umgeht. */
-    public function imageUrl(?int $version): ?string
+    /**
+     * Die Bilder im RepDB-Stil: Start- und Endpose, bei Halte- und
+     * Dehnübungen nur eins (dann ist `start` dieses Bild und `end` null).
+     *
+     * @return array{start: ?string, end: ?string}
+     */
+    public function images(): array
     {
-        return $version ? route('exercise-images.show', ['exercise' => $this->id, 'v' => $version]) : null;
-    }
-
-    /** „Bild: philip, CC-BY-SA 4.0, wger.de" — Pflicht bei CC-BY-SA. */
-    public function credit(): ?string
-    {
-        if (! $this->wger_id || ! $this->license) {
-            return null;
+        $poses = $this->poses ?? [];
+        if (! $this->repdb_id || $poses === []) {
+            return ['start' => null, 'end' => null];
         }
 
-        return 'Bild: '.($this->license_author ? $this->license_author.', ' : '').$this->license.', wger.de';
-    }
+        $start = in_array('start', $poses, true) ? 'start' : $poses[0];
+        $end = in_array('peak', $poses, true) ? 'peak' : null;
 
-    public function wgerUrl(): ?string
-    {
-        return $this->wger_id ? "https://wger.de/de/exercise/{$this->wger_id}/view/" : null;
+        return [
+            'start' => RepDb::imageUrl($this->repdb_id, $start),
+            'end'   => $end ? RepDb::imageUrl($this->repdb_id, $end) : null,
+        ];
     }
 }

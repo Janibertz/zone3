@@ -8,6 +8,7 @@ use App\Jobs\RegeneratePlanJob;
 use App\Models\TrainingSession;
 use App\Services\AI\CoachingTextService;
 use App\Services\AI\SessionContentService;
+use App\Services\Strength\StrengthCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -57,30 +58,102 @@ class TrainingSessionController extends Controller
         abort_if($session->status !== 'planned', 422);
 
         $session->update(['status' => 'completed']);
+        $this->afterCompletion($session);
 
-        // BEWUSST KEINE Neuberechnung des Plans.
-        //
-        // Eine abgehakte Einheit ist kein Anlass: der Athlet hat getan, was
-        // im Plan stand, und damit ist nichts eingetreten, worauf der Plan
-        // reagieren muesste. Vorher warf genau das den gesamten Restplan neu
-        // — und weil ein Sprachmodell nicht deterministisch ist, kam jedes
-        // Mal etwas anderes heraus. Ruhetage verschwanden, ein Schwellenlauf
-        // wurde ueber Nacht zu zwanzig lockeren Minuten.
-        //
-        // Was die Einheit an neuer Erkenntnis bringt, fliesst ueber den
-        // Kontext in die naechste planmaessige Neuberechnung ein.
+        return response()->json(['session' => $this->formatSession($session)]);
+    }
+
+    /**
+     * Leichter/Schwerer: eine Übung nur in dieser Einheit gegen eine andere
+     * tauschen (01.12.2026). Die Einheit wird gepinnt — eine Neuberechnung
+     * soll die Wahl des Athleten nicht verwerfen.
+     */
+    public function swapExercise(Request $request, TrainingSession $session, StrengthCatalog $catalog)
+    {
+        abort_if($session->user_id !== Auth::id(), 403);
+        abort_unless(StrengthCatalog::canSwap($session), 422, 'Diese Einheit lässt sich nicht mehr ändern.');
+
+        $data = $request->validate([
+            'index' => 'required|integer|min:0|max:'.(StrengthCatalog::MAX_EXERCISES - 1),
+            'key'   => 'required|string|max:60',
+        ]);
+
+        $list = $catalog->swap($session, $data['index'], $data['key']);
+        abort_if($list === null, 422, 'Diese Übung gibt es nicht.');
+
+        $session->update(['exercises' => $list, 'pinned_at' => $session->pinned_at ?? now()]);
+
+        return response()->json(['session' => $this->formatSession($session->fresh())]);
+    }
+
+    /**
+     * Das geführte Krafttraining ist fertig: Protokoll speichern, Einheit
+     * erledigt (Jan, 01.12.2026). Eine Aktivität der Uhr vom selben Tag hängt
+     * sich später an ({@see ActivityImportService::sessionFor()}).
+     */
+    public function strengthLog(Request $request, TrainingSession $session, StrengthCatalog $catalog)
+    {
+        abort_if($session->user_id !== Auth::id(), 403);
+        abort_unless(StrengthCatalog::canSwap($session), 422, 'Diese Einheit ist schon erledigt.');
+
+        $data = $request->validate([
+            'started_at'               => 'nullable|date',
+            'exercises'                => 'required|array|min:1|max:'.StrengthCatalog::MAX_EXERCISES,
+            'exercises.*.key'          => 'required|string|max:60',
+            'exercises.*.sets'         => 'present|array|max:10',
+            'exercises.*.sets.*.reps'  => 'nullable|integer|min:0|max:500',
+            'exercises.*.sets.*.seconds' => 'nullable|integer|min:0|max:3600',
+        ]);
+
+        $planned = collect($session->exercises)->keyBy('key');
+        $log = [];
+        foreach ($data['exercises'] as $ex) {
+            if (! $planned->has($ex['key'])) {
+                continue;
+            }
+            $log[] = [
+                'key'  => $ex['key'],
+                'name' => $planned[$ex['key']]['name'] ?? $ex['key'],
+                'sets' => array_values(array_map(fn ($s) => array_filter([
+                    'reps'    => $s['reps'] ?? null,
+                    'seconds' => $s['seconds'] ?? null,
+                ], fn ($v) => $v !== null), $ex['sets'])),
+            ];
+        }
+
+        $started = isset($data['started_at']) ? \Carbon\Carbon::parse($data['started_at']) : null;
+        $minutes = $started && $started->lt(now()) ? (int) round($started->diffInSeconds(now()) / 60) : null;
+
+        $session->update([
+            'strength_log' => ['finished_at' => now()->toIso8601String(), 'minutes' => $minutes, 'exercises' => $log],
+            'status'       => 'completed',
+        ]);
+        $this->afterCompletion($session);
+
+        return response()->json(['session' => $this->formatSession($session->fresh())]);
+    }
+
+    /**
+     * Was nach dem Abhaken passiert — von Hand und nach dem geführten Training.
+     *
+     * BEWUSST KEINE Neuberechnung des Plans. Eine abgehakte Einheit ist kein
+     * Anlass: der Athlet hat getan, was im Plan stand. Vorher warf genau das
+     * den gesamten Restplan neu — und weil ein Sprachmodell nicht
+     * deterministisch ist, kam jedes Mal etwas anderes heraus. Was die
+     * Einheit an neuer Erkenntnis bringt, fliesst über den Kontext in die
+     * nächste planmässige Neuberechnung ein.
+     */
+    private function afterCompletion(TrainingSession $session): void
+    {
         $this->refreshCoachMessages();
 
         if ($session->trainingPlan) {
             GenerateRacePredictionJob::dispatch($session->trainingPlan->id)->delay(now()->addSeconds(15));
         }
 
-        // Coach review of the completed session. Delayed so a matching Strava import
-        // (webhook) can attach the activity first and enrich the review with real
-        // metrics; the job is idempotent (reviewed_at guard) if the webhook wins.
+        // Verzögert, damit eine passende Aktivität (Webhook) sich vorher
+        // anhängen kann; der Job ist idempotent (reviewed_at).
         GenerateSessionReviewJob::dispatch($session->id)->delay(now()->addSeconds(120));
-
-        return response()->json(['session' => $this->formatSession($session)]);
     }
 
     /**
@@ -601,7 +674,9 @@ class TrainingSessionController extends Controller
             'review_options'   => $s->review_options,
             'review_feedback'  => $s->review_feedback,
             'nutrition_tips'   => $s->nutrition_tips,
-            'exercises'        => app(\App\Services\Strength\StrengthCatalog::class)->present($s->exercises) ?: null,
+            'exercises'        => app(StrengthCatalog::class)->presentFor($s),
+            'strength_log'     => $s->strength_log,
+            'can_train'        => StrengthCatalog::canSwap($s),
         ];
     }
 }

@@ -6,7 +6,6 @@ use App\Models\StrengthExercise;
 use App\Models\TrainingSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -19,9 +18,9 @@ use Illuminate\Support\Str;
  * hat kein Bild und keine Ausführung. Solche Einträge fallen weg; bleibt
  * nichts, gilt das Grundprogramm.
  *
- * Gespeichert wird an der Einheit `{key, name, sets, reps, load, note}`. Bild,
- * Ausführung und Quelle kommen beim Anzeigen dazu ({@see present()}), damit
- * eine Änderung im Admin auch an alten Einheiten ankommt.
+ * Gespeichert wird an der Einheit `{key, name, sets, reps, load, note}`.
+ * Bilder, Ausführung und Muskeln kommen beim Anzeigen dazu ({@see present()}),
+ * damit eine Änderung im Admin auch an alten Einheiten ankommt.
  */
 class StrengthCatalog
 {
@@ -160,21 +159,23 @@ class StrengthCatalog
     }
 
     /**
-     * Übungen einer Einheit für die Anzeige: Bild, Ausführung, Quelle.
-     * Ältere Einheiten ohne Schlüssel werden über den Namen gefunden, sonst
-     * bleiben sie, wie sie sind.
+     * Übungen einer Einheit für die Anzeige: Bilder, Ausführung, Schritte,
+     * Tipps, Muskeln. Ältere Einheiten ohne Schlüssel werden über den Namen
+     * gefunden, sonst bleiben sie, wie sie sind.
+     *
+     * Mit `$context` (equipment, experience des Athleten) kommen je Übung
+     * leichtere und schwerere Alternativen zum Tauschen dazu.
      */
-    public function present(mixed $exercises): array
+    public function present(mixed $exercises, ?array $context = null): array
     {
         if (! is_array($exercises) || $exercises === []) {
             return [];
         }
 
-        $all = $this->all();
-        $byKey = $all->keyBy('key');
-        $versions = $this->imageVersions();
+        $byKey = $this->all()->keyBy('key');
+        $pool = $context === null ? null : $this->available($context['equipment'] ?? [], 'advanced');
 
-        return array_values(array_map(function ($ex) use ($byKey, $versions) {
+        return array_values(array_map(function ($ex) use ($byKey, $pool) {
             if (! is_array($ex)) {
                 return $ex;
             }
@@ -183,17 +184,114 @@ class StrengthCatalog
                 return $ex;
             }
 
-            return array_merge($ex, [
-                'key' => $e->key,
-                'name' => $e->name,
-                'instructions' => $e->instructions,
-                'group' => StrengthExercise::GROUPS[$e->group] ?? $e->group,
-                'image_url' => $e->imageUrl($versions[$e->id] ?? null),
-                'credit' => isset($versions[$e->id]) ? $e->credit() : null,
-                'source_url' => isset($versions[$e->id]) ? $e->wgerUrl() : null,
-                'youtube_id' => $e->youtube_id,
+            return array_merge($ex, $this->describe($e), $pool === null ? [] : [
+                'easier' => $this->alternatives($e, $pool, -1),
+                'harder' => $this->alternatives($e, $pool, 1),
             ]);
         }, $exercises));
+    }
+
+    /**
+     * Die Übungen einer Einheit für ihre Details. Solange sie geplant ist und
+     * nicht in der Vergangenheit liegt, kommen die Alternativen zum Tauschen
+     * mit, passend zum Equipment im Profil.
+     */
+    public function presentFor(TrainingSession $session): ?array
+    {
+        if (! self::canSwap($session)) {
+            return $this->present($session->exercises) ?: null;
+        }
+
+        $rp = $session->user?->runnerProfile;
+
+        return $this->present($session->exercises, ['equipment' => $rp?->strength_equipment ?? []]) ?: null;
+    }
+
+    /** Darf der Athlet hier Übungen tauschen oder das geführte Training starten? */
+    public static function canSwap(TrainingSession $session): bool
+    {
+        return in_array($session->type, ['strength', 'core', 'mobility'], true)
+            && $session->status === 'planned'
+            && ! empty($session->exercises)
+            && $session->planned_date
+            && CarbonImmutable::parse($session->planned_date)->startOfDay()->gte(CarbonImmutable::today());
+    }
+
+    /** Alles, was die App zu einer Übung zeigt — ohne Sätze und Wiederholungen. */
+    public function describe(StrengthExercise $e): array
+    {
+        $images = $e->images();
+        $muscles = $e->muscles ?? [];
+        $label = fn (array $list) => array_values(array_filter(array_map(fn ($m) => Muscles::LABELS[$m] ?? null, $list)));
+
+        return [
+            'key'          => $e->key,
+            'name'         => $e->name,
+            'instructions' => $e->instructions,
+            'steps'        => $e->steps ?? [],
+            'tips'         => $e->tips ?? [],
+            'group'        => StrengthExercise::GROUPS[$e->group] ?? $e->group,
+            'level'        => StrengthExercise::LEVELS[$e->level] ?? null,
+            'unilateral'   => (bool) $e->unilateral,
+            'hold'         => $e->force_type === 'static',
+            'image_url'    => $images['start'],
+            'image_end'    => $images['end'],
+            'muscles'      => ['primary' => $label($muscles['primary'] ?? []), 'secondary' => $label($muscles['secondary'] ?? [])],
+        ];
+    }
+
+    /**
+     * Bis zu zwei Übungen eine Stufe leichter (-1) oder schwerer (+1): zuerst
+     * aus derselben Variantenfamilie (RepDB `variation`), sonst aus derselben
+     * Gruppe mit gemeinsamem Hauptmuskel. Nur aktive, die das Equipment des
+     * Athleten zulässt.
+     *
+     * @return list<array{key: string, name: string, level: ?string, image_url: ?string}>
+     */
+    public function alternatives(StrengthExercise $e, Collection $pool, int $step): array
+    {
+        $rank = (self::LEVEL_RANK[$e->level] ?? 1) + $step;
+        $primary = $e->muscles['primary'] ?? [];
+
+        $candidates = $pool
+            ->reject(fn (StrengthExercise $x) => $x->key === $e->key)
+            ->filter(fn (StrengthExercise $x) => (self::LEVEL_RANK[$x->level] ?? 1) === $rank);
+
+        $family = $e->variation ? $candidates->filter(fn ($x) => $x->variation === $e->variation) : collect();
+        $related = $candidates
+            ->filter(fn ($x) => $x->group === $e->group && array_intersect($x->muscles['primary'] ?? [], $primary) !== [])
+            ->reject(fn ($x) => $family->contains('key', $x->key));
+
+        return $family->concat($related)->take(2)->map(fn (StrengthExercise $x) => [
+            'key'       => $x->key,
+            'name'      => $x->name,
+            'level'     => StrengthExercise::LEVELS[$x->level] ?? null,
+            'image_url' => $x->images()['start'],
+        ])->values()->all();
+    }
+
+    /**
+     * Eine Übung einer geplanten Einheit gegen eine andere tauschen. Sätze und
+     * Wiederholungen bleiben, außer Halten wird zu Wiederholungen oder
+     * umgekehrt — dann gelten die Vorgaben der neuen Übung.
+     */
+    public function swap(TrainingSession $session, int $index, string $key): ?array
+    {
+        $list = is_array($session->exercises) ? array_values($session->exercises) : [];
+        $new = $this->all()->firstWhere('key', $key);
+        if (! isset($list[$index]) || ! $new || ! $new->active) {
+            return null;
+        }
+
+        $old = $this->lookup($list[$index]);
+        $keepNumbers = $old && ($old->force_type === 'static') === ($new->force_type === 'static');
+
+        $list[$index] = $this->entry($new, $keepNumbers ? $list[$index] : ['note' => $list[$index]['note'] ?? null]);
+        if ($keepNumbers && $old && $old->unilateral !== $new->unilateral) {
+            $list[$index]['reps'] = $new->default_reps;
+        }
+
+        return $list;
     }
 
     /**
@@ -288,18 +386,5 @@ class StrengthCatalog
             'load' => $load !== '' ? Str::limit($load, 40, '') : $e->default_load,
             'note' => $note !== '' ? Str::limit($note, 140) : null,
         ];
-    }
-
-    /** strength_exercise_id → Zeitstempel des Bildes (ohne die Bilddaten zu laden). */
-    private function imageVersions(): array
-    {
-        try {
-            return DB::table('strength_exercise_images')
-                ->pluck('updated_at', 'strength_exercise_id')
-                ->map(fn ($t) => $t ? strtotime((string) $t) : 1)
-                ->all();
-        } catch (\Illuminate\Database\QueryException) {
-            return [];
-        }
     }
 }

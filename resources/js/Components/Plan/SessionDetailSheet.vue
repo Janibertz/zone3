@@ -21,7 +21,7 @@ import AppButton from '@/Components/UI/AppButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
-import ExerciseVideo from '@/Components/UI/ExerciseVideo.vue';
+import StrengthSession from '@/Components/Strength/StrengthSession.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
 import { paceValue, sessionType, stepAmount, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
@@ -276,7 +276,14 @@ async function complete() {
     }
 }
 
-const exerciseVideoUrl = (name) => `https://www.youtube.com/results?search_query=${encodeURIComponent(name + ' Übung Ausführung')}`;
+// Kraft: Übungen getauscht oder geführtes Training fertig.
+const strengthRef = ref(null);
+const strengthSets = computed(() => (session.value?.exercises ?? []).reduce((n, e) => n + (Number(e.sets) || 0), 0));
+function onStrengthUpdated(updated) {
+    const wasOpen = session.value?.status === 'planned';
+    session.value = updated;
+    if (wasOpen && updated.status === 'completed') emit('changed');
+}
 </script>
 
 <template>
@@ -302,7 +309,21 @@ const exerciseVideoUrl = (name) => `https://www.youtube.com/results?search_query
         <p v-else-if="error" class="py-6 text-[15px] text-danger">{{ error }}</p>
 
         <div v-else-if="session" class="space-y-6">
-            <div v-if="session.type !== 'rest'" class="grid grid-cols-[1fr_1fr_1.5fr] gap-3 sm:max-w-lg">
+            <div v-if="isStrength && session.exercises?.length" class="grid grid-cols-3 gap-3 sm:max-w-lg">
+                <div v-if="session.duration_min" class="min-w-0">
+                    <p class="text-[13px] text-ink-3">Dauer</p>
+                    <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ session.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
+                </div>
+                <div class="min-w-0">
+                    <p class="text-[13px] text-ink-3">Übungen</p>
+                    <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ session.exercises.length }}</p>
+                </div>
+                <div class="min-w-0">
+                    <p class="text-[13px] text-ink-3">Sätze</p>
+                    <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ strengthSets }}</p>
+                </div>
+            </div>
+            <div v-else-if="session.type !== 'rest'" class="grid grid-cols-[1fr_1fr_1.5fr] gap-3 sm:max-w-lg">
                 <div v-if="showKm" class="min-w-0">
                     <p class="text-[13px] text-ink-3">Distanz</p>
                     <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ fmtNum(session.distance_km) }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">km</span></p>
@@ -326,32 +347,7 @@ const exerciseVideoUrl = (name) => `https://www.youtube.com/results?search_query
 
                 <section v-if="isStrength && session.exercises?.length" class="lg:col-span-2">
                     <h3 class="mb-3 text-[22px] font-bold tracking-tight text-ink">Übungen</h3>
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <div v-for="(ex, i) in session.exercises" :key="ex.key ?? i" class="overflow-hidden rounded-card bg-surface-2">
-                            <ExerciseVideo v-if="ex.youtube_id" :youtube-id="ex.youtube_id" :poster="ex.image_url" :title="ex.name" />
-                            <div v-else-if="ex.image_url" class="flex aspect-[4/3] items-center justify-center bg-white">
-                                <img :src="ex.image_url" :alt="ex.name" loading="lazy" class="h-full w-full object-contain" />
-                            </div>
-                            <div class="p-4">
-                                <div class="flex flex-wrap items-baseline gap-2">
-                                    <span class="text-[17px] font-semibold text-ink">{{ ex.name }}</span>
-                                    <span v-if="ex.sets || ex.reps" class="text-[15px] font-semibold tabular-nums text-accent-ink">
-                                        {{ [ex.sets, ex.reps].filter(Boolean).join(' × ') }}
-                                    </span>
-                                    <span v-if="ex.load" class="text-[15px] text-ink-3">· {{ ex.load }}</span>
-                                </div>
-                                <p v-if="ex.note" class="mt-0.5 text-[13px] italic text-ink-3">{{ ex.note }}</p>
-                                <p v-if="ex.instructions" class="mt-2 text-[15px] leading-snug text-ink-2">{{ ex.instructions }}</p>
-                                <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                                    <a v-if="!ex.youtube_id" :href="exerciseVideoUrl(ex.name)" target="_blank" rel="noopener noreferrer"
-                                        class="text-[13px] font-semibold text-accent-ink">Video ansehen</a>
-                                    <!-- Quelle der wger-Bilder (CC-BY-SA): darf nicht fehlen -->
-                                    <a v-if="ex.credit" :href="ex.source_url" target="_blank" rel="noopener noreferrer"
-                                        class="text-[11px] text-ink-3">{{ ex.credit }}</a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <StrengthSession ref="strengthRef" :session="session" @updated="onStrengthUpdated" />
                 </section>
 
                 <section v-if="!isStrength && (rows.length || stepsNote)" :class="{ 'lg:col-span-2': !session.description }">
@@ -385,7 +381,8 @@ const exerciseVideoUrl = (name) => `https://www.youtube.com/results?search_query
                         </div>
                         <AppButton v-else-if="garminConnected" variant="secondary" block @click="openGarmin">Zu Garmin senden</AppButton>
                     </template>
-                    <AppButton block :loading="completing" @click="complete">Als erledigt markieren</AppButton>
+                    <AppButton v-if="session.can_train" block @click="strengthRef?.start()">Training starten</AppButton>
+                    <AppButton block :variant="session.can_train ? 'secondary' : 'primary'" :loading="completing" @click="complete">Als erledigt markieren</AppButton>
                 </div>
 
                 <div v-else-if="session.zwo_url" class="space-y-2">

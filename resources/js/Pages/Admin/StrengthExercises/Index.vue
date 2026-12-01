@@ -4,13 +4,16 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import MuscleMap from '@/Components/Strength/MuscleMap.vue';
+import ExerciseImage from '@/Components/Strength/ExerciseImage.vue';
+import { RepDbCredit } from '@/credits.js';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
 
 /**
- * Kraft-Katalog: alle Übungen, die das Modell für Krafteinheiten wählen darf.
- * Bilder kommen aus wger.de (Suche im Sheet), gespeichert in unserer
- * Datenbank. Gelöscht wird nie — „Aus" nimmt eine Übung nur aus der Auswahl.
+ * Kraft-Katalog: alle 708 Übungen aus RepDB (seit 01.12.2026). „Aktiv“ sind
+ * die, aus denen Coach und Plan wählen. Ausführung und Bilder kommen von
+ * RepDB, damit alles einen Stil hat; hier lassen sich Name, Gruppe,
+ * Vorgaben, Muskeln und die Garmin-Zuordnung anpassen. Gelöscht wird nie.
  */
 const props = defineProps({
     exercises: Array,
@@ -32,11 +35,13 @@ const flash = computed(() => page.props.flash ?? {});
 
 const query = ref('');
 const group = ref('');
+const show  = ref('active'); // active | all | off
 
 const filtered = computed(() => {
     const q = query.value.trim().toLowerCase();
     return props.exercises.filter((e) =>
         (!group.value || e.group === group.value)
+        && (show.value === 'all' || (show.value === 'active') === e.active)
         && (!q || e.name.toLowerCase().includes(q) || e.key.includes(q)));
 });
 
@@ -47,38 +52,28 @@ const byGroup = computed(() => Object.entries(props.groups)
 const stats = computed(() => ({
     total:  props.exercises.length,
     active: props.exercises.filter((e) => e.active).length,
-    images: props.exercises.filter((e) => e.image_url).length,
 }));
 
+function quickToggle(e) {
+    router.patch(route('admin.strength-exercises.toggle', e.id), {}, { preserveScroll: true, preserveState: true });
+}
+
 // ── Bearbeiten / Anlegen ───────────────────────────────────────────────
-const editing = ref(null); // null = zu, {} = neu, Übung = bearbeiten
+const editing = ref(null); // null = zu, sonst die Übung
 const busy    = ref(false);
 const errors  = ref({});
 const form    = reactive({});
 
-function blank() {
-    return {
-        name: '', instructions: '', group: 'beine', equipment: ['bodyweight'], level: 'beginner',
-        default_sets: 3, default_reps: '10', default_load: '', wger_id: null,
-        garmin_category: null, garmin_name: null, youtube: '',
-        muscles: { primary: [], secondary: [] },
-    };
-}
-
-function open(exercise = null) {
-    Object.assign(form, blank(), exercise ? {
-        name: exercise.name, instructions: exercise.instructions ?? '', group: exercise.group,
+function open(exercise) {
+    Object.assign(form, {
+        name: exercise.name, group: exercise.group,
         equipment: [...exercise.equipment], level: exercise.level, default_sets: exercise.default_sets,
-        default_reps: exercise.default_reps, default_load: exercise.default_load ?? '', wger_id: exercise.wger_id,
+        default_reps: exercise.default_reps, default_load: exercise.default_load ?? '',
         garmin_category: exercise.garmin_category, garmin_name: exercise.garmin_name,
-        youtube: exercise.youtube_id ? `https://youtu.be/${exercise.youtube_id}` : '',
         muscles: { primary: [...(exercise.muscles?.primary ?? [])], secondary: [...(exercise.muscles?.secondary ?? [])] },
-    } : {});
+    });
     errors.value = {};
-    wgerQuery.value = '';
-    wgerResults.value = [];
-    wgerPicked.value = null;
-    editing.value = exercise ?? {};
+    editing.value = exercise;
 }
 
 // Muskeln: Tippen schaltet aus → Haupt → Neben → aus.
@@ -99,8 +94,6 @@ const musclePreview = computed(() => Object.fromEntries([
     ...(form.muscles?.primary ?? []).map((k) => [k, 1]),
 ]));
 
-const isNew = computed(() => editing.value && !editing.value.id);
-
 function toggleEquipment(key) {
     form.equipment = form.equipment.includes(key)
         ? form.equipment.filter((k) => k !== key)
@@ -116,9 +109,7 @@ function save() {
         onError: (e) => { errors.value = e; },
         onFinish: () => { busy.value = false; },
     };
-    isNew.value
-        ? router.post(route('admin.strength-exercises.store'), payload, opts)
-        : router.patch(route('admin.strength-exercises.update', editing.value.id), payload, opts);
+    router.patch(route('admin.strength-exercises.update', editing.value.id), payload, opts);
 }
 
 function post(name, method = 'post') {
@@ -130,38 +121,6 @@ function post(name, method = 'post') {
     });
 }
 
-// ── wger-Suche ─────────────────────────────────────────────────────────
-const wgerQuery   = ref('');
-const wgerResults = ref([]);
-const wgerBusy    = ref(false);
-const wgerError   = ref('');
-const wgerPicked  = ref(null);
-
-async function searchWger() {
-    if (wgerQuery.value.trim().length < 2) return;
-    wgerBusy.value = true;
-    wgerError.value = '';
-    try {
-        const { data } = await window.axios.get(route('admin.strength-exercises.wger'), { params: { q: wgerQuery.value } });
-        wgerResults.value = data.results ?? [];
-        if (!wgerResults.value.length) wgerError.value = 'Keine Treffer. wger kennt die Namen meist auf Englisch.';
-    } catch (e) {
-        wgerResults.value = [];
-        wgerError.value = e.response?.data?.error ?? 'wger ist gerade nicht erreichbar.';
-    } finally {
-        wgerBusy.value = false;
-    }
-}
-
-function pickWger(r) {
-    form.wger_id = r.id;
-    wgerPicked.value = r;
-    if (!form.name) form.name = r.name;
-    wgerResults.value = [];
-}
-
-const imageChanged = computed(() => editing.value?.id && form.wger_id !== editing.value.wger_id);
-
 const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-ink placeholder:text-ink-3';
 </script>
 
@@ -170,11 +129,7 @@ const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-
 
     <AdminLayout>
         <template #header>
-            <PageHeader title="Kraftübungen" :back="route('admin.more')">
-                <template #action>
-                    <AppButton variant="plain" @click="open()">Neue Übung</AppButton>
-                </template>
-            </PageHeader>
+            <PageHeader title="Kraftübungen" :back="route('admin.more')" />
         </template>
 
         <div class="px-4 py-4 lg:px-8 lg:py-6 space-y-5">
@@ -182,9 +137,9 @@ const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-
             <div v-if="flash.error" class="px-4 py-3 bg-danger-soft rounded-field text-sm text-danger-ink">{{ flash.error }}</div>
 
             <p class="text-[15px] text-ink-3 max-w-2xl">
-                Aus diesem Katalog wählt der Coach die Übungen für Kraft-, Rumpf- und Mobilitätseinheiten —
-                passend zum Equipment und zur Erfahrung des Athleten. {{ stats.active }} von {{ stats.total }} aktiv,
-                {{ stats.images }} mit Bild von wger.de.
+                Aus den aktiven Übungen wählt der Coach für Kraft-, Rumpf- und Mobilitätseinheiten —
+                passend zum Equipment und zur Erfahrung des Athleten. {{ stats.active }} von {{ stats.total }} aktiv.
+                Bilder und Ausführung: <a :href="RepDbCredit.url" target="_blank" rel="noopener" class="text-accent-ink">{{ RepDbCredit.text }}</a>.
             </p>
 
             <div class="flex flex-wrap gap-2">
@@ -193,51 +148,46 @@ const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-
                     <option value="">Alle Gruppen</option>
                     <option v-for="(label, key) in groups" :key="key" :value="key">{{ label }}</option>
                 </select>
+                <div class="flex rounded-field bg-surface-2 p-0.5 text-[15px]">
+                    <button v-for="(label, key) in { active: 'Aktiv', all: 'Alle', off: 'Aus' }" :key="key" type="button"
+                        class="rounded-[10px] px-3 py-1.5 transition" :class="show === key ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-ink-2'"
+                        @click="show = key">{{ label }}</button>
+                </div>
             </div>
 
             <section v-for="g in byGroup" :key="g.key" class="space-y-2">
-                <h2 class="text-[22px] font-bold text-ink">{{ g.label }}</h2>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-                    <button
-                        v-for="e in g.items" :key="e.id" type="button"
-                        class="text-left bg-surface rounded-card overflow-hidden transition active:scale-[0.98]"
-                        :class="e.active ? '' : 'opacity-50'"
-                        @click="open(e)">
-                        <div class="aspect-square bg-white flex items-center justify-center">
-                            <img v-if="e.image_url" :src="e.image_url" :alt="e.name" loading="lazy" class="h-full w-full object-contain" />
-                            <span v-else class="text-[13px] text-ink-3">kein Bild</span>
-                        </div>
-                        <div class="p-3">
-                            <p class="text-[15px] font-semibold text-ink leading-tight">{{ e.name }}</p>
-                            <p class="text-[13px] text-ink-3 mt-0.5">
-                                {{ levels[e.level] }} · {{ e.default_sets }}×{{ e.default_reps }}
-                            </p>
-                            <p class="text-[13px] text-ink-3 truncate">{{ e.equipment.map((k) => equipment[k]).join(', ') }}</p>
-                            <p v-if="!e.active" class="text-[13px] text-warn-ink mt-0.5">Aus</p>
-                        </div>
-                    </button>
+                <h2 class="text-[22px] font-bold text-ink">{{ g.label }} <span class="text-[15px] font-semibold text-ink-3">{{ g.items.length }}</span></h2>
+                <div class="grid grid-cols-1 gap-x-4 lg:grid-cols-2 overflow-hidden rounded-card bg-surface">
+                    <div v-for="e in g.items" :key="e.id" class="grid grid-cols-[48px_1fr_auto] items-center gap-3 border-t-[0.5px] border-line px-3 py-2">
+                        <button type="button" class="contents text-left" @click="open(e)">
+                            <ExerciseImage :start="e.images.start" :end="null" class="h-12 w-12 rounded-[10px]" :class="e.active ? '' : 'opacity-50'" />
+                            <span class="min-w-0">
+                                <span class="block truncate text-[15px] font-semibold text-ink" :class="e.active ? '' : 'text-ink-3'">{{ e.name }}</span>
+                                <span class="block truncate text-[13px] text-ink-3">
+                                    {{ levels[e.level] }} · {{ e.default_sets }}×{{ e.default_reps }} · {{ e.equipment.map((k) => equipment[k]).join(', ') }}
+                                </span>
+                            </span>
+                        </button>
+                        <button type="button" role="switch" :aria-checked="e.active" :aria-label="`${e.name} ${e.active ? 'ausschalten' : 'einschalten'}`"
+                            class="relative h-[31px] w-[51px] shrink-0 rounded-full transition" :class="e.active ? 'bg-success' : 'bg-surface-3'"
+                            @click="quickToggle(e)">
+                            <span class="absolute left-0 top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-transform" :class="e.active ? 'translate-x-[22px]' : 'translate-x-[2px]'" />
+                        </button>
+                    </div>
                 </div>
             </section>
 
             <p v-if="!byGroup.length" class="text-[15px] text-ink-3">Keine Übung gefunden.</p>
         </div>
 
-        <AppSheet :show="!!editing" :title="isNew ? 'Neue Übung' : form.name" tall max-width="lg" @close="editing = null">
+        <AppSheet :show="!!editing" :title="form.name" tall max-width="lg" @close="editing = null">
             <div v-if="editing" class="space-y-4">
-                <div v-if="!isNew && editing.image_url && !imageChanged" class="bg-white rounded-card overflow-hidden">
-                    <img :src="editing.image_url" :alt="editing.name" class="mx-auto max-h-64 object-contain" />
-                    <p v-if="editing.credit" class="px-3 py-2 text-[13px] text-ink-3">{{ editing.credit }}</p>
-                </div>
+                <ExerciseImage :start="editing.images.start" :end="editing.images.end" :alt="editing.name" segment class="mx-auto aspect-square max-w-xs rounded-card" />
 
                 <label class="block">
                     <span class="text-[13px] text-ink-3">Name</span>
                     <input v-model="form.name" type="text" maxlength="120" :class="fieldClass" />
                     <span v-if="errors.name" class="text-[13px] text-danger-ink">{{ errors.name }}</span>
-                </label>
-
-                <label class="block">
-                    <span class="text-[13px] text-ink-3">Ausführung (eigener Text, steht unter dem Bild)</span>
-                    <textarea v-model="form.instructions" rows="3" maxlength="1000" :class="fieldClass" />
                 </label>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -285,14 +235,6 @@ const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-
                 </div>
                 <p class="text-[13px] text-ink-3 -mt-2">Vorgabe für das Grundprogramm. Im Plan legt der Coach Sätze und Wiederholungen selbst fest.</p>
 
-                <!-- YouTube: spielt in den Einheit-Details in der App (ExerciseVideo) -->
-                <label class="block">
-                    <span class="text-[13px] text-ink-3">Video (YouTube-Link)</span>
-                    <input v-model="form.youtube" type="text" inputmode="url" autocapitalize="off" autocorrect="off" maxlength="300" placeholder="https://youtu.be/…" :class="fieldClass" />
-                    <span v-if="errors.youtube" class="text-[13px] text-danger-ink">{{ errors.youtube }}</span>
-                    <span v-else class="block text-[13px] text-ink-3">Optional. Ohne Video bleibt der Link „Video ansehen“ zur YouTube-Suche.</span>
-                </label>
-
                 <!-- Muskeln: für die Körpergrafik auf der Aktivitätsseite -->
                 <div class="rounded-card bg-surface-2 p-3 space-y-2">
                     <p class="text-[15px] font-semibold text-ink">Muskeln</p>
@@ -332,48 +274,7 @@ const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-
                     <p class="text-[13px] text-ink-3">Ohne Angabe steht die Übung nur mit ihrem Namen auf der Uhr, ohne Animation.</p>
                 </div>
 
-                <!-- wger -->
-                <div class="rounded-card bg-surface-2 p-3 space-y-2">
-                    <p class="text-[15px] font-semibold text-ink">Bild von wger.de</p>
-                    <p class="text-[13px] text-ink-3">
-                        <template v-if="form.wger_id">
-                            Verknüpft mit wger #{{ form.wger_id }}<template v-if="wgerPicked"> („{{ wgerPicked.name }}“)</template>.
-                            <button type="button" class="text-accent" @click="form.wger_id = null; wgerPicked = null">Lösen</button>
-                        </template>
-                        <template v-else>Nicht verknüpft — suche die passende Übung (meist englische Namen).</template>
-                    </p>
-                    <form class="flex gap-2" @submit.prevent="searchWger">
-                        <input v-model="wgerQuery" type="search" placeholder="z. B. lunge, plank" :class="fieldClass" />
-                        <AppButton type="submit" variant="secondary" size="sm" :loading="wgerBusy">Suchen</AppButton>
-                    </form>
-                    <p v-if="wgerBusy" class="text-[13px] text-ink-3">Beim ersten Mal lädt Zone3 den ganzen wger-Katalog, das dauert einige Sekunden.</p>
-                    <p v-if="wgerError" class="text-[13px] text-warn-ink">{{ wgerError }}</p>
-                    <div v-if="wgerResults.length" class="max-h-72 overflow-y-auto divide-y divide-line bg-surface rounded-field">
-                        <button
-                            v-for="r in wgerResults" :key="r.id" type="button"
-                            class="flex w-full items-center gap-3 p-2 text-left active:bg-surface-2"
-                            @click="pickWger(r)">
-                            <img v-if="r.image" :src="r.image.thumb" alt="" loading="lazy" class="h-12 w-12 shrink-0 rounded object-contain bg-white" />
-                            <span v-else class="h-12 w-12 shrink-0 rounded bg-surface-2" />
-                            <span class="min-w-0">
-                                <span class="block text-[15px] text-ink truncate">{{ r.name }}</span>
-                                <span class="block text-[13px] text-ink-3 truncate">
-                                    #{{ r.id }} · {{ r.category }}<template v-if="r.image"> · {{ r.image.license }}<template v-if="r.image.ai"> · KI-Bild</template></template><template v-else> · ohne Bild</template>
-                                </span>
-                            </span>
-                        </button>
-                    </div>
-                    <p v-if="isNew && form.wger_id" class="text-[13px] text-ink-3">Das Bild wird beim Anlegen übernommen.</p>
-                    <p v-if="imageChanged" class="text-[13px] text-ink-3">Nach dem Sichern „Bild holen“ antippen.</p>
-                </div>
-
-                <div v-if="!isNew" class="flex flex-wrap gap-2 justify-center border-t border-line pt-3">
-                    <AppButton v-if="editing?.wger_id && !imageChanged" variant="ghost" size="sm" :disabled="busy" @click="post('admin.strength-exercises.image')">
-                        {{ editing.image_url ? 'Bild neu holen' : 'Bild holen' }}
-                    </AppButton>
-                    <AppButton v-if="editing?.image_url" variant="ghost" size="sm" :disabled="busy" @click="post('admin.strength-exercises.image.destroy', 'delete')">
-                        Bild entfernen
-                    </AppButton>
+                <div class="flex flex-wrap gap-2 justify-center border-t border-line pt-3">
                     <AppButton variant="ghost" size="sm" :disabled="busy" @click="post('admin.strength-exercises.toggle', 'patch')">
                         {{ editing?.active ? 'Ausschalten' : 'Einschalten' }}
                     </AppButton>
@@ -381,7 +282,7 @@ const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-
             </div>
 
             <template #footer>
-                <AppButton block :loading="busy" @click="save">{{ isNew ? 'Anlegen' : 'Sichern' }}</AppButton>
+                <AppButton block :loading="busy" @click="save">Sichern</AppButton>
             </template>
         </AppSheet>
     </AdminLayout>
