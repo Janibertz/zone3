@@ -142,7 +142,7 @@ class PlanContextBuilder
             interview:             $interview,
             finalizedSessions:     $finalized,
             followUpGoal:          $this->followUpGoal($user, $event),
-            coachNotes:            $user->runnerProfile?->coach_notes,
+            coachNotes:            \App\Services\Coach\CoachMemory::forPrompts($user),
             comeback:              $comeback,
             pinnedSessions:        $pinned,
             crossTraining:         $this->crossTraining($user),

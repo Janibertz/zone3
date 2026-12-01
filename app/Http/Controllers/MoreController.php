@@ -42,6 +42,8 @@ class MoreController extends Controller
                 'days'        => $days,
                 'bike'        => (bool) $profile?->bike_enabled,
                 'coach'       => $user->coach?->name,
+                // Gedächtnis des Coaches: Anzahl, null = Notausgang (altes Textfeld).
+                'memories'    => \App\Services\Coach\CoachMemory::enabled() ? \App\Services\Coach\CoachMemory::active($user)->count() : null,
                 'devices'     => $this->deviceStatus($user),
                 'telegram'    => $user->telegram_chat_id !== null,
                 'calendar'    => $user->calendar_token !== null,

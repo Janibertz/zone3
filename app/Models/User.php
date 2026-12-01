@@ -264,6 +264,12 @@ class User extends Authenticatable
         return $this->hasMany(TrainingPlan::class);
     }
 
+    /** Gedächtnis des Coaches (Stufe 3). */
+    public function memories()
+    {
+        return $this->hasMany(MemoryEntry::class);
+    }
+
     public function coachMessages()
     {
         return $this->hasMany(CoachMessage::class);

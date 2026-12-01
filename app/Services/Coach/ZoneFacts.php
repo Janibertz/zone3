@@ -28,6 +28,7 @@ class ZoneFacts
             . "- Garmin und COROS legen die geplanten Läufe von selbst auf die Uhr; Radeinheiten gehen direkt zu ROUVY oder über intervals.icu zu Zwift.\n"
             . "- Ohne Verbindung: Training als FIT-Datei unter Aktivitäten hochladen.\n"
             . "- Telegram, Kalender-Abo und Mitteilungen stehen unter Mehr.\n"
+            . "- Was du dir über den Athleten merkst, sieht er unter Mehr → Was der Coach sich merkt (auch über einen Tipp auf deinen Namen oben im Chat). Dort kann er Einträge ändern, selbst schreiben und löschen.\n"
             . "- Fehler, Wünsche oder Fragen, die du nicht sicher beantworten kannst: Mehr → Hilfe & Feedback oder Mehr → Häufige Fragen.";
     }
 

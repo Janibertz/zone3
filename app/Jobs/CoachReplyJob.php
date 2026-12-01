@@ -66,7 +66,7 @@ class CoachReplyJob implements ShouldQueue
         $started = now();
         $startMs = (int) round(microtime(true) * 1000);
 
-        $result  = $chat->chatWithCoachTools($user, $history, $question->forModel(), foreignText: $question->carriesForeignText());
+        $result  = $chat->chatWithCoachTools($user, $history, $question->forModel(), foreignText: $question->carriesForeignText(), questionId: $question->id, channel: $question->channel);
         $reply   = $result['reply'] ?? null;
         $actions = $result['actions'] ?? [];
 
@@ -91,7 +91,8 @@ class CoachReplyJob implements ShouldQueue
                 'model'       => config('services.openai.model_mid'),
                 'steps'       => (int) ($turn['steps'] ?? 0),
                 'tools'       => $turn['tools'] ?? [],
-                'changes'     => count($actions),
+                // Änderungen am Plan; ein Eintrag im Gedächtnis ist keine (Stufe 3).
+                'changes'     => collect($actions)->reject(fn ($a) => in_array($a['type'] ?? null, ['memory', 'memory_forgotten'], true))->count(),
                 'nudges'      => $turn['nudges'] ?? [],
                 'flagged'     => (bool) ($turn['flagged'] ?? false),
                 'fallback'    => $fallback,

@@ -39,7 +39,11 @@ class CoachChatController extends Controller
             'created_at' => $m->created_at,
         ])->all());
 
-        return response()->json(['messages' => $messages]);
+        return response()->json([
+            'messages' => $messages,
+            // Stufe 3: der Kopf führt dann zur Seite „Was der Coach sich merkt“.
+            'memory'   => \App\Services\Coach\CoachMemory::enabled(),
+        ]);
     }
 
     /**
@@ -54,22 +58,31 @@ class CoachChatController extends Controller
         $changeIds = collect($messages)->flatMap(fn ($m) => collect($m['actions'] ?? [])
             ->where('type', 'plan_change')->pluck('change_id'))->filter()->unique();
 
-        if ($ids->isEmpty() && $changeIds->isEmpty()) {
+        $memoryIds = collect($messages)->flatMap(fn ($m) => collect($m['actions'] ?? [])
+            ->where('type', 'memory')->pluck('memory_id'))->filter()->unique();
+
+        if ($ids->isEmpty() && $changeIds->isEmpty() && $memoryIds->isEmpty()) {
             return $messages;
         }
+
+        // Ob ein gemerkter Eintrag noch steht — sonst kein „Vergessen“ mehr.
+        $memories = \App\Models\MemoryEntry::whereIn('id', $memoryIds)->whereNull('replaced_by')->pluck('id')->flip();
 
         $status = \App\Models\SessionRecommendation::whereIn('id', $ids)->pluck('status', 'id');
         // Ob sich eine Änderung noch zurücknehmen lässt — der Knopf steht nur dann.
         $changes = \App\Models\CoachChange::whereIn('id', $changeIds)->get()->keyBy('id');
 
-        return array_map(function ($m) use ($status, $changes) {
-            $m['actions'] = array_map(function ($a) use ($status, $changes) {
+        return array_map(function ($m) use ($status, $changes, $memories) {
+            $m['actions'] = array_map(function ($a) use ($status, $changes, $memories) {
                 if (($a['type'] ?? null) === 'proposal') {
                     $a['status'] = $status[$a['recommendation_id'] ?? 0] ?? \App\Models\SessionRecommendation::STATUS_EXPIRED;
                 }
                 if (($a['type'] ?? null) === 'plan_change' && ($c = $changes[$a['change_id'] ?? 0] ?? null)) {
                     $a['undone']   = (bool) $c->undone_at;
                     $a['undoable'] = ! $c->undoBlocker();
+                }
+                if (($a['type'] ?? null) === 'memory' && ! empty($a['memory_id'])) {
+                    $a['forgotten'] = ! isset($memories[$a['memory_id']]);
                 }
 
                 return $a;
@@ -111,7 +124,7 @@ class CoachChatController extends Controller
     /** Das Gemerkte loeschen — der Coach vergisst, was er ueber dich weiss. */
     public function destroyNotes(Request $request): JsonResponse
     {
-        $request->user()->runnerProfile?->update(['coach_notes' => null]);
+        \App\Services\Coach\CoachMemory::forgetAll($request->user());
 
         return response()->json(['success' => true]);
     }

@@ -65,6 +65,7 @@ class CoachEvalTest extends TestCase
         ]);
         AppSetting::set('coach_engine', env('COACH_EVAL_ENGINE', 'responses'));
         AppSetting::set('coach_tools', env('COACH_EVAL_TOOLS', 'v2'));
+        AppSetting::set('coach_memory', env('COACH_EVAL_MEMORY', 'v3'));
         Carbon::setTestNow(self::NOW);
     }
 

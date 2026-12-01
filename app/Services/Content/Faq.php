@@ -50,6 +50,8 @@ class Faq
                      'a' => 'Sag es dem Coach oder trag es in deiner Tagesform ein. Krank heißt Ruhetag, danach steigst du behutsam wieder ein. Fällt eine Einheit aus, rechnet Zone3 die Woche neu. Wie viel Zeit du hast, kannst du jede Woche neu angeben.'],
                     ['q' => 'Ändert der Coach meinen Plan einfach?',
                      'a' => 'Nur, wenn du ihn darum bittest. Hat er selbst eine Idee, zum Beispiel nach einer schlechten Nacht, schlägt er sie vor, und du nimmst sie an oder lehnst sie ab.'],
+                    ['q' => 'Merkt sich der Coach, was ich ihm erzähle?',
+                     'a' => 'Ja, was länger gilt: Vorlieben wie „nie aufs Laufband“, Beschwerden wie ein zwickendes Knie oder Umstände wie eine Dienstreise. Jeden Eintrag zeigt er dir im Chat. Unter Mehr → Was der Coach sich merkt siehst du alles, kannst es ändern, selbst etwas eintragen oder löschen, und gelöscht ist sofort weg. Eine Beschwerde gilt 14 Tage, danach fragt er einmal nach. Krankheit, Pausen und Zielzeiten trägt er dort ein, wo sie hingehören, nicht ins Gedächtnis.'],
                     ['q' => 'Geht es auch ohne Uhr?',
                      'a' => 'Ja. Plan, Coach und Tagesform funktionieren auch so, erledigte Einheiten hakst du im Plan ab. Ältere Läufe kannst du als FIT-Datei hochladen. Mit einer Uhr wird es genauer, weil Zone3 dann Pace, Puls und Erholung sieht.'],
                 ],

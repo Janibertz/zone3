@@ -229,8 +229,14 @@ class TrainingSession extends Model
         $this->update(['review_feedback' => $answer]);
 
         $date = $this->planned_date->format('d.m.Y');
-        RunnerProfile::firstOrCreate(['user_id' => $this->user_id])->rememberNote(
-            "Rückmeldung zu \"{$this->review_question}\" ({$this->title}, {$date}): {$answer}"
+        // Gedächtnis (Stufe 3): eine Rückmeldung gilt zwei Wochen, dann
+        // beschreibt sie einen anderen Trainingsstand.
+        \App\Services\Coach\CoachMemory::note(
+            $this->user_id,
+            "Rückmeldung zu \"{$this->review_question}\" ({$this->title}, {$date}): {$answer}",
+            'voruebergehend',
+            'review',
+            now()->addDays(\App\Services\Coach\CoachMemory::COMPLAINT_DAYS)->toDateString(),
         );
     }
 }

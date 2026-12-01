@@ -78,7 +78,7 @@ class CoachMessageObserver
     public static function withReceipt(CoachMessage $message): string
     {
         $lines = collect($message->actions ?? [])
-            ->filter(fn ($a) => in_array($a['type'] ?? null, ['plan_change', 'plan_undone', 'training_paused', 'training_resumed', 'event_updated'], true))
+            ->filter(fn ($a) => in_array($a['type'] ?? null, ['plan_change', 'plan_undone', 'training_paused', 'training_resumed', 'event_updated', 'memory', 'memory_forgotten'], true))
             ->pluck('label')->filter();
 
         return $lines->isEmpty()
@@ -86,12 +86,23 @@ class CoachMessageObserver
             : rtrim($message->content) . "\n\n" . $lines->map(fn ($l) => '✓ ' . $l)->implode("\n");
     }
 
-    /** „↩︎ Rückgängig“ unter einer Änderung (`cu:<Paket>`). */
+    /**
+     * „↩︎ Rückgängig“ unter einer Änderung (`cu:<Paket>`) und „Vergessen“
+     * unter jedem neuen Eintrag im Gedächtnis (`cmf:<Eintrag>`, Stufe 3).
+     */
     public static function undoButtons(CoachMessage $message): ?array
     {
-        $id = collect($message->actions ?? [])->firstWhere('type', 'plan_change')['change_id'] ?? null;
+        $actions = collect($message->actions ?? []);
+        $row = [];
 
-        return $id ? [[['text' => '↩︎ Rückgängig', 'callback_data' => "cu:{$id}"]]] : null;
+        if ($id = $actions->firstWhere('type', 'plan_change')['change_id'] ?? null) {
+            $row[] = ['text' => '↩︎ Rückgängig', 'callback_data' => "cu:{$id}"];
+        }
+        foreach ($actions->where('type', 'memory')->pluck('memory_id')->filter()->take(2) as $memoryId) {
+            $row[] = ['text' => 'Vergessen', 'callback_data' => "cmf:{$memoryId}"];
+        }
+
+        return $row ? [$row] : null;
     }
 
     /**

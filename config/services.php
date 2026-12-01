@@ -146,6 +146,9 @@ return [
         // Stufe 2 (22.11.2026): v2 = plan_change mit IDs, Prüfer und Rückgängig;
         // v1 = die alten Werkzeuge. Notausgang auch über app_settings.coach_tools.
         'coach_tools'     => env('OPENAI_COACH_TOOLS', 'v2'),
+        // Stufe 3 (01.12.2026): v3 = Gedächtnis in coach_memories; notes = das
+        // alte Textfeld coach_notes. Notausgang auch über app_settings.coach_memory.
+        'coach_memory'    => env('OPENAI_COACH_MEMORY', 'v3'),
 
         // Tagesbudgets in Euro (0 = aus). Das Monatslimit steht zusaetzlich
         // hart auf der OpenAI-Plattform; diese hier fangen eine Schleife ab,

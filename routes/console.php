@@ -62,6 +62,7 @@ Schedule::command('garmin:prune-webhook-payloads')->dailyAt('04:40');
 // Prompts und Antworten der KI enthalten Gesundheitswerte: nach 30 Tagen
 // geleert, Kosten und Token bleiben (siehe PruneAiLogContent).
 Schedule::command('ai:prune-logs')->dailyAt('04:45');
+Schedule::command('coach:prune-memories')->dailyAt('04:50');
 
 // Plan automatisch auf die Uhr (Training API): die naechsten 7 Tage. Der
 // Beobachter auf den Einheiten ist der schnelle Weg; stuendlich ist das Netz

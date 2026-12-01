@@ -246,8 +246,11 @@ class PlanInterviewService
         }
 
         // ── 3. Was sich nicht strukturieren laesst, geht an den Coach ────
+        // Ein Interview altert nach acht Wochen (forPlan()) — seine Notizen mit.
         foreach ($this->notes($interview) as $note) {
-            $profile?->rememberNote($note);
+            if ($profile) {
+                \App\Services\Coach\CoachMemory::note($profile->user_id, $note, 'lebensumstand', 'interview', now()->addWeeks(8)->toDateString());
+            }
         }
 
         if ($this->notes($interview) !== []) {

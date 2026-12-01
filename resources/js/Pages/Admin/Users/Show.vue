@@ -18,6 +18,7 @@ const props = defineProps({
     aiLogs:           Array,
     aiStats:          Object,
     aiTodayUsed:      Number,
+    memoryCounts:     { type: Object, default: null },
     aiTodayCost:      Number,
     aiBudgetDefault:  Number,
     aiBlockReason:    String,
@@ -294,6 +295,10 @@ const zoneColors = [
                             <div class="flex justify-between gap-3 border-b-[0.5px] border-line px-3.5 py-[11px]">
                                 <span class="text-[16px]">Lücken</span>
                                 <span class="text-[15px]" :class="o.gaps ? 'font-semibold text-warn-ink' : 'text-ink-3'">{{ o.gaps ? `${o.gaps} Tage ohne Einheit` : 'keine' }}</span>
+                            </div>
+                            <div class="flex justify-between gap-3 border-b-[0.5px] border-line px-3.5 py-[11px]">
+                                <span class="text-[16px]">Gedächtnis</span>
+                                <span class="text-right text-[15px] text-ink-3">{{ memoryCounts?.active ? `${memoryCounts.active} Einträge` : 'leer' }}<template v-if="memoryCounts?.last_at"> · zuletzt {{ memoryCounts.last_at.split('-').reverse().slice(0, 2).join('.') }}.</template></span>
                             </div>
                             <div class="flex justify-between gap-3 px-3.5 py-[11px]">
                                 <span class="text-[16px]">KI heute</span>

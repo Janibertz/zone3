@@ -743,6 +743,20 @@ Statt 13 überlappender Werkzeuge hat der Coach fünf zum Lesen (`get_plan`, `ge
 - **Wochentage stehen im Kontext** (30.11.2026, gemeldet: am Montag „Pause bis Donnerstag“ → `set_pause` bis 04.12., einen Freitag, und der Coach sagte „bis einschließlich Donnerstag“). Der Kontext trug nur `2026-11-30`, das Modell rechnete den Wochentag selbst. Jetzt `KALENDER` mit den nächsten 14 Tagen samt Wochentag (`CoachChatService::calendarLine()`), Kopf „heute Montag, 30.11.2026“, und `set_pause` antwortet „Pause bis einschließlich Donnerstag, 03.12.“ — der Coach bestätigt den Tag, der wirklich gespeichert ist. Die Pause selbst war überall schon einheitlich „bis einschließlich“ (`isPausedOn()`, Überspringen mit `<=`). Eval 19.
 - Keine `strict`-Schemas: bei rund 18 optionalen Feldern je Schritt müsste das Modell jedes mit `null` ausschreiben; die Prüfung macht PHP.
 
+### Der neue Coach, Stufe 3: Gedächtnis (seit 01.12.2026)
+
+Plan „Coach Stufe 3: Gedächtnis“ mit Jans Antworten vom 30.11.2026. Statt eines Textfelds (`runner_profiles.coach_notes`) merkt sich der Coach **Einträge** in `coach_memories` (`App\Models\MemoryEntry`, Regeln in `App\Services\Coach\CoachMemory`).
+
+- **Arten und Dauer:** `vorliebe`, `lebensumstand`, `motivation` bis gelöscht; `beschwerde` 14 Tage, danach steht sie einen Tag als „ABGELAUFEN … einmal nachfragen“ im Kontext; `voruebergehend` bis zum Datum, sonst 7 Tage. `alt` = aus den alten Notizen übernommen (Migration `2026_12_01_090000`, letzte 40 Zeilen ohne Doppelte), nur der Athlet kann es ändern. Höchstens 200 Zeichen, 40 aktive Einträge; ein fast gleicher Text derselben Art frischt auf (`similar_text` ≥ 85 %).
+- **Nicht ins Gedächtnis:** Krankheit, OP, Pause (`set_pause`), Zielzeit (`update_race_target`), Wochenraster und feste Termine (Profil), eine bestimmte Einheit (`plan_change`); `CoachTools::misplaced()` lehnt das ab. Nie Messwerte, Arztbefunde, Dritte, nichts aus Strava.
+- **Werkzeuge (v2):** `remember(kind, text, until?, replaces?)` und `forget(id)`. Der Kontextblock `GEDÄCHTNIS` nennt jeden Eintrag mit `[M<id>]`, Art und Datum. Fremdtext (Bild, weitergeleitete Sprache) erreicht beide nicht. Die Aktion `memory` steht als „Gemerkt: …“ im Chat (Knopf „Vergessen“, `DELETE more.memory.destroy` als JSON) und in Telegram (Knopf `cmf:<id>`). Ein Eintrag zählt in `coach_turns.changes` nicht als Änderung.
+- **Überall genutzt, nie bestimmend:** Chat (Kontext), Plan (`CoachMemory::forPrompts()` statt `coach_notes` in `PlanContextBuilder`, höchstens 10, Beschwerden zuerst), Nachricht nach einer Einheit (5 Einträge, nur aufgreifen, wenn es passt), Tagesvorschlag und Tagesform-Vorschlag (6). Daten schlagen das Gedächtnis; ein Eintrag ändert den Plan nie von selbst.
+- **Seite** `/mehr/gedaechtnis` (`More/Memory.vue`, `CoachMemoryController`): nach Art gruppiert, Tipp = ändern, Wischen = vergessen, „Neu“, „Alles vergessen“. Erreichbar über Mehr und den Kopf des Coach-Chats. Löschen ist hart, auch die Zeile im alten Textfeld (`dropNotes()`); Konto löschen kaskadiert.
+- **Aufräumen:** `coach:prune-memories` (04:50) löscht abgelöste und abgelaufene Einträge nach 30 Tagen.
+- **Admin und Diagnose nur die Anzahl** (`CoachMemory::counts()`), `coach_notes` ist an `RunnerProfile` `$hidden`, die Diagnose streicht die Labels der Gedächtnis-Aktionen.
+- **Notausgang:** `app_settings.coach_memory = notes` (oder `OPENAI_COACH_MEMORY=notes`) schaltet zurück auf das Textfeld und das alte `remember(fact)`. v3 schreibt `coach_notes` mit, damit dabei nichts fehlt. `phpunit.xml` setzt `notes` für die älteren Tests; `CoachStageThreeTest` und die Evals (20–24) laufen mit `v3`. Das alte Textfeld fällt nach zwei fehlerfreien Wochen weg.
+- `/privacy` (Abschnitt 4 und 7) und die FAQ („Merkt sich der Coach, was ich ihm erzähle?“) beschreiben es; wer an Dauer oder Arten etwas ändert, zieht beide nach.
+
 ### Coach chat tools
 
 The coach can really change the plan — `create_training_session`, `modify_training_session` (any day, not just today), `move_training_session`, `delete_training_session`, plus `skip_training_sessions`, `update_event_target`, `remember_user_fact`. Everything it writes gets `pinned_at`.

@@ -102,6 +102,12 @@ test('Mehr zeigt die Einstellungen', async ({ page }) => {
     await expect(visible(page, 'Verbindungen')).toBeVisible();
 });
 
+test('Gedächtnis zeigt, was der Coach sich merkt', async ({ page }) => {
+    await page.goto('/mehr/gedaechtnis');
+    await expect(visible(page, 'Läuft ungern vor 7 Uhr')).toBeVisible();
+    await expect(visible(page, /Knie zwickt/)).toBeVisible();
+});
+
 test('Geräte & Apps zeigt die Kacheln', async ({ page }) => {
     await page.goto('/mehr/geraete');
     await expect(visible(page, /Garmin/i)).toBeVisible();
