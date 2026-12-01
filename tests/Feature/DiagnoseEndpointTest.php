@@ -50,6 +50,26 @@ class DiagnoseEndpointTest extends TestCase
         $this->assertStringNotContainsString('erika@example.com', $one->getContent());
     }
 
+    public function test_the_activity_report_shows_laps_pauses_and_the_comparison(): void
+    {
+        config(['services.diagnose.token' => self::TOKEN]);
+        $user     = User::factory()->onboarded()->create(['name' => 'Erika Muster', 'email' => 'erika@example.com']);
+        $activity = \App\Models\Activity::create([
+            'user_id' => $user->id, 'source' => \App\Models\Activity::SOURCE_COROS, 'coros_label_id' => 4711, 'name' => 'Lauf', 'type' => 'Run',
+            'distance' => 5000, 'moving_time' => 1500, 'elapsed_time' => 1800, 'average_speed' => 3.3, 'start_date' => now()->subHour(),
+            'laps' => [['index' => 1, 'distance' => 5000, 'moving_time' => 1500, 'elapsed_time' => 1800, 'average_heartrate' => 150]],
+            'polyline' => ['polyline' => 'abc'],
+        ]);
+        \App\Services\Run\ActivityStreamStore::keep($activity, \App\Models\Activity::SOURCE_COROS, ['t' => [0, 2, 4, 400, 402], 'hr' => [120, 121, 122, 130, 131]]);
+
+        $res = $this->getJson("/diagnose/activities/{$activity->id}", ['Authorization' => 'Bearer ' . self::TOKEN])->assertOk()
+            ->assertJsonPath('laps.0.elapsed_time', 1800)
+            ->assertJsonPath('stream.gaps.0.seconds', 396)
+            ->assertJsonPath('user.first_name', 'Erika');
+        $this->assertStringNotContainsString('erika@example.com', $res->getContent());
+        $this->assertStringNotContainsString('polyline', $res->getContent());
+    }
+
     /** Die Systemseite trägt volle Namen (Plan-Lücken, Live Activities, Webhooks) — der Bericht nicht. */
     public function test_the_system_report_names_athletes_by_first_name_only(): void
     {

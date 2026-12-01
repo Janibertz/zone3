@@ -308,6 +308,112 @@ class WorkoutExecutionTest extends TestCase
                 ->has('comparison.pace'));
     }
 
+    /**
+     * Sörens Fahrtspiel vom 01.12.2026 (Zahlen nachgebaut): 15 min ein,
+     * 10 × 1 min zügig / 1 min locker, 15 min aus geplant.
+     */
+    private function fartlekSteps(): array
+    {
+        return [
+            ['type' => 'warmup', 'zone' => 1, 'label' => 'Einlaufen', 'pace_target' => '4:56–5:54', 'duration_min' => 15],
+            ['type' => 'work', 'zone' => 5, 'label' => '1 min zügig', 'pace_target' => '3:52–3:57', 'repetitions' => 10, 'duration_min' => 1],
+            ['type' => 'rest', 'zone' => 1, 'label' => '1 min locker', 'pace_target' => null, 'repetitions' => 10, 'duration_min' => 1],
+            ['type' => 'cooldown', 'zone' => 1, 'label' => 'Auslaufen', 'pace_target' => '4:56–5:54', 'duration_min' => 15],
+        ];
+    }
+
+    /** Runden wie von der COROS-Uhr: Einlaufen mit Pause darin, Auslaufen gekürzt. */
+    private function fartlekLaps(bool $cooldown = true): array
+    {
+        $laps   = [['distance' => 2610, 'moving_time' => 900, 'elapsed_time' => 900 + 1080, 'average_heartrate' => 132]];
+        for ($i = 0; $i < 10; $i++) {
+            $laps[] = $this->lap(254, 60, 165);   // 3:56
+            $laps[] = $this->lap(170, 60, 168);
+        }
+        if ($cooldown) {
+            $laps[] = $this->lap(1250, 427, 148); // 7:07 statt 15 min
+        }
+
+        return $laps;
+    }
+
+    public function test_a_shortened_cooldown_and_a_pause_keep_the_watch_laps(): void
+    {
+        $user = User::factory()->onboarded()->create();
+
+        $out = app(WorkoutExecution::class)->compare($this->fartlekSteps(), $this->activity($user, $this->fartlekLaps()));
+
+        $this->assertSame('laps', $out['method']);
+        $this->assertCount(10, $out['blocks']);
+        $this->assertSame(['ok'], array_values(array_unique(array_column($out['blocks'], 'status'))));
+        $this->assertSame('3:56', $out['blocks'][0]['actual']);
+        $this->assertSame(165, $out['blocks'][0]['hr']);
+        $this->assertGreaterThanOrEqual(95, $out['score']);
+    }
+
+    public function test_stopping_after_the_last_block_still_compares_the_blocks(): void
+    {
+        $user = User::factory()->onboarded()->create();
+
+        $out = app(WorkoutExecution::class)->compare($this->fartlekSteps(), $this->activity($user, $this->fartlekLaps(cooldown: false)));
+
+        $this->assertSame('laps', $out['method']);
+        $this->assertCount(10, $out['blocks']);
+        $this->assertSame('3:56', $out['blocks'][9]['actual']);
+    }
+
+    public function test_a_work_lap_far_from_its_block_still_rejects_the_laps(): void
+    {
+        $user = User::factory()->onboarded()->create();
+        $laps = $this->fartlekLaps();
+        $laps[3] = $this->lap(1000, 240, 170); // 4 min statt 1 min
+
+        $this->assertNull(app(WorkoutExecution::class)->compare($this->fartlekSteps(), $this->activity($user, $laps)));
+    }
+
+    public function test_a_pause_in_the_warmup_does_not_shift_the_blocks_on_the_stream(): void
+    {
+        $user   = User::factory()->onboarded()->create();
+        $points = [];
+        $t      = 1_700_000_000;
+        $d      = 0.0;
+        // 7 min ein, 18 min Pause (keine Punkte), 8 min ein, dann die Blöcke.
+        $plan = [[420, 340, 130], [-1080, 0, 0], [480, 340, 135]];
+        for ($i = 0; $i < 10; $i++) {
+            $plan[] = [60, 236, 165];
+            $plan[] = [60, 350, 168];
+        }
+        $plan[] = [427, 341, 148];
+        foreach ($plan as [$seconds, $pace, $hr]) {
+            if ($seconds < 0) {
+                $t += -$seconds;
+                continue;
+            }
+            for ($i = 0; $i < $seconds; $i++) {
+                $v = 1000 / $pace;
+                $d += $v;
+                $points[] = ['t' => $t++, 'd' => $d, 'v' => $v, 'hr' => $hr, 'alt' => 60];
+            }
+        }
+        // Autolap je km: die Runden passen nicht, also die Messpunkte.
+        $laps = array_fill(0, 22, $this->lap(1000, 300));
+
+        $out = app(WorkoutExecution::class)->compare($this->fartlekSteps(), $this->activity($user, $laps), null, StreamSampler::sample($points));
+
+        $this->assertSame('stream', $out['method']);
+        foreach ($out['blocks'] as $b) {
+            $this->assertEqualsWithDelta(236, $this->secs($b['actual']), 6, "Block {$b['n']}");
+            $this->assertEqualsWithDelta(165, $b['hr'], 2, "Block {$b['n']}");
+        }
+        // Das Fenster im Verlauf steht auf der Uhrzeit, also hinter der Pause.
+        $this->assertEqualsWithDelta(900 + 1080, $out['windows'][1]['from'], 4);
+    }
+
+    public function test_active_time_skips_pauses_but_keeps_sparse_recording(): void
+    {
+        $this->assertSame([0.0, 2.0, 4.0, 14.0, 16.0], app(WorkoutExecution::class)->activeTime([0, 2, 4, 14, 1000]));
+    }
+
     private function secs(string $pace): int
     {
         [$m, $s] = explode(':', $pace);

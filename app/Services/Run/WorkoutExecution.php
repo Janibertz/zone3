@@ -46,6 +46,20 @@ class WorkoutExecution
     private const RUN_TYPES = ['Run', 'TrailRun', 'VirtualRun'];
 
     /**
+     * Eine Lücke in den Messpunkten, die länger ist, ist eine Pause (Uhr
+     * angehalten, es wird nichts aufgezeichnet). Kürzere Lücken sind
+     * Aufzeichnung im Sparmodus und zählen voll.
+     */
+    public const PAUSE_GAP_SECONDS = 15;
+
+    /**
+     * Ein- und Auslaufen kürzt oder verlängert der Athlet oft (Sören,
+     * 01.12.2026: 15 min Auslaufen geplant, nach 7 min gestoppt). Die Runde
+     * passt trotzdem, solange sie in diesem Verhältnis zum Plan liegt.
+     */
+    private const EASY_FIT = [0.2, 3.0];
+
+    /**
      * @param  array|null  $steps      Schritte der verknüpften Einheit
      * @param  array|null  $paceZones  `z1`..`z5` mit min_pace/max_pace
      */
@@ -188,6 +202,14 @@ class WorkoutExecution
             array_pop($laps);
         }
 
+        // Nach dem letzten Block gestoppt, ohne Auslaufen: dann fehlt nur
+        // die letzte Runde. Das Auslaufen zählt als nicht gelaufen.
+        $last = $segmentList[$segments - 1] ?? [];
+        if (count($laps) === $segments - 1 && ($last['type'] ?? null) === 'cooldown' && empty($last['open'])) {
+            $laps[] = ['elapsed_time' => 0, 'moving_time' => 0, 'distance' => 0, 'average_heartrate' => null];
+            $missingCooldown = true;
+        }
+
         if (count($laps) !== $segments) {
             return null;
         }
@@ -196,6 +218,9 @@ class WorkoutExecution
         // zu je 1 km gegen neun Abschnitte wären Zufall. Jede Runde muss
         // ungefähr so lang sein wie ihr Abschnitt.
         foreach ($segmentList as $i => $seg) {
+            if (! empty($missingCooldown) && $i === $segments - 1) {
+                continue;
+            }
             if (! $this->fits($seg, $laps[$i])) {
                 return null;
             }
@@ -204,22 +229,28 @@ class WorkoutExecution
         return $laps;
     }
 
-    /** Passt die Runde in der Länge zum Abschnitt (Strecke ±25 %, Zeit ±35 %)? */
+    /**
+     * Passt die Runde in der Länge zum Abschnitt (Strecke ±25 %, Zeit ±35 %)?
+     * Gemessen an der Laufzeit der Uhr (`moving_time` = Timer), nicht an der
+     * Uhrzeit: eine Pause in der Runde ist keine längere Runde. Ein- und
+     * Auslaufen dürfen deutlich abweichen (`EASY_FIT`).
+     */
     private function fits(array $seg, array $lap): bool
     {
         if (! empty($seg['open'])) {
             return true;
         }
+        [$low, $high] = in_array($seg['type'] ?? null, ['warmup', 'cooldown'], true) ? self::EASY_FIT : [null, null];
         if (! empty($seg['distance_m'])) {
             $ratio = (float) ($lap['distance'] ?? 0) / (float) $seg['distance_m'];
 
-            return $ratio >= 0.75 && $ratio <= 1.25;
+            return $ratio >= ($low ?? 0.75) && $ratio <= ($high ?? 1.25);
         }
         if (! empty($seg['duration_min'])) {
-            $seconds = (float) ($lap['elapsed_time'] ?? 0) ?: (float) ($lap['moving_time'] ?? 0);
+            $seconds = (float) ($lap['moving_time'] ?? 0) ?: (float) ($lap['elapsed_time'] ?? 0);
             $ratio   = $seconds / ((float) $seg['duration_min'] * 60);
 
-            return $ratio >= 0.65 && $ratio <= 1.35;
+            return $ratio >= ($low ?? 0.65) && $ratio <= ($high ?? 1.35);
         }
 
         return true;
@@ -230,6 +261,10 @@ class WorkoutExecution
      * endet nach ihren Metern, eine Zeit nach ihren Sekunden. Ein offener
      * Abschnitt (bis Lap-Taste) hat kein Ende, das man legen könnte — dann
      * gibt es kein Soll/Ist.
+     *
+     * Gezählt wird Laufzeit, nicht Uhrzeit (`activeTime()`): hält der Athlet
+     * die Uhr im Einlaufen an, liefen sonst alle Blöcke um die Pause zu früh
+     * (Sören, 01.12.2026: Block 1 lag im Einlaufen, 117 bpm).
      *
      * @return list<array<string, mixed>>|null
      */
@@ -242,6 +277,7 @@ class WorkoutExecution
             return null;
         }
 
+        $a    = $this->activeTime($t);
         $laps = [];
         $i    = 0;
         foreach ($segments as $seg) {
@@ -258,15 +294,15 @@ class WorkoutExecution
                     $i++;
                 }
             } elseif (! empty($seg['duration_min'])) {
-                $goal = $t[$i] + (float) $seg['duration_min'] * 60;
-                while ($i < $n - 1 && $t[$i] < $goal) {
+                $goal = $a[$i] + (float) $seg['duration_min'] * 60;
+                while ($i < $n - 1 && $a[$i] < $goal) {
                     $i++;
                 }
             } else {
                 return null;
             }
 
-            $seconds = max(0, $t[$i] - $t[$start]);
+            $seconds = max(0, $a[$i] - $a[$start]);
             $meters  = $d ? max(0, (float) ($d[$i] ?? 0) - (float) ($d[$start] ?? 0)) : 0;
             $hr      = array_filter(array_slice($stream['hr'] ?? [], $start, $i - $start + 1), fn ($v) => $v);
             // Ohne Strecke das Tempo aus den Messpunkten mitteln.
@@ -286,6 +322,30 @@ class WorkoutExecution
 
         // Kaum etwas gelaufen von dem, was geplant war: lieber nichts zeigen.
         return array_sum(array_column($laps, 'elapsed_time')) >= 60 ? $laps : null;
+    }
+
+    /**
+     * Laufzeit je Messpunkt: wie die Uhrzeit, nur ohne Pausen. Eine Lücke
+     * über PAUSE_GAP_SECONDS zählt wie ein gewöhnlicher Abstand.
+     *
+     * @param  list<int|float>  $t
+     * @return list<float>
+     */
+    public function activeTime(array $t): array
+    {
+        $out  = [];
+        $prev = null;
+        $sum  = 0.0;
+        foreach ($t as $x) {
+            if ($prev !== null) {
+                $dt   = (float) $x - (float) $prev;
+                $sum += $dt > self::PAUSE_GAP_SECONDS ? StreamSampler::INTERVAL : max(0, $dt);
+            }
+            $out[] = $sum;
+            $prev  = $x;
+        }
+
+        return $out;
     }
 
     private function tiny(array $lap): bool

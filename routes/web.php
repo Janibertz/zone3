@@ -1117,4 +1117,5 @@ Route::prefix('diagnose')
         Route::get('logs', 'logs');
         Route::get('users', 'users');
         Route::get('users/{user}', 'user');
+        Route::get('activities/{activity}', 'activity');
     });

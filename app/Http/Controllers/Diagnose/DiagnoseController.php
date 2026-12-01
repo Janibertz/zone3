@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Diagnose;
 
 use App\Http\Controllers\Controller;
+use App\Models\Activity;
 use App\Models\AiLog;
 use App\Models\CoachMessage;
 use App\Models\GarminDailyMetric;
@@ -202,6 +203,49 @@ class DiagnoseController extends Controller
                     'prompt'    => $full ? ($l->full_prompt ?? null) : null,
                     'response'  => $full ? ($l->full_response ?? null) : null,
                 ], fn ($v) => $v !== null)),
+        ]);
+    }
+
+    /**
+     * Eine Aktivität so, wie Soll/Ist sie sieht: Summen, Runden, Lücken in den
+     * Messpunkten (Pausen) und der Abgleich mit der verknüpften Einheit. Keine
+     * GPS-Punkte, keine Linie.
+     */
+    public function activity(Activity $activity): JsonResponse
+    {
+        $session = TrainingSession::where('activity_id', $activity->id)->where('user_id', $activity->user_id)->first();
+        $data    = $activity->stream?->data;
+        $t       = $data['t'] ?? [];
+
+        $gaps = [];
+        for ($i = 1; $i < count($t); $i++) {
+            if ($t[$i] - $t[$i - 1] > \App\Services\Run\WorkoutExecution::PAUSE_GAP_SECONDS) {
+                $gaps[] = ['at' => $t[$i - 1], 'seconds' => $t[$i] - $t[$i - 1]];
+            }
+        }
+
+        return response()->json([
+            'id'          => $activity->id,
+            'user'        => ['id' => $activity->user_id, 'first_name' => $activity->user ? self::firstName($activity->user) : null],
+            'source'      => $activity->source,
+            'device'      => $activity->device_name,
+            'type'        => $activity->type,
+            'name'        => $activity->name,
+            'start_date'  => (string) $activity->start_date,
+            'distance'    => $activity->distance,
+            'moving_time' => $activity->moving_time,
+            'elapsed_time'=> $activity->elapsed_time,
+            'laps'        => array_map(fn ($l) => array_intersect_key((array) $l, array_flip(['index', 'elapsed_time', 'moving_time', 'distance', 'average_heartrate'])), is_array($activity->laps) ? array_values($activity->laps) : []),
+            'stream'      => $data ? [
+                'source'   => $activity->stream->source,
+                'points'   => count($t),
+                'duration' => $t ? end($t) : null,
+                'gaps'     => $gaps,
+            ] : null,
+            'session'     => $session ? ['id' => $session->id, 'title' => $session->title, 'variant' => $session->workout_variant, 'unplanned' => (bool) $session->was_unplanned] : null,
+            'execution'   => $session && ! $session->was_unplanned
+                ? app(\App\Services\Run\WorkoutExecution::class)->compare($session->steps, $activity, $activity->user?->runnerProfile?->pace_zones, $data)
+                : null,
         ]);
     }
 

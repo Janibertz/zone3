@@ -316,4 +316,69 @@ class CorosActivityImportTest extends TestCase
         $this->assertSame(0, $again['refreshed']);
         $this->assertNotContains('queryActivityFitFileDownloadUrls', $tools);
     }
+
+    public function test_a_fit_file_that_failed_is_fetched_again_a_few_times(): void
+    {
+        $fitOk = false;
+        $tools = [];
+        $start = $this->start();
+        $fit   = self::fit($start);
+        Http::fake([
+            'mcpeu.coros.com/mcp' => function (Request $request) use (&$tools, $start) {
+                $tool    = $request['params']['name'];
+                $args    = (array) ($request['params']['arguments'] ?? []);
+                $tools[] = $tool;
+                $end     = $start + 1860;
+                $text    = match ($tool) {
+                    'querySportRecords' => "Sport Records\n\n1. Outdoor Run — 2026-11-06\n   Time Window: startTimestamp={$start} | endTimestamp={$end}\n   Duration: 30:00 | Distance: 6.00 km\n   LabelId: 400000000000000011 | SportType: 100\n",
+                    'queryActivityFitFileDownloadUrls' => "1. x.fit\n   https://s3eu.coros.com/fit/v2/1/{$args['labelId']}.fit",
+                    default => '1. COROS PACE 3',
+                };
+
+                return Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [['type' => 'text', 'text' => $text]]]]);
+            },
+            's3eu.coros.com/*' => function () use (&$fitOk, $fit) {
+                return $fitOk ? Http::response($fit) : Http::response('kaputt', 503);
+            },
+        ]);
+
+        $first = app(CorosActivityImporter::class)->sync($this->user);
+        $this->assertSame(1, $first['without_fit']);
+        $run = Activity::where('coros_label_id', 400000000000000011)->first();
+        $this->assertEmpty($run->laps);
+
+        // Der naechste Abruf holt die Datei nach.
+        $fitOk = true;
+        $again = app(CorosActivityImporter::class)->sync($this->user->fresh());
+        $this->assertSame(1, $again['refreshed']);
+        $this->assertCount(2, $run->fresh()->laps);
+        $this->assertNotNull($run->fresh()->stream);
+    }
+
+    public function test_a_missing_fit_file_is_not_fetched_forever(): void
+    {
+        $tools = [];
+        $start = $this->start();
+        Http::fake([
+            'mcpeu.coros.com/mcp' => function (Request $request) use (&$tools, $start) {
+                $tool    = $request['params']['name'];
+                $tools[] = $tool;
+                $text    = match ($tool) {
+                    'querySportRecords' => "Sport Records\n\n1. Outdoor Run — 2026-11-06\n   Time Window: startTimestamp={$start} | endTimestamp=" . ($start + 1860) . "\n   Duration: 30:00 | Distance: 6.00 km\n   LabelId: 400000000000000012 | SportType: 100\n",
+                    'queryActivityFitFileDownloadUrls' => 'No FIT file available.',
+                    default => '1. COROS PACE 3',
+                };
+
+                return Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [['type' => 'text', 'text' => $text]]]]);
+            },
+        ]);
+
+        for ($i = 0; $i < CorosActivityImporter::FIT_RETRIES + 3; $i++) {
+            app(CorosActivityImporter::class)->sync($this->user->fresh());
+        }
+
+        $fetches = count(array_filter($tools, fn ($t) => $t === 'queryActivityFitFileDownloadUrls'));
+        $this->assertSame(1 + CorosActivityImporter::FIT_RETRIES, $fetches);
+        $this->assertSame(1, Activity::where('coros_label_id', 400000000000000012)->count());
+    }
 }

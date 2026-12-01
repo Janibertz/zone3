@@ -13,6 +13,7 @@ use App\Services\BestEffortService;
 use App\Services\Fit\FitActivityAttributes;
 use App\Services\Fit\FitDecoder;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -40,7 +41,8 @@ use Throwable;
  * Eintrag wird uebersprungen, der naechste Abruf holt ihn fertig. Weicht eine
  * schon gespeicherte Aktivitaet ohne FIT-Datei deutlich von der Liste ab, wird sie
  * aufgefrischt — samt Einheit und, wenn sie sich stark geaendert hat, mit
- * einem neuen Review.
+ * einem neuen Review. Kam die FIT-Datei nur nicht (Netz, 5xx), holen die
+ * naechsten Abrufe sie nach (`FIT_RETRIES`).
  */
 class CorosActivityImporter
 {
@@ -51,6 +53,13 @@ class CorosActivityImporter
     public const MAX_NEW_PER_RUN = 10;
 
     public const FRESH_HOURS = 48;
+
+    /**
+     * So oft wird eine FIT-Datei nachgeholt, die beim Import nicht kam (Netz,
+     * 5xx). Ohne Datei fehlen Runden, Messpunkte und Bestzeiten — und damit
+     * Soll/Ist. Danach bleibt es bei der Liste.
+     */
+    public const FIT_RETRIES = 3;
 
     /** Hoechstens so viele Auffrischungen je Abruf (jede kostet eine FIT-Datei). */
     public const MAX_REFRESH_PER_RUN = 5;
@@ -127,7 +136,7 @@ class CorosActivityImporter
             // eine dauerhafte Abweichung zur Liste kostete sonst jeden Abruf
             // eine der 50 Dateien am Tag.
             && empty($stored[$r['label_id']]->laps)
-            && $this->differs($stored[$r['label_id']], $r)));
+            && ($this->differs($stored[$r['label_id']], $r) || $this->retryFit($r))));
 
         foreach (array_slice($changed, 0, self::MAX_REFRESH_PER_RUN) as $record) {
             if ($this->refreshOne($user, $stored[$record['label_id']], $record, $connection->device_name)) {
@@ -274,6 +283,18 @@ class CorosActivityImporter
         ]);
 
         return true;
+    }
+
+    /**
+     * Soll die fehlende FIT-Datei dieser Aktivitaet noch einmal geholt werden?
+     * Zaehlt jeden Versuch mit; nach FIT_RETRIES ist Schluss.
+     */
+    private function retryFit(array $record): bool
+    {
+        $key = 'coros-fit-retry:' . $record['label_id'];
+        Cache::add($key, 0, now()->addDays(self::DAYS + 1));
+
+        return (int) Cache::increment($key) <= self::FIT_RETRIES;
     }
 
     /** Relative Aenderung von a nach b (0 bei a = 0). */
