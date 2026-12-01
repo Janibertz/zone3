@@ -2,19 +2,38 @@
  * Töne fürs geführte Krafttraining (Jan, 01.12.2026: „einen Ton abspielen,
  * wenn es weitergeht bzw. eine Pause kommt").
  *
- * Web Audio statt Dateien: kein Download, kein Lizenzthema, und die Töne
- * lassen sich exakt timen. iOS gibt den AudioContext erst nach einer
- * Berührung frei — `unlock()` gehört deshalb in den Tipp auf
- * „Training starten". `navigator.audioSession` (Safari 16.4+) stellt auf
- * „playback", damit die Töne neben laufender Musik zu hören sind und den
- * Stummschalter nicht brauchen; wo es das nicht gibt, folgt Safari dem
- * Schalter.
+ * In der iOS-App spielt das Plugin `WorkoutSounds` (WorkoutSoundsPlugin.swift)
+ * die Töne mit eigener Audio-Session: unabhängig vom Stummschalter, Musik
+ * läuft weiter und wird nur kurz leiser. Web Audio im WKWebView blieb am
+ * iPhone stumm und stoppte die Musik (Jan, 01.12.2026).
+ *
+ * Im Browser und in älteren App-Builds bleibt Web Audio. `audioSession` steht
+ * dort auf „ambient“, damit Musik weiterläuft; der Stummschalter schaltet die
+ * Töne dann stumm. Freigeschaltet wird synchron im Tipp auf
+ * „Training starten“ (`unlockWorkoutSounds()`), sonst bleibt iOS stumm.
  *
  * Ob die Töne an sind, merkt sich das Gerät (localStorage), nicht das Konto.
  */
 import { ref } from 'vue';
+import { nativePlugin } from '@/Composables/useNativeApp.js';
 
 const KEY = 'zone3.strength.sound';
+
+/** Frequenz (Hz), Beginn und Länge (s), Lautstärke (0–1). */
+export const SOUNDS = {
+    // Pause beginnt: zwei tiefe Töne, abwärts.
+    rest: [{ freq: 660, start: 0, length: 0.16, gain: 0.32 }, { freq: 494, start: 0.2, length: 0.22, gain: 0.32 }],
+    // Die letzten drei Sekunden der Pause.
+    tick: [{ freq: 880, start: 0, length: 0.09, gain: 0.22 }],
+    // Weiter: ein heller, längerer Ton.
+    go: [{ freq: 1175, start: 0, length: 0.32, gain: 0.36 }],
+    // Fertig: kleiner Dreiklang aufwärts.
+    done: [
+        { freq: 784, start: 0, length: 0.16, gain: 0.32 },
+        { freq: 988, start: 0.16, length: 0.16, gain: 0.32 },
+        { freq: 1319, start: 0.32, length: 0.36, gain: 0.32 },
+    ],
+};
 
 let ctx = null;
 
@@ -28,6 +47,10 @@ function read() {
 
 const enabled = ref(read());
 
+function native() {
+    return nativePlugin('WorkoutSounds');
+}
+
 function context() {
     if (ctx) return ctx;
     const Ctor = window.AudioContext || window.webkitAudioContext;
@@ -36,8 +59,13 @@ function context() {
     return ctx;
 }
 
+/** Läuft der Kontext nicht (suspended, oder „interrupted“ nach einer Unterbrechung), wieder anwerfen. */
+function wake(c) {
+    if (c.state !== 'running') c.resume?.().catch(() => {});
+}
+
 /** Ein kurzer Ton mit weichem Ein- und Ausklang (kein Knacken). */
-function tone(freq, start, length = 0.14, gain = 0.32) {
+function tone({ freq, start, length, gain }) {
     const c = context();
     if (!c) return;
     const t = c.currentTime + start;
@@ -53,43 +81,31 @@ function tone(freq, start, length = 0.14, gain = 0.32) {
     osc.stop(t + length + 0.05);
 }
 
-export function useWorkoutSounds() {
-    function unlock() {
-        try {
-            if (navigator.audioSession) navigator.audioSession.type = 'playback';
-        } catch { /* ältere Safari */ }
-        const c = context();
-        if (c && c.state === 'suspended') c.resume();
-        // Ein stummer Ton schaltet iOS endgültig frei.
-        if (c) tone(440, 0, 0.02, 0.0002);
-    }
+/** Muss synchron in einem Tipp laufen (iOS gibt Audio sonst nicht frei). */
+export function unlockWorkoutSounds() {
+    if (native()) return;
+    try {
+        if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+    } catch { /* ältere Safari */ }
+    const c = context();
+    if (!c) return;
+    wake(c);
+    // Ein stummer Ton schaltet iOS endgültig frei.
+    tone({ freq: 440, start: 0, length: 0.02, gain: 0.0002 });
+}
 
+export function useWorkoutSounds() {
     function play(kind) {
-        if (!enabled.value) return;
+        if (!enabled.value || !SOUNDS[kind]) return;
+        const plugin = native();
+        if (plugin) {
+            plugin.play({ tones: SOUNDS[kind] }).catch(() => {});
+            return;
+        }
         const c = context();
         if (!c) return;
-        if (c.state === 'suspended') c.resume();
-        switch (kind) {
-            // Pause beginnt: zwei tiefe Töne, abwärts.
-            case 'rest':
-                tone(660, 0, 0.16);
-                tone(494, 0.2, 0.22);
-                break;
-            // Die letzten drei Sekunden der Pause.
-            case 'tick':
-                tone(880, 0, 0.09, 0.22);
-                break;
-            // Weiter: ein heller, längerer Ton.
-            case 'go':
-                tone(1175, 0, 0.32, 0.36);
-                break;
-            // Fertig: kleiner Dreiklang aufwärts.
-            case 'done':
-                tone(784, 0, 0.16);
-                tone(988, 0.16, 0.16);
-                tone(1319, 0.32, 0.36);
-                break;
-        }
+        wake(c);
+        SOUNDS[kind].forEach(tone);
     }
 
     function toggle() {
@@ -97,8 +113,11 @@ export function useWorkoutSounds() {
         try {
             localStorage.setItem(KEY, enabled.value ? 'on' : 'off');
         } catch { /* privates Fenster */ }
-        if (enabled.value) play('go');
+        if (enabled.value) {
+            unlockWorkoutSounds();
+            play('go');
+        }
     }
 
-    return { enabled, unlock, play, toggle };
+    return { enabled, unlock: unlockWorkoutSounds, play, toggle };
 }

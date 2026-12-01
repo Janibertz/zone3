@@ -9,5 +9,6 @@ class ZoneBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(AppleSignInPlugin())
         bridge?.registerPluginInstance(ZoneWidgetPlugin())
         bridge?.registerPluginInstance(StoreReviewPlugin())
+        bridge?.registerPluginInstance(WorkoutSoundsPlugin())
     }
 }

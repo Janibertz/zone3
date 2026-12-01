@@ -14,6 +14,7 @@ import axios from 'axios';
 import ExerciseImage from '@/Components/Strength/ExerciseImage.vue';
 import ExerciseDetail from '@/Components/Strength/ExerciseDetail.vue';
 import GuidedWorkout from '@/Components/Strength/GuidedWorkout.vue';
+import { unlockWorkoutSounds } from '@/Composables/useWorkoutSounds.js';
 
 const props = defineProps({
     session: { type: Object, required: true },
@@ -100,6 +101,8 @@ async function swap(key) {
 // ── Geführtes Training ───────────────────────────────────────────────
 const guided = ref(false);
 function start() {
+    // Synchron im Tipp, sonst gibt iOS Web Audio nicht frei.
+    unlockWorkoutSounds();
     selected.value = wide.value ? selected.value : null;
     guided.value = true;
 }

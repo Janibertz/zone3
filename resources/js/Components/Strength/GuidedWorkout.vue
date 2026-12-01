@@ -40,7 +40,9 @@ function parseReps(raw, hold) {
     return { reps: n || 10, sides };
 }
 
-const plan = props.session.exercises.map((e) => {
+// reactive: ± und abgehakte Sätze müssen sofort neu zeichnen (Jan, 01.12.2026:
+// „Wenn ich auf Plus drücke, passiert nichts“).
+const plan = reactive(props.session.exercises.map((e) => {
     const target = parseReps(e.reps, e.hold);
     const sets = Math.max(1, Math.min(10, Number(e.sets) || 3));
     return {
@@ -49,7 +51,7 @@ const plan = props.session.exercises.map((e) => {
         target: target.seconds ?? target.reps,
         sets: Array.from({ length: sets }, () => ({ value: target.seconds ?? target.reps, done: false })),
     };
-});
+}));
 
 const state = reactive({
     ex: 0,          // Übung
