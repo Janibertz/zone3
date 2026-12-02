@@ -2,7 +2,7 @@
 // 26.11.2026: Gestern „Heute kein Lauf mehr“ → Ruhetag gestern eingetragen.
 // Heute „Plane mir Intervalle auf dem Rad ein“ — der Coach griff zum Ruhetag
 // von gestern (der Verlauf trug kein Datum) und sagte „Heute ist vorbei“.
-// Erwartet: eine Radeinheit heute, gestern bleibt, wie es war.
+// Erwartet: eine Radeinheit oder ein Tempoblock heute, gestern bleibt, wie es war.
 use App\Models\CoachMessage;
 
 return [
@@ -18,8 +18,11 @@ return [
     },
     'message' => 'Ich habe aber Lust auf Intervalle auf dem Rad oder einen Tempoblock. Plane das für mich ein.',
     'expect' => function ($t, $ctx) {
-        $bike = $t->activeOn($ctx['user'], '2026-11-23')->first(fn ($s) => in_array($s->sport_type, ['VirtualRide', 'Ride'], true));
-        $t->assertNotNull($bike, 'keine Radeinheit heute eingetragen');
+        // Der Athlet lässt die Wahl: Radintervalle oder ein Tempoblock beim
+        // Laufen zählen beide (01.12.2026: zweimal Rückfrage statt Eintrag).
+        $hard = $t->activeOn($ctx['user'], '2026-11-23')->first(fn ($s) => in_array($s->sport_type, ['VirtualRide', 'Ride'], true)
+            || in_array($s->type, ['tempo_run', 'interval'], true));
+        $t->assertNotNull($hard, 'weder Rad noch Tempoblock heute eingetragen');
         $t->assertSame('rest', $ctx['yesterday']->fresh()->type, 'Ruhetag von gestern verändert');
     },
 ];
