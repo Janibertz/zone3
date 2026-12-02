@@ -759,10 +759,15 @@ const fmtNum = (v, digits = 1) => Number(v || 0).toLocaleString('de-DE', { maxim
  * sonst geplante. Ohne Plan zeigen die Punkte nur, an welchen Tagen
  * gelaufen wurde.
  */
+/** Die Planeinheiten der Woche ohne ausgelassene. */
+const activeWeekPlan = computed(() => (props.weekPlan || []).filter((p) => p.status !== 'skipped'));
+
 const weekDots = computed(() => {
     const labels = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
     const plan = new Map();
-    (props.weekPlan || []).forEach((p) => {
+    // Ausgelassene Einheiten fallen weg wie in der Wochenansicht der
+    // Planseite: der Tag ist dann leer (grau), nicht „geplant“ in Typfarbe.
+    activeWeekPlan.value.forEach((p) => {
         // Pro Tag zählt die erste Einheit, die kein Kraft-/Ruhe-Beiwerk ist.
         const prev = plan.get(p.date);
         if (!prev || (prev.type === 'rest' && p.type !== 'rest')) plan.set(p.date, p);
@@ -782,7 +787,7 @@ const weekDots = computed(() => {
             isToday: d.isToday,
             dot: p ? sessionType(p.type).dot : (d.km > 0 ? 'bg-accent' : null),
             rest: isRest,
-            state: d.isToday && !done ? 'today' : done ? 'done' : p?.status === 'skipped' ? 'skipped' : 'open',
+            state: d.isToday && !done ? 'today' : done ? 'done' : 'open',
             km: d.km > 0 ? fmtNum(d.km) : (p?.distance_km && !isRest ? fmtNum(p.distance_km) : null),
         };
     });
@@ -890,7 +895,7 @@ const sideCards = computed(() => (props.coachLine ? 1 : 0) + (props.raceCard ? 1
 /** Säulenhöhe je Tag: geplante Minuten (ohne Ruhetag), sonst gelaufene Kilometer. */
 const weekColumns = computed(() => {
     const minutes = new Map();
-    (props.weekPlan || []).forEach((p) => {
+    activeWeekPlan.value.forEach((p) => {
         if (p.type === 'rest') return;
         minutes.set(p.date, (minutes.get(p.date) ?? 0) + (p.duration_min || (p.distance_km ? p.distance_km * 6 : 0)));
     });
@@ -914,7 +919,7 @@ const weekColumns = computed(() => {
 /** Legende: nur die Farben, die diese Woche vorkommen. */
 const weekLegend = computed(() => {
     const seen = new Map();
-    (props.weekPlan || []).forEach((p) => {
+    activeWeekPlan.value.forEach((p) => {
         if (p.type === 'rest') return;
         const meta = sessionType(p.type);
         if (!seen.has(meta.dot)) seen.set(meta.dot, { dot: meta.dot, label: meta.label });

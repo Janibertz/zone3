@@ -275,7 +275,11 @@ class TodayExtras
 
     private function weekLine(array $weekPlan): ?string
     {
-        $runs = array_values(array_filter($weekPlan, fn ($s) => $s['type'] !== 'rest' && ($s['distance_km'] ?? 0) > 0 && empty($s['sport_type'])));
+        // Ausgelassene zählen nicht — wie die Wochenkachel darunter und das
+        // Widget. Sonst stand am 02.12.2026 (Pause wegen Antibiotikum) „21,6 km
+        // geplant“ über „0 von 10,9 km“: der ausgelassene Laufclub zählte mit.
+        $runs = array_values(array_filter($weekPlan, fn ($s) => $s['type'] !== 'rest' && ($s['status'] ?? null) !== 'skipped'
+            && ($s['distance_km'] ?? 0) > 0 && empty($s['sport_type'])));
         if (! $runs) {
             return null;
         }

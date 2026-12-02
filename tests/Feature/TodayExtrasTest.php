@@ -73,6 +73,21 @@ class TodayExtrasTest extends TestCase
             app(TodayExtras::class)->coachLine($user, $week, null));
     }
 
+    public function test_skipped_sessions_do_not_count_as_planned(): void
+    {
+        // Gemeldet am 02.12.2026: Pause bis Donnerstag, der Laufclub am
+        // Dienstag ausgelassen. Der Coach sagte 21,6 km, die Kachel 10,9 km.
+        $user = User::factory()->create();
+        $week = [
+            ['date' => '2026-12-01', 'type' => 'interval', 'distance_km' => 10.7, 'status' => 'skipped', 'sport_type' => null],
+            ['date' => '2026-12-04', 'type' => 'easy_run', 'distance_km' => 3.7, 'status' => 'planned', 'sport_type' => null],
+            ['date' => '2026-12-06', 'type' => 'easy_run', 'distance_km' => 7.2, 'status' => 'planned', 'sport_type' => null],
+        ];
+
+        $this->assertSame('Diese Woche sind 10,9 km geplant, in 2 Einheiten. Fang locker an.',
+            app(TodayExtras::class)->coachLine($user, $week, null));
+    }
+
     public function test_before_the_plan_starts_the_week_is_not_called_done(): void
     {
         // Gemeldet am 10.11.2026 (Dienstag): Plan ab 30.11., gelaufen 4,2 km,
