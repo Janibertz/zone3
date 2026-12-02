@@ -1281,6 +1281,8 @@ Jan: „messen, was Anmeldungen bringt“. `?ref=` oder `utm_source` im ersten L
 
 `php artisan demo:create [email] [--password=] [--reset]` legt ein freigeschaltetes Konto mit Passwort an (Vorgabe `demo@zone3.run`, Passwort wird ausgegeben): Rennen in 20 Wochen, zwei Wochen Plan aus dem Workout-Katalog, kein Modellaufruf. Für Apples Prüfer — mit Apple oder per Link landete er auf der Warteliste. Ein Admin-Konto fasst der Befehl nie an. Zugangsdaten nur in App Store Connect, nicht ins Repo.
 
+**Keine Mail an Demo- und Testkonten** (seit 02.12.2026, Jan: Rückläufer von mailbox.org, weil jemand auf dem Login „Link per E-Mail“ mit demo@zone3.run wählte). `App\Services\Mail\SuppressedRecipients` hängt an `MessageSending` und streicht `demo@zone3.run`, `testdev@zone3.test` und alles unter `@zone3.test` aus jeder Mail; bleibt kein Empfänger, fällt sie aus (Log „Mail an Adresse ohne Postfach unterdrückt“). Wer `demo:create` mit einer anderen Adresse ohne Postfach benutzt, trägt sie in `ADDRESSES` ein. Tests: `SuppressedRecipientsTest`.
+
 ### App, Homescreen oder Browser (seit 09.11.2026)
 
 Jan: „Kann ich im Admin sehen, wer die App oder die normale Seite nutzt?“ Am Server nicht erkennbar — die iOS-App schickt keine eigene Kennung, ihr WebView sieht aus wie Safari. Darum meldet die Seite selbst (`Composables/useUsageBeacon.js`, aus `AuthenticatedLayout`) einmal am Tag `POST /usage/seen` mit `app` (`isNativeApp()`), `homescreen` (`display-mode: standalone`) oder `browser`. Gespeichert wird je Weg nur der letzte Tag (`users.seen_app_on`, `seen_homescreen_on`, `seen_browser_on`), kein Gerät, keine Adresse. Admin: Markierungen in der Nutzerliste, Daten auf der Athletenseite, Zählung der letzten 7 Tage in der Übersicht. Kein App-Build nötig.

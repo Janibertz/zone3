@@ -25,6 +25,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Keine Mail an Adressen ohne Postfach (Demo-Konto für Apple, testdev).
+        \Illuminate\Support\Facades\Event::listen(
+            \Illuminate\Mail\Events\MessageSending::class,
+            [\App\Services\Mail\SuppressedRecipients::class, 'handle'],
+        );
 
         // Jede Nachricht des Coaches loest eine Benachrichtigung aus —
         // zentral, damit keine Quelle es vergisst.
