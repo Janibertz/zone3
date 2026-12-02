@@ -150,6 +150,8 @@ class DiagnoseController extends Controller
             'sessions'        => $sessions,
             'widget_items'    => $widget->itemsOn($user, $day),
             'suggestion'      => $widget->suggestionFor($user, $day),
+            // Der Coach-Satz auf Heute, mit derselben Woche wie die Dashboard-Route.
+            'coach_line'      => $day->isToday() ? $this->coachLine($user, $plan) : null,
             'live_activity'   => [
                 'state'   => $live->state($user, $day),
                 'start_at'=> $live->startAt($user, $day)->toIso8601String(),
@@ -252,5 +254,29 @@ class DiagnoseController extends Controller
     private static function firstName(User $u): string
     {
         return strtok((string) $u->name, ' ') ?: '—';
+    }
+
+    /** Wie `coachLine` in der Dashboard-Route (routes/web.php), nur heute. */
+    private function coachLine(User $user, $plan): ?string
+    {
+        $monday = now()->startOfWeek();
+        $week = $plan ? TrainingSession::where(fn ($q) => $q
+                ->where('training_plan_id', $plan->id)
+                ->orWhere(fn ($q) => $q->whereNull('training_plan_id')->where('user_id', $user->id)))
+            ->whereDate('planned_date', '>=', $monday->toDateString())
+            ->whereDate('planned_date', '<=', $monday->copy()->endOfWeek()->toDateString())
+            ->orderBy('planned_date')->orderBy('sort_order')
+            ->get()
+            ->map(fn ($t) => [
+                'date'         => $t->planned_date->format('Y-m-d'),
+                'type'         => $t->type,
+                'sport_type'   => $t->sport_type,
+                'distance_km'  => $t->distance_km ? (float) $t->distance_km : null,
+                'duration_min' => $t->duration_min ? (int) $t->duration_min : null,
+                'status'       => $t->status,
+            ])->values()->all() : [];
+        $extras = app(\App\Services\Today\TodayExtras::class);
+
+        return $extras->coachLine($user, $week, $extras->raceCard($user));
     }
 }
