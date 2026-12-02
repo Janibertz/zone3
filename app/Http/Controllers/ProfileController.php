@@ -33,7 +33,7 @@ class ProfileController extends Controller
         // stark wie einen Marathon. Richtig ist Gesamtstrecke durch
         // Gesamtzeit.
         $stats = Activity::where('user_id', $user->id)
-            ->where('type', 'Run')
+            ->runs()
             ->selectRaw('
                 COUNT(*) as total_runs,
                 COALESCE(SUM(distance), 0) as total_distance,

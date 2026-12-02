@@ -12,6 +12,24 @@ class Activity extends Model
 {
     use HasFactory;
 
+    /**
+     * Was ein Lauf ist — die eine Liste für die ganze App (02.12.2026, Jan:
+     * „alle Läufe zählen, egal welcher Typ“). Straße, Trail und Laufband
+     * zählen in Umfang, Woche, „wann zuletzt gelaufen“, Coach, Admin und
+     * Wrapped. Vorher prüften rund 30 Stellen nur `Run`, und ein Trail-Lauf
+     * fiel dort aus dem Wochenumfang, mit dem der Plan gebaut wird.
+     * `TrainingSession::RUN_SPORTS` und `useActivityTypes.js` (Gruppe `run`)
+     * sind dieselbe Liste.
+     */
+    public const RUN_TYPES = ['Run', 'TrailRun', 'VirtualRun'];
+
+    /**
+     * Läufe, aus deren Tempo gerechnet wird: Schwelle, Prognose, Bestzeiten.
+     * Bewusst nur die Straße — ein Trail-Lauf ist langsamer, und auf dem
+     * Laufband ist die Strecke geschätzt (Jan, 02.12.2026).
+     */
+    public const PACE_RUN_TYPES = ['Run'];
+
     public const SOURCE_STRAVA = 'strava';
     public const SOURCE_GARMIN = 'garmin';
     public const SOURCE_COROS = 'coros';
@@ -97,7 +115,7 @@ class Activity extends Model
      * Fahrt zur selben Zeit nicht.
      */
     private const FAMILIES = [
-        'run'  => ['Run', 'TrailRun', 'VirtualRun'],
+        'run'  => self::RUN_TYPES,
         'ride' => ['Ride', 'VirtualRide', 'EBikeRide', 'MountainBikeRide', 'GravelRide'],
         'swim' => ['Swim'],
     ];
@@ -169,6 +187,35 @@ class Activity extends Model
         'start_date', 'location_city', 'location_state', 'location_country',
         'created_at', 'updated_at',
     ];
+
+    /** Ist diese Sportart ein Lauf (Straße, Trail, Laufband)? */
+    public static function isRunType(?string $type): bool
+    {
+        return in_array($type, self::RUN_TYPES, true);
+    }
+
+    /** Zählt diese Sportart für Tempo-Rechnungen (Schwelle, Prognose, Bestzeiten)? */
+    public static function countsForPace(?string $type): bool
+    {
+        return in_array($type, self::PACE_RUN_TYPES, true);
+    }
+
+    public function isRun(): bool
+    {
+        return self::isRunType($this->type);
+    }
+
+    /** Alle Läufe. */
+    public function scopeRuns($query)
+    {
+        return $query->whereIn('type', self::RUN_TYPES);
+    }
+
+    /** Nur Läufe, aus deren Tempo gerechnet wird. */
+    public function scopePaceRuns($query)
+    {
+        return $query->whereIn('type', self::PACE_RUN_TYPES);
+    }
 
     public static function sportFamily(?string $type): string
     {

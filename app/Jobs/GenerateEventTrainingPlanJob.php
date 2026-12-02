@@ -258,7 +258,7 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
 
             if ($planStart && $planEnd) {
                 $recentRuns = $user->activities()
-                    ->where('type', 'Run')
+                    ->runs()
                     ->whereDate('start_date', '>=', $planStart)
                     ->whereDate('start_date', '<=', $planEnd)
                     ->get(\App\Models\Activity::SUMMARY_COLUMNS);

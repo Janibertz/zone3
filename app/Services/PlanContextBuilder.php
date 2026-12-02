@@ -275,7 +275,7 @@ class PlanContextBuilder
     private function recentActivities(User $user): array
     {
         return $user->activities()
-            ->where('type', 'Run')
+            ->runs()
             ->where('distance', '>=', 1000)
             ->where('start_date', '>=', now()->subWeeks(4))
             ->orderByDesc('start_date')

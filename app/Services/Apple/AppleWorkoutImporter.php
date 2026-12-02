@@ -84,7 +84,7 @@ class AppleWorkoutImporter
             return ['result' => $known ? 'known' : 'attached', 'fresh' => false];
         }
 
-        $efforts = $activity->type === 'Run'
+        $efforts = Activity::countsForPace($activity->type)
             ? BestEffortService::effortsFromStream($this->stream($workout['stream'] ?? []))
             : [];
         $fresh = $start->greaterThanOrEqualTo(now()->subHours(self::FRESH_HOURS));

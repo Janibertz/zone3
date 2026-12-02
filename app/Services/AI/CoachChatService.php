@@ -52,7 +52,7 @@ class CoachChatService
         }
 
         // Running experience from first Strava run
-        $firstRun = $user->activities()->where('type', 'Run')->oldest('start_date')->first();
+        $firstRun = $user->activities()->runs()->oldest('start_date')->first();
         if ($firstRun) {
             $months = (int)$firstRun->start_date->diffInMonths(now());
             $since  = $months < 24 ? "{$months} Monate" : round($months / 12, 1) . ' Jahre';
@@ -65,7 +65,7 @@ class CoachChatService
             $wStart = now()->startOfWeek()->subWeeks($w);
             $wEnd   = (clone $wStart)->addWeek();
             $km     = round($user->activities()
-                ->where('type', 'Run')
+                ->runs()
                 ->whereBetween('start_date', [$wStart, $wEnd])
                 ->sum('distance') / 1000, 1);
             $label = match ($w) { 0 => 'Aktuelle Woche', 1 => 'Letzte Woche', default => "Vor {$w} Wochen" };
@@ -93,7 +93,7 @@ class CoachChatService
 
         // ── Recent runs (last 10) with full metrics ───────────────────────
         $recentRuns = $user->activities()
-            ->where('type', 'Run')
+            ->runs()
             ->orderByDesc('start_date')
             ->limit(10)
             ->get()
@@ -261,7 +261,7 @@ class CoachChatService
                 if ($zStr) $profileLines[] = 'Pace-Zonen: ' . $zStr;
             }
         }
-        $firstRun = $user->activities()->withoutStravaOnly()->where('type', 'Run')->oldest('start_date')->first();
+        $firstRun = $user->activities()->withoutStravaOnly()->runs()->oldest('start_date')->first();
         if ($firstRun) {
             $months = (int)$firstRun->start_date->diffInMonths(now());
             $profileLines[] = 'Läuft seit: ca. ' . ($months < 24 ? "{$months} Monate" : round($months / 12, 1) . ' Jahre');
@@ -271,7 +271,7 @@ class CoachChatService
         $weeklyLines = [];
         for ($w = 0; $w < 4; $w++) {
             $wStart = now()->startOfWeek()->subWeeks($w);
-            $km     = round($user->activities()->withoutStravaOnly()->where('type','Run')->whereBetween('start_date', [$wStart, (clone $wStart)->addWeek()])->sum('distance') / 1000, 1);
+            $km     = round($user->activities()->withoutStravaOnly()->runs()->whereBetween('start_date', [$wStart, (clone $wStart)->addWeek()])->sum('distance') / 1000, 1);
             $weeklyLines[] = match ($w) { 0 => 'Aktuelle Woche', 1 => 'Letzte Woche', default => "Vor {$w} Wochen" } . ": {$km} km";
         }
 
@@ -281,7 +281,7 @@ class CoachChatService
         $distLines = array_map(fn($t,$c) => ($typeMap[$t]??$t).': '.$c.'×', array_keys($byType), $byType);
 
         // Recent runs
-        $recentRuns = $user->activities()->withoutStravaOnly()->where('type','Run')->orderByDesc('start_date')->limit($v2 ? 3 : 10)->get()->map(function($a) use ($mpsToMSS) {
+        $recentRuns = $user->activities()->withoutStravaOnly()->runs()->orderByDesc('start_date')->limit($v2 ? 3 : 10)->get()->map(function($a) use ($mpsToMSS) {
             $km    = number_format(($a->distance??0)/1000,1);
             $pace  = $a->average_speed>0 ? $mpsToMSS((float)$a->average_speed).' min/km' : '—';
             $dur   = $a->moving_time ? (int)round($a->moving_time/60).' min' : '';

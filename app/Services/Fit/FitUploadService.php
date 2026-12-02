@@ -90,7 +90,7 @@ class FitUploadService
         $efforts = BestEffortService::effortsFromStream(FitActivityAttributes::stream($decoded['records']));
 
         if ($history) {
-            if ($activity->type === 'Run') {
+            if (Activity::countsForPace($activity->type)) {
                 $this->bestEfforts->syncFromActivityData($activity, ['best_efforts' => $efforts]);
             }
 

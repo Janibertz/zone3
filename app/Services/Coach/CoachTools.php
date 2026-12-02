@@ -547,7 +547,7 @@ class CoachTools
     {
         [$from, $to] = $this->range($args, 90);
         $types = match ($args['sport'] ?? 'all') {
-            'run'      => ['Run', 'TrailRun', 'VirtualRun'],
+            'run'      => Activity::RUN_TYPES,
             'bike'     => ['Ride', 'VirtualRide', 'EBikeRide', 'MountainBikeRide', 'GravelRide'],
             'swim'     => ['Swim'],
             'strength' => ['WeightTraining', 'Workout', 'Crossfit'],
@@ -572,7 +572,7 @@ class CoachTools
             'type'  => $a->type,
             'km'    => $a->distance ? round($a->distance / 1000, 2) : null,
             'min'   => $a->moving_time ? (int) round($a->moving_time / 60) : null,
-            'pace'  => $a->average_speed > 0 && in_array($a->type, ['Run', 'TrailRun', 'VirtualRun'], true) ? PaceFormat::fromSpeed((float) $a->average_speed) . ' min/km' : null,
+            'pace'  => $a->average_speed > 0 && $a->isRun() ? PaceFormat::fromSpeed((float) $a->average_speed) . ' min/km' : null,
             'hr'    => $a->average_heartrate ? (int) $a->average_heartrate : null,
             'watts' => $a->weighted_average_watts ?: ($a->average_watts ?: null),
             'elev'  => $a->total_elevation_gain ? (int) $a->total_elevation_gain : null,

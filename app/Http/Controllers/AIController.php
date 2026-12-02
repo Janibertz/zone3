@@ -243,11 +243,8 @@ class AIController extends Controller
      */
     private function restRecommendation(?\App\Models\RunnerProfile $profile, ?\App\Models\WellbeingEntry $wellbeing, ?array $availability = null): ?array
     {
-        if ($profile?->isPausedOn()) {
-            $until = $profile->training_paused_until->format('d.m.');
-            $why   = $profile->training_pause_reason ? " ({$profile->training_pause_reason})" : '';
-
-            return $this->rest("Trainingspause bis {$until}{$why}", 'Erhol dich in Ruhe. Danach steigen wir behutsam wieder ein.');
+        if ($profile && ($pause = app(\App\Services\Plan\TrainingToday::class)->pause($profile->user))) {
+            return $this->rest($pause['title'], $pause['description']) + ['pause' => true];
         }
 
         if ($wellbeing?->is_sick || $wellbeing?->is_injured) {

@@ -52,7 +52,7 @@ class WorkoutExecution
     /** Höhe je Zone im Profil, wie `ZONE_HEIGHT` in useSessionTypes.js. */
     public const ZONE_HEIGHT = [1 => 0.3, 2 => 0.45, 3 => 0.65, 4 => 0.85, 5 => 1.0];
 
-    private const RUN_TYPES = ['Run', 'TrailRun', 'VirtualRun'];
+    private const RUN_TYPES = Activity::RUN_TYPES;
 
     /**
      * Eine Lücke in den Messpunkten, die länger ist, ist eine Pause (Uhr

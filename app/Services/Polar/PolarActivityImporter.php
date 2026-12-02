@@ -166,7 +166,7 @@ class PolarActivityImporter
                 $activity,
                 $decoded ? fn (Activity $a) => $this->bestEfforts->syncFromActivityData($a, ['best_efforts' => $efforts]) : null,
             );
-        } elseif ($decoded && $activity->type === 'Run') {
+        } elseif ($decoded && Activity::countsForPace($activity->type)) {
             $this->bestEfforts->syncFromActivityData($activity, ['best_efforts' => $efforts]);
         }
 

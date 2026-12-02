@@ -574,7 +574,7 @@ class TrainingPlanController extends Controller
     private function findRaceActivity(Event $event, ?float $distanceKm): ?Activity
     {
         $candidates = Activity::where('user_id', Auth::id())
-            ->where('type', 'Run')
+            ->runs()
             ->whereDate('start_date', '>=', $event->event_date->copy()->subDay()->toDateString())
             ->whereDate('start_date', '<=', $event->event_date->copy()->addDay()->toDateString())
             ->get();
@@ -724,7 +724,7 @@ class TrainingPlanController extends Controller
         $target = (int) $event->target_yards;
 
         $runs = Activity::where('user_id', $userId)
-            ->where('type', 'Run')
+            ->runs()
             ->whereDate('start_date', '>=', now()->subDays(84)->toDateString())
             ->get(['distance', 'start_date']);
 

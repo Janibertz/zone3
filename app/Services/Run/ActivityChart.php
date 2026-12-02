@@ -26,7 +26,7 @@ class ActivityChart
     private const PACE_MIN = 120;
     private const PACE_MAX = 900;
 
-    private const RUN_TYPES = ['Run', 'TrailRun', 'VirtualRun'];
+    private const RUN_TYPES = Activity::RUN_TYPES;
 
     /**
      * @return array{t: list<int>, pace?: list<?int>, hr?: list<?int>, alt?: list<?float>, duration: int}|null

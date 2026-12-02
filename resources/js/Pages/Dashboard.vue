@@ -11,7 +11,7 @@ import GarminRecovery from '@/Components/GarminRecovery.vue';
 import StarterChecklistCard from '@/Components/StarterChecklistCard.vue';
 import NotificationChoice from '@/Components/Settings/NotificationChoice.vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { activityType, matchesSport } from '@/Composables/useActivityTypes';
+import { activityType, isRunType, matchesSport } from '@/Composables/useActivityTypes';
 import { useCoachChat } from '@/Composables/useCoachChat';
 import { Inertia } from '@inertiajs/inertia';
 import { router } from '@inertiajs/vue3';
@@ -771,6 +771,8 @@ const weekDots = computed(() => {
  * bekommt auch die Zeit vor einem späteren Planstart den Aufmacher.
  */
 const heroKind = computed(() => {
+    // Eine Trainingspause steht immer oben, auch vor dem Planstart (02.12.2026).
+    if (props.todayPlanSession?.pause) return 'plan';
     if (props.hasActivePlan && !props.bridgeToPlan && props.todayPlanSession) return 'plan';
     if (props.todayRecommendationSession) return 'scheduled';
     if (showRecommendation.value && trainingRecommendation.value) return 'proposal';
@@ -805,7 +807,8 @@ const heroSlides = computed(() => {
         { ...main, _main: true, _key: 'main', _today: heroKind.value !== 'plan' || main.is_today !== false },
         ...(props.todayMore ?? []).map(m => ({ ...m, _main: false, _key: m.slide_id ?? `session-${m.id}`, _today: true })),
     ];
-    const shown = slides.length > 1 ? slides.filter(s => s.type !== 'rest') : slides;
+    // Ein Ruhetag fällt weg, sobald heute anderes da ist — eine Trainingspause nicht.
+    const shown = slides.length > 1 ? slides.filter(s => s.type !== 'rest' || s.pause) : slides;
     const rank = (s) => (!s._today ? 2 : s.status === 'completed' ? 1 : 0);
 
     return (shown.length ? shown : slides)
@@ -974,7 +977,7 @@ const weekStats = computed(() => {
     const weekActs = sportedActivities.value.filter(a => a.start_date && new Date(a.start_date) >= startOfWeek);
     const km = (weekActs.reduce((s, a) => s + (a.distance || 0), 0) / 1000).toFixed(1);
     const runs = weekActs.length;
-    const runSpeeds = weekActs.filter(a => a.type === 'Run' && a.average_speed > 0).map(a => a.average_speed);
+    const runSpeeds = weekActs.filter(a => isRunType(a.type) && a.average_speed > 0).map(a => a.average_speed);
     const avgPace = runSpeeds.length
         ? formatPaceFromSpeed(runSpeeds.reduce((s, v) => s + v, 0) / runSpeeds.length)
         : '—';

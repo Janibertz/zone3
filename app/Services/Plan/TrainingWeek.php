@@ -189,16 +189,10 @@ class TrainingWeek
             ->all();
     }
 
-    /** Die Einheit, die einen Tag vertritt: ein Lauf, sonst etwas anderes als Ruhe, sonst Ruhe. */
+    /** Die Einheit, die einen Tag vertritt: dieselbe Reihenfolge wie oben auf Heute ({@see TrainingToday::lead()}). */
     private function main(array $items): ?array
     {
-        $active = array_values(array_filter($items, fn ($i) => $i['type'] !== 'rest'));
-
-        return collect($active)->first(fn ($i) => $i['run'] && $i['status'] === 'planned')
-            ?? collect($active)->first(fn ($i) => $i['run'])
-            ?? $active[0]
-            ?? $items[0]
-            ?? null;
+        return TrainingToday::lead($items);
     }
 
     /** done · today · open · rest · empty */

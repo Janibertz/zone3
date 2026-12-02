@@ -257,16 +257,11 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
             ->whereDate('planned_date', $todayStr)
             ->orderBy('sort_order')
             ->get();
-        $s = $todaySessions->first(fn ($t) => $t->status === 'planned'
-                && (in_array($t->type, \App\Services\TrainingPlanValidator::RUN_TYPES, true) || $t->hasBikeSteps()))
-            ?? $todaySessions->first();
+        // Was vorn steht, entscheidet eine Stelle für Heute, Widget und Live
+        // Activity: offen vor erledigt, Lauf vor Rad vor Kraft (02.12.2026).
+        $s = app(\App\Services\Plan\TrainingToday::class)->leadSession($user);
 
-        // If today is skipped, fall through to show next upcoming session instead
-        if ($s && $s->status === 'skipped') {
-            $s = null;
-        }
-
-        // No session today (or skipped) → show next upcoming planned session
+        // Nichts oder alles ausgelassen → die nächste geplante Einheit, mit Datum.
         if (! $s) {
             $s = $ownSessions()
                 ->whereDate('planned_date', '>', $todayStr)
@@ -280,6 +275,20 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
         if ($s) {
             $todayPlanSession = $sessionSlide($s);
         }
+    }
+
+    // Trainingspause: oben steht sie als Ruhetag, überall gleich (Jan,
+    // 02.12.2026). Die nächste Einheit steht dann unter „Als Nächstes“.
+    if ($pause = app(\App\Services\Plan\TrainingToday::class)->pause($user)) {
+        $todayPlanSession = [
+            'id' => null, 'type' => 'rest', 'sport_type' => null,
+            'title' => $pause['title'], 'description' => $pause['description'],
+            'steps' => null, 'distance_km' => null, 'duration_min' => null, 'pace_target' => null,
+            'zone' => null, 'intensity' => 'low', 'status' => 'planned', 'activity_id' => null,
+            'event_id' => $activePlan?->event_id, 'planless' => true, 'plan_id' => null, 'event_name' => null,
+            'session_date' => $todayStr, 'is_today' => true, 'zwo_url' => null, 'watch_url' => null,
+            'pause' => true,
+        ];
     }
 
     // Weitere Folien im Aufmacher (Jan, 17.11.2026: „alle Einheiten egal ob

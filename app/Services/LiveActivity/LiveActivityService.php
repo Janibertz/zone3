@@ -111,6 +111,10 @@ class LiveActivityService
     public function state(User $user, CarbonImmutable $day): ?array
     {
         $all   = $this->payload->itemsOn($user, $day);
+        // In einer Trainingspause ist heute Ruhetag — wie jeder Ruhetag ohne Activity.
+        if (collect($all)->contains(fn ($i) => ! empty($i['pause']))) {
+            return null;
+        }
         $items = array_values(array_filter($all, fn ($i) => $i['type'] !== 'rest'));
         // Ohne Einheit im Kalender: der Tagesvorschlag (ohne Plan oder vor
         // dem Planstart), sofern er heute schon geschrieben ist. Ein Ruhetag
@@ -127,13 +131,15 @@ class LiveActivityService
         $planned = array_values(array_filter($items, fn ($i) => in_array($i['status'], ['planned', 'suggested'], true)));
         $base    = rtrim(config('app.url'), '/');
 
+        // Vorn steht, was auch auf Heute und im Widget vorn steht
+        // (`lead` aus TrainingToday): offen vor erledigt, Lauf vor Rad vor Kraft.
+        $lead = collect($items)->firstWhere('lead', true) ?? $items[0];
         if (! $planned) {
-            $lead = collect($items)->firstWhere('run', true) ?? $items[0];
-
             return $this->doneState($lead, $base);
         }
-
-        $lead = collect($planned)->first(fn ($i) => $i['run'] || $i['label'] === 'Rad') ?? $planned[0];
+        if (! in_array($lead['status'], ['planned', 'suggested'], true)) {
+            $lead = $planned[0];
+        }
         $rest = array_values(array_filter($planned, fn ($i) => $i['id'] !== $lead['id']));
         $suggested = $lead['status'] === 'suggested';
 

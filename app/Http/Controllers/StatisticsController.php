@@ -19,7 +19,7 @@ class StatisticsController extends Controller
      * mit derselben Tabelle.
      */
     public const SPORT_TYPES = [
-        'run'      => ['Run', 'VirtualRun', 'TrailRun'],
+        'run'      => Activity::RUN_TYPES,
         'ride'     => ['Ride', 'VirtualRide', 'EBikeRide'],
         'swim'     => ['Swim'],
         'walk'     => ['Walk', 'Hike'],

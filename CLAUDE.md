@@ -873,6 +873,16 @@ Jan nach den 21,6 km im Coach-Satz über einer Kachel mit 10,9 km: „Warum komm
 
 Dashboard bekommt `week` (Tage mit `state` done/today/open/rest/empty, `planned_km`, `run_km`), der Coach-Satz liest dieselben Summen, das Widget `week` und `days`, die Planseite `run`/`planned_km` je Einheit und `planlessSessions` für „Diese Woche“ und die Wochenbalken (Tipp öffnet `SessionDetailSheet`). **Wer eine neue Ansicht der Woche baut oder einen Sonderfall einführt, ändert `TrainingWeek` und legt in `TrainingWeekTest` eine Testwoche an**, die prüft, dass Heute, Coach-Satz, Widget (und wo es passt Live Activity und Telegram) dasselbe sagen.
 
+### Heute und „was ist ein Lauf“ an einer Stelle (seit 02.12.2026)
+
+Gleich danach, Jans Antworten vom 02.12.2026. **`App\Services\Plan\TrainingToday`** sagt, was heute vorn steht: `pause()` (Trainingspause), `lead()`/`leadSession()` (die Reihenfolge), `storedSuggestion()` (der gespeicherte Tagesvorschlag ohne Modellaufruf). Heute, Widget (Feld `lead` an den Einträgen von heute, `pause` als Ruhetag-Eintrag), Live Activity, Telegram, Tagesvorschlag und die Punkte der Woche (`TrainingWeek::main()`) lesen daraus.
+
+- **Pause** steht überall oben als Ruhetag „Trainingspause bis … (Grund)“; die nächste Einheit steht unter „Als Nächstes“. Keine Live Activity (Ruhetag).
+- **Nichts oder alles ausgelassen:** Heute zeigt die nächste Einheit mit Datum, Telegram „Heute steht nichts im Plan“, Widget und Live Activity nichts.
+- **Reihenfolge:** offen vor erledigt, darin Lauf vor Rad vor anderem Ausdauersport vor Kraft/Rumpf/Mobilität, Ruhetag zuletzt.
+
+**Ein Lauf** ist `Activity::RUN_TYPES` (Run, TrailRun, VirtualRun; `TrainingSession::RUN_SPORTS` ist dieselbe Liste, in JS `isRunType()` aus `useActivityTypes.js`). Scope `runs()` für Umfang, Woche, Wiedereinstieg, Coach, Interview, Admin, Wrapped. **Tempo-Rechnungen** (Schwelle, Prognose, Bestzeiten) nur über `paceRuns()` / `Activity::countsForPace()` = Straße — Trail ist langsamer, Laufband-Strecke geschätzt. Nie wieder `where('type', 'Run')` schreiben. Tests: `TrainingTodayTest`.
+
 ### Startzeit in Berliner Zeit (seit 22.11.2026)
 
 Gemeldet von Jan: Lauf um 9:44, die App zeigte 8:44. Die Server-Uhr stimmte; `activities.start_date` stand in **UTC**, während `app.timezone` Europe/Berlin ist und Eloquent die Spalte als Berliner Zeit las. Dieselbe Verschiebung traf jede Abfrage mit `now()`/`today()`/`whereDate` (ein Lauf um 0:30 zählte zum Vortag) und das Wetter (stündlich in Ortszeit). Jetzt rechnet der Setter `Activity::startDate()` jeden Wert einmal in die App-Zeitzone um (Carbon mit Zone, `…Z`-Text, UTC-Sekunden; ein Text ohne Zone gilt als Berlin), die Migration `2026_11_22_120000` hat den Bestand je Zeile mit Sommer-/Winterzeit umgerechnet. **Wer `start_date` abfragt, vergleicht mit Berliner Zeit, nie mit `->utc()`.** Die Kennungen `*_start` (UTC-Sekunden) bleiben UTC. Tests: `ActivityStartTimeTest`.

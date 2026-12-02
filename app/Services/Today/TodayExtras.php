@@ -21,7 +21,7 @@ use Carbon\CarbonImmutable;
  */
 class TodayExtras
 {
-    private const RUN_TYPES = ['Run', 'TrailRun', 'VirtualRun'];
+    private const RUN_TYPES = Activity::RUN_TYPES;
 
     /** Rennen des aktiven Plans (auch ohne Rennen), sonst das nächste Rennen. */
     public function raceCard(User $user): ?array
@@ -65,7 +65,7 @@ class TodayExtras
      * dazu ja auch (`SessionHighlights::silent()`).
      */
     public const LAST_TYPES = [
-        'Run', 'TrailRun', 'VirtualRun',
+        ...Activity::RUN_TYPES,
         'Ride', 'VirtualRide', 'EBikeRide',
         'Swim',
         'WeightTraining', 'Workout',

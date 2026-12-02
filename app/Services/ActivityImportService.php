@@ -115,7 +115,7 @@ class ActivityImportService
     public function processNew(Activity $activity, ?callable $syncBestEfforts = null, bool $notify = true): void
     {
         $userId = $activity->user_id;
-        $isRun  = $activity->type === 'Run';
+        $isRun  = Activity::countsForPace($activity->type);
 
         $this->dispatchCalculationIfDue($userId, $isRun ? 1 : 0);
         $this->matchActivityToSession($userId, $activity);

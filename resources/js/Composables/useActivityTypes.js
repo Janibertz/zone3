@@ -62,6 +62,14 @@ export function activityType(type) {
     return { ...base, icon: ICONS[base.group] ?? ICONS.other };
 }
 
+/**
+ * Ist diese Sportart ein Lauf (Straße, Trail, Laufband)? Dieselbe Regel wie
+ * `Activity::RUN_TYPES` in PHP (Jan, 02.12.2026: alle Läufe zählen).
+ */
+export function isRunType(type) {
+    return TYPES[type]?.group === 'run';
+}
+
 /** Die Gruppen mit einer Beschriftung fürs Filtern. */
 export const GROUPS = {
     run:      'Laufen',

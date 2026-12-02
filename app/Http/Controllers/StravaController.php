@@ -152,7 +152,7 @@ class StravaController extends Controller
             if ($isNew) {
                 $newCount++;
                 if ($detail) {
-                    if ($activity->type === 'Run') {
+                    if (Activity::countsForPace($activity->type)) {
                         $newRunCount++;
                         $newRecords = $bestEfforts->syncFromActivityData($activity, $detail);
                         if (! empty($newRecords)) {
@@ -175,7 +175,7 @@ class StravaController extends Controller
                             : [];
                         $activity->save();
                     }
-                    if ($activity->type === 'Run') {
+                    if (Activity::countsForPace($activity->type)) {
                         $bestEfforts->syncFromActivityData($activity, $detail);
                     } else {
                         $activity->forceFill(['best_efforts_synced_at' => now()])->save();
@@ -299,7 +299,7 @@ class StravaController extends Controller
             $this->activities->syncSessionsWithActivity($activity);
         }
 
-        if ($activity->type === 'Run') {
+        if (Activity::countsForPace($activity->type)) {
             // Ohne flagPendingPr: eine Korrektur ist kein Anlass zum Feiern.
             $bestEfforts->syncFromActivityData($activity, $detail);
         }

@@ -72,11 +72,8 @@ class TelegramBriefing
 
     private function sessions(User $user, $plan, $sessions): string
     {
-        $profile = $user->runnerProfile;
-        if ($profile?->isPausedOn()) {
-            $why = $profile->training_pause_reason ? " ({$profile->training_pause_reason})" : '';
-
-            return '**Trainingspause bis ' . $profile->training_paused_until->format('d.m.') . "{$why}.** Erhol dich gut.";
+        if ($pause = app(\App\Services\Plan\TrainingToday::class)->pause($user)) {
+            return "**{$pause['title']}.** Erhol dich gut.";
         }
 
         if ($sessions->isEmpty()) {
@@ -98,7 +95,7 @@ class TelegramBriefing
         // Doppel-Schwelle: beide Läufe standen schon in der Nachricht, aber
         // zweimal als „Heute:" — welcher morgens und welcher abends gelaufen
         // wird, sagte sie nicht.
-        $runs  = $sessions->filter(fn ($s) => in_array($s->type, TrainingPlanValidator::RUN_TYPES, true))->values();
+        $runs  = $sessions->filter(fn ($s) => $s->isRun())->values();
         $label = function (TrainingSession $s) use ($runs): string {
             if ($runs->count() < 2 || ! $runs->contains('id', $s->id)) {
                 return 'Heute';
@@ -123,16 +120,9 @@ class TelegramBriefing
     /** Der heute schon gespeicherte Tagesvorschlag (kein Modellaufruf). */
     private function suggestion(User $user): ?array
     {
-        $profile = $user->runnerProfile;
-        if (! $profile || (string) $profile->recommendation_date !== now()->toDateString() || ! $profile->today_recommendation) {
-            return null;
-        }
-        $rec = json_decode($profile->today_recommendation, true);
-        if (! is_array($rec) || ($rec['type'] ?? 'rest') === 'rest') {
-            return null;
-        }
+        $rec = app(\App\Services\Plan\TrainingToday::class)->storedSuggestion($user);
 
-        return array_intersect_key($rec, array_flip(['title', 'type', 'distance_km', 'duration_min', 'pace_target', 'description']));
+        return $rec ? array_intersect_key($rec, array_flip(['title', 'type', 'distance_km', 'duration_min', 'pace_target', 'description'])) : null;
     }
 
     /**

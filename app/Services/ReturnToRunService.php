@@ -46,7 +46,7 @@ class ReturnToRunService
         }
 
         $runs = $user->activities()
-            ->where('type', 'Run')
+            ->runs()
             ->where('distance', '>', 0)
             ->orderByDesc('start_date')
             ->get(['id', 'start_date'])
@@ -279,7 +279,7 @@ class ReturnToRunService
     private function runsSince(User $user, string $date): int
     {
         return $user->activities()
-            ->where('type', 'Run')
+            ->runs()
             ->where('distance', '>', 0)
             ->whereDate('start_date', '>=', $date)
             ->count();

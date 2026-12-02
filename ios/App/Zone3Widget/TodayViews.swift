@@ -97,7 +97,7 @@ struct HeroContent: View {
                 if !large, let f = day.following { line("\(f.day) · \(f.item.title) \(f.item.rowValue)") }
             }
         case .rest, .free:
-            title(day.kind == .rest ? "Erholung gehört dazu" : "Heute frei")
+            title(day.kind == .rest ? (day.hero?.pause == true ? day.hero!.title : "Erholung gehört dazu") : "Heute frei")
             if let f = day.following {
                 line("\(f.day) · \(f.item.title)").padding(.top, 2)
                 metrics(f.item.metrics(max: 2)).padding(.top, -4)

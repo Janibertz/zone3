@@ -641,7 +641,7 @@ class GenerateSessionReviewJob implements ShouldQueue
             $to   = $from->endOfWeek();
 
             $runs = \App\Models\Activity::where('user_id', $s->user_id)
-                ->where('type', 'Run')
+                ->runs()
                 ->whereBetween('start_date', [$from->startOfDay(), $to->endOfDay()])
                 ->get(['distance']);
 

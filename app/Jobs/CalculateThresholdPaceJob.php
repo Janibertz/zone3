@@ -33,7 +33,7 @@ class CalculateThresholdPaceJob implements ShouldQueue
         if (! $user) return;
 
         $last20 = $user->activities()
-            ->where('type', 'Run')
+            ->paceRuns()
             ->where('average_speed', '>', 0)
             ->where('distance', '>', 0)
             ->orderByDesc('start_date')

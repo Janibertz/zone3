@@ -200,7 +200,7 @@ class CorosActivityImporter
                 $activity,
                 $decoded ? fn (Activity $a) => $this->bestEfforts->syncFromActivityData($a, ['best_efforts' => $efforts]) : null,
             );
-        } elseif ($decoded && $activity->type === 'Run') {
+        } elseif ($decoded && Activity::countsForPace($activity->type)) {
             // Rueckblick: Bestzeiten ja, aber kein „neue Bestzeit“-Jubel.
             $this->bestEfforts->syncFromActivityData($activity, ['best_efforts' => $efforts]);
         }
@@ -258,7 +258,7 @@ class CorosActivityImporter
 
         $fresh = $record['start'] !== null && $record['start'] >= now()->subHours(self::FRESH_HOURS)->timestamp;
 
-        if ($decoded && $activity->type === 'Run') {
+        if ($decoded && Activity::countsForPace($activity->type)) {
             $efforts    = BestEffortService::effortsFromStream($this->stream($decoded['records']));
             $newRecords = $this->bestEfforts->syncFromActivityData($activity, ['best_efforts' => $efforts]);
 

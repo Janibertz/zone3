@@ -54,7 +54,7 @@ class WeeklyVolumeService
         $from  = $today->startOfWeek()->subWeeks(self::WEEKS - 1);
 
         $runs = Activity::where('user_id', $userId)
-            ->where('type', 'Run')
+            ->runs()
             ->where('distance', '>=', 1000)
             ->where('start_date', '>=', $from->toDateTimeString())
             ->orderBy('start_date')
@@ -164,7 +164,7 @@ class WeeklyVolumeService
         $to   = $today->startOfWeek();
 
         $runs = Activity::where('user_id', $userId)
-            ->where('type', 'Run')
+            ->runs()
             ->where('distance', '>=', 1000)
             ->where('start_date', '>=', $from->toDateTimeString())
             ->where('start_date', '<', $to->toDateTimeString())

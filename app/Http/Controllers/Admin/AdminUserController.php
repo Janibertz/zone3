@@ -68,8 +68,8 @@ class AdminUserController extends Controller
 
         $activityStats = [
             'total'         => $user->activities()->count(),
-            'total_km'      => round($user->activities()->where('type', 'Run')->sum('distance') / 1000, 1),
-            'total_runs'    => $user->activities()->where('type', 'Run')->count(),
+            'total_km'      => round($user->activities()->runs()->sum('distance') / 1000, 1),
+            'total_runs'    => $user->activities()->runs()->count(),
             'last_activity' => $user->activities()->latest('start_date')->value('start_date'),
         ];
 
@@ -209,7 +209,7 @@ class AdminUserController extends Controller
     public function recalculateThreshold(User $user)
     {
         $activities = $user->activities()
-            ->where('type', 'Run')
+            ->paceRuns()
             ->where('average_speed', '>', 0)
             ->where('distance', '>', 0)
             ->count();

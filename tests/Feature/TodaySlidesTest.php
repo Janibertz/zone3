@@ -73,11 +73,13 @@ class TodaySlidesTest extends TestCase
 
         $this->actingAs($user)->get('/dashboard')
             ->assertInertia(fn ($page) => $page
-                ->where('todayPlanSession.id', $bike->id)
-                ->where('todayPlanSession.measured', true)
-                ->where('todayPlanSession.distance_km', 22.7)
-                ->where('todayMore', fn ($more) => collect($more)->pluck('title')->all() === ['Kraft', 'Hannover Laufen'])
-                ->where('todayMore.0.id', $strength->id)
+                // Vorn steht die offene Einheit (TrainingToday, 02.12.2026) —
+                // so sortierte der Aufmacher die Folien auch vorher schon.
+                ->where('todayPlanSession.id', $strength->id)
+                ->where('todayMore', fn ($more) => collect($more)->pluck('title')->all() === ['Rad locker', 'Hannover Laufen'])
+                ->where('todayMore.0.id', $bike->id)
+                ->where('todayMore.0.measured', true)
+                ->where('todayMore.0.distance_km', 22.7)
                 ->where('todayMore.1.activity_id', $run->id)
                 ->where('todayMore.1.status', 'completed')
                 ->where('todayMore.1.type', 'easy_run')

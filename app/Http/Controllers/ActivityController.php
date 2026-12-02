@@ -116,7 +116,7 @@ class ActivityController extends Controller
     {
         $user = $request->user();
 
-        if ($user->activities()->where('type', 'Run')->exists()) {
+        if ($user->activities()->paceRuns()->exists()) {
             $activities->dispatchCalculationIfDue($user->id, 1);
         }
 
@@ -184,7 +184,7 @@ class ActivityController extends Controller
             'execution'     => $execution,
             // Verlaufskurve (Etappe 4): Messpunkte der Uhr, Zielband aus
             // `execution.windows`, gestrichelt die letzte gleiche Einheit.
-            'chart'         => $chart->series($stream, in_array($activity->type, ['Run', 'TrailRun', 'VirtualRun'], true)),
+            'chart'         => $chart->series($stream, $activity->isRun()),
             'comparison'    => $linkedSession && ! $linkedSession->was_unplanned && $stream ? $chart->comparison($linkedSession, $activity) : null,
             // Von Hand verbinden (28.11.2026): offene Einheiten rund um den Tag,
             // solange die Aktivität keiner geplanten Einheit gehört.

@@ -650,7 +650,7 @@ class AdminInsights
             $km = $a->distance > 0 ? ' · ' . number_format($a->distance / 1000, 1, ',', '.') . ' km' : '';
             $rows->push([
                 'at'    => $a->created_at,
-                'title' => ($a->type === 'Run' ? 'Lauf' : ($a->name ?: $a->type)) . ' importiert' . $km,
+                'title' => (Activity::isRunType($a->type) ? 'Lauf' : ($a->name ?: $a->type)) . ' importiert' . $km,
                 'meta'  => collect([Activity::SOURCE_LABELS[$a->source] ?? $a->source, $session ? "{$session->title} erledigt" : 'ungeplant'])->implode(' · '),
                 'tone'  => 'plain',
             ]);
@@ -755,7 +755,7 @@ class AdminInsights
         $threshold = $profile?->thresholdDisplay();
 
         $weekStart = now()->startOfWeek();
-        $runKm = (float) $u->activities()->where('type', 'Run')->where('start_date', '>=', $weekStart)->sum('distance') / 1000;
+        $runKm = (float) $u->activities()->runs()->where('start_date', '>=', $weekStart)->sum('distance') / 1000;
         $planned = (float) $u->trainingSessions()
             ->whereBetween('planned_date', [$weekStart->toDateString(), now()->endOfWeek()->toDateString()])
             ->whereIn('type', \App\Models\TrainingSession::RUN_TYPES)

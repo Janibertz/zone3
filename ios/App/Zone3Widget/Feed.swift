@@ -41,6 +41,10 @@ struct WidgetFeed: Codable {
         let url: String
         /// Nur beim Vorschlag gesetzt.
         let date: String?
+        /// Steht heute vorn — der Server wählt wie auf „Heute“ (seit 02.12.2026).
+        let lead: Bool?
+        /// Trainingspause als Ruhetag; der Titel sagt, bis wann.
+        let pause: Bool?
 
         var isRest: Bool { type == "rest" }
         var isPlanned: Bool { status == "planned" }
@@ -165,7 +169,8 @@ struct DayView {
 
         let active = todays.filter { !$0.isRest && ($0.isPlanned || $0.isDone) }
         let ranked: [(WidgetFeed.Item) -> Bool] = [{ $0.run }, { $0.isCross }, { _ in true }]
-        let hero = ranked.lazy.compactMap { rank -> WidgetFeed.Item? in
+        // Der Server sagt, was vorn steht (`lead`); ältere Antworten ohne das Feld wählt das Widget selbst.
+        let hero = todays.first(where: { $0.lead == true }) ?? ranked.lazy.compactMap { rank -> WidgetFeed.Item? in
             let group = active.filter(rank)
             return group.first(where: { $0.isPlanned }) ?? group.first
         }.first ?? todays.first(where: { $0.isRest })

@@ -99,7 +99,7 @@ class PlanInterviewService
     {
         $activity = $user->activities()
             ->whereDate('start_date', $event->event_date->toDateString())
-            ->where('type', 'Run')
+            ->runs()
             ->orderByDesc('distance')
             ->first();
 

@@ -40,7 +40,7 @@ class WrappedService
         }
 
         $runs = Activity::where('user_id', $user->id)
-            ->where('type', 'Run')
+            ->runs()
             ->whereBetween('start_date', [$start, $end])
             ->get(['id', 'name', 'distance', 'moving_time', 'total_elevation_gain', 'average_speed', 'start_date']);
 
@@ -103,7 +103,7 @@ class WrappedService
             ->map(fn ($k) => BestEffortService::LABELS[$k] ?? $k)->values()->all();
 
         // ── Comparison to previous period ──
-        $prevKm = round(Activity::where('user_id', $user->id)->where('type', 'Run')
+        $prevKm = round(Activity::where('user_id', $user->id)->runs()
             ->whereBetween('start_date', [$prevStart, $prevEnd])->sum('distance') / 1000, 1);
         $vsPrevious = $prevKm > 0
             ? ['prev_label' => $prevLabel, 'prev_km' => $prevKm, 'delta_pct' => (int) round(($totalKm - $prevKm) / $prevKm * 100)]
@@ -144,7 +144,7 @@ class WrappedService
     /** Years and recent months that contain runs, for the period switcher. */
     public function availablePeriods(User $user): array
     {
-        $dates = Activity::where('user_id', $user->id)->where('type', 'Run')
+        $dates = Activity::where('user_id', $user->id)->runs()
             ->orderByDesc('start_date')->pluck('start_date');
 
         $years = $dates->map(fn ($d) => (int) Carbon::parse($d)->year)->unique()->values()->all();

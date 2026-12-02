@@ -71,8 +71,8 @@ class TrainingSession extends Model
         'Badminton'      => 'Badminton',
     ];
 
-    /** Sportarten, deren Pace und Distanz mit dem Laufen vergleichbar sind. */
-    public const RUN_SPORTS = ['Run', 'TrailRun', 'VirtualRun'];
+    /** Sportarten, die als Lauf zählen — dieselbe Liste wie `Activity::RUN_TYPES`. */
+    public const RUN_SPORTS = Activity::RUN_TYPES;
 
     /** Was eine geplante Radeinheit erfüllt — Zwift oder draußen. */
     public const BIKE_SPORTS = ['VirtualRide', 'Ride'];

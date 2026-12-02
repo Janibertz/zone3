@@ -5,6 +5,7 @@ namespace App\Services\Widget;
 use App\Http\Controllers\AIController;
 use App\Models\Activity;
 use App\Models\TrainingSession;
+use App\Services\Plan\TrainingToday;
 use App\Services\Plan\TrainingWeek;
 use App\Models\User;
 use App\Services\Readiness\ReadinessService;
@@ -71,7 +72,7 @@ class WidgetPayload
         'strength' => 'strength', 'core' => 'strength', 'mobility' => 'strength',
     ];
 
-    public function __construct(private TodayExtras $extras, private TrainingWeek $week) {}
+    public function __construct(private TodayExtras $extras, private TrainingWeek $week, private TrainingToday $today) {}
 
     /** Foto im Widget, dieselbe Regel wie `key()` in `useMomentPhotos.js`. */
     public static function scene(string $type, ?string $sportType = null): string
@@ -138,6 +139,15 @@ class WidgetPayload
         foreach ($this->week->appointments($user, $today, $until) as $f) {
             $days[$f['planned_date']][] = $this->appointmentItem($f);
         }
+        foreach (\Carbon\CarbonPeriodImmutable::create($today, $until) as $day) {
+            if ($pause = $this->pauseItem($user, $day)) {
+                $days[$day->toDateString()][] = $pause;
+            }
+        }
+        $date = $today->toDateString();
+        if (isset($days[$date])) {
+            $days[$date] = $this->markLead($days[$date]);
+        }
         ksort($days);
 
         return collect($days)
@@ -189,14 +199,74 @@ class WidgetPayload
     {
         $plan = $user->activeTrainingPlan;
 
-        // Wie im Widget: auch der feste Termin vor dem Planstart (Jan, 02.12.2026).
-        return [
+        // Wie im Widget: auch der feste Termin vor dem Planstart (Jan,
+        // 02.12.2026) und die Trainingspause als Ruhetag.
+        return $this->markLead([
             ...$this->week->sessions($user, $day, $day)
                 ->map(fn ($s) => $this->item($s, $this->href($plan, $s)))
                 ->values()
                 ->all(),
             ...array_map(fn ($f) => $this->appointmentItem($f), $this->week->appointments($user, $day, $day)),
-        ];
+            ...array_filter([$this->pauseItem($user, $day)]),
+        ]);
+    }
+
+    /**
+     * Die Einheit, die vorn steht, bekommt `lead` — dieselbe Wahl wie oben
+     * auf Heute ({@see TrainingToday::lead()}). Ältere App-Builds ignorieren
+     * das Feld und wählen selbst.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    private function markLead(array $items): array
+    {
+        $keyed = array_map(fn ($i, $k) => $i + ['sport_type' => self::sportOf($i), '_k' => $k], $items, array_keys($items));
+        $lead  = TrainingToday::lead($keyed)['_k'] ?? null;
+
+        return array_map(fn ($i, $k) => $i + ['lead' => $k === $lead], $items, array_keys($items));
+    }
+
+    /** Rad und Schwimmen erkennt die Wahl am Sport; das Widget trägt dafür `scene`. */
+    private static function sportOf(array $i): ?string
+    {
+        return match ($i['label'] ?? null) {
+            'Rad'       => 'Ride',
+            'Schwimmen' => 'Swim',
+            default     => null,
+        };
+    }
+
+    /**
+     * Die Trainingspause als Ruhetag-Eintrag (`pause`), damit Widget und
+     * Live Activity dasselbe zeigen wie Heute und Telegram (02.12.2026).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function pauseItem(User $user, CarbonImmutable $day): ?array
+    {
+        $pause = $this->today->pause($user, $day);
+
+        return $pause ? [
+            'id'          => null,
+            'activity_id' => null,
+            'type'        => 'rest',
+            'label'       => self::LABELS['rest'] ?? 'Ruhetag',
+            'accent'      => self::ACCENTS['rest'] ?? 'neutral',
+            'photo'       => self::PHOTOS['rest'] ?? 'rest',
+            'scene'       => self::scene('rest'),
+            'run'         => false,
+            'title'       => $pause['title'],
+            'km'          => null,
+            'min'         => null,
+            'pace'        => null,
+            'zone'        => null,
+            'band'        => [],
+            'status'      => 'planned',
+            'actual'      => null,
+            'url'         => '/dashboard',
+            'pause'       => true,
+        ] : null;
     }
 
     private function href($plan, TrainingSession $s): string
@@ -256,13 +326,8 @@ class WidgetPayload
 
     private function suggestion(User $user, CarbonImmutable $today): ?array
     {
-        $profile = $user->runnerProfile;
-        if (! $profile || $profile->recommendation_date != $today->toDateString() || empty($profile->today_recommendation)) {
-            return null;
-        }
-
-        $rec = json_decode($profile->today_recommendation, true);
-        if (! is_array($rec) || ($rec['type'] ?? 'rest') === 'rest') {
+        $rec = $this->today->storedSuggestion($user, $today);
+        if (! $rec) {
             return null;
         }
 

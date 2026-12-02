@@ -29,7 +29,7 @@ class PredictFinishTimeService
         $targetKm = $this->targetDistanceKm($event);
 
         $runs = Activity::where('user_id', $userId)
-            ->where('type', 'Run')
+            ->paceRuns()
             ->where('start_date', '>=', now()->subDays(90))
             ->where('distance', '>=', 2500)   // at least 2.5 km to be meaningful
             ->where('moving_time', '>', 0)

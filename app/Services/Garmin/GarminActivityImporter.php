@@ -165,7 +165,7 @@ class GarminActivityImporter
             $this->followUpdate($activity, $before->type);
 
             // Die Zusammenfassung kam vor den Details: die Bestzeiten erst jetzt.
-            if ($samples !== [] && $activity->type === 'Run' && $activity->best_efforts_synced_at === null) {
+            if ($samples !== [] && Activity::countsForPace($activity->type) && $activity->best_efforts_synced_at === null) {
                 if ($this->bestEfforts->syncFromActivityData($activity, ['best_efforts' => $efforts]) !== []) {
                     $this->activities->flagPendingPr($userId, $activity->id);
                 }
