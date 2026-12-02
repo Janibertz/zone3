@@ -112,9 +112,14 @@ const props = defineProps({
     lastActivities: { type: Array, default: () => [] },
     /** Weitere Einheiten und Aktivitäten von heute für den Aufmacher-Slider. */
     todayMore: { type: Array, default: () => [] },
-    weekPlan: {
-        type: Array,
-        default: () => [],
+    /**
+     * Die Woche Mo–So aus `App\Services\Plan\TrainingWeek` — dieselbe
+     * Rechnung wie Coach-Satz, Widget und Telegram. Hier wird nichts
+     * nachgerechnet, nur gezeichnet.
+     */
+    week: {
+        type: Object,
+        default: null,
     },
     hasWellbeingToday: {
         type: Boolean,
@@ -724,71 +729,36 @@ const sportedActivities = computed(
     () => props.recentActivities.filter(a => matchesSport(a, sportFilter.value)),
 );
 
-const weekStrip = computed(() => {
-    const labels = ['M', 'D', 'M', 'D', 'F', 'S', 'S'];
-    const now = new Date();
-    const dow = (now.getDay() + 6) % 7;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() - dow);
-    monday.setHours(0, 0, 0, 0);
-
-    const kmPerDay = new Map();
-    sportedActivities.value.forEach(a => {
-        if (!a.start_date) return;
-        const k = dayKey(new Date(a.start_date));
-        kmPerDay.set(k, (kmPerDay.get(k) || 0) + (a.distance || 0) / 1000);
-    });
-
-    const todayK = dayKey(now);
-    return labels.map((label, i) => {
-        const d = new Date(monday);
-        d.setDate(monday.getDate() + i);
-        const k = dayKey(d);
-        const km = Math.round((kmPerDay.get(k) || 0) * 10) / 10;
-        return { label, key: k, km, isToday: k === todayK, isPast: d < now && k !== todayK };
-    });
-});
-
 /** Eine Zahl auf deutsch: 10,5 statt 10.5, 1.160 statt 1160. */
 const fmtNum = (v, digits = 1) => Number(v || 0).toLocaleString('de-DE', { maximumFractionDigits: digits });
 
-/**
- * Die Woche als Leiste wie im Mockup: je Tag ein Punkt in der Farbe der
- * geplanten Einheit — voll, wenn erledigt, blass, wenn sie noch kommt, als
- * Ring für heute. Darunter die Kilometer: gelaufene, wenn es sie gibt,
- * sonst geplante. Ohne Plan zeigen die Punkte nur, an welchen Tagen
- * gelaufen wurde.
- */
-/** Die Planeinheiten der Woche ohne ausgelassene. */
-const activeWeekPlan = computed(() => (props.weekPlan || []).filter((p) => p.status !== 'skipped'));
+/** Die Einheiten der Woche (ohne ausgelassene — die lässt der Server schon weg). */
+const weekItems = computed(() => (props.week?.days ?? []).flatMap((d) => d.items));
 
+/**
+ * Je Tag Farbe und Zustand, wie der Server sie festlegt (`TrainingWeek`):
+ * done = erledigt oder gelaufen, today = heute offen, open = kommt noch,
+ * rest = Ruhetag, empty = nichts.
+ */
 const weekDots = computed(() => {
     const labels = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-    const plan = new Map();
-    // Ausgelassene Einheiten fallen weg wie in der Wochenansicht der
-    // Planseite: der Tag ist dann leer (grau), nicht „geplant“ in Typfarbe.
-    activeWeekPlan.value.forEach((p) => {
-        // Pro Tag zählt die erste Einheit, die kein Kraft-/Ruhe-Beiwerk ist.
-        const prev = plan.get(p.date);
-        if (!prev || (prev.type === 'rest' && p.type !== 'rest')) plan.set(p.date, p);
-    });
+    const todayIso = new Date().toLocaleDateString('sv-SE');
 
-    return weekStrip.value.map((d, i) => {
-        const date = new Date();
-        date.setDate(date.getDate() - ((date.getDay() + 6) % 7) + i);
-        const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-        const p = plan.get(iso);
+    return (props.week?.days ?? []).map((d, i) => {
+        const p = d.main;
         const isRest = p?.type === 'rest';
-        const done = d.km > 0 || p?.status === 'completed';
+        const plannedKm = p && !isRest ? (p.planned_km || p.distance_km) : null;
 
         return {
-            key: d.key,
+            key: d.date,
+            date: d.date,
             label: labels[i],
-            isToday: d.isToday,
-            dot: p ? sessionType(p.type).dot : (d.km > 0 ? 'bg-accent' : null),
+            isToday: d.date === todayIso,
+            dot: p ? sessionType(p.type).dot : (d.run_km > 0 ? 'bg-accent' : null),
             rest: isRest,
-            state: d.isToday && !done ? 'today' : done ? 'done' : 'open',
-            km: d.km > 0 ? fmtNum(d.km) : (p?.distance_km && !isRest ? fmtNum(p.distance_km) : null),
+            state: d.state,
+            runKm: d.run_km,
+            km: d.run_km > 0 ? fmtNum(d.run_km) : (plannedKm ? fmtNum(plannedKm) : null),
         };
     });
 });
@@ -895,22 +865,20 @@ const sideCards = computed(() => (props.coachLine ? 1 : 0) + (props.raceCard ? 1
 /** Säulenhöhe je Tag: geplante Minuten (ohne Ruhetag), sonst gelaufene Kilometer. */
 const weekColumns = computed(() => {
     const minutes = new Map();
-    activeWeekPlan.value.forEach((p) => {
+    weekItems.value.forEach((p) => {
         if (p.type === 'rest') return;
-        minutes.set(p.date, (minutes.get(p.date) ?? 0) + (p.duration_min || (p.distance_km ? p.distance_km * 6 : 0)));
+        // Ein fester Termin ohne Zahlen bekommt dieselbe Mindesthöhe wie auf der Planseite.
+        minutes.set(p.date, (minutes.get(p.date) ?? 0) + (p.duration_min || (p.distance_km ? p.distance_km * 6 : 20)));
     });
-    const days = weekDots.value.map((d, i) => {
-        const date = new Date();
-        date.setDate(date.getDate() - ((date.getDay() + 6) % 7) + i);
-        const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-        const km = weekStrip.value[i]?.km ?? 0;
+    const days = weekDots.value.map((d) => {
+        const km = d.runKm ?? 0;
         // Vor dem Planstart: heute steht der Vorschlag des Coaches als
         // blasse Säule da, sonst wäre die Woche leer, obwohl etwas ansteht.
-        if (d.isToday && !minutes.has(iso) && km <= 0 && heroKind.value === 'proposal' && heroSession.value?.type !== 'rest') {
+        if (d.isToday && !minutes.has(d.date) && km <= 0 && heroKind.value === 'proposal' && heroSession.value?.type !== 'rest') {
             const s = heroSession.value;
             return { ...d, dot: sessionType(s.type).dot, state: 'today', size: s.duration_min || (s.distance_km ? s.distance_km * 6 : 0) };
         }
-        return { ...d, size: minutes.get(iso) ?? (km > 0 ? km * 6 : 0) };
+        return { ...d, size: minutes.get(d.date) ?? (km > 0 ? km * 6 : 0) };
     });
     const max = Math.max(1, ...days.map(d => d.size));
     return days.map(d => ({ ...d, height: d.size > 0 ? Math.max(14, Math.round(d.size / max * 100)) : 10 }));
@@ -919,7 +887,7 @@ const weekColumns = computed(() => {
 /** Legende: nur die Farben, die diese Woche vorkommen. */
 const weekLegend = computed(() => {
     const seen = new Map();
-    activeWeekPlan.value.forEach((p) => {
+    weekItems.value.forEach((p) => {
         if (p.type === 'rest') return;
         const meta = sessionType(p.type);
         if (!seen.has(meta.dot)) seen.set(meta.dot, { dot: meta.dot, label: meta.label });
@@ -939,27 +907,9 @@ const TODAY_RING = {
     'bg-info': 'ring-info', 'bg-accent': 'ring-accent', 'bg-ink-3': 'ring-ink-3',
 };
 
-/** Gelaufene Kilometer dieser Woche — nur Läufe, denn der Plan zählt nur Läufe. */
-const weekRunKm = computed(() => {
-    const monday = new Date();
-    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-    monday.setHours(0, 0, 0, 0);
-
-    // Beginnt der Plan mitten in der Woche, zählen nur Läufe ab Planbeginn.
-    // Sonst stand „18,3 von 22,5 km“ (81 %) da, bevor die erste geplante
-    // Einheit gelaufen war — die Kilometer stammten aus der Zeit davor.
-    const planDates = (props.weekPlan || []).map((p) => p.date).filter(Boolean).sort();
-    const from = planDates.length ? new Date(planDates[0] + 'T00:00:00') : monday;
-    const start = from > monday ? from : monday;
-
-    return props.recentActivities
-        .filter((a) => a.start_date && new Date(a.start_date) >= start && ['Run', 'TrailRun', 'VirtualRun'].includes(a.type))
-        .reduce((s, a) => s + (a.distance || 0), 0) / 1000;
-});
-
-const weekPlannedKm = computed(() => (props.weekPlan || [])
-    .filter((p) => p.type !== 'rest' && p.status !== 'skipped' && !p.sport_type)
-    .reduce((s, p) => s + (p.distance_km || 0), 0));
+/** Gelaufen gegen geplant, vom Server (`TrainingWeek`), wie Coach-Satz und Widget. */
+const weekRunKm = computed(() => props.week?.run_km ?? 0);
+const weekPlannedKm = computed(() => props.week?.planned_km ?? 0);
 
 const weekProgressPct = computed(() => {
     if (!weekPlannedKm.value) return 0;
@@ -2049,7 +1999,7 @@ async function resetLayout() {
                 <!-- ══════════════════════════════════════════════════
                      REIHE 2: WOCHE + COACH. Am Telefon: Coach, Woche, Rennen.
                      ══════════════════════════════════════════════════ -->
-                <div v-if="props.coachLine || (shows('woche') && weekPlan.length) || props.raceCard" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
+                <div v-if="props.coachLine || (shows('woche') && weekItems.length) || props.raceCard" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
                     <CoachLine v-if="props.coachLine" :text="props.coachLine" :coach="coach" class="lg:col-start-3 lg:row-start-1" @reply="openChat()" />
                     <section v-if="shows('woche')" aria-label="Deine Woche" class="rounded-[20px] bg-surface p-[18px] lg:col-span-2 lg:col-start-1 lg:row-start-1 lg:rounded-[24px] lg:px-7 lg:py-[26px]"
                         :class="props.coachLine ? '' : 'lg:col-span-3'">

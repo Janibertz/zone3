@@ -41,8 +41,11 @@ function addDays(dateIso, n) {
 }
 
 const NON_RUN = ['strength', 'core', 'mobility', 'rest'];
-const isRun = (s) => !s.sport_label && !NON_RUN.includes(s.type);
-const isCross = (s) => s.type === 'cross_training' || !!s.sport_label;
+/** Ob Lauf, sagt der Server (`TrainingWeek`): ein Trail- oder Laufbandlauf ist einer. */
+const isRun = (s) => s.run ?? (!s.sport_label && !NON_RUN.includes(s.type));
+const isCross = (s) => s.type === 'cross_training' || (!!s.sport_label && !isRun(s));
+/** Geplante km: der Sollwert vom Server, nicht die gelaufene Strecke. */
+const plannedKm = (s) => s.planned_km ?? s.distance_km ?? 0;
 const isGym = (s) => ['strength', 'core', 'mobility'].includes(s.type);
 
 /** Gestreift statt einer zweiten Bedeutung für Lila. */
@@ -107,7 +110,7 @@ const weekDays = computed(() => Array.from({ length: 7 }, (_, i) => {
 
 const weekSummary = computed(() => {
     const list = props.sessions.filter((s) => mondayOf(s.planned_date) === thisMonday && s.type !== 'rest' && s.status !== 'skipped');
-    const km = list.filter(isRun).reduce((t, s) => t + (s.distance_km || 0), 0);
+    const km = list.filter(isRun).reduce((t, s) => t + plannedKm(s), 0);
     const min = list.reduce((t, s) => t + (s.duration_min || 0), 0);
     const parts = [];
     if (km) parts.push(`${fmtNum(km)} km`);
@@ -128,7 +131,7 @@ const nextWeeks = computed(() => {
 
     const weeks = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(0, 6).map(([key, list]) => {
         list = [...list].sort((a, b) => a.planned_date.localeCompare(b.planned_date) || (a.sort_order ?? 0) - (b.sort_order ?? 0));
-        const km = list.filter(isRun).reduce((t, s) => t + (s.distance_km || 0), 0);
+        const km = list.filter(isRun).reduce((t, s) => t + plannedKm(s), 0);
         const parts = list.map((s) => ({ session: s, look: look(s), size: sizeOf(s), text: describe(s) }));
         const size = parts.reduce((t, p) => t + p.size, 0);
         const offset = Math.round((new Date(key) - new Date(thisMonday)) / (7 * 86400000));

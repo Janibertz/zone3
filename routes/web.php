@@ -307,91 +307,48 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
     // „Als Nächstes“ (Jan, 10.11.2026): die folgenden Einheiten als wischbare
     // Kacheln unter der heutigen. Ohne Ruhetage, ohne die oben schon gezeigte,
     // höchstens zwei Wochen voraus — weiter vorn ändert der Plan sich noch.
-    $upcomingSessions = [];
-    if ($activePlan) {
-        $upcomingSessions = TrainingSession::where(fn ($q) => $q
-                ->where('training_plan_id', $activePlan->id)
-                ->orWhere(fn ($q) => $q->whereNull('training_plan_id')->where('user_id', $user->id)))
-            ->whereDate('planned_date', '>=', $todayStr)
-            ->whereDate('planned_date', '<=', now()->addDays(14)->toDateString())
-            ->where('status', 'planned')
-            ->where('type', '!=', 'rest')
-            // Nur ausblenden, was oben wirklich steht: vor dem Planstart zeigt
-            // der Aufmacher den Tagesvorschlag, nicht die nächste Planeinheit
-            // (Jan, 18.11.2026: der Laufclub am 01.12. fehlte hier).
-            ->when($todayPlanSession && ($todayPlanSession['is_today'] || ! $user->planStartsLater()),
-                fn ($q) => $q->where('id', '!=', $todayPlanSession['id']))
-            ->orderBy('planned_date')
-            ->orderBy('sort_order')
-            ->limit(6)
-            ->get(['id', 'training_plan_id', 'planned_date', 'type', 'sport_type', 'title', 'distance_km', 'duration_min'])
-            ->map(fn ($t) => [
-                'id'           => $t->id,
-                'date'         => $t->planned_date->format('Y-m-d'),
-                'type'         => $t->type,
-                'sport_type'   => $t->sport_type,
-                'title'        => $t->title,
-                'distance_km'  => $t->distance_km ? (float) $t->distance_km : null,
-                'duration_min' => $t->duration_min ? (int) $t->duration_min : null,
-                // Ohne Plan öffnet die Kachel das Details-Sheet auf Heute (Jan, 28.11.2026).
-                'href'         => $t->training_plan_id && $activePlan->event_id
-                    ? "/events/{$activePlan->event_id}/plan?open={$t->id}"
-                    : null,
-                'sheet'        => ! $t->training_plan_id,
-            ])
-            ->values()
-            ->all();
-    }
+    $trainingWeek = app(\App\Services\Plan\TrainingWeek::class);
+    $hideId = $todayPlanSession && ($todayPlanSession['is_today'] || ! $user->planStartsLater()) ? $todayPlanSession['id'] : null;
+    $upcomingSessions = $trainingWeek->sessions($user, \Carbon\CarbonImmutable::today(), \Carbon\CarbonImmutable::today()->addDays(14))
+        ->filter(fn ($t) => $t->status === 'planned' && $t->type !== 'rest' && $t->id !== $hideId)
+        ->map(fn ($t) => [
+            'id'           => $t->id,
+            'date'         => $t->planned_date->format('Y-m-d'),
+            'type'         => $t->type,
+            'sport_type'   => $t->sport_type,
+            'title'        => $t->title,
+            'distance_km'  => $t->distance_km ? (float) $t->distance_km : null,
+            'duration_min' => $t->duration_min ? (int) $t->duration_min : null,
+            // Ohne Plan öffnet die Kachel das Details-Sheet auf Heute (Jan, 28.11.2026).
+            'href'         => $t->training_plan_id && $activePlan?->event_id
+                ? "/events/{$activePlan->event_id}/plan?open={$t->id}"
+                : null,
+            'sheet'        => ! $t->training_plan_id,
+        ]);
 
     // Der Laufclub vor dem Planstart oder ohne Plan (Jan, 16.11.2026: „Im
     // Dashboard als Nächstes steht nur Rad für Dienstag"). Ab morgen — heute
     // nennt ihn schon der Tagesvorschlag oben.
-    $appointments = \App\Services\Plan\FixedAppointment::unplanned($user, \Carbon\CarbonImmutable::tomorrow(), \Carbon\CarbonImmutable::today()->addDays(14));
-    if ($appointments) {
-        $upcomingSessions = collect($upcomingSessions)
-            ->concat(array_map(fn ($a) => [
-                'id'           => $a['id'],
-                'date'         => $a['planned_date'],
-                'type'         => $a['type'],
-                'sport_type'   => null,
-                'title'        => $a['title'],
-                'distance_km'  => null,
-                'duration_min' => null,
-                'href'         => '/calendar',
-                'appointment'  => true,
-            ], $appointments))
-            ->sortBy('date')
-            ->take(6)
-            ->values()
-            ->all();
-    }
+    $upcomingSessions = $upcomingSessions
+        ->concat(array_map(fn ($a) => [
+            'id'           => $a['id'],
+            'date'         => $a['planned_date'],
+            'type'         => $a['type'],
+            'sport_type'   => null,
+            'title'        => $a['title'],
+            'distance_km'  => null,
+            'duration_min' => null,
+            'href'         => '/calendar',
+            'appointment'  => true,
+        ], $trainingWeek->appointments($user, \Carbon\CarbonImmutable::tomorrow(), \Carbon\CarbonImmutable::today()->addDays(14))))
+        ->sortBy('date')
+        ->take(6)
+        ->values()
+        ->all();
 
-    // Die Woche als Leiste: je Tag die Einheit des Plans (Mo–So), damit die
-    // Übersicht zeigt, was ansteht und was erledigt ist — nicht nur, was
-    // gelaufen wurde. Geplante Kilometer kommen aus dem Plan, gelaufene aus
-    // den Aktivitäten im Frontend.
-    $weekPlan = [];
-    if ($activePlan) {
-        $monday = now()->startOfWeek();
-        $weekPlan = TrainingSession::where(fn ($q) => $q
-                ->where('training_plan_id', $activePlan->id)
-                ->orWhere(fn ($q) => $q->whereNull('training_plan_id')->where('user_id', $user->id)))
-            ->whereDate('planned_date', '>=', $monday->toDateString())
-            ->whereDate('planned_date', '<=', $monday->copy()->endOfWeek()->toDateString())
-            ->orderBy('planned_date')
-            ->orderBy('sort_order')
-            ->get(['planned_date', 'type', 'sport_type', 'distance_km', 'duration_min', 'status'])
-            ->map(fn ($t) => [
-                'date'         => $t->planned_date->format('Y-m-d'),
-                'type'         => $t->type,
-                'sport_type'   => $t->sport_type,
-                'distance_km'  => $t->distance_km ? (float) $t->distance_km : null,
-                'duration_min' => $t->duration_min ? (int) $t->duration_min : null,
-                'status'       => $t->status,
-            ])
-            ->values()
-            ->all();
-    }
+    // Die Woche (Mo–So) aus der einen Stelle, die das rechnet: Kachel,
+    // Coach-Satz, Widget und Telegram lesen dieselbe (02.12.2026).
+    $week = $trainingWeek->week($user, \Carbon\CarbonImmutable::today());
 
     // Ein offener Vorschlag des Coaches zur heutigen Einheit.
     //
@@ -485,15 +442,15 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
         'settingProposal'            => \App\Services\Coach\SettingProposals::open($user),
         'hasActivePlan' => (bool) $activePlan,
         'bridgeToPlan'  => $bridgeToPlan ? $planStartsLater : null,
-        'weekPlan' => $weekPlan,
+        'week' => $trainingWeek->present($week),
         // „Mehr Leben“ (10.11.2026): Rennkarte, Coach-Satz, letzter Lauf — ohne Modellaufruf.
-        ...(function () use ($user, $weekPlan) {
+        ...(function () use ($user, $week) {
             $extras = app(\App\Services\Today\TodayExtras::class);
             $race   = $extras->raceCard($user);
 
             return [
                 'raceCard'  => $race,
-                'coachLine' => $extras->coachLine($user, $weekPlan, $race),
+                'coachLine' => $extras->coachLine($user, $week, $race),
                 'lastActivities' => $extras->recentActivities($user, 5),
             ];
         })(),

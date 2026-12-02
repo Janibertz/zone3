@@ -198,6 +198,19 @@ class TrainingPlanController extends Controller
                 'prediction_source'           => $threshPred ? 'threshold' : 'riegel',
             ] : null,
             'sessions'    => $sessions,
+            // Eingeplante Einheiten ohne Plan (Builder, Coach, angenommener
+            // Vorschlag) für „Diese Woche“ und die Wochenbalken — sie gehören
+            // zur Woche wie auf Heute (`TrainingWeek`, 02.12.2026). In der
+            // Liste darunter stehen sie nicht: verschieben und löschen geht
+            // über ihr eigenes Sheet.
+            'planlessSessions' => $plan && $plan->is_active && ! $isPastEvent
+                ? app(\App\Services\Plan\TrainingWeek::class)
+                    ->sessions(Auth::user(), CarbonImmutable::today()->startOfWeek(), CarbonImmutable::today()->addWeeks(8))
+                    ->whereNull('training_plan_id')
+                    ->map(fn ($s) => ['planless' => true] + $this->formatSession($s, $watchBlocked))
+                    ->values()
+                    ->all()
+                : [],
             'isPastEvent' => $isPastEvent,
 
             // Gesetzt, wenn die Zeit gerade aus Strava uebernommen wurde —
@@ -639,6 +652,11 @@ class TrainingPlanController extends Controller
             'description'  => $s->description,
             'steps'        => $s->steps,
             'distance_km'  => $s->distance_km,
+            // Lauf und Soll-km aus `TrainingWeek` — dieselbe Regel wie Heute,
+            // Coach-Satz und Widget (ein Trail-Lauf ist ein Lauf, geplant ist
+            // der Sollwert, ein Zusatzlauf ist nicht geplant).
+            'run'          => $s->isRun(),
+            'planned_km'   => \App\Services\Plan\TrainingWeek::plannedKm($s),
             'duration_min' => $s->duration_min,
             'pace_target'  => $s->pace_target,
             'zone'         => $s->zone,

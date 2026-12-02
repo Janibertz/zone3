@@ -23,16 +23,10 @@ class TelegramBriefing
     {
         $plan = $user->activeTrainingPlan;
 
-        // Was „Heute“ zeigt: Einheiten des aktiven Plans und eingeplante
-        // ohne Plan (Builder, angenommener Tagesvorschlag, Coach). Vorher nur
-        // der Plan — am 24.11.2026 stand vor dem Planstart „Heute steht
-        // nichts im Plan“, während die App den Laufclub zeigte.
-        $sessions = TrainingSession::where('user_id', $user->id)
-            ->where(fn ($q) => $plan ? $q->where('training_plan_id', $plan->id)->orWhereNull('training_plan_id') : $q->whereNull('training_plan_id'))
-            ->whereDate('planned_date', now()->toDateString())
-            ->where('status', '!=', 'skipped')
-            ->orderBy('sort_order')->orderBy('id')
-            ->get();
+        // Was „Heute“ zeigt, aus derselben Stelle wie Heute, Widget und
+        // Live Activity (`TrainingWeek`): Plan und eingeplante ohne Plan,
+        // ohne ausgelassene.
+        $sessions = app(\App\Services\Plan\TrainingWeek::class)->sessions($user, CarbonImmutable::today(), CarbonImmutable::today());
 
         $greeting = $morning ? 'Guten Morgen' . ($user->name ? ', ' . strtok($user->name, ' ') : '') . "!\n\n" : '';
 
@@ -86,7 +80,7 @@ class TelegramBriefing
         }
 
         if ($sessions->isEmpty()) {
-            if ($fixed = \App\Services\Plan\FixedAppointment::unplanned($user, CarbonImmutable::today(), CarbonImmutable::today())[0] ?? null) {
+            if ($fixed = app(\App\Services\Plan\TrainingWeek::class)->appointments($user, CarbonImmutable::today(), CarbonImmutable::today())[0] ?? null) {
                 return "**Heute: {$fixed['title']}** (fester Termin). Den Ablauf gibt der Termin vor.";
             }
             if ($rec = $this->suggestion($user)) {

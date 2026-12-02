@@ -256,25 +256,10 @@ class DiagnoseController extends Controller
         return strtok((string) $u->name, ' ') ?: '—';
     }
 
-    /** Wie `coachLine` in der Dashboard-Route (routes/web.php), nur heute. */
+    /** Der Coach-Satz von Heute, aus derselben Woche wie das Dashboard (`TrainingWeek`). */
     private function coachLine(User $user, $plan): ?string
     {
-        $monday = now()->startOfWeek();
-        $week = $plan ? TrainingSession::where(fn ($q) => $q
-                ->where('training_plan_id', $plan->id)
-                ->orWhere(fn ($q) => $q->whereNull('training_plan_id')->where('user_id', $user->id)))
-            ->whereDate('planned_date', '>=', $monday->toDateString())
-            ->whereDate('planned_date', '<=', $monday->copy()->endOfWeek()->toDateString())
-            ->orderBy('planned_date')->orderBy('sort_order')
-            ->get()
-            ->map(fn ($t) => [
-                'date'         => $t->planned_date->format('Y-m-d'),
-                'type'         => $t->type,
-                'sport_type'   => $t->sport_type,
-                'distance_km'  => $t->distance_km ? (float) $t->distance_km : null,
-                'duration_min' => $t->duration_min ? (int) $t->duration_min : null,
-                'status'       => $t->status,
-            ])->values()->all() : [];
+        $week   = app(\App\Services\Plan\TrainingWeek::class)->week($user, \Carbon\CarbonImmutable::today());
         $extras = app(\App\Services\Today\TodayExtras::class);
 
         return $extras->coachLine($user, $week, $extras->raceCard($user));

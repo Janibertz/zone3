@@ -5,7 +5,7 @@ namespace App\Services\Widget;
 use App\Http\Controllers\AIController;
 use App\Models\Activity;
 use App\Models\TrainingSession;
-use App\Services\Plan\FixedAppointment;
+use App\Services\Plan\TrainingWeek;
 use App\Models\User;
 use App\Services\Readiness\ReadinessService;
 use App\Services\PaceFormat;
@@ -71,7 +71,7 @@ class WidgetPayload
         'strength' => 'strength', 'core' => 'strength', 'mobility' => 'strength',
     ];
 
-    public function __construct(private TodayExtras $extras) {}
+    public function __construct(private TodayExtras $extras, private TrainingWeek $week) {}
 
     /** Foto im Widget, dieselbe Regel wie `key()` in `useMomentPhotos.js`. */
     public static function scene(string $type, ?string $sportType = null): string
@@ -121,20 +121,21 @@ class WidgetPayload
         ];
     }
 
-    /** @return list<array{date: string, items: list<array<string, mixed>>}> */
+    /**
+     * Vierzehn Tage aus `TrainingWeek`: Einheiten ohne ausgelassene, dazu
+     * feste Termine, die noch kein Plan trägt.
+     *
+     * @return list<array{date: string, items: list<array<string, mixed>>}>
+     */
     private function days(User $user, $plan, CarbonImmutable $today): array
     {
-        $until = $today->addDays(self::DAYS);
-        $days  = $plan
-            ? $this->sessions($user, $plan, $today, $until)
-                ->groupBy(fn ($s) => $s->planned_date->toDateString())
-                ->map(fn ($group) => $group->map(fn ($s) => $this->item($s, $this->href($plan, $s)))->values()->all())
-                ->all()
-            : [];
+        $until = $today->addDays(self::DAYS - 1);
+        $days  = $this->week->sessions($user, $today, $until)
+            ->groupBy(fn ($s) => $s->planned_date->toDateString())
+            ->map(fn ($group) => $group->map(fn ($s) => $this->item($s, $this->href($plan, $s)))->values()->all())
+            ->all();
 
-        // Feste Termine, die noch kein Plan trägt (vor dem Planstart oder
-        // ohne Plan) — der Laufclub steht sonst erst ab Planstart im Widget.
-        foreach (FixedAppointment::unplanned($user, $today, $until->subDay()) as $f) {
+        foreach ($this->week->appointments($user, $today, $until) as $f) {
             $days[$f['planned_date']][] = $this->appointmentItem($f);
         }
         ksort($days);
@@ -188,24 +189,14 @@ class WidgetPayload
     {
         $plan = $user->activeTrainingPlan;
 
-        return $this->sessions($user, $plan, $day, $day->addDay())
-            ->map(fn ($s) => $this->item($s, $this->href($plan, $s)))
-            ->values()
-            ->all();
-    }
-
-    private function sessions(User $user, $plan, CarbonImmutable $from, CarbonImmutable $until)
-    {
-        return TrainingSession::with('activity')
-            ->where(fn ($q) => $q
-                ->when($plan, fn ($q) => $q->where('training_plan_id', $plan->id))
-                ->orWhere(fn ($q) => $q->whereNull('training_plan_id')->where('user_id', $user->id)))
-            ->whereDate('planned_date', '>=', $from->toDateString())
-            ->whereDate('planned_date', '<', $until->toDateString())
-            ->where('status', '!=', 'skipped')
-            ->orderBy('planned_date')
-            ->orderBy('sort_order')
-            ->get();
+        // Wie im Widget: auch der feste Termin vor dem Planstart (Jan, 02.12.2026).
+        return [
+            ...$this->week->sessions($user, $day, $day)
+                ->map(fn ($s) => $this->item($s, $this->href($plan, $s)))
+                ->values()
+                ->all(),
+            ...array_map(fn ($f) => $this->appointmentItem($f), $this->week->appointments($user, $day, $day)),
+        ];
     }
 
     private function href($plan, TrainingSession $s): string
@@ -300,28 +291,15 @@ class WidgetPayload
         ];
     }
 
-    /** Gelaufene gegen geplante Lauf-Kilometer, Montag bis Sonntag. */
+    /** Gelaufene gegen geplante Lauf-Kilometer, Montag bis Sonntag — aus `TrainingWeek`. */
     private function week(User $user, $plan, CarbonImmutable $today): array
     {
-        $monday = $today->startOfWeek();
-        $sunday = $monday->endOfWeek();
-
-        $run = (float) Activity::where('user_id', $user->id)
-            ->whereIn('type', TrainingSession::RUN_SPORTS)
-            ->whereBetween('start_date', [$monday->startOfDay(), $sunday->endOfDay()])
-            ->sum('distance') / 1000;
-
-        $planned = $plan ? (float) TrainingSession::where('training_plan_id', $plan->id)
-            ->runsOnly()
-            ->whereDate('planned_date', '>=', $monday->toDateString())
-            ->whereDate('planned_date', '<=', $sunday->toDateString())
-            ->where('status', '!=', 'skipped')
-            ->sum('distance_km') : 0.0;
+        $week = $this->week->week($user, $today);
 
         return [
-            'monday'     => $monday->toDateString(),
-            'run_km'     => round($run, 1),
-            'planned_km' => $planned > 0 ? round($planned, 1) : null,
+            'monday'     => $week['monday'],
+            'run_km'     => $week['run_km'],
+            'planned_km' => $week['planned_km'] > 0 ? $week['planned_km'] : null,
         ];
     }
 

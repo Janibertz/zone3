@@ -221,12 +221,12 @@ class TodayExtras
      * schlechter gewordene Werte sagt der Satz nicht, das ist Sache des
      * Coaches im Gespräch.
      *
-     * @param  list<array{type: string, sport_type: ?string, distance_km: ?float, status: string}>  $weekPlan
+     * @param  array<string, mixed>  $week  aus `TrainingWeek::week()`
      */
-    public function coachLine(User $user, array $weekPlan, ?array $race): ?string
+    public function coachLine(User $user, array $week, ?array $race): ?string
     {
         return $this->heartRateLine($user)
-            ?? $this->weekLine($weekPlan)
+            ?? $this->weekLine($week)
             ?? $this->raceLine($race);
     }
 
@@ -273,33 +273,31 @@ class TodayExtras
             . " bei Puls {$now}. Vor {$words} Wochen lag der bei gleichem Tempo bei {$was}. Deine Grundlage wächst.";
     }
 
-    private function weekLine(array $weekPlan): ?string
+    /**
+     * Der Stand der Woche in einem Satz — aus `TrainingWeek`, wie die Kachel
+     * darunter und das Widget. Geplant ist der Sollwert, gelaufen sind die
+     * Läufe aus den Aktivitäten.
+     */
+    private function weekLine(array $week): ?string
     {
-        // Ausgelassene zählen nicht — wie die Wochenkachel darunter und das
-        // Widget. Sonst stand am 02.12.2026 (Pause wegen Antibiotikum) „21,6 km
-        // geplant“ über „0 von 10,9 km“: der ausgelassene Laufclub zählte mit.
-        $runs = array_values(array_filter($weekPlan, fn ($s) => $s['type'] !== 'rest' && ($s['status'] ?? null) !== 'skipped'
-            && ($s['distance_km'] ?? 0) > 0 && empty($s['sport_type'])));
-        if (! $runs) {
+        if (($week['runs'] ?? 0) === 0) {
             return null;
         }
 
-        $planned = array_sum(array_column($runs, 'distance_km'));
-        $done    = array_sum(array_map(fn ($s) => $s['status'] === 'completed' ? $s['distance_km'] : 0, $runs));
-        $open    = count(array_filter($runs, fn ($s) => $s['status'] === 'planned'));
+        $planned = (float) $week['planned_km'];
+        $done    = (float) $week['run_km'];
+        $open    = (int) $week['open_runs'];
         $fmt     = fn (float $v) => str_replace('.', ',', (string) round($v, 1));
 
         if ($open === 0) {
             if ($done <= 0) {
                 return null;
             }
+
             // „Steht" nur, wenn der Plan die Woche bis Sonntag kennt (auch
             // mit Ruhetagen) — vor einem späteren Planstart stehen dort nur
             // die gelaufenen Einheiten, und am Dienstag ist nichts fertig.
-            $sunday  = CarbonImmutable::today()->endOfWeek()->toDateString();
-            $planned = max(array_merge([''], array_column($weekPlan, 'date'))) >= $sunday || CarbonImmutable::today()->isSunday();
-
-            return $planned
+            return $week['plan_covers_week']
                 ? "Diese Woche steht: {$fmt($done)} km gelaufen. Gut gemacht."
                 : "Diese Woche bisher {$fmt($done)} km gelaufen.";
         }

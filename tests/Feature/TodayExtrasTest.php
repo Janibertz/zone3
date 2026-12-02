@@ -58,34 +58,32 @@ class TodayExtrasTest extends TestCase
         $this->assertStringContainsString('bei 152. Deine Grundlage wächst.', $line);
     }
 
+    /** Die Woche in der Form von `TrainingWeek::week()`, nur die Summen. */
+    private function week(float $planned, float $run, int $runs, int $open, bool $covers = false): array
+    {
+        return ['planned_km' => $planned, 'run_km' => $run, 'runs' => $runs, 'open_runs' => $open,
+            'done_runs' => $runs - $open, 'plan_covers_week' => $covers, 'days' => []];
+    }
+
     public function test_without_a_comparison_the_coach_talks_about_the_week(): void
     {
         $user = User::factory()->create();
         $this->lauf($user, '2026-11-09 08:00', 12, 332, 150);
 
-        $week = [
-            ['type' => 'easy_run', 'distance_km' => 8.0, 'status' => 'completed', 'sport_type' => null],
-            ['type' => 'tempo_run', 'distance_km' => 11.0, 'status' => 'planned', 'sport_type' => null],
-            ['type' => 'rest', 'distance_km' => null, 'status' => 'planned', 'sport_type' => null],
-        ];
-
         $this->assertSame('Diese Woche 8 von 19 km. Noch eine Einheit, dann steht die Woche.',
-            app(TodayExtras::class)->coachLine($user, $week, null));
+            app(TodayExtras::class)->coachLine($user, $this->week(19.0, 8.0, 2, 1), null));
     }
 
     public function test_skipped_sessions_do_not_count_as_planned(): void
     {
         // Gemeldet am 02.12.2026: Pause bis Donnerstag, der Laufclub am
         // Dienstag ausgelassen. Der Coach sagte 21,6 km, die Kachel 10,9 km.
+        // Was ausgelassen zählt, entscheidet `TrainingWeek` (TrainingWeekTest);
+        // der Satz liest nur die Summen.
         $user = User::factory()->create();
-        $week = [
-            ['date' => '2026-12-01', 'type' => 'interval', 'distance_km' => 10.7, 'status' => 'skipped', 'sport_type' => null],
-            ['date' => '2026-12-04', 'type' => 'easy_run', 'distance_km' => 3.7, 'status' => 'planned', 'sport_type' => null],
-            ['date' => '2026-12-06', 'type' => 'easy_run', 'distance_km' => 7.2, 'status' => 'planned', 'sport_type' => null],
-        ];
 
         $this->assertSame('Diese Woche sind 10,9 km geplant, in 2 Einheiten. Fang locker an.',
-            app(TodayExtras::class)->coachLine($user, $week, null));
+            app(TodayExtras::class)->coachLine($user, $this->week(10.9, 0.0, 2, 2), null));
     }
 
     public function test_before_the_plan_starts_the_week_is_not_called_done(): void
@@ -94,12 +92,9 @@ class TodayExtrasTest extends TestCase
         // der Coach sagte „Diese Woche steht". Vor dem Planstart kennt die
         // Woche nur, was gelaufen wurde.
         $user = User::factory()->create();
-        $week = [['date' => '2026-11-09', 'type' => 'easy_run', 'distance_km' => 4.2, 'status' => 'completed', 'sport_type' => null]];
 
-        $this->assertSame('Diese Woche bisher 4,2 km gelaufen.', app(TodayExtras::class)->coachLine($user, $week, null));
-
-        $week[] = ['date' => '2026-11-15', 'type' => 'rest', 'distance_km' => null, 'status' => 'planned', 'sport_type' => null];
-        $this->assertSame('Diese Woche steht: 4,2 km gelaufen. Gut gemacht.', app(TodayExtras::class)->coachLine($user, $week, null));
+        $this->assertSame('Diese Woche bisher 4,2 km gelaufen.', app(TodayExtras::class)->coachLine($user, $this->week(4.2, 4.2, 1, 0), null));
+        $this->assertSame('Diese Woche steht: 4,2 km gelaufen. Gut gemacht.', app(TodayExtras::class)->coachLine($user, $this->week(4.2, 4.2, 1, 0, true), null));
     }
 
     public function test_the_last_run_is_drawn_inside_its_frame(): void

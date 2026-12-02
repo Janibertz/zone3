@@ -14,6 +14,7 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PlanDesktopOverview from '@/Components/Plan/PlanDesktopOverview.vue';
 import PlanWeeksOverview from '@/Components/Plan/PlanWeeksOverview.vue';
+import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
 import SwipeRow from '@/Components/SwipeRow.vue';
@@ -38,6 +39,8 @@ const props = defineProps({
     event:        Object,
     plan:         Object,   // { id, is_active, generated_at, context, actual_time_hours, ... }
     sessions:     Array,    // TrainingSession records from DB
+    /** Eingeplante Einheiten ohne Plan, nur für die Wochenübersicht (`TrainingWeek`). */
+    planlessSessions: { type: Array, default: () => [] },
     backyard:     { type: Object, default: null }, // { readiness, rhythm } for Backyard Ultra events
     planIsRolling: { type: Boolean, default: false }, // race beyond the rolling window → plan extends over time
     isPastEvent:  { type: Boolean, default: false },
@@ -58,6 +61,15 @@ const revisionTone = {
 // ── State ─────────────────────────────────────────────────────────────────────
 const currentPlan     = ref(props.plan);
 const currentSessions = ref(props.sessions ?? []);
+/** Für „Diese Woche“ und die Wochenbalken: Plan plus eingeplante Einheiten ohne Plan. */
+const overviewSessions = computed(() => [...currentSessions.value, ...(props.planlessSessions ?? [])]
+    .sort((a, b) => a.planned_date.localeCompare(b.planned_date) || (a.sort_order ?? 0) - (b.sort_order ?? 0)));
+/** Eine Einheit ohne Plan öffnet ihr eigenes Sheet wie auf Heute. */
+const planlessDetailId = ref(null);
+function reloadAfterSheet() {
+    router.reload({ only: ['sessions', 'planlessSessions'], preserveScroll: true,
+        onSuccess: (page) => { currentSessions.value = page.props.sessions ?? []; } });
+}
 const generating      = ref(props.event.plan_generating ?? false);
 const buildProgress   = ref(null);
 const errorMsg        = ref(props.event.plan_error ?? '');
@@ -701,6 +713,10 @@ const detailPace = computed(() => {
 async function openDetail(session) {
     // Der Laufclub vor dem Planstart hat keine Details: den Ablauf gibt der Termin vor.
     if (session.type === 'rest' || session.status === 'appointment') return;
+    if (session.planless && session.status !== 'completed') {
+        planlessDetailId.value = session.id;
+        return;
+    }
 
     // Erledigt mit Aktivität: eine Detailseite für alles, die der Aktivität.
     const done = completedActivityHref(session, `/events/${props.event.id}/plan`);
@@ -1122,7 +1138,7 @@ const lapHeightPct = computed(() => {
                         darunter nicht ankam (29.10.2026).
                     -->
                     <!-- Am Desktop: Fotoband, diese Woche, nächste Wochen (Mockup „mehr Leben“, 10.11.2026). -->
-                    <PlanDesktopOverview v-if="!isPastEvent" :event="event" :sessions="currentSessions"
+                    <PlanDesktopOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions"
                         :prediction="backyard ? null : prediction" :is-open-goal="isOpenGoal" :sharing="sharingPlan"
                         class="mb-8" @open="openDetail" @share="sharePlan" />
                     <h2 v-if="!isPastEvent" class="mb-3 hidden text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:block">Alle Einheiten</h2>
@@ -1197,7 +1213,7 @@ const lapHeightPct = computed(() => {
                     </section>
 
                     <!-- Woche und Wochenbalken auch am Telefon (Jan, 12.11.2026); am Desktop stehen sie in PlanDesktopOverview. -->
-                    <PlanWeeksOverview v-if="!isPastEvent" :event="event" :sessions="currentSessions" class="lg:hidden" @open="openDetail" />
+                    <PlanWeeksOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" class="lg:hidden" @open="openDetail" />
 
 
                         <!-- ── Einheiten ───────────────────────────── -->
@@ -2030,5 +2046,7 @@ const lapHeightPct = computed(() => {
             @close="garminModal = false"
         />
         <DragGhost :drag="drag" />
+        <SessionDetailSheet :session-id="planlessDetailId" @close="planlessDetailId = null"
+            @changed="reloadAfterSheet" />
     </AuthenticatedLayout>
 </template>

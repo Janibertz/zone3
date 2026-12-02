@@ -860,6 +860,19 @@ Inertia.js — no API calls, all data passed as props from Laravel controllers.
 - `useActivityTypes.js` — Strava type → label/emoji/group/pill, plus `SPORT_FILTERS`. Mirrored in `StatisticsController::SPORT_TYPES`; the two must agree.
 - `useSessionTypes.js` — session type → label/colour, and `paceWithUnit()` (the model writes "min/km" into `pace_target` itself; appending the unit produced "5:08–5:43 min/km /km")
 
+### Die Woche rechnet eine Stelle (seit 02.12.2026)
+
+Jan nach den 21,6 km im Coach-Satz über einer Kachel mit 10,9 km: „Warum kommen immer wieder solche Fehler zum Vorschein?“ Heute-Kachel, Coach-Satz, Widget, Live Activity, Telegram und Planseite rechneten die Woche je selbst und kannten verschiedene Sonderfälle. Jetzt **`App\Services\Plan\TrainingWeek`** (`week()`, `day()`, `sessions()`, `appointments()`, `plannedKm()`); alle Ansichten lesen daraus, keine rechnet selbst. Jans Regeln vom 02.12.2026:
+
+- **Zur Woche gehören** Planeinheiten, eingeplante ohne Plan (Builder, Coach, angenommener Vorschlag) und der feste Termin vor dem Planstart (ohne km). **Ausgelassen gehört nicht dazu**, der Tag ist leer.
+- **Geplant** ist der Sollwert (`planned_snapshot.distance_km` bei erledigten), ein ungeplanter Zusatzlauf (`was_unplanned`) ist nicht geplant.
+- **Gelaufen** sind alle Läufe Mo–So aus den Aktivitäten (auch Trail/Laufband), bei Planstart mitten in der Woche erst ab dem Planstart.
+- **Ein Lauf** ist `TrainingSession::isRun()` — ein erledigter Trail-Lauf fiel vorher auf Heute und im Coach-Satz aus der Woche.
+- Die Live Activity zeigt am Tag des festen Termins vor dem Planstart den Termin wie das Widget.
+- **Der Kalender bleibt Verlauf**: dort stehen ausgelassene Einheiten weiter als „Ausgelassen“.
+
+Dashboard bekommt `week` (Tage mit `state` done/today/open/rest/empty, `planned_km`, `run_km`), der Coach-Satz liest dieselben Summen, das Widget `week` und `days`, die Planseite `run`/`planned_km` je Einheit und `planlessSessions` für „Diese Woche“ und die Wochenbalken (Tipp öffnet `SessionDetailSheet`). **Wer eine neue Ansicht der Woche baut oder einen Sonderfall einführt, ändert `TrainingWeek` und legt in `TrainingWeekTest` eine Testwoche an**, die prüft, dass Heute, Coach-Satz, Widget (und wo es passt Live Activity und Telegram) dasselbe sagen.
+
 ### Startzeit in Berliner Zeit (seit 22.11.2026)
 
 Gemeldet von Jan: Lauf um 9:44, die App zeigte 8:44. Die Server-Uhr stimmte; `activities.start_date` stand in **UTC**, während `app.timezone` Europe/Berlin ist und Eloquent die Spalte als Berliner Zeit las. Dieselbe Verschiebung traf jede Abfrage mit `now()`/`today()`/`whereDate` (ein Lauf um 0:30 zählte zum Vortag) und das Wetter (stündlich in Ortszeit). Jetzt rechnet der Setter `Activity::startDate()` jeden Wert einmal in die App-Zeitzone um (Carbon mit Zone, `…Z`-Text, UTC-Sekunden; ein Text ohne Zone gilt als Berlin), die Migration `2026_11_22_120000` hat den Bestand je Zeile mit Sommer-/Winterzeit umgerechnet. **Wer `start_date` abfragt, vergleicht mit Berliner Zeit, nie mit `->utc()`.** Die Kennungen `*_start` (UTC-Sekunden) bleiben UTC. Tests: `ActivityStartTimeTest`.
