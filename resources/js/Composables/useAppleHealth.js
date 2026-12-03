@@ -159,6 +159,36 @@ export function distanceStream(samples, startMs, max = 2000) {
 }
 
 /**
+ * Die Streckenwerte des Geräts, das das Training aufgezeichnet hat.
+ *
+ * iPhone und Watch schreiben während eines Laufs beide Distanz nach Apple
+ * Health. Zusammengezählt war die Strecke doppelt so lang und ein Lauf in
+ * 7:27/km enthielt rechnerisch 5 km in 18:35 — die falsche Bestzeit hob den
+ * VDOT auf 54 (Saskia, 03.12.2026). Darum nur eine Quelle: die des Trainings,
+ * sonst die, deren Summe der Trainingsstrecke am nächsten kommt.
+ */
+export function distanceSamplesFor(w, samples) {
+    const groups = new Map();
+    for (const s of samples) {
+        const key = s.sourceId ?? s.sourceName ?? '';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(s);
+    }
+    if (groups.size <= 1) return samples;
+
+    const own = w.sourceId ?? w.sourceName;
+    if (own != null && groups.has(own)) return groups.get(own);
+
+    const sum = (list) => list.reduce((t, s) => t + (s.value > 0 ? s.value : 0), 0);
+    const ranked = [...groups.values()];
+    const target = w.totalDistance > 0 ? w.totalDistance : null;
+    ranked.sort((a, b) => (target != null
+        ? Math.abs(sum(a) - target) - Math.abs(sum(b) - target)
+        : sum(b) - sum(a)));
+    return ranked[0];
+}
+
+/**
  * Ein Training aus HealthKit, so wie `POST /health/apple/workouts` es
  * erwartet: Summen, Herzfrequenz, Runden (aus den Rundenmarken) und für
  * Läufe die Streckenreihe.
@@ -168,6 +198,7 @@ export function workoutPayload(w, heartRate = [], distance = []) {
     const end = Date.parse(w.endDate);
     const hr = hrStats(inWindow(heartRate, start, end));
     const isRun = ['running', 'runningTreadmill', 'trackAndField'].includes(w.workoutType);
+    distance = distanceSamplesFor(w, inWindow(distance, start - 1000, end + 1000));
 
     const laps = (w.workoutEvents ?? [])
         .filter((e) => e.type === 'lap' && e.durationSeconds > 0)

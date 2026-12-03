@@ -230,6 +230,97 @@ class AppleHealthImportTest extends TestCase
         $this->assertSame(1, Activity::count());
     }
 
+    /**
+     * iPhone und Watch zusammengezählt (Saskia, 03.12.2026): 6 km in 30 min,
+     * die Reihe sagt 12 km — daraus darf keine 5 km in 12:30 werden.
+     */
+    public function test_a_doubled_distance_stream_yields_no_best_efforts(): void
+    {
+        $this->consent();
+
+        $run = $this->watchRun();
+        $run['stream'] = array_map(fn ($p) => [$p[0], $p[1] * 2], $run['stream']);
+
+        $this->actingAs($this->user)
+            ->postJson('/health/apple/workouts', ['workouts' => [$run]])
+            ->assertJson(['outcomes' => ['imported' => 1]]);
+
+        $activity = Activity::where('user_id', $this->user->id)->sole();
+        $this->assertEquals(6000, $activity->distance);
+        $this->assertSame(0, $activity->bestEfforts()->count());
+    }
+
+    public function test_the_stream_check_allows_small_deviations(): void
+    {
+        $stream = [[0, 0], [1800, 6150]];
+
+        $this->assertTrue(\App\Services\Apple\AppleWorkoutImporter::streamMatches($stream, 6000));
+        $this->assertFalse(\App\Services\Apple\AppleWorkoutImporter::streamMatches([[0, 0], [1800, 12000]], 6000));
+        $this->assertFalse(\App\Services\Apple\AppleWorkoutImporter::streamMatches($stream, 0));
+    }
+
+    /** Die Migration vom 03.12.2026: falsche Apple-Bestzeiten weg, Schwelle neu, Paces neu. */
+    public function test_the_repair_drops_apple_best_efforts_and_resets_the_threshold(): void
+    {
+        $this->consent();
+        $profile = $this->user->runnerProfile ?? $this->user->runnerProfile()->create([]);
+        $profile->forceFill(['threshold_speed' => 8.2333, 'threshold_pace_calculated_at' => now()])->save();
+
+        $apple = Activity::create([
+            'user_id' => $this->user->id, 'apple_start' => now()->subDays(3)->timestamp, 'source' => 'apple',
+            'name' => 'Lauf', 'type' => 'Run', 'start_date' => now()->subDays(3),
+            'distance' => 6000, 'moving_time' => 2685, 'elapsed_time' => 2712, 'average_speed' => 2.23,
+        ]);
+        $garmin = Activity::create([
+            'user_id' => $this->user->id, 'garmin_activity_id' => 4711, 'source' => 'garmin',
+            'name' => 'Lauf', 'type' => 'Run', 'start_date' => now()->subDays(4),
+            'distance' => 5000, 'moving_time' => 1800, 'elapsed_time' => 1800, 'average_speed' => 2.78,
+        ]);
+        foreach ([[$apple, 1115], [$garmin, 1800]] as [$activity, $time]) {
+            \App\Models\BestEffort::create([
+                'user_id' => $this->user->id, 'activity_id' => $activity->id, 'distance_key' => '5k',
+                'distance_m' => 5000, 'elapsed_time' => $time, 'achieved_at' => $activity->start_date,
+            ]);
+        }
+        $profile->forceFill(['pending_pr_activity_id' => $apple->id])->save();
+
+        $this->assertSame('best_effort', $profile->fresh()->vdotInfo()['source']);
+
+        // Zwei geplante Läufe mit den Paces aus VDOT 54: einer vom Plan, einer vom Coach (gepinnt).
+        $structure = app(\App\Services\Run\SessionStructure::class);
+        $sessions  = [];
+        foreach ([null, now()] as $i => $pinned) {
+            $session = \App\Models\TrainingSession::create([
+                'user_id' => $this->user->id, 'planned_date' => now()->addDays($i + 1)->toDateString(),
+                'type' => 'easy_run', 'title' => 'Locker', 'intensity' => 'low', 'status' => 'planned',
+                'duration_min' => 45, 'distance_km' => 8, 'workout_variant' => 'locker', 'pinned_at' => $pinned,
+            ]);
+            $session->setRelation('user', $this->user->fresh());
+            $structure->apply($session);
+            $session->save();
+            $sessions[] = $session;
+        }
+        $fastKm = $sessions[0]->distance_km;
+
+        (require base_path('database/migrations/2026_12_03_190000_remove_doubled_apple_best_efforts.php'))->up();
+
+        $this->assertSame(0, $apple->bestEfforts()->count());
+        $this->assertSame(1, $garmin->bestEfforts()->count());
+
+        $profile = $profile->fresh();
+        $this->assertNull($profile->threshold_speed);
+        $this->assertNull($profile->threshold_pace_calculated_at);
+        $this->assertNull($profile->pending_pr_activity_id);
+        // Jetzt zählt die 5 km in 30:00, nicht mehr die erfundene 18:35.
+        $this->assertLessThan(35, $profile->vdotInfo()['value']);
+
+        // Dieselben 45 min, jetzt im richtigen Tempo — also weniger Kilometer.
+        foreach ($sessions as $session) {
+            $this->assertSame(45, (int) $session->fresh()->duration_min);
+            $this->assertLessThan($fastKm, $session->fresh()->distance_km);
+        }
+    }
+
     public function test_workouts_are_ignored_while_another_source_delivers(): void
     {
         $this->consent();

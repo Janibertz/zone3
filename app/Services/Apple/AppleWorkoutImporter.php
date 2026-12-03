@@ -31,6 +31,9 @@ use Illuminate\Support\Facades\Log;
  */
 class AppleWorkoutImporter
 {
+    /** Abweichung der Streckenreihe von der Trainingsstrecke, ab der sie nicht zählt. */
+    public const STREAM_TOLERANCE = 0.05;
+
     public const FRESH_HOURS = 48;
 
     public function __construct(
@@ -84,8 +87,9 @@ class AppleWorkoutImporter
             return ['result' => $known ? 'known' : 'attached', 'fresh' => false];
         }
 
-        $efforts = Activity::countsForPace($activity->type)
-            ? BestEffortService::effortsFromStream($this->stream($workout['stream'] ?? []))
+        $stream  = $this->stream($workout['stream'] ?? []);
+        $efforts = Activity::countsForPace($activity->type) && self::streamMatches($stream, (float) ($workout['distance_m'] ?? 0))
+            ? BestEffortService::effortsFromStream($stream)
             : [];
         $fresh = $start->greaterThanOrEqualTo(now()->subHours(self::FRESH_HOURS));
 
@@ -155,6 +159,27 @@ class AppleWorkoutImporter
         }
 
         return array_filter($attributes, fn ($v) => $v !== null);
+    }
+
+    /**
+     * Passt die Streckenreihe zur Strecke des Trainings?
+     *
+     * Ältere App-Fassungen zählten die Distanz von iPhone und Watch
+     * zusammen; die Reihe war dann doppelt so lang und erfand Bestzeiten
+     * (5 km in 18:35 aus einem Lauf in 7:27/km, Saskia 03.12.2026). Weicht
+     * sie mehr als {@see self::STREAM_TOLERANCE} ab, gibt es keine Bestzeiten.
+     *
+     * @param list<array{0: float, 1: float}> $stream
+     */
+    public static function streamMatches(array $stream, float $distanceM): bool
+    {
+        if (count($stream) < 2 || $distanceM <= 0) {
+            return false;
+        }
+
+        $total = $stream[count($stream) - 1][1] - $stream[0][1];
+
+        return abs($total - $distanceM) <= $distanceM * self::STREAM_TOLERANCE;
     }
 
     /** @return list<array{0: float, 1: float}> zeitlich sortiert */
