@@ -53,6 +53,11 @@ class Activity extends Model
      * ROUVY-Fahrten kommen immer, wie Zwift über intervals.icu.
      */
     public const SOURCE_ROUVY = 'rouvy';
+    /**
+     * Suunto Cloud API (03.12.2026). Kennung = Startzeit, Suuntos
+     * `workoutKey` ist ein String (`suunto_workout_key`).
+     */
+    public const SOURCE_SUUNTO = 'suunto';
 
     /** Je Quelle die Spalte mit ihrer ID. Eine Zeile kann beide tragen. */
     public const ID_COLUMNS = [
@@ -65,6 +70,7 @@ class Activity extends Model
         self::SOURCE_WHOOP  => 'whoop_start',
         self::SOURCE_INTERVALS => 'intervals_start',
         self::SOURCE_ROUVY  => 'rouvy_start',
+        self::SOURCE_SUUNTO => 'suunto_start',
     ];
 
     /**
@@ -107,6 +113,7 @@ class Activity extends Model
         self::SOURCE_WHOOP  => 'WHOOP',
         self::SOURCE_INTERVALS => 'intervals.icu',
         self::SOURCE_ROUVY  => 'ROUVY',
+        self::SOURCE_SUUNTO => 'Suunto',
     ];
 
     /**
@@ -134,6 +141,8 @@ class Activity extends Model
         'intervals_activity_id',
         'rouvy_start',
         'rouvy_activity_id',
+        'suunto_start',
+        'suunto_workout_key',
         'source',
         'device_name',
         'name',

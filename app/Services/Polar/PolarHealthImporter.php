@@ -22,8 +22,8 @@ use Throwable;
  * - **VO2max** aus der Physical info, auf heute (wie bei COROS).
  *
  * Polar schickt für Schlaf zwar Webhooks, aber ein Abruf je Stunde reicht
- * und hält es bei einem Weg. Kommen schon Werte von Garmin oder COROS,
- * bleibt Polar draußen — zwei Uhren messen eine Nacht nie gleich.
+ * und hält es bei einem Weg. Kommen schon Werte von Garmin, COROS, Suunto
+ * oder WHOOP, bleibt Polar draußen — zwei Uhren messen eine Nacht nie gleich.
  */
 class PolarHealthImporter
 {
@@ -35,7 +35,10 @@ class PolarHealthImporter
     {
         return (bool) $user->polarConnection?->readsData()
             && ! $user->garminConnection?->allows(GarminConnection::HEALTH)
-            && ! $user->corosConnection?->readsData();
+            && ! $user->corosConnection?->readsData()
+            // Reihenfolge (Jan, 02.12.2026): Garmin → COROS → Suunto → WHOOP → Polar.
+            && ! $user->suuntoConnection?->readsData()
+            && ! $user->whoopConnection?->readsData();
     }
 
     /** @return array<string, int>|null geschriebene Tage je Spalte; null = nicht abgefragt */

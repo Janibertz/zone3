@@ -47,6 +47,8 @@ Route::get('/', function () {
         'phpVersion' => PHP_VERSION,
         // ROUVY direkt, sobald die App bei ROUVY eingerichtet ist; vorher über intervals.icu.
         'rouvyDirect' => app(\App\Services\Rouvy\RouvyClient::class)->configured(),
+        // Suunto erst, wenn es für alle freigeschaltet ist (SUUNTO_PUBLIC).
+        'suunto'      => app(\App\Services\Suunto\SuuntoClient::class)->publiclyListed(),
     ]);
 });
 
@@ -85,6 +87,7 @@ Route::get('/.well-known/apple-app-site-association', fn () => response()->json(
                 ['/' => '/coros/callback*'],
                 ['/' => '/polar/callback*'],
                 ['/' => '/whoop/callback*'],
+                ['/' => '/suunto/callback*'],
                 ['/' => '/intervals/callback*'],
                 ['/' => '/rouvy/callback*'],
                 ['/' => '/strava/callback*'],
@@ -159,6 +162,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/coros/connect', [\App\Http\Controllers\CorosController::class, 'connect'])->name('coros.connect');
     Route::post('/polar/connect', [\App\Http\Controllers\PolarController::class, 'connect'])->name('polar.connect');
     Route::post('/whoop/connect', [\App\Http\Controllers\WhoopController::class, 'connect'])->name('whoop.connect');
+    Route::post('/suunto/connect', [\App\Http\Controllers\SuuntoController::class, 'connect'])->name('suunto.connect');
+    // „Connect URL“ im Suunto-Partnerportal: führt zu Profil → Verbindungen.
+    Route::get('/suunto/connect', [\App\Http\Controllers\SuuntoController::class, 'entry'])->name('suunto.entry');
     Route::post('/intervals/connect', [\App\Http\Controllers\IntervalsController::class, 'connect'])->name('intervals.connect');
     Route::post('/rouvy/connect', [\App\Http\Controllers\RouvyController::class, 'connect'])->name('rouvy.connect');
     Route::patch('/profile/activity-source', [ProfileController::class, 'updateActivitySource'])->name('profile.activity-source');
@@ -667,8 +673,9 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
             $source = match (true) {
                 (bool) $user->garminConnection?->allows(\App\Models\GarminConnection::HEALTH) => 'Garmin',
                 (bool) $user->corosConnection?->readsData()                                    => 'COROS',
-                (bool) $user->polarConnection?->readsData()                                    => 'Polar',
+                (bool) $user->suuntoConnection?->readsData()                                   => 'Suunto',
                 (bool) $user->whoopConnection?->readsData()                                    => 'WHOOP',
+                (bool) $user->polarConnection?->readsData()                                    => 'Polar',
                 default                                                                        => 'Apple Health',
             };
 
@@ -755,6 +762,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::delete('/coros/connection', [\App\Http\Controllers\CorosController::class, 'disconnect'])->name('coros.connection.destroy');
     Route::delete('/polar/connection', [\App\Http\Controllers\PolarController::class, 'disconnect'])->name('polar.connection.destroy');
     Route::delete('/whoop/connection', [\App\Http\Controllers\WhoopController::class, 'disconnect'])->name('whoop.connection.destroy');
+    Route::delete('/suunto/connection', [\App\Http\Controllers\SuuntoController::class, 'disconnect'])->name('suunto.connection.destroy');
     Route::delete('/intervals/connection', [\App\Http\Controllers\IntervalsController::class, 'disconnect'])->name('intervals.connection.destroy');
     Route::delete('/rouvy/connection', [\App\Http\Controllers\RouvyController::class, 'disconnect'])->name('rouvy.connection.destroy');
     Route::patch('/coros/workout-sync', [\App\Http\Controllers\CorosController::class, 'updateWorkoutSync'])->name('coros.workout-sync');
@@ -1015,6 +1023,11 @@ Route::post('/polar/webhook', [\App\Http\Controllers\PolarController::class, 'we
 // Client-Secret). Cloudflare braucht fuer /whoop/webhook eine WAF-Skip-Regel.
 Route::get('/whoop/callback', [\App\Http\Controllers\WhoopController::class, 'callback'])->name('whoop.callback');
 Route::post('/whoop/webhook', [\App\Http\Controllers\WhoopController::class, 'webhook'])->name('whoop.webhook');
+
+// Suunto: Rueckweg ohne Anmeldung wie bei WHOOP, ein Webhook fuer Trainings,
+// Schlaf und Ressourcen (HMAC mit dem Notification Secret).
+Route::get('/suunto/callback', [\App\Http\Controllers\SuuntoController::class, 'callback'])->name('suunto.callback');
+Route::post('/suunto/webhook', [\App\Http\Controllers\SuuntoController::class, 'webhook'])->name('suunto.webhook');
 
 // intervals.icu (nur Zwift): Rueckweg ohne Anmeldung, Webhook mit Geheimnis aus
 // der App (INTERVALS_WEBHOOK_SECRET). Cloudflare braucht eine WAF-Skip-Regel.

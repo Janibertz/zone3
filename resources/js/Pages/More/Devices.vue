@@ -32,6 +32,7 @@ const t = computed(() => status.value.tiles);
                     :coros="t.coros"
                     :polar="t.polar"
                     :whoop="t.whoop"
+                    :suunto="t.suunto"
                     :intervals="t.intervals"
                     :rouvy="t.rouvy"
                     :strava="t.strava"

@@ -17,6 +17,7 @@ import NotificationChoice from '@/Components/Settings/NotificationChoice.vue';
 import AppleHealthCard from '@/Components/Settings/AppleHealthCard.vue';
 import PolarConnection from '@/Components/Settings/PolarConnection.vue';
 import WhoopConnection from '@/Components/Settings/WhoopConnection.vue';
+import SuuntoConnection from '@/Components/Settings/SuuntoConnection.vue';
 import IntervalsConnection from '@/Components/Settings/IntervalsConnection.vue';
 import RouvyConnection from '@/Components/Settings/RouvyConnection.vue';
 import { isIosApp } from '@/Composables/useNativeApp';
@@ -437,7 +438,7 @@ const garminLinked = computed(() => !!props.connections?.garmin);
 // (09.11.2026). Im Browser bleibt der Schritt wie er war.
 const iosApp        = isIosApp();
 const appleConsent  = computed(() => !!props.connections?.appleHealth?.consent_at);
-const anyLinked    = computed(() => stravaLinked.value || garminLinked.value || !!props.connections?.coros || !!props.connections?.polar || !!props.connections?.whoop || appleConsent.value);
+const anyLinked    = computed(() => stravaLinked.value || garminLinked.value || !!props.connections?.coros || !!props.connections?.polar || !!props.connections?.whoop || !!props.connections?.suunto || appleConsent.value);
 const garminGranted = computed(() => {
     const c = props.connections?.garmin;
     if (!c) return '';
@@ -479,7 +480,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshCo
 // Eine Quelle pro Athlet; wählbar, sobald beide liefern können.
 const sourceOptions    = computed(() => [
     { value: 'strava', label: 'Strava' }, { value: 'garmin', label: 'Garmin' }, { value: 'coros', label: 'COROS' },
-    { value: 'polar', label: 'Polar' }, { value: 'whoop', label: 'WHOOP' }, { value: 'apple', label: 'Apple' },
+    { value: 'suunto', label: 'Suunto' }, { value: 'polar', label: 'Polar' }, { value: 'whoop', label: 'WHOOP' }, { value: 'apple', label: 'Apple' },
 ].filter((o) => (props.connections?.source?.usable ?? []).includes(o.value)));
 const sourceChoosable  = computed(() => (props.connections?.source?.usable ?? []).length > 1);
 const sourceValue      = ref(props.connections?.source?.current ?? 'strava');
@@ -503,6 +504,8 @@ function complete() { router.post(route('onboarding.complete')); }
 // mit den eingetragenen Werten — mit ihm kennt Zone3 Schwelle, Umfang und
 // Bestzeiten vom ersten Tag an.
 const historyCovered = computed(() => stravaLinked.value || corosReadsData.value || appleConsent.value
+    // Suunto (wie WHOOP) holt beim Verbinden sechs Wochen zurück.
+    || !!props.connections?.suunto
     || (props.connections?.activityCount ?? 0) >= 5);
 
 const historyInput  = ref(null);
@@ -993,6 +996,8 @@ const bar = computed(() => {
                         <p class="text-[13px] leading-snug text-ink-3">Die Anmeldung läuft direkt bei COROS. Ohne Haken schreibt Zone3 nur deinen Plan in den COROS-Kalender.</p>
                     </div>
                     <p v-if="connections.corosStatus?.type === 'error'" class="px-4 py-3 text-[13px] text-danger">{{ connections.corosStatus.message }}</p>
+                    <SuuntoConnection v-if="connections.suuntoAvailable" :connection="connections.suunto"
+                        :status="connections.suuntoStatus?.type === 'error' ? connections.suuntoStatus : null" />
                     <PolarConnection v-if="connections.polarAvailable" :connection="connections.polar"
                         :status="connections.polarStatus?.type === 'error' ? connections.polarStatus : null" />
                     <WhoopConnection v-if="connections.whoopAvailable" :connection="connections.whoop"

@@ -96,6 +96,13 @@ Schedule::command('polar:webhook')->hourlyAt(35)->withoutOverlapping(120);
 Schedule::command('whoop:sync')->everyThirtyMinutes()->withoutOverlapping(60);
 Schedule::command('whoop:sync --health')->hourlyAt(40)->withoutOverlapping(120);
 
+// Suunto: Webhook ist der schnelle Weg (Trainings, Schlaf, Ressourcen), das
+// hier das Netz. Sparsam, weil die Developer API 200 Aufrufe pro Woche
+// erlaubt; Guides kosten nur bei einer Änderung einen Aufruf.
+Schedule::command('suunto:sync')->cron('10 */4 * * *')->withoutOverlapping(60);
+Schedule::command('suunto:sync --health')->twiceDaily(7, 19)->withoutOverlapping(120);
+Schedule::command('suunto:sync --guides')->hourlyAt(50)->withoutOverlapping(60);
+
 // intervals.icu (nur Zwift): Kalender stuendlich (unveraendert = kein Aufruf),
 // Fahrten alle zwei Stunden als Netz unter dem Webhook. Kontingent 100/Tag/Athlet.
 Schedule::command('intervals:sync')->hourlyAt(45)->withoutOverlapping(120);

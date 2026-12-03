@@ -57,5 +57,10 @@ class TrainingSessionObserver
         if ($user?->rouvyConnection && ($session->hasBikeSteps() || $session->wasChanged('steps') || ! $session->exists)) {
             \App\Jobs\SyncRouvyWorkoutsJob::dispatch($user->id)->delay(now()->addSeconds(\App\Jobs\SyncRouvyWorkoutsJob::DELAY_SECONDS));
         }
+
+        // Suunto: Läufe der Woche als SuuntoPlus Guides.
+        if ($user?->suuntoConnection) {
+            \App\Jobs\SyncSuuntoGuidesJob::dispatch($user->id)->delay(now()->addSeconds(\App\Jobs\SyncSuuntoGuidesJob::DELAY_SECONDS));
+        }
     }
 }

@@ -30,7 +30,11 @@ const props = defineProps({
     canLogin: { type: Boolean },
     canRegister: { type: Boolean },
     rouvyDirect: { type: Boolean, default: false },
+    suunto:      { type: Boolean, default: false },
 });
+
+// Die Uhren in Fließtexten, Suunto erst nach der Freischaltung.
+const uhren = props.suunto ? 'Garmin, COROS, Suunto, Polar' : 'Garmin, COROS, Polar';
 
 const scrolled = ref(false);
 function onScroll() { scrolled.value = window.scrollY > 40; }
@@ -115,6 +119,7 @@ const dienste = {
     links: [
         { name: 'GARMIN',      track: 'tracking-[0.08em]', was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' },
         { name: 'COROS',       track: 'tracking-[0.12em]', was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' },
+        ...(props.suunto ? [{ name: 'SUUNTO', track: 'tracking-[0.14em]', was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' }] : []),
         { name: 'POLAR',       track: 'tracking-[0.14em]', was: 'Läufe, Schlaf, HRV' },
         { name: 'Apple Watch', track: '',                  was: 'Plan auf die Uhr' },
         { name: 'Apple Health', track: '',                  was: 'Läufe, Schlaf, HRV · iOS-App' },
@@ -196,7 +201,7 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                         <span class="block whitespace-nowrap">unter <span class="text-accent">2 Stunden.</span></span>
                     </h1>
                     <p class="mt-6 max-w-md text-[20px] font-medium leading-snug text-ink-2">
-                        Garmin, COROS, Polar oder Apple Watch? Verbinde deine Uhr und leg direkt mit deinem Ziel los.
+                        {{ uhren }} oder Apple Watch? Verbinde deine Uhr und leg direkt mit deinem Ziel los.
                     </p>
                     <p class="mt-3 max-w-md text-[15px] leading-relaxed text-ink-3">
                         Zone3 rechnet deine Tempi aus und baut einen Plan bis zum Renntag.
@@ -275,7 +280,7 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                             <span class="block text-ink-3">Er sieht es.</span>
                         </h2>
                         <p class="mt-5 max-w-md text-[15px] leading-relaxed text-ink-2">
-                            Schlaf, HRV und Ruhepuls von Garmin, COROS, Polar oder Apple Health, gemessen
+                            Schlaf, HRV und Ruhepuls von {{ uhren }} oder Apple Health, gemessen
                             gegen deine eigene Grundlinie. Passt die geplante Einheit nicht zur
                             Nacht, kommt ein Vorschlag.
                         </p>
@@ -570,7 +575,7 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                     <span class="block">Dein Ziel.</span>
                     <span class="block text-white/70">Verbinden. Loslegen.</span>
                 </h2>
-                <p class="mt-4 max-w-lg text-[17px] text-white/75">Garmin, COROS, Polar oder Apple Watch. Mit Apple oder deiner Mail anmelden und loslegen. Fragen? Schreib mir einfach.</p>
+                <p class="mt-4 max-w-lg text-[17px] text-white/75">{{ uhren }} oder Apple Watch. Mit Apple oder deiner Mail anmelden und loslegen. Fragen? Schreib mir einfach.</p>
 
                 <div class="mt-8 flex flex-col gap-3 sm:flex-row">
                     <Link v-if="canLogin && !$page.props.auth.user" :href="route('login')"
@@ -586,7 +591,7 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                 <!-- Die Adresse ausgeschrieben: ohne Mail-App am Rechner führt der Knopf ins Leere. -->
                 <p class="mt-4 select-text text-[15px] text-white/70">{{ KONTAKT.adresse }}</p>
 
-                <p class="mt-14 text-[15px] font-semibold text-white/70">Für Läufer mit Garmin, COROS, Polar oder Apple Watch · Apple Health über die iOS-App</p>
+                <p class="mt-14 text-[15px] font-semibold text-white/70">Für Läufer mit {{ uhren }} oder Apple Watch · Apple Health über die iOS-App</p>
             </div>
         </section>
 

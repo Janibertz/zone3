@@ -27,7 +27,7 @@ use Throwable;
  *   Coach, aber kein Signal in `FatigueCheck` — WHOOP rechnet ihn großteils
  *   aus HRV und Ruhepuls, die dort schon zählen.
  *
- * Kommen schon Werte von Garmin, COROS oder Polar, bleibt WHOOP draußen —
+ * Kommen schon Werte von Garmin, COROS oder Suunto, bleibt WHOOP draußen —
  * zwei Geräte messen eine Nacht nie gleich.
  */
 class WhoopHealthImporter
@@ -45,7 +45,8 @@ class WhoopHealthImporter
         return (bool) $user->whoopConnection?->readsData()
             && ! $user->garminConnection?->allows(GarminConnection::HEALTH)
             && ! $user->corosConnection?->readsData()
-            && ! $user->polarConnection?->readsData();
+            // Reihenfolge (Jan, 02.12.2026): Garmin → COROS → Suunto → WHOOP → Polar.
+            && ! $user->suuntoConnection?->readsData();
     }
 
     /** @return array<string, int>|null geschriebene Tage je Spalte; null = nicht abgefragt */

@@ -13,6 +13,7 @@ import BikeFields from '@/Components/Settings/BikeFields.vue';
 import AppleHealthCard from '@/Components/Settings/AppleHealthCard.vue';
 import PolarConnection from '@/Components/Settings/PolarConnection.vue';
 import WhoopConnection from '@/Components/Settings/WhoopConnection.vue';
+import SuuntoConnection from '@/Components/Settings/SuuntoConnection.vue';
 import IntervalsConnection from '@/Components/Settings/IntervalsConnection.vue';
 import RouvyConnection from '@/Components/Settings/RouvyConnection.vue';
 import AppleWatchCard from '@/Components/Settings/AppleWatchCard.vue';
@@ -51,6 +52,7 @@ const props = defineProps({
     coros:                 { type: Object, default: () => ({ available: false, connection: null }) },
     polar:                 { type: Object, default: () => ({ available: false, connection: null }) },
     whoop:                 { type: Object, default: () => ({ available: false, connection: null }) },
+    suunto:                { type: Object, default: () => ({ available: false, connection: null }) },
     intervals:             { type: Object, default: () => ({ available: false, connection: null }) },
     rouvy:                 { type: Object, default: () => ({ available: false, connection: null }) },
     activitySource:        { type: Object, default: () => ({ current: 'strava', usable: [] }) },
@@ -62,7 +64,7 @@ const page = usePage();
 const user = computed(() => page.props.auth.user);
 // Kommt der Athlet von Garmin zurück, landet er direkt bei den Verbindungen —
 // sonst sähe er die Rückmeldung zum Verbinden gar nicht.
-const backFromGarmin = !!props.garminOfficial?.status || !!props.coros?.status || !!props.polar?.status || !!props.whoop?.status || !!props.intervals?.status || !!props.rouvy?.status;
+const backFromGarmin = !!props.garminOfficial?.status || !!props.coros?.status || !!props.polar?.status || !!props.whoop?.status || !!props.suunto?.status || !!props.intervals?.status || !!props.rouvy?.status;
 // „Mehr" verlinkt direkt in einen Abschnitt (/profile?section=connections).
 const SECTION_KEYS = ['personal', 'coach', 'athlete', 'notifications', 'connections', 'security', 'account'];
 const requestedSection = typeof window !== 'undefined'
@@ -825,7 +827,7 @@ function toggleCorosWorkoutSync() {
 // (Strava verbunden, Garmin mit Freigabe, COROS oder Apple Health mit Einwilligung).
 const activitySourceOptions = computed(() => [
     { value: 'strava', label: 'Strava' }, { value: 'garmin', label: 'Garmin' }, { value: 'coros', label: 'COROS' },
-    { value: 'polar', label: 'Polar' }, { value: 'whoop', label: 'WHOOP' }, { value: 'apple', label: 'Apple' },
+    { value: 'suunto', label: 'Suunto' }, { value: 'polar', label: 'Polar' }, { value: 'whoop', label: 'WHOOP' }, { value: 'apple', label: 'Apple' },
 ].filter((o) => (props.activitySource?.usable ?? []).includes(o.value)));
 const activitySourceChoosable = computed(() => (props.activitySource?.usable ?? []).length > 1);
 const activitySourceValue = ref(props.activitySource?.current ?? 'strava');
@@ -1280,6 +1282,9 @@ const inputClass = 'z-input';
                                 <p v-if="props.coros.status" class="px-4 py-3 text-[13px]"
                                     :class="props.coros.status.type === 'error' ? 'text-danger' : 'text-success-ink'">{{ props.coros.status.message }}</p>
                             </template>
+
+                            <!-- Suunto: Trainings und Erholung lesen, Läufe als Guides auf die Uhr. -->
+                            <SuuntoConnection v-if="props.suunto?.available" :connection="props.suunto.connection" :status="props.suunto.status" allow-disconnect />
 
                             <!-- Polar AccessLink: nur Lesen, nur mit Einwilligung. -->
                             <PolarConnection v-if="props.polar?.available" :connection="props.polar.connection" :status="props.polar.status" allow-disconnect />

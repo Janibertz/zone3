@@ -151,6 +151,7 @@ class ActivityController extends Controller
                 'coros_label_id'       => $activity->coros_label_id ? (string) $activity->coros_label_id : null,
                 'from_polar'           => $activity->polar_start !== null,
                 'from_whoop'           => $activity->whoop_start !== null,
+                'from_suunto'          => $activity->suunto_start !== null,
                 'intervals_activity_id' => $activity->intervals_activity_id,
                 'from_rouvy'           => $activity->rouvy_start !== null,
                 'device_name'          => $activity->device_name,

@@ -87,6 +87,12 @@ class ProfileController extends Controller
                 'connection' => $user->whoopConnection?->summary(),
                 'status'     => session('whoop_status'),
             ],
+            // Suunto: Trainings, Schlaf, HRV, Ressourcen; Läufe als Guides auf die Uhr.
+            'suunto'           => [
+                'available'  => app(\App\Services\Suunto\SuuntoClient::class)->availableFor($user),
+                'connection' => $user->suuntoConnection?->summary(),
+                'status'     => session('suunto_status'),
+            ],
             // intervals.icu: nur die Brücke zu Zwift.
             'intervals'        => [
                 'available'  => app(\App\Services\Intervals\IntervalsClient::class)->configured(),
@@ -264,6 +270,9 @@ class ProfileController extends Controller
         }
         if ($user->whoopConnection) {
             app(\App\Services\Whoop\WhoopDisconnector::class)->disconnect($user);
+        }
+        if ($user->suuntoConnection) {
+            app(\App\Services\Suunto\SuuntoDisconnector::class)->disconnect($user);
         }
         if ($user->intervalsConnection) {
             app(\App\Services\Intervals\IntervalsDisconnector::class)->disconnect($user);

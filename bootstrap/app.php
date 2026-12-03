@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'garmin/webhook/*',
             'polar/webhook',
             'whoop/webhook',
+            'suunto/webhook',
             'intervals/webhook',
             'rouvy/webhook',
             'telegram/webhook',

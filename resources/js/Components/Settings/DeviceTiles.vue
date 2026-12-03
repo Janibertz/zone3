@@ -20,6 +20,7 @@ const props = defineProps({
     coros:       { type: Boolean, default: null },   // null = auf dem Server aus
     polar:       { type: Boolean, default: null },   // null = auf dem Server nicht eingerichtet
     whoop:       { type: Boolean, default: null },
+    suunto:      { type: Boolean, default: null },   // null = nicht eingerichtet oder noch nicht freigegeben
     intervals:   { type: Boolean, default: null },   // null = auf dem Server nicht eingerichtet
     rouvy:       { type: Boolean, default: null },   // null = auf dem Server nicht eingerichtet
     strava:      { type: Boolean, default: null },   // null = nicht freigeschaltet
@@ -32,6 +33,7 @@ const connections = (anchor) => route('profile.edit', { section: 'connections' }
 const tiles = computed(() => [
     { key: 'garmin', name: 'GARMIN', track: 'tracking-[0.08em]', art: 'round', on: props.garmin, href: connections('conn-garmin') },
     ...(props.coros !== null ? [{ key: 'coros', name: 'COROS', track: 'tracking-[0.12em]', art: 'crown', on: props.coros, href: connections('conn-coros') }] : []),
+    ...(props.suunto !== null ? [{ key: 'suunto', name: 'SUUNTO', track: 'tracking-[0.14em]', art: 'round', on: props.suunto, href: connections('conn-suunto') }] : []),
     ...(props.polar !== null ? [{ key: 'polar', name: 'POLAR', track: 'tracking-[0.14em]', art: 'band', on: props.polar, href: connections('conn-polar') }] : []),
     ...(props.whoop !== null ? [{ key: 'whoop', name: 'WHOOP', track: 'tracking-[0.1em]', art: 'strap', on: props.whoop, href: connections('conn-whoop') }] : []),
     ...(props.intervals !== null ? [{ key: 'intervals', name: 'intervals.icu', track: '', art: 'screen', on: props.intervals, detail: 'Zwift · ROUVY · MyWhoosh', href: connections('conn-intervals') }] : []),

@@ -100,6 +100,25 @@ return [
         'api_url'       => env('WHOOP_API_URL', 'https://api.prod.whoop.com/developer'),
     ],
 
+    // Suunto Cloud API (seit 03.12.2026). OAuth-App im Profil der Suunto API
+    // Zone (apizone.suunto.com). Jeder API-Aufruf braucht zusätzlich den
+    // Subscription Key (Developer API zum Bauen, Production API zum Start).
+    // Ohne ID/Secret/Key ist die Verbindung ausgeblendet. `public` = für alle
+    // Athleten; aus, bis Suunto OpenAI als Subunternehmer zugestimmt hat
+    // (Vertrag §11) — bis dahin sehen nur Admins Suunto.
+    'suunto' => [
+        'client_id'        => env('SUUNTO_CLIENT_ID'),
+        'client_secret'    => env('SUUNTO_CLIENT_SECRET'),
+        'subscription_key' => env('SUUNTO_SUBSCRIPTION_KEY'),
+        'webhook_secret'   => env('SUUNTO_WEBHOOK_SECRET'),
+        'public'           => (bool) env('SUUNTO_PUBLIC', false),
+        'redirect'         => env('SUUNTO_REDIRECT_URI', env('APP_URL') . '/suunto/callback'),
+        'auth_url'         => 'https://cloudapi-oauth.suunto.com/oauth/authorize',
+        'token_url'        => 'https://cloudapi-oauth.suunto.com/oauth/token',
+        'deauth_url'       => 'https://cloudapi-oauth.suunto.com/oauth/deauthorize',
+        'api_url'          => env('SUUNTO_API_URL', 'https://cloudapi.suunto.com'),
+    ],
+
     // intervals.icu (seit 15.11.2026), nur als Brücke zu Zwift: Radeinheiten in
     // den intervals-Kalender, Zwift-Fahrten zurück. OAuth-App unter
     // intervals.icu/settings/apps. Ohne ID/Secret ist die Verbindung ausgeblendet.

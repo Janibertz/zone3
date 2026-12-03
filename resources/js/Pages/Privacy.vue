@@ -41,6 +41,11 @@ const empfaenger = [
         zweck: 'Nur wenn du COROS verbindest: Übertragung deiner geplanten Läufe von heute und morgen in deinen COROS-Trainingskalender; mit deiner Einwilligung Abruf deiner Aktivitäten (samt FIT-Datei mit Strecke und Herzfrequenz) und Erholungswerte (Schlaf, HRV, Ruhepuls, Stress, Schritte, VO2max).',
     },
     {
+        name: 'Suunto Oy',
+        ort: 'Finnland',
+        zweck: 'Nur wenn du Suunto verbindest (mit deiner Einwilligung): Abruf deiner Trainings (samt FIT-Datei mit Strecke, Runden und Herzfrequenz), deines Schlafs (Dauer, Schlafwert, HRV, niedrigster Puls) und deiner Ressourcen aus der Suunto-App; Übertragung deiner geplanten Läufe der nächsten sieben Tage als SuuntoPlus Guides auf deine Uhr. Suunto erfährt dabei, dass dein Konto mit Zone3 verbunden ist.',
+    },
+    {
         name: 'Polar Electro Oy',
         ort: 'Finnland',
         zweck: 'Nur wenn du Polar verbindest (mit deiner Einwilligung): Abruf deiner Trainings (samt FIT-Datei mit Strecke und Herzfrequenz), deines Schlafs, deiner Nightly-Recharge-Werte (HRV, Puls in der Nacht, Atemfrequenz) und deiner VO2max aus Polar Flow. Polar erfährt dabei, dass dein Konto mit Zone3 verbunden ist.',
@@ -63,7 +68,7 @@ const empfaenger = [
     {
         name: 'OpenAI Ireland Ltd.',
         ort: 'Irland, USA',
-        zweck: 'Erzeugung von Trainingsplänen, Auswertungen und Antworten des Coachs. Übermittelt werden die dafür nötigen Trainingsdaten (Aktivitäten, Pace, Herzfrequenz, Ziele und Rennen, Trainingsprofil), deine Tagesform-Einträge, was sich der Coach über dich gemerkt hat (Gedächtnis) und deine Chat-Nachrichten sowie dein Name; Sprachnachrichten und Fotos, die du dem Coach über Telegram schickst (zum Umwandeln in Text, siehe Abschnitt 7). Hast du Garmin, Polar oder WHOOP verbunden oder bei COROS oder Apple Health in die Datenübernahme eingewilligt, außerdem Wochenmittel und Tageswerte deiner Erholung (Schlaf, HRV, Ruhepuls, Stress, Body Battery, Blutsauerstoff, Atemfrequenz). Nicht zum Training von KI-Modellen, siehe Abschnitt 7. E-Mail-Adresse, Passwort und Zugangsdaten werden nicht übermittelt. OpenAI verarbeitet die Daten in unserem Auftrag (Vertrag nach Art. 28 DSGVO); gibt OpenAI Ireland sie an OpenAI in den USA weiter, gelten die EU-Standardvertragsklauseln.',
+        zweck: 'Erzeugung von Trainingsplänen, Auswertungen und Antworten des Coachs. Übermittelt werden die dafür nötigen Trainingsdaten (Aktivitäten, Pace, Herzfrequenz, Ziele und Rennen, Trainingsprofil), deine Tagesform-Einträge, was sich der Coach über dich gemerkt hat (Gedächtnis) und deine Chat-Nachrichten sowie dein Name; Sprachnachrichten und Fotos, die du dem Coach über Telegram schickst (zum Umwandeln in Text, siehe Abschnitt 7). Hast du Garmin, Suunto, Polar oder WHOOP verbunden oder bei COROS oder Apple Health in die Datenübernahme eingewilligt, außerdem Wochenmittel und Tageswerte deiner Erholung (Schlaf, HRV, Ruhepuls, Stress, Body Battery, Blutsauerstoff, Atemfrequenz). Nicht zum Training von KI-Modellen, siehe Abschnitt 7. E-Mail-Adresse, Passwort und Zugangsdaten werden nicht übermittelt. OpenAI verarbeitet die Daten in unserem Auftrag (Vertrag nach Art. 28 DSGVO); gibt OpenAI Ireland sie an OpenAI in den USA weiter, gelten die EU-Standardvertragsklauseln.',
     },
     {
         name: 'Telegram',
@@ -148,7 +153,7 @@ const empfaenger = [
                     <li><strong class="text-ink">Ziele und Pläne:</strong> Rennen, Zielzeiten, Trainingspläne und -einheiten, deine Bewertungen und Notizen dazu, Antworten im Plan-Interview.</li>
                     <li><strong class="text-ink">Tagesform:</strong> freiwillige Selbsteinschätzung (Energie, Schlaf, Muskelkater, Stress, krank oder verletzt, Notiz).</li>
                     <li><strong class="text-ink">Coach:</strong> deine Nachrichten an den Coach, seine Antworten und sein Gedächtnis: kurze Einträge zu Vorlieben, Beschwerden und Umständen, die du ihm erzählst oder selbst einträgst, seine Wochenrückblicke und Einstellungsvorschläge sowie, wann du eine Einheit verschoben hast.</li>
-                    <li><strong class="text-ink">Verbindungen:</strong> Zugangstoken für Strava, Garmin, COROS, Polar, WHOOP, intervals.icu und ROUVY, deine Telegram-Chat-ID, das Token deines Kalender-Abos, Push-Abonnements.</li>
+                    <li><strong class="text-ink">Verbindungen:</strong> Zugangstoken für Strava, Garmin, COROS, Suunto, Polar, WHOOP, intervals.icu und ROUVY, deine Telegram-Chat-ID, das Token deines Kalender-Abos, Push-Abonnements.</li>
                     <li><strong class="text-ink">Support und Kontakt:</strong> Inhalt deiner Support-Anfragen; über das Kontaktformular im Impressum außerdem Name (freiwillig), E-Mail-Adresse und Nachricht.</li>
                     <li><strong class="text-ink">Technische Daten:</strong> IP-Adresse, Zeitpunkt und aufgerufene Adresse in Server-Logs.</li>
                 </ul>
@@ -222,7 +227,7 @@ const empfaenger = [
             </section>
 
             <section>
-                <h2 class="mb-3 text-[22px] font-bold text-ink">6. Garmin, COROS, Polar, WHOOP, intervals.icu, ROUVY und Apple Health</h2>
+                <h2 class="mb-3 text-[22px] font-bold text-ink">6. Garmin, COROS, Suunto, Polar, WHOOP, intervals.icu, ROUVY und Apple Health</h2>
                 <p>
                     Verbindest du dein Garmin-Konto, liest Zone3 die Daten, die du dabei freigibst: deine
                     Erholungswerte und, wenn du Garmin als Quelle für Aktivitäten wählst, deine Aktivitäten.
@@ -251,6 +256,17 @@ const empfaenger = [
                     Auswertungen und Coach verwendet und dafür an OpenAI übermittelt (Abschnitt 7). Zyklusdaten ruft
                     Zone3 nie ab. Ausschalten widerruft die Einwilligung und löscht die übernommenen Aktivitäten und Werte.
                     Beim Trennen widerruft Zone3 den Zugang bei COROS und löscht alles, was von COROS kam.
+                </p>
+                <p class="mt-3">
+                    Verbindest du dein Suunto-Konto, willigst du dabei ein, dass Zone3 deine Daten aus der Suunto-App
+                    liest und für Plan, Auswertungen und Coach verwendet und dafür an OpenAI übermittelt (Abschnitt 7).
+                    Gelesen werden deine Trainings (mit Strecke, Runden und Herzfrequenz aus der FIT-Datei), sobald Suunto
+                    sie meldet, beim ersten Mal die letzten sechs Wochen, dazu dein Schlaf (Dauer, Schlafwert, HRV,
+                    niedrigster Puls) und deine Ressourcen. Schritte und andere Tagesaktivität liest Zone3 nicht.
+                    Außerdem legt Zone3 deine geplanten Läufe der nächsten sieben Tage als SuuntoPlus Guides in deine
+                    Suunto-App, von wo sie auf die Uhr kommen. Zone3 speichert dafür den Zugang, den du bei Suunto
+                    freigibst, und welcher Guide zu welcher Einheit gehört. Beim Trennen nimmt Zone3 die bevorstehenden
+                    Guides zurück, meldet dich bei Suunto ab und löscht alles, was von Suunto kam.
                 </p>
                 <p class="mt-3">
                     Verbindest du dein Polar-Konto, willigst du dabei ein, dass Zone3 deine Daten aus Polar Flow liest
@@ -373,6 +389,10 @@ const empfaenger = [
                     Für Daten von COROS gilt dasselbe: sie gehen nur mit deiner Einwilligung an OpenAI, die du beim
                     Verbinden oder unter <strong class="text-ink">Profil → Verbindungen → COROS → Daten übernehmen</strong>
                     erteilst. Ausschalten widerruft sie und löscht die übernommenen Aktivitäten und Werte.
+                </p>
+                <p class="mt-3">
+                    Daten von Suunto gehen nur mit der Einwilligung an OpenAI, die du beim Verbinden erteilst. Trennen
+                    unter <strong class="text-ink">Profil → Verbindungen → Suunto</strong> widerruft sie und löscht die übernommenen Daten.
                 </p>
                 <p class="mt-3">
                     Daten von Polar gehen nur mit der Einwilligung an OpenAI, die du beim Verbinden erteilst. Trennen

@@ -229,11 +229,17 @@ class WhoopIntegrationTest extends TestCase
         $this->assertNotEmpty($week['flags']);
     }
 
-    public function test_a_watch_with_its_own_connection_wins_over_whoop(): void
+    public function test_suunto_wins_over_whoop_and_whoop_over_polar(): void
     {
+        // Reihenfolge (Jan, 02.12.2026): Garmin → COROS → Suunto → WHOOP → Polar.
         $this->connect();
         PolarConnection::create(['user_id' => $this->user->id, 'polar_user_id' => 1, 'access_token' => 't', 'ai_consent_at' => now()]);
 
+        $user = $this->user->fresh();
+        $this->assertTrue(app(WhoopHealthImporter::class)->reads($user));
+        $this->assertFalse(app(\App\Services\Polar\PolarHealthImporter::class)->reads($user));
+
+        \App\Models\SuuntoConnection::create(['user_id' => $this->user->id, 'suunto_username' => 'jan', 'access_token' => 't', 'expires_at' => now()->addDay(), 'ai_consent_at' => now()]);
         $this->assertNull(app(WhoopHealthImporter::class)->sync($this->user->fresh()));
     }
 

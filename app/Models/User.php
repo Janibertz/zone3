@@ -144,6 +144,11 @@ class User extends Authenticatable
         return $this->hasOne(\App\Models\WhoopConnection::class);
     }
 
+    public function suuntoConnection()
+    {
+        return $this->hasOne(\App\Models\SuuntoConnection::class);
+    }
+
     public function intervalsConnection()
     {
         return $this->hasOne(\App\Models\IntervalsConnection::class);
@@ -198,6 +203,8 @@ class User extends Authenticatable
             $this->polarConnection?->readsData() ? Activity::SOURCE_POLAR : null,
             // WHOOP: verbunden heisst eingewilligt (reines Lesen).
             $this->whoopConnection?->readsData() ? Activity::SOURCE_WHOOP : null,
+            // Suunto: verbunden heisst eingewilligt.
+            $this->suuntoConnection?->readsData() ? Activity::SOURCE_SUUNTO : null,
         ]));
     }
 
@@ -212,7 +219,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Erholungswerte von einer Uhr mit eigener Anbindung (Garmin, COROS, Polar, WHOOP).
+     * Erholungswerte von einer Uhr mit eigener Anbindung (Garmin, COROS, Suunto, WHOOP, Polar).
      * Die haben Vorrang vor Apple Health: zwei Quellen messen eine Nacht nie
      * gleich, und Apple misst die HRV anders (SDNN statt RMSSD).
      */
@@ -220,8 +227,9 @@ class User extends Authenticatable
     {
         return (bool) $this->garminConnection?->allows(GarminConnection::HEALTH)
             || (bool) $this->corosConnection?->readsData()
-            || (bool) $this->polarConnection?->readsData()
-            || (bool) $this->whoopConnection?->readsData();
+            || (bool) $this->suuntoConnection?->readsData()
+            || (bool) $this->whoopConnection?->readsData()
+            || (bool) $this->polarConnection?->readsData();
     }
 
     /** Workouts gehen ueber die Training API — offizielle Verbindung mit Workout-Freigabe. */

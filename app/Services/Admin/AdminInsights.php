@@ -443,7 +443,7 @@ class AdminInsights
     public function athleteRows(): array
     {
         $users = User::with([
-            'garminConnection', 'corosConnection', 'polarConnection', 'whoopConnection',
+            'garminConnection', 'corosConnection', 'polarConnection', 'whoopConnection', 'suuntoConnection',
             'intervalsConnection', 'rouvyConnection', 'stravaAccount', 'activeTrainingPlan.event',
         ])
             ->withCount('pushSubscriptions')
@@ -587,6 +587,8 @@ class AdminInsights
         $dev('Polar', $p, $p ? $latest($lastActivity(Activity::SOURCE_POLAR), $lastMetric('polar')) : null, $p?->last_error);
         $w = $u->whoopConnection;
         $dev('WHOOP', $w, $w ? $latest($lastActivity(Activity::SOURCE_WHOOP), $lastMetric('whoop')) : null, $w?->last_error);
+        $su = $u->suuntoConnection;
+        $dev('Suunto', $su, $su ? $latest($lastActivity(Activity::SOURCE_SUUNTO), $lastMetric('suunto'), $su->guides_synced_at ? Carbon::parse($su->guides_synced_at) : null) : null, $su?->last_error);
         $dev('Apple Health', $u->apple_health_consent_at, $u->apple_health_consent_at ? $latest($u->apple_health_synced_at ? Carbon::parse($u->apple_health_synced_at) : null, $lastActivity(Activity::SOURCE_APPLE)) : null, null);
         $i = $u->intervalsConnection;
         $dev('intervals.icu', $i, $i ? $latest($i->workouts_synced_at ? Carbon::parse($i->workouts_synced_at) : null, $i->activities_synced_at ? Carbon::parse($i->activities_synced_at) : null) : null, $i?->last_error);
@@ -595,6 +597,8 @@ class AdminInsights
 
         if ($g && $u->syncsPlanToGarmin()) {
             $rows[] = ['name' => 'Plan auf der Uhr', 'kind' => 'channel', 'tone' => 'success', 'value' => 'Garmin, 7 Tage'];
+        } elseif ($su) {
+            $rows[] = ['name' => 'Plan auf der Uhr', 'kind' => 'channel', 'tone' => 'success', 'value' => 'Suunto-Guides, 7 Tage'];
         } elseif ($u->apple_watch_sync && $u->seen_app_on) {
             $rows[] = ['name' => 'Plan auf der Uhr', 'kind' => 'channel', 'tone' => 'success', 'value' => 'Apple Watch, 7 Tage'];
         }
@@ -629,6 +633,7 @@ class AdminInsights
             $u->corosConnection ? 'COROS' : null,
             $u->polarConnection ? 'Polar' : null,
             $u->whoopConnection ? 'WHOOP' : null,
+            $u->suuntoConnection ? 'Suunto' : null,
             $u->intervalsConnection ? 'intervals.icu' : null,
             $u->rouvyConnection ? 'ROUVY' : null,
             $u->apple_health_consent_at ? 'Apple Health' : null,
@@ -811,6 +816,7 @@ class AdminInsights
             ['key' => 'apple', 'name' => 'Apple Health', 'count' => User::whereNotNull('apple_health_consent_at')->count(), 'last' => $latest(User::max('apple_health_synced_at'), User::max('apple_activities_synced_at')), 'errors' => 0, 'anchor' => null, 'what' => null],
             ['key' => 'polar', 'name' => 'Polar', 'count' => $count('polar_connections'), 'last' => $latest($max('polar_webhook_events'), $max('polar_connections', 'activities_synced_at')), 'errors' => $errors('polar_connections', 'last_error'), 'anchor' => 'polar', 'what' => null],
             ['key' => 'whoop', 'name' => 'WHOOP', 'count' => $count('whoop_connections'), 'last' => $latest($max('whoop_webhook_events'), $max('whoop_connections', 'activities_synced_at'), $max('whoop_connections', 'health_synced_at')), 'errors' => $errors('whoop_connections', 'last_error'), 'anchor' => 'whoop', 'what' => null],
+            ['key' => 'suunto', 'name' => 'Suunto', 'count' => $count('suunto_connections'), 'last' => $latest($max('suunto_webhook_events'), $max('suunto_connections', 'activities_synced_at'), $max('suunto_connections', 'health_synced_at')), 'errors' => $errors('suunto_connections', 'last_error'), 'anchor' => 'suunto', 'what' => null],
             ['key' => 'intervals', 'name' => 'intervals.icu', 'count' => $count('intervals_connections'), 'last' => $latest($max('intervals_webhook_events'), $max('intervals_connections', 'workouts_synced_at'), $max('intervals_connections', 'activities_synced_at')), 'errors' => $errors('intervals_connections', 'last_error'), 'anchor' => null, 'what' => null],
             ['key' => 'rouvy', 'name' => 'ROUVY', 'count' => $count('rouvy_connections'), 'last' => $latest($max('rouvy_webhook_events'), $max('rouvy_connections', 'workouts_synced_at'), $max('rouvy_connections', 'activities_synced_at')), 'errors' => $errors('rouvy_connections', 'last_error'), 'anchor' => 'rouvy', 'what' => null],
         ];

@@ -1221,6 +1221,21 @@ WHOOP Developer API v2 (Bedingungen geprüft in `whoop-oura-antrag/befund.md` de
 - **Trennen** (`WhoopDisconnector`, auch beim Konto löschen): `DELETE /v2/user/access`, dann Zugang, WHOOP-Trainings (ohne Grabstein) und WHOOP-Erholungswerte löschen. WHOOP verbietet dauerhafte Kopien (4.2.2).
 - **Ungeprüft gegen einen echten Aufruf:** Feldnamen und Signatur stammen aus der Doku. Kommt nichts an: zuerst `whoop_webhook_events`, dann `/admin/system/logs` nach „WHOOP“.
 
+## Suunto (seit 03.12.2026)
+
+Suunto Cloud API (Partnerprogramm am 02.12.2026 angenommen, Doku auf apizone.suunto.com). Jans Entscheidungen: alles in einem Rutsch — Trainings als Aktivitätsquelle, Erholung (Schlaf, HRV, Ruhepuls, Ressourcen) und der Plan als **SuuntoPlus Guides** auf der Uhr. **Eingeblendet nur mit `SUUNTO_CLIENT_ID`, `SUUNTO_CLIENT_SECRET` und `SUUNTO_SUBSCRIPTION_KEY`.**
+
+- **Bis Suunto OpenAI als Unterauftragnehmer zustimmt** (Vertrag §11, Mail von Jan), steht `SUUNTO_PUBLIC=false`: dann sehen und verbinden nur Admins (und wer schon verbunden ist, `SuuntoClient::availableFor()`), und Startseite, FAQ und Coach (`ZoneFacts`) nennen Suunto nicht (`publiclyListed()`). Nach der Zustimmung `SUUNTO_PUBLIC=true` und Blog/Instagram freigeben.
+- **OAuth2** (`SuuntoClient`): Token-Abruf mit Basic-Auth, Access-Token 24 h (JWT, der Benutzername steht in `user`), Refresh unter `Cache::lock('suunto-refresh:<user>')`. **Jeder API-Aufruf braucht `Ocp-Apim-Subscription-Key`.** Rückweg `/suunto/callback` ohne Anmeldung über den `state` im Cache, steht in der apple-app-site-association. `/suunto/connect` (GET, für Suuntos Formular „Connect URL“) führt zur Karte im Profil. Ohne Einwilligung keine Verbindung (`suunto_connections.ai_consent_at`).
+- **Kontingent der Developer API: 10 Aufrufe/min, 200/Woche** für die ganze App. Darum trägt der Webhook alles Nötige mit, und das Netz läuft selten: `suunto:sync` alle 4 h, `--health` 07/19 Uhr, `--guides` stündlich (unverändert = kein Aufruf). Mit der Production API wird es großzügiger.
+- **Webhook** `/suunto/webhook`, signiert mit `X-HMAC-SHA256-Signature` (hex HMAC-SHA256 über den Body, `SUUNTO_WEBHOOK_SECRET` = Notification secret), Antwort in 2 s → nur Jobs. `WORKOUT_CREATED` bringt das Training und die Uhr (`gear.name`) → `ImportSuuntoWorkoutJob` (nur noch die FIT-Datei wird geladen); `SUUNTO_247_SLEEP_CREATED` / `_RECOVERY_CREATED` bringen die Messwerte selbst → `ImportSuuntoHealthJob` ohne Aufruf. Jeder Aufruf in `suunto_webhook_events` (30 Tage). Im Suunto-Portal muss „Notification sending“ an sein.
+- **Trainings** (`SuuntoActivityImporter`, `Activity::SOURCE_SUUNTO`): Kennung = Startzeit (`activities.suunto_start`, Suunto schreibt mal Sekunden, mal ms), `workoutKey` daneben. Zahlen, Linie, Runden und Bestzeiten aus `GET /v3/workouts/{key}/fit`, sonst aus der Zusammenfassung. Sportart über `activityId` (`type()`), Unbekanntes wird `Workout`. Nur wenn Suunto die gewählte Quelle ist; nach dem Verbinden 42 Tage zurück, älter als 48 h nur speichern.
+- **Erholung** (`SuuntoHealthImporter`, `garmin_daily_metrics` mit `source = suunto`): Schlaf ohne Nickerchen am Tag des Aufwachens (`BedtimeEnd`), Dauer = leicht + tief + REM, `SleepQualityScore`, `AvgHRV` (RMSSD), **Ruhepuls = `HRMin` der Nacht** (Suunto liefert keinen eigenen). **Ressourcen** (`Balance` 0–1) stehen als 0–100 in den Body-Battery-Spalten und heißen in der Kachel „Ressourcen“ — sie zählen damit in die Readiness wie Body Battery. Kein SpO2 (Suunto liefert nur das Maximum). **Rangfolge (Jan): Garmin → COROS → Suunto → WHOOP → Polar**, Apple Health weicht allen.
+- **Guides** (`SuuntoGuideBuilder`, `SuuntoGuideSync`): jeder geplante Lauf der nächsten 7 Tage (wie Garmin: keine Termine, Rennen, Rad, Kraft) als ZIP mit `guide.json` + `icon.png` (300 × 300, `resources/brand/suunto/guide-icon.png`) an `/v2/guides/files`, `externalId = zone3-session-<id>`, Abgleich über `suunto_scheduled_guides.payload_hash` (geändert = PUT, weg = DELETE; 409 = schon da, ID über `/v2/guides/items`). Jeder Abschnitt setzt eine Runde (`createManualLap`), damit Soll/Ist 1:1 zuordnet; Strecke vor Zeit, offener Abschnitt bis Lap-Taste, Zielpace ±5 % nur auf Belastung. Texte nur im erlaubten Zeichensatz (Umlaute werden umschrieben, `text()`), Längen nach Doku (Titel 13, Hinweis 54 Zeichen).
+- **Trennen** (`SuuntoDisconnector`, auch beim Konto löschen, Jan): Guides von der Uhr, `oauth/deauthorize`, dann Zugang, Suunto-Trainings (ohne Grabstein) und Suunto-Erholungswerte löschen.
+- **Kennzeichnung:** „Daten von Suunto“ an der Aktivität. Logos kommen über den Thread zu den Herstellerlogos (Markenrichtlinien beachten).
+- **Ungeprüft gegen einen echten Aufruf:** alles aus der Doku; Jan hat noch keine Suunto-Uhr. Kommt nichts an: `suunto_webhook_events`, dann `/admin/system/logs` nach „Suunto“. Tests: `SuuntoIntegrationTest`.
+
 ## Instagram selbst veröffentlichen (seit 27.11.2026)
 
 Metricools Monatskontingent war voll (Jan). Zone3 postet jetzt selbst über die **Instagram API mit Instagram-Login** (`graph.instagram.com`), ohne Facebook-Seite. Meta-App „Zone3“ im Entwicklungsmodus, Business-Portfolio Boostlife (Meta verlangt eins), @zone3.run als Instagram-Tester; keine App-Prüfung für das eigene Konto. Coolify: `INSTAGRAM_ACCOUNT_ID`, `INSTAGRAM_ACCESS_TOKEN`.
@@ -1453,6 +1468,14 @@ POLAR_CLIENT_SECRET=
 # WHOOP Developer Dashboard (Sandbox). Ohne beide keine WHOOP-Verbindung.
 WHOOP_CLIENT_ID=
 WHOOP_CLIENT_SECRET=
+
+# Suunto Cloud API (apizone.suunto.com). Ohne ID/Secret/Subscription-Key keine
+# Verbindung; SUUNTO_PUBLIC=false = nur Admins, bis Suunto OpenAI zustimmt.
+SUUNTO_CLIENT_ID=
+SUUNTO_CLIENT_SECRET=
+SUUNTO_SUBSCRIPTION_KEY=
+SUUNTO_WEBHOOK_SECRET=
+SUUNTO_PUBLIC=false
 
 # intervals.icu (Zwift-Brücke). Ohne ID/Secret keine Verbindung; das Geheimnis
 # ist der Authorization-Header im intervals-OAuth-Formular.

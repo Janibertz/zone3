@@ -1,5 +1,5 @@
 <script setup>
-const HOOK_NAMES = { whoop: 'WHOOP', polar: 'Polar', rouvy: 'ROUVY' };
+const HOOK_NAMES = { whoop: 'WHOOP', polar: 'Polar', rouvy: 'ROUVY', suunto: 'Suunto' };
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import AdminPage from '@/Components/Admin/AdminPage.vue';
 import AdminSection from '@/Components/Admin/AdminSection.vue';

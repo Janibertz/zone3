@@ -515,6 +515,8 @@ class SystemHealth
         'other_client'     => 'andere ROUVY-App',
         'no_activity'      => 'ohne Fahrt',
         'disconnected'     => 'getrennt',
+        'stored'           => 'gespeichert',
+        'empty'            => 'leer',
     ];
 
     /**
@@ -531,6 +533,7 @@ class SystemHealth
             'whoop' => ['whoop_webhook_events', 'type', 'whoop_user_id', 'whoop_connections'],
             'polar' => ['polar_webhook_events', 'event', 'polar_user_id', 'polar_connections'],
             'rouvy' => ['rouvy_webhook_events', 'type', 'owner_id', 'rouvy_connections', 'rouvy_user_id'],
+            'suunto' => ['suunto_webhook_events', 'type', 'suunto_username', 'suunto_connections'],
         ];
 
         $out = [];

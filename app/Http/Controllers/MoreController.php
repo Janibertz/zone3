@@ -94,6 +94,8 @@ class MoreController extends Controller
             // null = auf diesem Server nicht eingerichtet (POLAR_CLIENT_ID).
             'polar'        => app(\App\Services\Polar\PolarClient::class)->configured() ? (bool) $user->polarConnection : null,
             'whoop'        => app(\App\Services\Whoop\WhoopClient::class)->configured() ? (bool) $user->whoopConnection : null,
+            // null = nicht eingerichtet oder (bis Suunto der KI zustimmt) nur für Admins.
+            'suunto'       => app(\App\Services\Suunto\SuuntoClient::class)->availableFor($user) ? (bool) $user->suuntoConnection : null,
             'intervals'    => app(\App\Services\Intervals\IntervalsClient::class)->configured() ? (bool) $user->intervalsConnection : null,
             'rouvy'        => app(\App\Services\Rouvy\RouvyClient::class)->configured() ? (bool) $user->rouvyConnection : null,
             // null = Strava für diesen Athleten nicht freigeschaltet.

@@ -169,12 +169,13 @@ function sleepTile(series) {
     };
 }
 
-function bodyBatteryTile(series) {
+function bodyBatteryTile(series, source = null) {
     const high = recent(series, 'body_battery_high');
     const low  = high ? series.find(r => r.date === high.date)?.body_battery_low : null;
     const z = high ? zoneOf(BODY_BATTERY_ZONES, high.value) : null;
     return {
-        key: 'body_battery', icon: 'battery', label: 'Body Battery', mode: 'fill',
+        // Suunto nennt dasselbe „Ressourcen“ (0–100).
+        key: 'body_battery', icon: 'battery', label: source === 'Suunto' ? 'Ressourcen' : 'Body Battery', mode: 'fill',
         value: high?.value ?? null, display: high ? String(high.value) : '–', unit: null,
         min: 0, max: 100, zones: BODY_BATTERY_ZONES,
         status: z ? { text: z.label, tone: z.tone } : null,
@@ -274,7 +275,7 @@ export function garminGauges(metrics) {
         sleepTile(series),
         recoveryTile(series),
         // WHOOP kennt keine Body Battery — dann keine leere Kachel daneben.
-        recent(series, 'recovery_score') && !recent(series, 'body_battery_high') ? null : bodyBatteryTile(series),
+        recent(series, 'recovery_score') && !recent(series, 'body_battery_high') ? null : bodyBatteryTile(series, metrics?.source),
         hrvTile(series),
         restingHrTile(series),
         vo2maxTile(series),
