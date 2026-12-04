@@ -594,7 +594,7 @@ class TrainingPlanController extends Controller
 
         return [
             'time'     => $this->secToClock($seconds),
-            'activity' => $activity->name,
+            'activity' => $activity->display_name,
             'source'   => $activity->sourceLabel(),
         ];
     }

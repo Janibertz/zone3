@@ -85,6 +85,18 @@ test('Aktivitäten listen die Läufe und öffnen einen', async ({ page }) => {
     await expect(visible(page, /16,1/)).toBeVisible();
 });
 
+test('Aktivitäten sammeln Spaziergänge in einer Zeile', async ({ page }) => {
+    await page.goto('/activities');
+    await expect(visible(page, 'Langer Lauf')).toBeVisible();
+    const walks = () => page.getByText(/Mittagsrunde|Abendrunde/).filter({ visible: true });
+    await expect(walks()).toHaveCount(0);
+    await tapUntil(page, () => page.getByRole('button', { name: /^Gehen/ }).filter({ visible: true }).first(),
+        async () => (await walks().count()) === 2);
+    // Unter „Alle“ steht jede Aktivität einzeln.
+    await page.getByRole('tab', { name: 'Alle' }).filter({ visible: true }).first().click();
+    await expect(walks()).toHaveCount(2);
+});
+
 test('Coach-Chat öffnet mit der Nachricht', async ({ page }) => {
     await page.goto('/dashboard');
     await tapUntil(page, () => page.getByRole('button', { name: /Chat mit/ }).filter({ visible: true }).first(),

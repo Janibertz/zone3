@@ -328,14 +328,14 @@ Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, Ret
             // „Nicht bewerten“ — bewusst ohne Bewertung (09.11.2026).
             ->whereNull('rating_skipped_at')
             ->whereHas('trainingPlan')
-            ->with('activity:id,name')
+            ->with('activity:id,name,source')
             ->orderByDesc('planned_date')
             ->limit(5)
             ->get()
             ->map(fn ($s) => [
                 'id'            => $s->id,
                 'title'         => $s->title,
-                'activity_name' => $s->activity?->name,
+                'activity_name' => $s->activity?->display_name,
                 'type'          => $s->type,
                 'planned_date'  => $s->planned_date->format('Y-m-d'),
                 'distance_km'   => $s->distance_km,
@@ -494,10 +494,10 @@ Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, Ret
                 ->where('start_date', '>=', now()->subDays(60))
                 ->orderByDesc('start_date')
                 ->limit(200)
-                ->get(['id', 'name', 'type', 'distance', 'moving_time', 'average_speed', 'average_heartrate', 'start_date'])
+                ->get(['id', 'name', 'source', 'type', 'distance', 'moving_time', 'average_speed', 'average_heartrate', 'start_date'])
                 ->map(fn ($a) => [
                     'date'        => $a->start_date?->format('Y-m-d'),
-                    'name'        => $a->name,
+                    'name'        => $a->display_name,
                     'type'        => $a->type,
                     'distance_km' => $a->distance ? round($a->distance / 1000, 2) : null,
                     'moving_time' => $a->moving_time,

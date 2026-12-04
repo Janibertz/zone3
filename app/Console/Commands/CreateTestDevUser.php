@@ -85,6 +85,25 @@ class CreateTestDevUser extends Command
             ]);
         }
 
+        // Zwei Spaziergänge: die Aktivitätenliste sammelt sie in einer Zeile
+        // (04.12.2026), und der Browser-Test klappt sie auf. Auf Heute zählt
+        // Gehen nicht.
+        foreach ([[12, 15, 'Mittagsrunde', 1900, 1380], [18, 40, 'Abendrunde', 1200, 900]] as [$hour, $minute, $name, $meters, $seconds]) {
+            $start = CarbonImmutable::today()->subDays(2)->setTime($hour, $minute);
+            Activity::create([
+                'user_id'       => $user->id,
+                'source'        => Activity::SOURCE_FILE,
+                'file_start'    => $start->getTimestamp(),
+                'name'          => $name,
+                'type'          => 'Walk',
+                'distance'      => $meters,
+                'moving_time'   => $seconds,
+                'elapsed_time'  => $seconds + 30,
+                'average_speed' => round($meters / $seconds, 3),
+                'start_date'    => $start,
+            ]);
+        }
+
         // Gedächtnis (Stufe 3): zwei erfundene Einträge, einer davon mit
         // „Gemerkt: …“ unter der Coach-Nachricht.
         \App\Models\MemoryEntry::where('user_id', $user->id)->delete();

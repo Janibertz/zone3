@@ -185,6 +185,12 @@ class Activity extends Model
     ];
 
     /**
+     * Der Name für die Oberfläche geht bei jeder Ausgabe ans Frontend mit
+     * ({@see displayName()}). Gelesen wird dort `display_name`, nie `name`.
+     */
+    protected $appends = ['display_name'];
+
+    /**
      * All columns except the heavy `polyline` / `laps` JSON blobs.
      * Use for list/summary queries where the route map is not rendered,
      * to avoid loading (and serializing) large GPS payloads.
@@ -263,6 +269,87 @@ class Activity extends Model
                 return $date->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s');
             },
         );
+    }
+
+    /**
+     * Garmins eigene Namen für eine Aktivität ohne Workout: „<Ort> Laufen“.
+     * Nur Wörter, die Garmin so vergibt — alles andere bleibt stehen.
+     */
+    private const GARMIN_TYPE_WORDS = [
+        'Trail Running', 'Running', 'Walking', 'Cycling', 'Hiking',
+        'Laufen', 'Gehen', 'Radfahren', 'Wandern',
+    ];
+
+    /** Apps, die „<App> - <Strecke>“ schreiben: das ist kein Ort. */
+    private const NAME_PREFIX_APPS = ['zwift', 'rouvy', 'mywhoosh'];
+
+    /**
+     * Der Name, wie ihn der Athlet liest (04.12.2026, Design-Prüfung, Jan:
+     * „Go“). Garmin setzt den Ort vor jeden Namen: „Hannover - Lockerer
+     * Erhaltungslauf“ (Workout von der Uhr) und „Hannover Gehen“ (ohne
+     * Workout). In der Liste stand so in jeder Zeile zuerst „Hannover“, und
+     * der Name der Einheit war abgeschnitten. Der Ort steht auf der Karte.
+     *
+     * Bewusst eng: nur Zeilen, deren Name von Garmin stammt (`source`), nur
+     * die beiden Muster, und links nie eine Ziffer („5 km - locker“ ist ein
+     * eigener Name). Was nicht passt, bleibt, wie es ist. `name` selbst
+     * bleibt unverändert: Suche, Admin und Prompts lesen ihn weiter.
+     *
+     * Wer nur einzelne Spalten lädt, lädt `source` mit — ohne sie bleibt der
+     * Name roh.
+     */
+    protected function displayName(): Attribute
+    {
+        return Attribute::get(fn () => self::cleanName($this->attributes['name'] ?? null, $this->attributes['source'] ?? null));
+    }
+
+    public static function cleanName(?string $name, ?string $source): string
+    {
+        $name = trim((string) $name);
+
+        if ($name === '' || $source !== self::SOURCE_GARMIN) {
+            return $name;
+        }
+
+        if (preg_match('/^(?<place>[^\d]{2,40}?) - (?<rest>\S.*)$/u', $name, $m)
+            && ! in_array(mb_strtolower(trim($m['place'])), self::NAME_PREFIX_APPS, true)) {
+            return trim($m['rest']);
+        }
+
+        foreach (self::GARMIN_TYPE_WORDS as $word) {
+            if (preg_match('/^[^\d]{2,40} ' . preg_quote($word, '/') . '$/u', $name)) {
+                return $word;
+            }
+        }
+
+        return $name;
+    }
+
+    /** Eine Radfahrt unter dieser Strecke ist ein Weg, kein Training. */
+    public const EVERYDAY_RIDE_BELOW_M = 5000;
+
+    /** Eine Wanderung unter dieser Dauer zählt wie ein Spaziergang (wie bei der Coach-Nachricht). */
+    public const EVERYDAY_HIKE_BELOW_S = 3600;
+
+    /**
+     * Alltag statt Training (04.12.2026, Design-Prüfung): Gehen, eine kurze
+     * Wanderung, eine kurze Fahrt mit dem Rad (der Weg zur Arbeit). In Jans
+     * Liste standen 43 Spaziergänge und 18 Fahrten unter 5 km zwischen den
+     * Läufen. Die Aktivitätenliste sammelt sie je Woche in einer Zeile.
+     *
+     * Eine Fahrt ohne Strecke (Spinning ohne Sensor) ist kein Weg, und eine
+     * Fahrt auf der Rolle nie. Gerechnet wird nur aus den Spalten der Zeile
+     * (`type`, `distance`, `moving_time`).
+     */
+    public function isEveryday(): bool
+    {
+        return match (true) {
+            $this->type === 'Walk' => true,
+            $this->type === 'Hike' => (int) ($this->moving_time ?: $this->elapsed_time) < self::EVERYDAY_HIKE_BELOW_S,
+            in_array($this->type, ['Ride', 'EBikeRide'], true)
+                => $this->distance > 0 && $this->distance < self::EVERYDAY_RIDE_BELOW_M,
+            default => false,
+        };
     }
 
     public function user()

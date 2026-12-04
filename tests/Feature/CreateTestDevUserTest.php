@@ -28,7 +28,8 @@ class CreateTestDevUserTest extends TestCase
         $this->assertNotNull($user->ai_coach_consent_at);
         $this->assertSame('Testdev-Halbmarathon', $user->events()->sole()->name);
         $this->assertSame(14, TrainingSession::where('user_id', $user->id)->count());
-        $this->assertSame(3, Activity::where('user_id', $user->id)->count());
+        $this->assertSame(3, Activity::where('user_id', $user->id)->runs()->count());
+        $this->assertSame(2, Activity::where('user_id', $user->id)->where('type', 'Walk')->count());
         $this->assertSame(1, \App\Models\CoachMessage::where('user_id', $user->id)->count());
         $this->assertFalse(User::where('email', 'demo@zone3.run')->exists());
     }

@@ -100,6 +100,20 @@ export const SPORT_FILTERS = [
     { value: 'swim', label: 'Schwimmen' },
 ];
 
+/**
+ * Die Reiter der Aktivitätenliste (04.12.2026): „Training“ ist die Vorgabe
+ * und sammelt Gehen und kurze Fahrten je Woche in einer Zeile, „Alle“ zeigt
+ * jede Aktivität einzeln. Was als Alltag gilt, entscheidet der Server
+ * (`Activity::isEveryday()`), die Zeilen tragen `everyday`.
+ */
+export const ACTIVITY_FILTERS = [
+    { value: 'training', label: 'Training' },
+    { value: 'run',      label: 'Laufen' },
+    { value: 'ride',     label: 'Rad' },
+    { value: 'swim',     label: 'Schwimmen' },
+    { value: 'all',      label: 'Alle' },
+];
+
 export function sportOptions() {
     return SPORT_FILTERS;
 }

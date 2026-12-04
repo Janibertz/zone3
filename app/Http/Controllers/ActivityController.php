@@ -155,7 +155,7 @@ class ActivityController extends Controller
                 'intervals_activity_id' => $activity->intervals_activity_id,
                 'from_rouvy'           => $activity->rouvy_start !== null,
                 'device_name'          => $activity->device_name,
-                'name'                 => $activity->name,
+                'name'                 => $activity->display_name,
                 'description'          => $activity->description,
                 'type'                 => $activity->type,
                 'distance'             => $activity->distance,
@@ -265,20 +265,30 @@ class ActivityController extends Controller
      * werden angehängt („Ältere laden"), nicht umgeblättert; deshalb kommen
      * die Wochensummen vom Server: eine Woche, die über zwei Seiten läuft,
      * hätte im Browser sonst eine halbe Summe.
+     *
+     * Reiter: Training (Vorgabe) · Laufen · Rad · Schwimmen · Alle.
+     * **Training** (04.12.2026, Design-Prüfung, Jan: „Go“) zeigt alles, sammelt
+     * aber je Woche, was Alltag ist ({@see Activity::isEveryday()}: Gehen,
+     * kurze Wanderung, Radfahrt unter 5 km), in einer Zeile am Ende der
+     * Woche. Jede Zeile trägt dafür `everyday`; die Summe der Zeile kommt
+     * aus {@see weekTotals()}, damit sie auch stimmt, wenn noch nicht alle
+     * Zeilen der Woche geladen sind. Unter „Alle“, unter einer Sportart und
+     * bei einer Suche steht jede Aktivität einzeln — wer „Gehen“ sucht, will
+     * die Spaziergänge sehen.
      */
     public function index(Request $request)
     {
         $user = $request->user();
 
-        $sport = $request->string('sport')->toString() ?: 'all';
-        if ($sport !== 'all' && ! isset(StatisticsController::SPORT_TYPES[$sport])) {
-            $sport = 'all';
+        $sport = $request->string('sport')->toString() ?: 'training';
+        if (! in_array($sport, ['training', 'all'], true) && ! isset(StatisticsController::SPORT_TYPES[$sport])) {
+            $sport = 'training';
         }
         $search = trim($request->string('search')->toString());
 
         $filtered = function () use ($user, $sport, $search) {
             $query = Activity::where('user_id', $user->id);
-            if ($sport !== 'all') {
+            if (isset(StatisticsController::SPORT_TYPES[$sport])) {
                 $query->whereIn('type', StatisticsController::SPORT_TYPES[$sport]);
             }
             if ($search !== '') {
@@ -288,11 +298,15 @@ class ActivityController extends Controller
             return $query;
         };
 
+        $collect = $sport === 'training' && $search === '';
+
         $page = $filtered()->orderByDesc('start_date')->paginate(30, Activity::SUMMARY_COLUMNS)->withQueryString();
 
         return Inertia::render('Activities', [
-            'activities' => Inertia::merge(fn () => $page->items()),
-            'weekTotals' => Inertia::deepMerge(fn () => $this->weekTotals($filtered(), collect($page->items()))),
+            'activities' => Inertia::merge(fn () => collect($page->items())
+                ->map(fn (Activity $a) => [...$a->toArray(), 'everyday' => $collect && $a->isEveryday()])
+                ->all()),
+            'weekTotals' => Inertia::deepMerge(fn () => $this->weekTotals($filtered(), collect($page->items()), $collect)),
             'pagination' => [
                 'current_page' => $page->currentPage(),
                 'last_page'    => $page->lastPage(),
@@ -303,13 +317,23 @@ class ActivityController extends Controller
     }
 
     /**
-     * Anzahl und Kilometer je Woche (Montag als Schlüssel) für die Wochen,
-     * die auf dieser Seite vorkommen — über alle Aktivitäten der Woche, nicht
-     * nur die geladenen.
+     * Die Summen je Woche (Montag als Schlüssel) für die Wochen, die auf
+     * dieser Seite vorkommen — über alle Aktivitäten der Woche, nicht nur die
+     * geladenen.
      *
-     * @return array<string, array{count: int, km: float}>
+     * `sports` trennt nach Sportart-Gruppe, statt Kilometer zu mischen
+     * („Laufen 11,6 km · Schwimmen 3.000 m“; vorher standen Lauf-, Rad- und
+     * Gehkilometer in einer Zahl). Mit `$collect` zählt der Alltag dort
+     * nicht mit und steht unter `everyday` — das ist die Zeile „Gehen und
+     * kurze Fahrten“. `count` und `km` bleiben die Summe über alles, für die
+     * Reiter mit einer Sportart.
+     *
+     * Die Gruppen sind Schlüssel, keine Liste: die Wochen werden beim
+     * Nachladen tief zusammengeführt, eine Liste würde dabei verdoppelt.
+     *
+     * @return array<string, array{count: int, km: float, sports: object, everyday: ?array{count: int, m: int, walks: int, rides: int}}>
      */
-    private function weekTotals($query, $items): array
+    private function weekTotals($query, $items, bool $collect): array
     {
         if ($items->isEmpty()) {
             return [];
@@ -319,12 +343,28 @@ class ActivityController extends Controller
         $to   = $items->max('start_date')->copy()->endOfWeek();
 
         return $query->whereBetween('start_date', [$from, $to])
-            ->get(['start_date', 'distance'])
+            ->get(['start_date', 'type', 'distance', 'moving_time', 'elapsed_time'])
             ->groupBy(fn ($a) => $a->start_date->copy()->startOfWeek()->format('Y-m-d'))
-            ->map(fn ($week) => [
-                'count' => $week->count(),
-                'km'    => round($week->sum('distance') / 1000, 1),
-            ])
+            ->map(function ($week) use ($collect) {
+                $everyday = $collect ? $week->filter(fn (Activity $a) => $a->isEveryday()) : collect();
+                $training = $collect ? $week->reject(fn (Activity $a) => $a->isEveryday()) : $week;
+                $rides    = $everyday->filter(fn (Activity $a) => StatisticsController::groupOf($a->type) === 'ride')->count();
+
+                return [
+                    'count'  => $week->count(),
+                    'km'     => round($week->sum('distance') / 1000, 1),
+                    'sports' => (object) $training
+                        ->groupBy(fn (Activity $a) => StatisticsController::groupOf($a->type))
+                        ->map(fn ($group) => ['count' => $group->count(), 'm' => (int) round($group->sum('distance'))])
+                        ->all(),
+                    'everyday' => $everyday->isEmpty() ? null : [
+                        'count' => $everyday->count(),
+                        'm'     => (int) round($everyday->sum('distance')),
+                        'walks' => $everyday->count() - $rides,
+                        'rides' => $rides,
+                    ],
+                ];
+            })
             ->all();
     }
 }

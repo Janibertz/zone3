@@ -137,7 +137,7 @@ class TodayExtras
             'id'           => null,
             'type'         => $type ?? ($run ? 'easy_run' : ($strength ? 'strength' : 'cross_training')),
             'sport_type'   => $run || $strength ? null : $a->type,
-            'title'        => $a->name,
+            'title'        => $a->display_name,
             'description'  => null,
             'steps'        => null,
             // Becken in Kilometern wäre schief, die Strecke steht dort in Metern.
@@ -192,7 +192,7 @@ class TodayExtras
         return [
             'id'            => $a->id,
             'day'           => self::dayLabel(CarbonImmutable::parse($a->start_date)),
-            'name'          => $a->name,
+            'name'          => $a->display_name,
             'type'          => $a->type,
             'distance'      => (float) $a->distance,
             'average_speed' => (float) $a->average_speed,

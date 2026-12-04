@@ -409,7 +409,7 @@ const LEGEND = [
                                     <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" aria-hidden="true" v-html="activityType(a.type).icon" />
                                 </span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block truncate text-[17px] text-ink">{{ a.name }}</span>
+                                    <span class="block truncate text-[17px] text-ink">{{ a.display_name }}</span>
                                     <span class="block text-[13px] text-ink-3">{{ actTime(a) }} Uhr</span>
                                 </span>
                                 <span class="shrink-0 text-right">

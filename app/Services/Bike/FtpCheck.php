@@ -107,7 +107,7 @@ class FtpCheck
                     'estimate'      => $estimate,
                     'current'       => $ftp,
                     'activity_id'   => $ride->id,
-                    'activity_name' => $ride->name,
+                    'activity_name' => $ride->display_name,
                     'date'          => $ride->start_date->format('d.m.'),
                 ];
             }

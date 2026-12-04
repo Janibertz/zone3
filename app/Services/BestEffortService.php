@@ -195,7 +195,7 @@ class BestEffortService
     {
         $rows = BestEffort::where('user_id', $userId)
             ->whereIn('distance_key', array_keys(self::DISTANCES))
-            ->with('activity:id,name')
+            ->with('activity:id,name,source')
             ->orderBy('distance_key')
             ->orderBy('elapsed_time')
             ->get();
@@ -213,7 +213,7 @@ class BestEffortService
                     'pace'           => $this->pacePerKm($be->elapsed_time, $be->distance_m),
                     'date'           => $be->achieved_at->format('d.m.Y'),
                     'activity_id'    => $be->activity_id,
-                    'activity_name'  => $be->activity?->name,
+                    'activity_name'  => $be->activity?->display_name,
                 ])
                 ->toArray();
 
@@ -243,7 +243,7 @@ class BestEffortService
     {
         $efforts = BestEffort::where('user_id', $userId)
             ->where('activity_id', $activityId)
-            ->with('activity:id,name,start_date')
+            ->with('activity:id,name,source,start_date')
             ->get()
             ->sortByDesc('distance_m');
 
@@ -264,7 +264,7 @@ class BestEffortService
                 'previous_seconds' => (int) $previous,
                 'pace'             => $this->pacePerKm($effort->elapsed_time, $effort->distance_m),
                 'activity_id'      => $activityId,
-                'activity_name'    => $effort->activity?->name,
+                'activity_name'    => $effort->activity?->display_name,
                 'date'             => $effort->achieved_at->toDateString(),
             ];
         }

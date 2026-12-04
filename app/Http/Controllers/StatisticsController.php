@@ -26,6 +26,18 @@ class StatisticsController extends Controller
         'strength' => ['Workout', 'WeightTraining', 'Yoga'],
     ];
 
+    /** Die Gruppe einer Sportart, `other` für alles ohne Gruppe (wie `activityType().group` im Frontend). */
+    public static function groupOf(?string $type): string
+    {
+        foreach (self::SPORT_TYPES as $group => $types) {
+            if (in_array($type, $types, true)) {
+                return $group;
+            }
+        }
+
+        return 'other';
+    }
+
     /** Wie viele Balken je Zeitraum: zwölf Wochen, zwölf Monate, fünf Jahre. */
     private const BUCKETS = ['week' => 12, 'month' => 12, 'year' => 5];
 

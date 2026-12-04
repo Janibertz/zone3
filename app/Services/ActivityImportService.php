@@ -194,7 +194,7 @@ class ActivityImportService
         $user = $notify ? User::find($userId) : null;
         if ($user && $user->push_notifications_enabled) {
             $distKm = $activity->distance > 0 ? round($activity->distance / 1000, 1) . ' km' : '';
-            $body   = trim($activity->name . ($distKm ? " · {$distKm}" : ''));
+            $body   = trim($activity->display_name . ($distKm ? " · {$distKm}" : ''));
 
             $this->webPush->sendToUser($user, 'Neue Aktivität importiert 🏃', $body, '/activities');
         }
@@ -256,7 +256,7 @@ class ActivityImportService
             }
 
             if ($session->was_unplanned) {
-                $update['title'] = $activity->name;
+                $update['title'] = $activity->display_name;
             }
 
             $session->update($update);
@@ -559,7 +559,7 @@ class ActivityImportService
                 'planned_snapshot' => ['type' => 'rest', 'title' => $session->title],
                 'type'             => 'easy_run',
                 'sport_type'       => $activity->type === 'Run' ? null : $activity->type,
-                'title'            => $activity->name,
+                'title'            => $activity->display_name,
                 'distance_km'      => $distKm,
                 'duration_min'     => $durMin,
                 'pace_target'      => $pace,
@@ -600,7 +600,7 @@ class ActivityImportService
                 'planned_date'     => $date,
                 'type'             => $isStrength ? 'strength' : 'cross_training',
                 'sport_type'       => $activity->type,
-                'title'            => $activity->name,
+                'title'            => $activity->display_name,
                 // Nur Laufkilometer zaehlen in den Wochenumfang.
                 'distance_km'      => null,
                 'duration_min'     => $durMin,
@@ -623,7 +623,7 @@ class ActivityImportService
             'planned_date'     => $date,
             'type'             => 'easy_run',
             'sport_type'       => $activity->type === 'Run' ? null : $activity->type,
-            'title'            => $activity->name,
+            'title'            => $activity->display_name,
             'distance_km'      => $distKm,
             'duration_min'     => $durMin,
             'pace_target'      => $pace,

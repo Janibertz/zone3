@@ -2195,7 +2195,7 @@ async function resetLayout() {
                                             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true" v-html="activityIcon(activity.type)" />
                                         </span>
                                         <span class="min-w-0 flex-1">
-                                            <span class="block truncate text-[17px] text-ink">{{ activity.name }}</span>
+                                            <span class="block truncate text-[17px] text-ink">{{ activity.display_name }}</span>
                                             <span class="block text-[13px] text-ink-3">{{ relativeDate(activity.start_date) }}</span>
                                         </span>
                                         <span class="shrink-0 text-right">
