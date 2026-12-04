@@ -3,8 +3,10 @@
 namespace App\Services\Run;
 
 use App\Models\Activity;
+use App\Models\BestEffort;
 use App\Models\Event;
 use App\Models\User;
+use App\Services\BestEffortService;
 use App\Services\PaceFormat;
 use App\Services\RacePredictionService;
 use App\Services\Vdot;
@@ -68,6 +70,10 @@ final class ThresholdComparison
             ] : null,
             'applies'     => $info ? self::entry($info['value']) + ['source' => $info['source']] : null,
             'best_effort' => $candidate('best_effort'),
+            // Gespeicherte Bestzeiten, die nach der Prüfung vom 04.12.2026
+            // nicht stimmen können — über alle Zeit, zum Nachsehen vor einem
+            // Aufräumen.
+            'best_efforts_rejected' => $this->rejectedEfforts($user),
             'watch'       => $candidate('garmin'),
             'computed'    => [
                 'runs'        => $computed['runs'],
@@ -137,6 +143,35 @@ final class ThresholdComparison
     }
 
     /** @return array{pace: string, vdot: float} */
+    /**
+     * @return list<array{distance: string, time: string, date: string|null, activity_id: int|null, reason: string}>
+     */
+    private function rejectedEfforts(User $user): array
+    {
+        $rejected = [];
+
+        $rows = BestEffort::where('user_id', $user->id)
+            ->with('activity:id,distance,moving_time,elapsed_time')
+            ->get();
+
+        foreach ($rows as $row) {
+            $meters = (int) ($row->distance_m ?: (BestEffortService::DISTANCES[$row->distance_key] ?? 0));
+            $reason = BestEffortService::implausible($row->activity, $meters, (int) $row->elapsed_time);
+
+            if ($reason !== null) {
+                $rejected[] = [
+                    'distance'    => $row->distance_key,
+                    'time'        => RacePredictionService::clock((int) $row->elapsed_time),
+                    'date'        => $row->achieved_at?->toDateString(),
+                    'activity_id' => $row->activity_id,
+                    'reason'      => $reason,
+                ];
+            }
+        }
+
+        return $rejected;
+    }
+
     private static function entry(float $vdot): array
     {
         return ['pace' => PaceFormat::fromSeconds(Vdot::paceAt($vdot, Vdot::THRESHOLD)), 'vdot' => round($vdot, 1)];

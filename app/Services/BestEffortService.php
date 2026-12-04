@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Activity;
 use App\Models\BestEffort;
 use App\Services\PaceFormat;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Imports Strava "best efforts" (fastest 1k/5k/10k/half/marathon section
@@ -33,6 +34,23 @@ class BestEffortService
 
     /** Tolerance (meters) when matching a Strava effort to a canonical distance. */
     private const TOLERANCE_M = 5;
+
+    /** Schneller ist kein Hobbyläufer auf einem Kilometer (2:23/km) — das ist ein Messfehler. */
+    public const MAX_SPEED = 7.0;
+
+    /** Ab 5 km: ein VDOT über Weltklasse ist ein Messfehler. */
+    public const MAX_VDOT = 85.0;
+
+    /** Ein Abschnitt darf höchstens so viel länger sein als der Lauf, zu dem er gehört. */
+    private const LENGTH_TOLERANCE = 1.03;
+
+    /**
+     * Ab 5 km: so viel schneller als der Schnitt des ganzen Laufs darf ein
+     * Abschnitt höchstens sein. 5 km in 4:00 in einem Lauf mit 6:24 im
+     * Schnitt hieße, der Rest wurde gegangen — eine doppelte Streckenreihe
+     * liefert genau das Doppelte.
+     */
+    private const MAX_OVER_AVERAGE = 1.6;
 
     /**
      * Extract best efforts from a Strava detail payload, upsert them, and
@@ -95,6 +113,62 @@ class BestEffortService
         }
 
         return $newRecords;
+    }
+
+    /**
+     * Kann diese Bestzeit stimmen? Liefert den Grund, wenn nicht.
+     *
+     * Der höchste VDOT gewinnt ({@see VdotService}), also hebt **eine**
+     * falsche Bestzeit sechs Wochen lang jedes Tempo an (03.12.2026: Apple
+     * zählte die Strecke von iPhone und Watch zusammen, aus 7:27/km wurden
+     * 5 km in 18:35, bei einem Konto VDOT 134). Drei Prüfungen, jede für
+     * sich erklärbar:
+     *
+     * - schneller als 2:23/km, ab 5 km ein VDOT über 85 (Weltklasse)
+     * - der Abschnitt ist länger als der Lauf, zu dem er gehört
+     * - ab 5 km: mehr als 1,6-mal so schnell wie der ganze Lauf im Schnitt
+     *
+     * Bewusst **kein** Vergleich mit der bisherigen Form: ein echtes Rennen
+     * darf 14 % über der gespeicherten Schwelle liegen (so gelaufen am
+     * 12.08.2026), und genau das soll die Tempi heben. Ein GPS-Sprung von
+     * wenigen hundert Metern fällt durch dieses Netz — er ändert Lauf und
+     * Abschnitt zugleich.
+     */
+    public static function implausible(?Activity $activity, int $distanceM, int $elapsed): ?string
+    {
+        if ($distanceM <= 0 || $elapsed <= 0) {
+            return 'ohne Strecke oder Zeit';
+        }
+
+        $speed = $distanceM / $elapsed;
+
+        if ($speed > self::MAX_SPEED) {
+            return 'schneller als 2:23/km';
+        }
+
+        $long = $distanceM >= self::DISTANCES['5k'];
+
+        if ($long && (Vdot::fromPerformance($distanceM, $elapsed) ?? 0) > self::MAX_VDOT) {
+            return 'VDOT über ' . (int) self::MAX_VDOT;
+        }
+
+        if (! $activity) {
+            return null;
+        }
+
+        $length = (float) $activity->distance;
+
+        if ($length > 0 && $distanceM > $length * self::LENGTH_TOLERANCE) {
+            return 'länger als der Lauf';
+        }
+
+        $time = (int) ($activity->moving_time ?: $activity->elapsed_time);
+
+        if ($long && $length > 0 && $time > 0 && $speed > $length / $time * self::MAX_OVER_AVERAGE) {
+            return 'mehr als 1,6-mal so schnell wie der Lauf im Schnitt';
+        }
+
+        return null;
     }
 
     /**

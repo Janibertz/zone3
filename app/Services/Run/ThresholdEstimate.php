@@ -42,11 +42,11 @@ final class ThresholdEstimate
     private const MIN_EFFORT_SECONDS = 600;
 
     /** Schneller als 2:23/km über eine Runde ist ein Messfehler, kein Lauf. */
-    private const MAX_SPEED = 7.0;
+    private const MAX_SPEED = BestEffortService::MAX_SPEED;
     private const MIN_SPEED = 1.8;
 
     /** Ein VDOT außerhalb davon ist ein Messfehler (Apple-Fall: 134). */
-    private const VDOT_RANGE = [20.0, 85.0];
+    private const VDOT_RANGE = [20.0, BestEffortService::MAX_VDOT];
 
     /** Die ersten Minuten hinkt der Puls dem Tempo nach. */
     private const HR_SKIP_SECONDS = 480;
