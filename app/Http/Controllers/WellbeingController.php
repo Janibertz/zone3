@@ -78,11 +78,14 @@ class WellbeingController extends Controller
             ->exists();
 
         if ($hasPlannedSession) {
+            // Vor dem Dispatch: unter QUEUE_CONNECTION=sync steht der
+            // Ausgang danach schon fest.
+            RecommendForWellbeingJob::mark($entry->id, RecommendForWellbeingJob::STATUS_PENDING);
             RecommendForWellbeingJob::dispatch($user->id, $entry->id);
         }
 
         $message = $hasPlannedSession
-            ? 'Tagesform gespeichert! Der Coach prüft deine heutige Einheit. 🤖'
+            ? 'Tagesform gespeichert! Der Coach prüft deine heutige Einheit.'
             : 'Tagesform gespeichert! 💪';
 
         return response()->json([
@@ -92,7 +95,20 @@ class WellbeingController extends Controller
             'status'        => $entry->getStatus(),
             'score'         => $entry->getWellbeingScore(),
             'plan_adjusted' => $hasPlannedSession,
+            'check_id'      => $hasPlannedSession ? $entry->id : null,
         ]);
+    }
+
+    /**
+     * Wie ist die Prüfung der heutigen Einheit ausgegangen? `pending`,
+     * `changed` (Vorschlag liegt auf Heute), `unchanged`, `failed`, oder
+     * null, wenn nichts bekannt ist.
+     */
+    public function check(WellbeingEntry $entry)
+    {
+        abort_unless($entry->user_id === Auth::id(), 404);
+
+        return response()->json(['status' => RecommendForWellbeingJob::status($entry->id)]);
     }
 
     /**

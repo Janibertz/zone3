@@ -15,7 +15,7 @@ import { activityType, isRunType, matchesSport } from '@/Composables/useActivity
 import { useCoachChat } from '@/Composables/useCoachChat';
 import { Inertia } from '@inertiajs/inertia';
 import { router } from '@inertiajs/vue3';
-import { ref, watch, computed, onMounted } from 'vue';
+import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import { isIosApp, nativePlugin } from '@/Composables/useNativeApp';
 import { reloadWidget } from '@/Composables/useWidget';
@@ -520,22 +520,53 @@ const wellbeingEnteredToday = ref(props.hasWellbeingToday);
 const wellbeingToast = ref(null);
 let wellbeingToastTimer = null;
 
+function showWellbeingToast(toast, ms = 5000) {
+    wellbeingToast.value = toast;
+    clearTimeout(wellbeingToastTimer);
+    wellbeingToastTimer = ms ? setTimeout(() => { wellbeingToast.value = null; }, ms) : null;
+}
+
+// Die Prüfung der heutigen Einheit läuft im Hintergrund. Heute sagte bis
+// 04.12.2026 „passt an …“ und dann nichts mehr, auch wenn alles blieb (Jan):
+// jetzt fragt die Seite den Ausgang ab und sagt ihn.
+let wellbeingCheckTimer = null;
+function watchWellbeingCheck(checkId, startedAt = Date.now()) {
+    clearTimeout(wellbeingCheckTimer);
+    wellbeingCheckTimer = setTimeout(async () => {
+        let status = null;
+        try {
+            status = (await axios.get(route('wellbeing.check', checkId))).data?.status ?? null;
+        } catch { /* nächster Versuch */ }
+        const name = coach.value ? coach.value.name : 'Dein Coach';
+        if (status === 'changed') {
+            router.reload({ only: ['coachRecommendation'] });
+            showWellbeingToast({ type: 'success', message: `${name} schlägt dir eine Änderung vor. Du entscheidest.` });
+        } else if (status === 'unchanged') {
+            showWellbeingToast({ type: 'success', message: 'Passt so: deine Einheit bleibt, wie sie ist.' });
+        } else if (status === 'failed' || Date.now() - startedAt > 90000) {
+            showWellbeingToast({ type: 'success', message: 'Tagesform gespeichert. Deine Einheit bleibt, wie sie ist.' });
+        } else {
+            watchWellbeingCheck(checkId, startedAt);
+        }
+    }, 2000);
+}
+onBeforeUnmount(() => clearTimeout(wellbeingCheckTimer));
+
 function onWellbeingSaved(data) {
     showWellbeingModal.value = false;
     wellbeingEnteredToday.value = true;
     if (data?.plan_adjusted) {
-        wellbeingToast.value = {
+        showWellbeingToast({
             type: 'ai',
-            message: (coach.value ? coach.value.name : 'Dein Coach') + ' passt deine heutige Trainingseinheit an deine Tagesform an…',
-        };
+            message: (coach.value ? coach.value.name : 'Dein Coach') + ' prüft deine heutige Einheit…',
+        }, data?.check_id ? 0 : 5000);
+        if (data?.check_id) watchWellbeingCheck(data.check_id);
     } else {
-        wellbeingToast.value = {
+        showWellbeingToast({
             type: 'success',
             message: data?.message ?? 'Tagesform gespeichert!',
-        };
+        });
     }
-    clearTimeout(wellbeingToastTimer);
-    wellbeingToastTimer = setTimeout(() => { wellbeingToast.value = null; }, 5000);
 
     // Immediately fetch the recommendation now that wellbeing is available
     getTodayRecommendation();

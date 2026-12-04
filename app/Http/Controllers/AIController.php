@@ -142,6 +142,16 @@ class AIController extends Controller
             return [$rec['type'] === 'rest' ? $rec : $this->withStructure($rec, $user), null, $wellbeingExists];
         }
 
+        // Was ohne Modell feststeht (Pause, krank, keine Zeit, Erholung nach
+        // dem Rennen), gilt oben. Steht heute eine Einheit (Plan oder
+        // eingeplant) oder läuft ein Plan ohne Überbrückung, zeigt Heute nie
+        // den Vorschlag — also auch kein Modellaufruf. Bis 04.12.2026 lief er trotzdem bei jedem Öffnen,
+        // ohne den Plan zu kennen, und schrieb Jan 6 × 800 m neben einen
+        // lockeren Lauf (unsichtbar, aber im KI-Log).
+        if ($this->planLeadsToday($user)) {
+            return [null, null, $wellbeingExists];
+        }
+
         // Readiness und die Werte der Uhr (seit 18.11.2026). Bis dahin sah
         // der Tagesvorschlag nur die Tagesform.
         $readiness = app(\App\Services\Readiness\ReadinessService::class)->morning($user);
@@ -234,6 +244,21 @@ class AIController extends Controller
         }
 
         return [$recommendation, $recommendationMessage, $wellbeingExists];
+    }
+
+    /**
+     * Gilt heute eine Einheit statt eines Vorschlags? Dieselbe Regel wie der
+     * Aufmacher auf Heute (`heroKind`): eine Einheit von heute steht vorn,
+     * und mit aktivem Plan ohne späteren Start zeigt Heute sonst die
+     * nächste Planeinheit.
+     */
+    private function planLeadsToday(\App\Models\User $user): bool
+    {
+        if (app(\App\Services\Plan\TrainingToday::class)->leadSession($user)) {
+            return true;
+        }
+
+        return $user->activeTrainingPlan && ! $user->planStartsLater();
     }
 
     /**

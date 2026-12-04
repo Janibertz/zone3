@@ -968,6 +968,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
 
     Route::post('/api/wellbeing', [WellbeingController::class, 'store'])->name('wellbeing.store');
     Route::get('/api/wellbeing/status', [WellbeingController::class, 'status'])->name('wellbeing.status');
+    Route::get('/api/wellbeing/{entry}/check', [WellbeingController::class, 'check'])->name('wellbeing.check');
     Route::get('/api/wellbeing/latest/{count?}', [WellbeingController::class, 'latest'])->name('wellbeing.latest');
 
     // Coach Chat

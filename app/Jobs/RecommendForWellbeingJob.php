@@ -19,10 +19,36 @@ class RecommendForWellbeingJob implements ShouldQueue
     public int $tries   = 2;
     public int $timeout = 60;
 
+    /** Ausgang der Prüfung, den Heute abfragt ({@see self::status()}). */
+    public const STATUS_PENDING   = 'pending';
+    public const STATUS_CHANGED   = 'changed';
+    public const STATUS_UNCHANGED = 'unchanged';
+    public const STATUS_FAILED    = 'failed';
+
     public function __construct(
         public readonly int $userId,
         public readonly int $wellbeingEntryId,
     ) {}
+
+    /**
+     * Heute zeigte „passt deine Einheit an …“ und dann nichts mehr — auch
+     * wenn sich nichts änderte (Jan, 04.12.2026). Der Ausgang steht eine
+     * Stunde im Cache, die Seite fragt ihn ab.
+     */
+    public static function cacheKey(int $wellbeingEntryId): string
+    {
+        return "wellbeing-check:{$wellbeingEntryId}";
+    }
+
+    public static function status(int $wellbeingEntryId): ?string
+    {
+        return \Illuminate\Support\Facades\Cache::get(self::cacheKey($wellbeingEntryId));
+    }
+
+    public static function mark(int $wellbeingEntryId, string $status): void
+    {
+        \Illuminate\Support\Facades\Cache::put(self::cacheKey($wellbeingEntryId), $status, 3600);
+    }
 
     public function handle(SessionContentService $sessions, GarminHealthSummary $garmin): void
     {
@@ -47,6 +73,7 @@ class RecommendForWellbeingJob implements ShouldQueue
                 'user_id' => $this->userId,
                 'date'    => $today,
             ]);
+            self::mark($this->wellbeingEntryId, self::STATUS_UNCHANGED);
             return;
         }
 
@@ -63,6 +90,9 @@ class RecommendForWellbeingJob implements ShouldQueue
             $metrics['lines'][]  = \App\Services\Readiness\ReadinessService::promptLine($readiness);
         }
 
+        // Mit Konto: der Aufruf steht in den KI-Logs des Athleten und zählt
+        // in sein Tagesbudget (Jan, 04.12.2026).
+        $sessions->forUser($user->id);
         $adjusted = $sessions->adjustSessionForWellbeing($session->toArray(), $wellbeing, $metrics);
 
         if (! $adjusted) {
@@ -70,6 +100,7 @@ class RecommendForWellbeingJob implements ShouldQueue
                 'user_id'    => $this->userId,
                 'session_id' => $session->id,
             ]);
+            self::mark($this->wellbeingEntryId, self::STATUS_FAILED);
             return;
         }
 
@@ -86,6 +117,7 @@ class RecommendForWellbeingJob implements ShouldQueue
                 'user_id'    => $this->userId,
                 'session_id' => $session->id,
             ]);
+            self::mark($this->wellbeingEntryId, self::STATUS_UNCHANGED);
 
             return;
         }
@@ -119,6 +151,8 @@ class RecommendForWellbeingJob implements ShouldQueue
             'after'               => $after,
         ]);
 
+        self::mark($this->wellbeingEntryId, self::STATUS_CHANGED);
+
         Log::info('Wellbeing: Empfehlung angelegt', [
             'user_id'      => $this->userId,
             'session_id'   => $session->id,
@@ -129,6 +163,8 @@ class RecommendForWellbeingJob implements ShouldQueue
 
     public function failed(\Throwable $e): void
     {
+        self::mark($this->wellbeingEntryId, self::STATUS_FAILED);
+
         Log::error('RecommendForWellbeingJob failed', [
             'user_id' => $this->userId,
             'error'   => $e->getMessage(),
