@@ -62,8 +62,9 @@ class TodayView
         $plan  = $user->activeTrainingPlan;
         $state = $this->today->state($user, $day);
 
-        $sessions = $this->week->sessions($user, $day, $day);
-        $pause    = $this->today->pause($user, $day);
+        $decision = $this->today->decide($user, $day);
+        $sessions = $decision['sessions'];
+        $pause    = $decision['pause'];
 
         // Was vorn steht: die Pause, sonst die Einheit von heute, sonst — nur
         // wenn ein Plan läuft — die nächste geplante mit Datum.
@@ -71,7 +72,7 @@ class TodayView
         $lead = null;
         if ($pause) {
             $kind = self::KIND_PAUSE;
-        } elseif ($lead = TrainingToday::leadOf($sessions)) {
+        } elseif ($lead = $decision['lead']) {
             $kind = $state === TrainingToday::PLAN ? self::KIND_PLAN : self::KIND_SCHEDULED;
         } elseif ($state === TrainingToday::PLAN && ($lead = $this->week->nextAfter($user, $day))) {
             $kind = self::KIND_PLAN;

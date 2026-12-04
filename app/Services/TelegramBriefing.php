@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\Plan\TrainingToday;
 use App\Services\Readiness\ReadinessService;
 use App\Observers\SessionRecommendationObserver;
 use Carbon\CarbonImmutable;
@@ -26,11 +27,9 @@ class TelegramBriefing
         // Was „Heute“ zeigt, aus derselben Stelle wie Heute, Widget und
         // Live Activity (`TrainingWeek`): Plan und eingeplante ohne Plan,
         // ohne ausgelassene.
-        $sessions = app(\App\Services\Plan\TrainingWeek::class)->sessions($user, CarbonImmutable::today(), CarbonImmutable::today());
-
         $greeting = $morning ? 'Guten Morgen' . ($user->name ? ', ' . strtok($user->name, ' ') : '') . "!\n\n" : '';
 
-        $text = $greeting . $this->sessions($user, $plan, $sessions);
+        $text = $greeting . $this->sessions($user, $plan);
 
         // Morgens kommt die Frage nach der Tagesform an jedem Tag dazu —
         // auch bei Ruhetag und Pause: gerade dann sagt sie, wann es
@@ -70,27 +69,29 @@ class TelegramBriefing
         return $user->wellbeingEntries()->whereDate('date', now()->toDateString())->exists();
     }
 
-    private function sessions(User $user, $plan, $sessions): string
+    private function sessions(User $user, $plan): string
     {
-        if ($pause = app(\App\Services\Plan\TrainingToday::class)->pause($user)) {
-            return "**{$pause['title']}.** Erhol dich gut.";
-        }
+        // Die Reihenfolge entscheidet dieselbe Stelle wie für Heute, Widget
+        // und Live Activity ({@see TrainingToday::decide()}).
+        $today = app(TrainingToday::class)->decide($user);
 
-        if ($sessions->isEmpty()) {
-            if ($fixed = app(\App\Services\Plan\TrainingWeek::class)->appointments($user, CarbonImmutable::today(), CarbonImmutable::today())[0] ?? null) {
-                return "**Heute: {$fixed['title']}** (fester Termin). Den Ablauf gibt der Termin vor.";
-            }
-            if ($rec = $this->suggestion($user)) {
+        switch ($today['kind']) {
+            case TrainingToday::KIND_PAUSE:
+                return "**{$today['pause']['title']}.** Erhol dich gut.";
+            case TrainingToday::KIND_REST:
+                return '**Heute: Ruhetag.** Erholung ist Teil des Trainings.';
+            case TrainingToday::KIND_APPOINTMENT:
+                return "**Heute: {$today['appointment']['title']}** (fester Termin). Den Ablauf gibt der Termin vor.";
+            case TrainingToday::KIND_SUGGESTION:
+                $rec = $this->suggestion($today['suggestion']);
+
                 return '**Vorschlag für heute: ' . SessionRecommendationObserver::describe($rec) . '**'
                     . (($d = trim(strtok((string) ($rec['description'] ?? ''), "\n"))) !== '' ? "\n{$d}" : '');
-            }
-
-            return $plan ? 'Heute steht nichts im Plan.' : 'Du hast noch keinen aktiven Trainingsplan.';
+            case TrainingToday::KIND_NONE:
+                return $plan ? 'Heute steht nichts im Plan.' : 'Du hast noch keinen aktiven Trainingsplan.';
         }
 
-        if ($sessions->every(fn ($s) => $s->type === 'rest')) {
-            return '**Heute: Ruhetag.** Erholung ist Teil des Trainings.';
-        }
+        $sessions = $today['sessions'];
 
         // Doppel-Schwelle: beide Läufe standen schon in der Nachricht, aber
         // zweimal als „Heute:" — welcher morgens und welcher abends gelaufen
@@ -117,12 +118,10 @@ class TelegramBriefing
         return implode("\n", $lines);
     }
 
-    /** Der heute schon gespeicherte Tagesvorschlag (kein Modellaufruf). */
-    private function suggestion(User $user): ?array
+    /** Vom gespeicherten Tagesvorschlag nur, was die Nachricht nennt. */
+    private function suggestion(array $rec): array
     {
-        $rec = app(\App\Services\Plan\TrainingToday::class)->storedSuggestion($user);
-
-        return $rec ? array_intersect_key($rec, array_flip(['title', 'type', 'distance_km', 'duration_min', 'pace_target', 'description'])) : null;
+        return array_intersect_key($rec, array_flip(['title', 'type', 'distance_km', 'duration_min', 'pace_target', 'description']));
     }
 
     /**

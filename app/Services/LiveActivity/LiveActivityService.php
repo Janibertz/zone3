@@ -7,6 +7,7 @@ use App\Models\LiveActivityDevice;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Models\WellbeingEntry;
+use App\Services\Plan\TrainingToday;
 use App\Services\PaceFormat;
 use App\Services\Push\ApnsClient;
 use App\Services\Widget\WidgetPayload;
@@ -110,20 +111,20 @@ class LiveActivityService
      */
     public function state(User $user, CarbonImmutable $day): ?array
     {
-        $all   = $this->payload->itemsOn($user, $day);
-        // In einer Trainingspause ist heute Ruhetag — wie jeder Ruhetag ohne Activity.
-        if (collect($all)->contains(fn ($i) => ! empty($i['pause']))) {
-            return null;
-        }
-        $items = array_values(array_filter($all, fn ($i) => $i['type'] !== 'rest'));
-        // Ohne Einheit im Kalender: der Tagesvorschlag (ohne Plan oder vor
-        // dem Planstart), sofern er heute schon geschrieben ist. Ein Ruhetag
-        // im Kalender schlägt ihn — den hat der Athlet oder der Coach bewusst
-        // gesetzt (Jan, 14.11.2026: „Ruhetag eingeplant, es wird aber
-        // weiterhin die lockere Einheit angezeigt“).
-        if (! $all && ($suggestion = $this->payload->suggestionFor($user, $day))) {
-            $items = [$suggestion];
-        }
+        // Was heute ansteht, entscheidet dieselbe Stelle wie für Heute,
+        // Widget und Telegram ({@see TrainingToday::decide()}). Pause und
+        // Ruhetag: keine Activity. Ohne Einheit im Kalender der
+        // Tagesvorschlag, sofern er heute schon geschrieben ist — ein
+        // Ruhetag im Kalender schlägt ihn (Jan, 14.11.2026: „Ruhetag
+        // eingeplant, es wird aber weiterhin die lockere Einheit angezeigt“).
+        $kind  = app(TrainingToday::class)->decide($user, $day)['kind'];
+        $items = match ($kind) {
+            TrainingToday::KIND_SESSIONS, TrainingToday::KIND_APPOINTMENT
+                => array_values(array_filter($this->payload->itemsOn($user, $day), fn ($i) => $i['type'] !== 'rest')),
+            TrainingToday::KIND_SUGGESTION
+                => array_values(array_filter([$this->payload->suggestionFor($user, $day)])),
+            default => [],
+        };
         if (! $items) {
             return null;
         }

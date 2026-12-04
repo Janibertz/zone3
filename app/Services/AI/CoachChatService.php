@@ -965,10 +965,11 @@ class CoachChatService
 
     private function noSessionTodayLine(\App\Models\User $user, string $today): string
     {
-        $profile = $user->runnerProfile;
-        $rec = ($profile && (string) $profile->recommendation_date === $today && $profile->today_recommendation)
-            ? json_decode($profile->today_recommendation, true)
-            : null;
+        // Der gespeicherte Tagesvorschlag aus derselben Stelle wie Widget,
+        // Live Activity und Telegram (04.12.2026) — der Coach las ihn vorher
+        // selbst und nannte ihn auch dann, wenn Heute ihn nicht mehr zeigte
+        // („Heute steht nichts an“).
+        $rec = app(\App\Services\Plan\TrainingToday::class)->storedSuggestion($user, \Carbon\CarbonImmutable::parse($today));
 
         $v2 = self::toolsVersion() === 'v2';
         $fixed = \App\Services\Plan\FixedAppointment::unplanned($user, \Carbon\CarbonImmutable::parse($today), \Carbon\CarbonImmutable::parse($today))[0] ?? null;
@@ -978,7 +979,7 @@ class CoachChatService
                 . "  Geht er nicht hin: plan_change mit op cancel und date {$today} sagt den Termin für heute ab. Macht er stattdessen etwas anderes (z. B. Schwimmen), kommt add mit dem Sport ins selben Paket; will er Ruhe, set mit sport rest. Ein Laufclub an einem anderen Tag ist NICHT gemeint.";
         }
 
-        if (! is_array($rec) || ($rec['type'] ?? 'rest') === 'rest') {
+        if (! $rec) {
             return "HEUTIGES TRAINING: Kein Training geplant.";
         }
 

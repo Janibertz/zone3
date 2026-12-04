@@ -30,6 +30,14 @@ class TrainingToday
     public const BEFORE_START = 'before_start';
     public const NO_PLAN      = 'no_plan';
 
+    /** Was heute ansteht ({@see decide()}). */
+    public const KIND_PAUSE       = 'pause';
+    public const KIND_SESSIONS    = 'sessions';
+    public const KIND_REST        = 'rest';
+    public const KIND_APPOINTMENT = 'appointment';
+    public const KIND_SUGGESTION  = 'suggestion';
+    public const KIND_NONE        = 'none';
+
     public function __construct(private TrainingWeek $week) {}
 
     /**
@@ -51,6 +59,60 @@ class TrainingToday
             'reason'      => $profile->training_pause_reason,
             'title'       => 'Trainingspause bis ' . $profile->training_paused_until->format('d.m.') . $why,
             'description' => 'Erhol dich in Ruhe. Danach steigen wir behutsam wieder ein.',
+        ];
+    }
+
+    /**
+     * Was heute ansteht, als eine Entscheidung für alle Ansichten
+     * (04.12.2026, Paket 2 der Plattform-Analyse). Die Reihenfolge stand
+     * vorher je einmal in der Live Activity, im Telegram-Briefing, im
+     * Coach-Kontext und im Widget:
+     *
+     * 1. `pause` — Trainingspause, überall ein Ruhetag.
+     * 2. `sessions` — Einheiten im Kalender (ohne ausgelassene), `lead` steht vorn.
+     * 3. `rest` — im Kalender steht nur ein Ruhetag. Er schlägt den
+     *    Tagesvorschlag: den hat der Athlet oder der Coach bewusst gesetzt.
+     * 4. `appointment` — der feste Termin, den noch kein Plan trägt.
+     * 5. `suggestion` — der heute schon gespeicherte Tagesvorschlag (ohne
+     *    Plan oder vor dem Planstart). Nie ein Modellaufruf.
+     * 6. `none` — nichts. Heute zeigt dann in einem laufenden Plan die
+     *    nächste Einheit mit Datum, Telegram „nichts im Plan“, Widget und
+     *    Live Activity nichts (Jan, 02.12.2026).
+     *
+     * `appointment` steht auch neben `sessions` im Ergebnis (Laufclub-Tag
+     * mit einer eingeplanten Krafteinheit): Widget und Live Activity zeigen
+     * ihn als Eintrag des Tages.
+     *
+     * @return array{
+     *   kind: string, pause: ?array, sessions: Collection<int, TrainingSession>,
+     *   lead: ?TrainingSession, appointment: ?array, suggestion: ?array
+     * }
+     */
+    public function decide(User $user, ?CarbonImmutable $day = null): array
+    {
+        $day       ??= CarbonImmutable::today();
+        $pause       = $this->pause($user, $day);
+        $sessions    = $this->week->sessions($user, $day, $day);
+        $appointment = $this->week->appointments($user, $day, $day)[0] ?? null;
+        $training    = $sessions->contains(fn (TrainingSession $s) => $s->type !== 'rest');
+        $suggestion  = ! $pause && $sessions->isEmpty() && ! $appointment
+            ? $this->storedSuggestion($user, $day)
+            : null;
+
+        return [
+            'kind' => match (true) {
+                (bool) $pause           => self::KIND_PAUSE,
+                $training               => self::KIND_SESSIONS,
+                $sessions->isNotEmpty() => self::KIND_REST,
+                (bool) $appointment     => self::KIND_APPOINTMENT,
+                (bool) $suggestion      => self::KIND_SUGGESTION,
+                default                 => self::KIND_NONE,
+            },
+            'pause'       => $pause,
+            'sessions'    => $sessions,
+            'lead'        => self::leadOf($sessions),
+            'appointment' => $appointment,
+            'suggestion'  => $suggestion,
         ];
     }
 
@@ -166,6 +228,13 @@ class TrainingToday
         $profile = $user->runnerProfile;
         $day   ??= CarbonImmutable::today();
         if (! $profile || substr((string) $profile->recommendation_date, 0, 10) !== $day->toDateString() || empty($profile->today_recommendation)) {
+            return null;
+        }
+        // „Heute steht nichts an“ (letzte Einheit ohne Plan gelöscht,
+        // ausgelassen oder weggeschoben): Heute zeigt dann keinen Vorschlag,
+        // bis der Athlet einen holt — also auch Widget, Live Activity,
+        // Telegram und Coach nicht. Der gespeicherte blieb vorher dort stehen.
+        if ($day->isToday() && $profile->clearedToday()) {
             return null;
         }
         $rec = json_decode($profile->today_recommendation, true);
