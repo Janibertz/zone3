@@ -183,6 +183,28 @@ class TrainingWeekTest extends TestCase
         $this->assertNotContains('2026-11-30', array_column($v['widgetDays'], 'date'));
     }
 
+    public function test_a_week_with_only_a_missed_run_gets_no_empty_sentence(): void
+    {
+        // In der Produktion gleich nach dem Ausrollen gesehen: „Diese Woche
+        // 0 von 0 km.“ (die verpasste Einheit hatte nur eine Dauer) und
+        // „Diese Woche 0 von 16,6 km.“ ohne eine Einheit, die noch kommt.
+        [$user, $plan] = $this->athlete('2026-11-30');
+        $this->unit($user, $plan, '2026-11-30', 'easy_run', 8.0, 'missed');
+
+        $w = $this->week($user);
+        $this->assertSame(8.0, $w['planned_km'], 'die Zahl der Woche bleibt');
+        $v = $this->assertViewsAgree($user, $w);
+        $this->assertStringStartsNotWith('Diese Woche', (string) $v['coach']);
+
+        // Nur eine Dauer geplant, aber gelaufen wurde: kein „von 0 km“.
+        [$other, $otherPlan] = $this->athlete('2026-11-30');
+        $this->unit($other, $otherPlan, '2026-11-30', 'easy_run', null, 'missed');
+        $this->ran($other, '2026-12-01 07:00', 5.0);
+
+        $v = $this->views($other);
+        $this->assertSame('Diese Woche bisher 5 km gelaufen.', $v['coach']);
+    }
+
     public function test_planned_is_the_target_not_what_was_run(): void
     {
         [$user, $plan] = $this->athlete('2026-11-30');

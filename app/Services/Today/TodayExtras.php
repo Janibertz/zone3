@@ -294,6 +294,17 @@ class TodayExtras
         // Mit einer verpassten Einheit „steht“ die Woche nicht — dann nur
         // der Stand, ohne Lob und ohne Versprechen.
         if ($missed > 0) {
+            // Nichts gelaufen und nichts mehr offen: „0 von 16 km“ ist kein
+            // Satz eines Trainers. Ebenso „von 0 km“, wenn die verpasste
+            // Einheit nur eine Dauer hatte (04.12.2026, gleich nach dem
+            // Ausrollen in der Produktion gesehen).
+            if ($done <= 0 && $open === 0) {
+                return null;
+            }
+            if ($planned <= 0) {
+                return $done > 0 ? "Diese Woche bisher {$fmt($done)} km gelaufen." : null;
+            }
+
             $rest = $open === 0 ? '' : ' Noch ' . ($open === 1 ? 'eine Einheit' : "{$open} Einheiten") . '.';
 
             return "Diese Woche {$fmt($done)} von {$fmt($planned)} km.{$rest}";
