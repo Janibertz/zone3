@@ -6,11 +6,12 @@
  * gehen sieben Tage voraus als Workout mit Datum in die ROUVY-Bibliothek,
  * gefahrene ROUVY-Fahrten kommen zurück. Keine Gesundheitswerte. ROUVY
  * erlaubt KI auf seinen Fahrten nur mit ausdrücklicher Einwilligung.
- * Kein Logo, nur der Name.
+ * Mit offiziellem Logo (PartnerLogo).
  */
 import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import AppButton from '@/Components/UI/AppButton.vue';
+import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 
 const props = defineProps({
     connection:     { type: Object, default: null },
@@ -45,9 +46,8 @@ function disconnect() {
 <template>
     <div id="conn-rouvy" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))]">
         <div class="flex min-h-[60px] items-center gap-3 px-4 py-2">
-            <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">R</span>
             <span class="min-w-0 flex-1">
-                <span class="block text-[17px] text-ink">ROUVY</span>
+                <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="rouvy" :height="14" /></span>
                 <span class="block text-[13px] leading-snug" :class="connection?.error ? 'text-danger' : 'text-ink-3'">
                     <template v-if="connection?.error">{{ connection.error }}</template>
                     <template v-else-if="linked">Verbunden · Radeinheiten stehen von selbst in ROUVY</template>

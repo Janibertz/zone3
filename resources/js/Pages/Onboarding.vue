@@ -6,6 +6,7 @@ import TrainingModelFields from '@/Components/Settings/TrainingModelFields.vue';
 import BikeFields from '@/Components/Settings/BikeFields.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
+import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import FormGroup from '@/Components/UI/FormGroup.vue';
 import FormRow from '@/Components/UI/FormRow.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
@@ -928,11 +929,8 @@ const bar = computed(() => {
                 <FormGroup>
                     <template v-if="connections.garminAvailable">
                         <div class="flex min-h-[60px] items-center gap-3 px-4 py-2">
-                            <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas">
-                                <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="6" width="10" height="12" rx="2" /><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l.5-2.5h5L15 6M9 18l.5 2.5h5L15 18" /></svg>
-                            </span>
                             <span class="min-w-0 flex-1">
-                                <span class="block text-[17px]">Garmin Connect</span>
+                                <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="garmin" :height="18" /></span>
                                 <span class="block text-[13px] leading-snug" :class="garminLinked && !garminGranted ? 'text-warn-ink' : 'text-ink-3'">
                                     <template v-if="garminLinked && garminGranted">Verbunden · {{ garminGranted }}</template>
                                     <template v-else-if="garminLinked">Verbunden, aber keine Daten freigegeben</template>
@@ -971,11 +969,8 @@ const bar = computed(() => {
                         <button v-else type="button" class="shrink-0 text-[17px] text-accent active:opacity-60" @click="connectStrava">Verbinden</button>
                     </div>
                     <div v-if="connections.corosAvailable" class="flex min-h-[60px] items-center gap-3 px-4 py-2">
-                        <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas">
-                            <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6" /><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l.5-2.5h5L15 6M9 18l.5 2.5h5L15 18M12 9.5V12l1.5 1.5" /></svg>
-                        </span>
                         <span class="min-w-0 flex-1">
-                            <span class="block text-[17px]">COROS</span>
+                            <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="coros" :height="18" /></span>
                             <span class="block text-[13px] leading-snug text-ink-3">
                                 <template v-if="corosLinked">Verbunden · Workouts auf die Uhr<template v-if="corosReadsData"> · Aktivitäten und Erholung</template></template>
                                 <template v-else>Plan auf die Uhr, auf Wunsch Läufe, Schlaf und HRV</template>

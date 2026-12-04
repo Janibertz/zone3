@@ -4,11 +4,12 @@
  *
  * WHOOP ist reines Lesen: Trainings, Schlaf und Recovery (HRV, Ruhepuls,
  * Blutsauerstoff). Die Verbindung gibt es nur mit Einwilligung. Trennen
- * löscht alles, was von WHOOP kam. Kein Logo, nur der Name.
+ * löscht alles, was von WHOOP kam. Mit offiziellem Logo (PartnerLogo).
  */
 import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import AppButton from '@/Components/UI/AppButton.vue';
+import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 
 const props = defineProps({
     connection:     { type: Object, default: null },
@@ -43,9 +44,8 @@ function disconnect() {
 <template>
     <div id="conn-whoop" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))]">
         <div class="flex min-h-[60px] items-center gap-3 px-4 py-2">
-            <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">W</span>
             <span class="min-w-0 flex-1">
-                <span class="block text-[17px] text-ink">WHOOP</span>
+                <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="whoop" :height="30" /></span>
                 <span class="block text-[13px] leading-snug" :class="connection?.error ? 'text-danger' : 'text-ink-3'">
                     <template v-if="connection?.error">{{ connection.error }} · bitte trennen und neu verbinden</template>
                     <template v-else-if="linked">Verbunden · Schlaf, HRV und Trainings</template>

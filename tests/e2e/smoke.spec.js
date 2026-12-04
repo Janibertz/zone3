@@ -110,7 +110,8 @@ test('Gedächtnis zeigt, was der Coach sich merkt', async ({ page }) => {
 
 test('Geräte & Apps zeigt die Kacheln', async ({ page }) => {
     await page.goto('/mehr/geraete');
-    await expect(visible(page, /Garmin/i)).toBeVisible();
+    // Seit 04.12.2026 steht dort das Logo, kein Schriftzug.
+    await expect(page.getByRole('img', { name: 'Garmin' }).locator('visible=true').first()).toBeVisible();
 });
 
 test('Profil lädt', async ({ page }) => {

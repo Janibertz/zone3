@@ -7,6 +7,7 @@ import { Head, useForm, usePage, Link, router } from '@inertiajs/vue3';
 import InputError from '@/Components/InputError.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
+import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import TrainingModelFields from '@/Components/Settings/TrainingModelFields.vue';
 import BikeFields from '@/Components/Settings/BikeFields.vue';
@@ -1197,11 +1198,8 @@ const inputClass = 'z-input';
                         <FormGroup title="Dienste">
                             <!-- Garmin (Anker für die Kacheln auf der Mehr-Seite) -->
                             <div id="conn-garmin" class="flex min-h-[60px] scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] items-center gap-3 px-4 py-2">
-                                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas">
-                                    <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="6" width="10" height="12" rx="2" /><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l.5-2.5h5L15 6M9 18l.5 2.5h5L15 18" /></svg>
-                                </span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[17px] text-ink">Garmin Connect</span>
+                                    <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="garmin" :height="18" /></span>
                                     <span class="block text-[13px] leading-snug"
                                         :class="garminOfficialConnection && !garminGranted ? 'text-warn-ink' : 'text-ink-3'">
                                         <template v-if="!props.garminOfficial.available">Auf diesem Server nicht eingerichtet</template>
@@ -1246,9 +1244,8 @@ const inputClass = 'z-input';
                             <!-- COROS (MCP): Workouts auf die Uhr, mit Einwilligung Erholungswerte. -->
                             <template v-if="props.coros.available">
                                 <div id="conn-coros" class="flex min-h-[60px] scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] items-center gap-3 px-4 py-2">
-                                    <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">C</span>
                                     <span class="min-w-0 flex-1">
-                                        <span class="block text-[17px] text-ink">COROS</span>
+                                        <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="coros" :height="18" /></span>
                                         <span class="block text-[13px] leading-snug" :class="corosConnection?.refresh_error ? 'text-danger' : 'text-ink-3'">
                                             <template v-if="corosConnection?.refresh_error">COROS nimmt die Verbindung nicht mehr an</template>
                                             <template v-else-if="corosConnection">Verbunden · Workouts auf die Uhr<template v-if="corosReadsData"> · Aktivitäten und Erholung</template></template>

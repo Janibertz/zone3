@@ -2,8 +2,9 @@
 /**
  * Geräte & Apps als Kacheln (Jan, 10.11.2026, nach einem Mockup im Stil
  * einer anderen Lauf-App). Eine Kachel je Anbieter mit einer eigenen
- * Uhr-Zeichnung und dem Namen als Schrift — bewusst keine Hersteller-Logos
- * oder Produktfotos (Markenrechte; bei Apple ohnehin nur der Name).
+ * Uhr-Zeichnung. Seit 04.12.2026 (Jan) steht dort das offizielle Logo statt
+ * des Namens (`PartnerLogo`); Apple Watch, Strava und FIT-Datei bleiben Schrift.
+ * Keine Produktfotos — die Zeichnungen bleiben (Jan: „finde ich super“).
  *
  * Apple Watch und Apple Health sind EINE Kachel: das eine legt den Plan auf
  * die Uhr (WorkoutKit), das andere liest Werte und Läufe. Zwei Kacheln für
@@ -14,6 +15,7 @@
  */
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 
 const props = defineProps({
     garmin:      { type: Boolean, default: false },
@@ -31,13 +33,13 @@ const props = defineProps({
 const connections = (anchor) => route('profile.edit', { section: 'connections' }) + '#' + anchor;
 
 const tiles = computed(() => [
-    { key: 'garmin', name: 'GARMIN', track: 'tracking-[0.08em]', art: 'round', on: props.garmin, href: connections('conn-garmin') },
-    ...(props.coros !== null ? [{ key: 'coros', name: 'COROS', track: 'tracking-[0.12em]', art: 'crown', on: props.coros, href: connections('conn-coros') }] : []),
-    ...(props.suunto !== null ? [{ key: 'suunto', name: 'SUUNTO', track: 'tracking-[0.14em]', art: 'round', on: props.suunto, href: connections('conn-suunto') }] : []),
-    ...(props.polar !== null ? [{ key: 'polar', name: 'POLAR', track: 'tracking-[0.14em]', art: 'band', on: props.polar, href: connections('conn-polar') }] : []),
-    ...(props.whoop !== null ? [{ key: 'whoop', name: 'WHOOP', track: 'tracking-[0.1em]', art: 'strap', on: props.whoop, href: connections('conn-whoop') }] : []),
-    ...(props.intervals !== null ? [{ key: 'intervals', name: 'intervals.icu', track: '', art: 'screen', on: props.intervals, detail: 'Zwift · ROUVY · MyWhoosh', href: connections('conn-intervals') }] : []),
-    ...(props.rouvy !== null ? [{ key: 'rouvy', name: 'ROUVY', track: 'tracking-[0.1em]', art: 'screen', on: props.rouvy, detail: 'Indoor-Rad', href: connections('conn-rouvy') }] : []),
+    { key: 'garmin', logo: 22, name: 'GARMIN', track: 'tracking-[0.08em]', art: 'round', on: props.garmin, href: connections('conn-garmin') },
+    ...(props.coros !== null ? [{ key: 'coros', logo: 22, name: 'COROS', track: 'tracking-[0.12em]', art: 'crown', on: props.coros, href: connections('conn-coros') }] : []),
+    ...(props.suunto !== null ? [{ key: 'suunto', logo: 22, name: 'SUUNTO', track: 'tracking-[0.14em]', art: 'round', on: props.suunto, href: connections('conn-suunto') }] : []),
+    ...(props.polar !== null ? [{ key: 'polar', logo: 20, name: 'POLAR', track: 'tracking-[0.14em]', art: 'band', on: props.polar, href: connections('conn-polar') }] : []),
+    ...(props.whoop !== null ? [{ key: 'whoop', logo: 40, name: 'WHOOP', track: 'tracking-[0.1em]', art: 'strap', on: props.whoop, href: connections('conn-whoop') }] : []),
+    ...(props.intervals !== null ? [{ key: 'intervals', logo: 22, name: 'intervals.icu', track: '', art: 'screen', on: props.intervals, detail: 'Zwift · ROUVY · MyWhoosh', href: connections('conn-intervals') }] : []),
+    ...(props.rouvy !== null ? [{ key: 'rouvy', logo: 18, name: 'ROUVY', track: 'tracking-[0.1em]', art: 'screen', on: props.rouvy, detail: 'Indoor-Rad', href: connections('conn-rouvy') }] : []),
     ...(props.apple !== null ? [{ key: 'apple', name: 'Apple Watch', track: '', art: 'square', on: props.apple, detail: props.appleDetail, href: connections('conn-apple') }] : []),
     ...(props.strava !== null ? [{ key: 'strava', name: 'STRAVA', track: 'tracking-[0.1em]', art: 'phone', on: props.strava, href: connections('conn-strava') }] : []),
     { key: 'file', name: 'FIT-Datei', track: '', art: 'file', on: null, detail: 'Zwift & Co. hochladen', href: route('activities.index') },
@@ -139,7 +141,11 @@ const tiles = computed(() => [
                 <path d="M46 88V56M34 68l12-12 12 12" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="text-accent" />
             </svg>
 
-            <span class="text-[18px] font-extrabold text-ink" :class="t.track">{{ t.name }}</span>
+            <span v-if="t.logo" class="flex h-10 items-center justify-center gap-1.5">
+                <PartnerLogo :brand="t.key" :height="t.logo" :alt="t.key === 'intervals' ? '' : null" />
+                <span v-if="t.key === 'intervals'" class="text-[17px] font-bold text-ink">{{ t.name }}</span>
+            </span>
+            <span v-else class="flex h-10 items-center text-[18px] font-extrabold text-ink" :class="t.track">{{ t.name }}</span>
             <span v-if="t.on === true" class="inline-flex items-center gap-1.5 text-[13px] font-semibold text-success-ink">
                 <span class="h-[7px] w-[7px] rounded-full bg-success" />{{ t.detail || 'Verbunden' }}
             </span>

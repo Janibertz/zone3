@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import { Link, Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
+import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
@@ -787,45 +788,40 @@ const routeSegments = computed(() => {
                             </a>
                             <!-- COROS verlangt die Herkunftsangabe samt Uhr. Einen Link in die COROS-App gibt es nicht. -->
                             <div v-if="activity.coros_label_id" class="flex min-h-[44px] items-center gap-3 px-4 py-3">
-                                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">C</span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[17px] text-ink">Daten von COROS</span>
+                                    <span class="flex min-h-[24px] items-center gap-2 text-[17px] text-ink">Daten von <PartnerLogo brand="coros" :height="15" /></span>
                                     <span v-if="activity.device_name" class="block text-[13px] text-ink-3">Aufgezeichnet mit {{ activity.device_name }}</span>
                                 </span>
                             </div>
                             <!-- Polar verlangt die Herkunftsangabe, auch für Abgeleitetes (Vertrag §3.1.5). -->
                             <div v-if="activity.from_polar" class="flex min-h-[44px] items-center gap-3 px-4 py-3">
-                                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">P</span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[17px] text-ink">Daten von Polar</span>
+                                    <span class="flex min-h-[24px] items-center gap-2 text-[17px] text-ink">Daten von <PartnerLogo brand="polar" :height="13" /></span>
                                     <span v-if="activity.device_name" class="block text-[13px] text-ink-3">Aufgezeichnet mit {{ activity.device_name }}</span>
                                 </span>
                             </div>
                             <a v-if="activity.intervals_activity_id" :href="`https://intervals.icu/activities/${activity.intervals_activity_id}`" target="_blank" rel="noopener noreferrer"
                                 class="flex min-h-[44px] items-center gap-3 px-4 py-3 transition-colors active:bg-surface-2">
-                                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">i</span>
+                                <PartnerLogo brand="intervals" :height="30" alt="" />
                                 <span class="min-w-0 flex-1">
                                     <span class="block text-[17px] text-ink">Auf intervals.icu ansehen</span>
                                     <span v-if="activity.device_name" class="block text-[13px] text-ink-3">Aufgezeichnet mit {{ activity.device_name }}</span>
                                 </span>
                             </a>
                             <div v-if="activity.from_whoop" class="flex min-h-[44px] items-center gap-3 px-4 py-3">
-                                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">W</span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[17px] text-ink">Daten von WHOOP</span>
+                                    <span class="flex min-h-[24px] items-center gap-2 text-[17px] text-ink">Daten von <PartnerLogo brand="whoop" :height="26" /></span>
                                 </span>
                             </div>
                             <div v-if="activity.from_suunto" class="flex min-h-[44px] items-center gap-3 px-4 py-3">
-                                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">S</span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[17px] text-ink">Daten von Suunto</span>
+                                    <span class="flex min-h-[24px] items-center gap-2 text-[17px] text-ink">Daten von <PartnerLogo brand="suunto" :height="14" /></span>
                                     <span v-if="activity.device_name" class="block text-[13px] text-ink-3">Aufgezeichnet mit {{ activity.device_name }}</span>
                                 </span>
                             </div>
                             <div v-if="activity.from_rouvy" class="flex min-h-[44px] items-center gap-3 px-4 py-3">
-                                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-ink text-canvas text-[13px] font-bold" aria-hidden="true">R</span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[17px] text-ink">Daten von ROUVY</span>
+                                    <span class="flex min-h-[24px] items-center gap-2 text-[17px] text-ink">Daten von <PartnerLogo brand="rouvy" :height="11" /></span>
                                 </span>
                             </div>
                         </div>

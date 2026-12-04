@@ -5,6 +5,7 @@ import GaugeTile from '@/Components/UI/GaugeTile.vue';
 import Wordmark from '@/Components/Brand/Wordmark.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
 import AppStoreBadge from '@/Components/Brand/AppStoreBadge.vue';
+import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import { APP_STORE_URL } from '@/appstore';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import { DONATE_URL } from '@/donate';
@@ -56,20 +57,15 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll));
  * Werbung mit Strava-Bezug ohne schriftliche Zustimmung, und Strava-Daten
  * dürfen nicht in KI. Angesprochen werden Garmin- und COROS-Läufer.
  *
- * COROS steht nur als Name, ohne Logo (keine Markenrichtlinie von COROS
- * für Drittanbieter gefunden). Seit 06.11.2026 liest Zone3 auch von COROS
- * Läufe, Schlaf und HRV.
- *
- * Apple Watch und Apple Health (seit 09.11.2026, Jan): über die iOS-App,
- * ebenfalls nur als Name — Apples Richtlinien erlauben Produktnamen im
- * Fließtext, keine Apple-Logos.
- *
- * Polar (seit 13.11.2026): Name als Schrift, ohne Logo — Polar erlaubt
- * Logo und Werbung mit Polar nur mit schriftlicher Zustimmung, den Hinweis
- * auf Kompatibilität schon.
+ * Logos (seit 04.12.2026, Jan: „bei allen, damit es einheitlich ist“):
+ * Garmin, COROS, Suunto, Zwift, ROUVY, MyWhoosh und intervals.icu mit ihrem
+ * offiziellen Logo (`PartnerLogo`). Apple nur mit dem Abzeichen „Works with
+ * Apple Health“, die Apple Watch bleibt Schrift. Polar bleibt Schrift, bis
+ * Polar schriftlich zustimmt (Logo und Werbung nur mit Zustimmung, §7.3).
+ * WHOOP steht hier gar nicht (API Terms 5.2), Strava ebenfalls nicht.
  *
  * „Funktioniert mit“ (13.11.2026, Jan nach dem Vorbild einer anderen
- * Trainings-App): die Dienste rund um ein Handy, nur als Namen, und nur, was
+ * Trainings-App): die Dienste rund um ein Handy, nur was
  * Zone3 wirklich anbindet.
  *
  * Mehr Emotion (09.11.2026, Jan): Fotos im Aufmacher und bei „Mitmachen“,
@@ -117,22 +113,22 @@ const woche = [
 // „Funktioniert mit“: links die Uhren, rechts Apps und Wege.
 const dienste = {
     links: [
-        { name: 'GARMIN',      track: 'tracking-[0.08em]', was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' },
-        { name: 'COROS',       track: 'tracking-[0.12em]', was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' },
-        ...(props.suunto ? [{ name: 'SUUNTO', track: 'tracking-[0.14em]', was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' }] : []),
+        { name: 'GARMIN',      logos: [['garmin', 22]], was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' },
+        { name: 'COROS',       logos: [['coros', 22]], was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' },
+        ...(props.suunto ? [{ name: 'SUUNTO', logos: [['suunto', 20]], was: 'Läufe, Schlaf, HRV · Plan auf die Uhr' }] : []),
         { name: 'POLAR',       track: 'tracking-[0.14em]', was: 'Läufe, Schlaf, HRV' },
         { name: 'Apple Watch', track: '',                  was: 'Plan auf die Uhr' },
-        { name: 'Apple Health', track: '',                  was: 'Läufe, Schlaf, HRV · iOS-App' },
+        { name: 'Apple Health', logos: [['apple-health', 30]], was: 'Läufe, Schlaf, HRV · iOS-App' },
     ],
     rechts: [
-        { name: 'intervals.icu', track: '',                 was: 'Workouts nach Zwift, ROUVY, MyWhoosh' },
-        { name: 'ZWIFT',        track: 'tracking-[0.1em]',  was: 'Radeinheiten automatisch, Fahrten zurück' },
+        { name: 'intervals.icu', logos: [['intervals', 22]], label: true, was: 'Workouts nach Zwift, ROUVY, MyWhoosh' },
+        { name: 'ZWIFT',        logos: [['zwift', 20]], was: 'Radeinheiten automatisch, Fahrten zurück' },
         ...(props.rouvyDirect
             ? [
-                { name: 'ROUVY',    track: 'tracking-[0.1em]',  was: 'Radeinheiten automatisch, Fahrten zurück' },
-                { name: 'MyWhoosh', track: '',                  was: 'Über intervals.icu' },
+                { name: 'ROUVY',    logos: [['rouvy', 16]], was: 'Radeinheiten automatisch, Fahrten zurück' },
+                { name: 'MyWhoosh', logos: [['mywhoosh', 32]], was: 'Über intervals.icu' },
             ]
-            : [{ name: 'ROUVY · MyWhoosh', track: '', was: 'Über intervals.icu' }]),
+            : [{ name: 'ROUVY · MyWhoosh', logos: [['rouvy', 14], ['mywhoosh', 28]], was: 'Über intervals.icu' }]),
         { name: 'FIT-Datei',    track: '',                  was: 'Jede Uhr, auch alte Läufe' },
         { name: 'Telegram',     track: '',                  was: 'Der Coach im Messenger' },
     ],
@@ -409,7 +405,11 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                     <ul class="order-2 grid grid-cols-2 gap-2 sm:gap-3 lg:order-1 lg:grid-cols-1">
                         <li v-for="d in dienste.links" :key="d.name" class="relative flex items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 lg:ml-auto lg:w-[300px] lg:rounded-full lg:pl-5 lg:pr-3">
                             <span class="min-w-0">
-                                <span class="block text-[15px] font-extrabold leading-tight sm:text-[17px]" :class="d.track">{{ d.name }}</span>
+                                <span v-if="d.logos" class="flex min-h-[32px] items-center gap-2">
+                                    <PartnerLogo v-for="[b, h] in d.logos" :key="b" :brand="b" :height="h" :alt="d.label ? '' : null" />
+                                    <span v-if="d.label" class="text-[15px] font-extrabold leading-tight sm:text-[17px]">{{ d.name }}</span>
+                                </span>
+                                <span v-else class="flex min-h-[32px] items-center text-[15px] font-extrabold leading-tight sm:text-[17px]" :class="d.track">{{ d.name }}</span>
                                 <span class="block text-[12px] leading-snug text-ink-3 lg:truncate">{{ d.was }}</span>
                             </span>
                             <span class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white lg:flex" aria-hidden="true">
@@ -436,7 +436,11 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                             </span>
                             <span class="min-w-0">
-                                <span class="block text-[15px] font-extrabold leading-tight sm:text-[17px]" :class="d.track">{{ d.name }}</span>
+                                <span v-if="d.logos" class="flex min-h-[32px] items-center gap-2">
+                                    <PartnerLogo v-for="[b, h] in d.logos" :key="b" :brand="b" :height="h" :alt="d.label ? '' : null" />
+                                    <span v-if="d.label" class="text-[15px] font-extrabold leading-tight sm:text-[17px]">{{ d.name }}</span>
+                                </span>
+                                <span v-else class="flex min-h-[32px] items-center text-[15px] font-extrabold leading-tight sm:text-[17px]" :class="d.track">{{ d.name }}</span>
                                 <span class="block text-[12px] leading-snug text-ink-3 lg:truncate">{{ d.was }}</span>
                             </span>
                             <span class="absolute right-full top-1/2 hidden h-px w-10 border-t border-dashed border-ink-3/60 lg:block" aria-hidden="true" />
@@ -445,7 +449,7 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                 </div>
 
                 <p class="mt-10 text-center text-[13px] text-ink-3">
-                    Alle Namen gehören ihren Herstellern. Zone3 ist mit ihnen kompatibel, aber nicht verbunden.
+                    Alle Namen und Logos gehören ihren Herstellern. Zone3 ist mit ihnen kompatibel, aber nicht verbunden.
                 </p>
             </div>
         </section>
