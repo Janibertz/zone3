@@ -606,6 +606,17 @@ Jan: Garmin zeigte Trainingsbereitschaft 1 und empfahl Ruhetag, Zone3 schlug ein
 
 **The weekly overview is derived from the days**, not from `planWeek`'s return — that runs before the budget drops slots, so the overview used to name sessions the day list no longer had.
 
+### Die Zielprüfung auf Heute fragt dieselbe Leiter (seit 04.12.2026)
+
+Gemeldet aus der Design-Prüfung (Jan: „Go“): Ziel 1:45, Form für 1:42:58, und der gefüllte Knopf der Karte hieß „Ziel 1:50“ — ein langsameres Ziel, obwohl das Tempo passt. `GoalCheckService` maß die Ausdauer nur am Stand von heute (Wochenumfang und längster Lauf unter 70 % → langsamer vorschlagen) und wusste nichts davon, dass der Plan sie aufbaut. Jetzt:
+
+- **Die Ausdauer misst gegen den Plan.** Ist der Umfang heute dünn, fragt die Prüfung `PlanContextBuilder::longRunLadder()` — dieselbe Leiter mit denselben Eingaben wie der Planbau (Umfang mit Interview-Korrektur, Pace des langen Laufs, längster Tag, ab Planstart). Vier Zustände (`base()`): `solid` (trägt heute), `building` (Leiter erreicht ihr Ziel rechtzeitig), `day` (der längste Trainingstag ist zu kurz: `ideal_peak_km` unter `free_peak_km`), `weeks` (die Wochen reichen nicht). Eine eigene Rechnung daneben wäre die zweite Wahrheit.
+- **Urteile:** `too_ambitious` (Form mehr als 8 s/km langsamer als das Ziel), `pace_ok_base_thin` (Tempo passt, Ausdauer `day`/`weeks`), `too_conservative`, neu `base_building` (Tempo passt, der Plan baut auf): grün „Ziel passt“, **einmal je Ziel** (nie mehr nach einer Bestätigung), **kein Push**.
+- **Der gefüllte Knopf schlägt nie ein langsameres Ziel vor, wenn die Form das Ziel trägt.** Bei `pace_ok_base_thin` heißt er „1:45 behalten“, das Anpassen steht daneben. Der Server liefert die Karte fertig: `status` (Ton, Label), `headline`, `rows` (Tempo, Umfang mit Ton), `primary`/`secondary`/`link` (`action` = `edit` oder `confirm`). `Dashboard.vue` zeichnet nur.
+- **Der Vorschlag rechnet mit der Ausdauer am Renntag** (langer Lauf der Leiter gegen `free_peak_km`), nicht mit der von heute: Jan bekam nach der OP-Pause bei einer Form für 1:34:54 „Ziel 1:40“ vorgeschlagen. Eine Prognose, wie viel schneller jemand bis zum Rennen wird, gibt es **nicht** — der Vorschlag ist die heutige Form (auf fünf Minuten gerundet) plus Aufschlag für fehlende Ausdauer.
+- **Nicht am ersten Tag:** ein Ziel wird erst sieben Tage nach dem Anlegen geprüft (`events.created_at`) und erst ab drei Läufen in den sechs Wochen des Umfangs.
+- Die Zahlen im Text sind die der Leiter („der lange Lauf wächst auf 20 km“), nie geschätzte. Tests: `GoalCheckTest` (feste Gegenwart, weil die Leiter an Wochengrenzen hängt).
+
 ### Rest days are binding
 
 Free days used to be written into the prompt as `type="rest" ODER lockere Einheit` — the model decided, differently on every run. `WeeklyPatternService::assignFreeDays()` decides now: the day after a hard session is rest, every week has at least one, everything else becomes an easy run. The validator enforces it. A test asserts that building the skeleton twice yields the same thing.

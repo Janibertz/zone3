@@ -57,6 +57,47 @@ class PlanContextBuilder
         return $minutes > 0 ? $minutes : null;
     }
 
+    /** Die Leiter der langen Läufe aus den Eingaben, die der Plan benutzt. */
+    private function ladder(Event $event, array $volume, ?array $paces, ?array $availability, CarbonImmutable $from): ?array
+    {
+        return $this->longRuns->forEvent(
+            $event,
+            $volume,
+            $paces['long_sec'] ?? null,
+            $this->longestDayBudget($availability),
+            $from,
+        );
+    }
+
+    /**
+     * Dieselbe Leiter für alle, die wissen müssen, wohin der Plan bis zum
+     * Rennen kommt, ohne ein Gerüst zu bauen — die Zielprüfung fragt hier.
+     *
+     * Die Eingaben sind genau die von {@see build()}: Umfang mit der Korrektur
+     * aus dem Interview, Pace des langen Laufs aus dem VDOT, längster Tag der
+     * Woche, gerechnet ab dem ersten Plantag. Eine zweite Rechnung daneben
+     * wäre wieder eine zweite Wahrheit über dasselbe Rennen. Liest nur:
+     * eine vorgezogene Entlastung ({@see pullRecoveryForward()}) setzt nur
+     * der Planbau.
+     *
+     * @return array{peak_km: float, ideal_peak_km: float, free_peak_km: float, reachable: bool, day_budget_min: int|null}|null
+     */
+    public function longRunLadder(User $user, Event $event, ?CarbonImmutable $today = null): ?array
+    {
+        $today        = $today ?? CarbonImmutable::today();
+        $availability = $user->runnerProfile?->weekly_availability;
+        $vdot         = $user->runnerProfile?->vdotInfo();
+        $paces        = $this->paces->forEvent($event, $vdot['value'] ?? null, $vdot['label'] ?? null);
+        $volume       = $this->applyInterviewToVolume(
+            $this->volume->forUser($user->id, $today),
+            $this->interviews->forPlan($user),
+        );
+
+        $ladder = $this->ladder($event, $volume, $paces, $availability, $event->planStartsOn());
+
+        return $ladder ? $ladder + ['day_budget_min' => $this->longestDayBudget($availability)] : null;
+    }
+
     public function build(User $user, Event $event, array $availabilityOverrides = []): PlanContext
     {
         // Vor dem Planstart steht nichts im Plan. Was gelaufen WURDE (Umfang,
@@ -114,13 +155,7 @@ class PlanContextBuilder
         // Die langen Läufe stehen vor dem Wochengerüst fest — sie sind der
         // Grund, warum der Plan überhaupt so aussieht, wie er aussieht, und
         // nicht das Ergebnis dessen, was am Sonntag noch übrig ist.
-        $longRuns = $this->longRuns->forEvent(
-            $event,
-            $volume,
-            $paces['long_sec'] ?? null,
-            $this->longestDayBudget($availability),
-            $windowFrom,
-        );
+        $longRuns = $this->ladder($event, $volume, $paces, $availability, $windowFrom);
 
         $context = new PlanContext(
             event:                 $event,

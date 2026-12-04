@@ -95,7 +95,7 @@ class LongRunPlanService
      *
      * @return array{
      *     weeks: array<string, array{km: float, min: int, kind: string, mp_km: float}>,
-     *     peak_km: float, ideal_peak_km: float, verdict: string, reachable: bool
+     *     peak_km: float, ideal_peak_km: float, free_peak_km: float, verdict: string, reachable: bool
      * }|null
      */
     public function forEvent(
@@ -183,6 +183,10 @@ class LongRunPlanService
             'weeks'         => $plan,
             'peak_km'       => $peak,
             'ideal_peak_km' => $idealPeak,
+            // Wohin die Leiter wollte, wenn kein Tag der Woche zu kurz wäre.
+            // Liegt `ideal_peak_km` darunter, fehlt die Zeit an einem Tag,
+            // nicht die Wochen.
+            'free_peak_km'  => round(min($spec['km'], $spec['max_min'] * 60 / $longSec), 1),
             'reachable'     => $peak >= $idealPeak - 0.5,
             'verdict'       => $this->verdict($event, $current, $peak, $idealPeak, $spec, $minutesCap, count($weeks['build'])),
         ];

@@ -29,6 +29,15 @@ use Carbon\CarbonImmutable;
  * das, was die Distanz verlangt. Erst wenn beide Beine dasselbe sagen, ist
  * die Aussage belastbar. Sagen sie Verschiedenes, benennt die Frage genau
  * das — statt einer Empfehlung, die eine Hälfte verschweigt.
+ *
+ * **Die Ausdauer misst gegen den Plan, nicht nur gegen heute** (seit
+ * 04.12.2026). Vorher hieß „Umfang heute unter 70 %" immer: langsameres
+ * Ziel vorschlagen. Ein Testkonto mit Ziel 1:45 und einer Form für 1:42:58
+ * bekam so den blauen Knopf „Ziel 1:50" — ein langsameres Ziel, obwohl die
+ * Form das Ziel schon trägt und der Plan dafür da ist, die Ausdauer
+ * aufzubauen. Jetzt fragt die Prüfung die Leiter der langen Läufe, wie der
+ * Plan sie baut ({@see PlanContextBuilder::longRunLadder()}): kommt sie
+ * rechtzeitig an, ist der dünne Umfang ein Weg und kein Urteil.
  */
 class GoalCheckService
 {
@@ -66,15 +75,31 @@ class GoalCheckService
     /** So kurz vor dem Rennen ist die Zielzeit Renntaktik, keine Planungsfrage. */
     private const QUIET_DAYS_BEFORE_RACE = 14;
 
+    /**
+     * Ein Ziel wird erst nach einer Woche geprüft, und erst mit drei Läufen.
+     *
+     * Wer sich gerade angemeldet und ein Ziel eingetragen hat, bekam am
+     * ersten Tag „Passt deine Zielzeit noch?" — aus einem oder zwei Läufen.
+     * Das Urteil war geraten, und es war das Erste, was ein neuer Athlet von
+     * seinem Coach hörte.
+     */
+    private const QUIET_DAYS_AFTER_GOAL = 7;
+    private const MIN_RUNS = 3;
+
     public function __construct(
         private readonly RacePredictionService $prediction,
         private readonly WeeklyVolumeService $volume,
+        private readonly PlanContextBuilder $plans,
     ) {}
 
     /**
      * @return array{
-     *     kind: string, headline: string, detail: string,
-     *     target: string, predicted: string, suggested: string|null,
+     *     kind: string, status: array{tone: string, label: string},
+     *     headline: string, rows: list<array{label: string, tone: string, text: string}>,
+     *     primary: array{action: string, label: string},
+     *     secondary: array{action: string, label: string}|null,
+     *     link: array{action: string, label: string}|null,
+     *     detail: string, target: string, predicted: string, suggested: string|null,
      *     suggested_hours: int|null, suggested_minutes: int|null,
      *     weekly_km: float, longest_km: float, needs_weekly: float, needs_long: float
      * }|null  null, wenn es nichts zu fragen gibt
@@ -102,6 +127,11 @@ class GoalCheckService
             return null;
         }
 
+        // Ein frisch eingetragenes Ziel bekommt eine Woche Ruhe.
+        if ($event->created_at && $event->created_at->gt($today->subDays(self::QUIET_DAYS_AFTER_GOAL)->endOfDay())) {
+            return null;
+        }
+
         $predicted = $this->prediction->forVdot($vdot, $event->race_distance);
         if (! $predicted) {
             return null;
@@ -116,6 +146,13 @@ class GoalCheckService
 
         $volume    = $this->volume->forUser($user->id, $today);
         $longestKm = $volume['longest_run'] ?? 0.0;
+
+        // Ohne Laufdaten ist jede Aussage geraten, und aus ein, zwei Läufen
+        // auch.
+        $runs = array_sum(array_column($volume['weeks'] ?? [], 'runs'));
+        if (! ($volume['has_data'] ?? false) || $runs < self::MIN_RUNS) {
+            return null;
+        }
 
         // Der Median, nicht der Mittelwert.
         //
@@ -137,18 +174,42 @@ class GoalCheckService
             $spec['long']   > 0 ? $longestKm / $spec['long']  : 1.0,
         );
 
-        $verdict = $this->verdict($deltaSec, $endurance, $volume['has_data'] ?? false);
+        // Wohin der Plan die langen Läufe bis zum Rennen bringt. Gefragt wird
+        // nur, wenn der Umfang heute dünn ist — sonst trägt er schon.
+        $thin   = $endurance < self::THIN_BASE;
+        $ladder = $thin ? $this->plans->longRunLadder($user, $event, $today) : null;
+        $base   = $this->base($thin, $ladder);
+
+        $verdict = $this->verdict($deltaSec, $endurance, $base, $event);
         if ($verdict === null) {
             return null;
         }
 
-        $suggestedSec = $this->suggest($verdict, $predicted['total_sec'], $targetSec, $endurance, $spec);
+        // Für den Vorschlag zählt, wo die Ausdauer am Renntag steht: mit
+        // Leiter der lange Lauf, den sie erreicht, gegen den, den sie ohne
+        // Engpass anpeilt — sonst der Stand von heute.
+        $atRace = $ladder
+            ? min(1.0, $ladder['peak_km'] / max(1.0, $ladder['free_peak_km']))
+            : $endurance;
+
+        $suggestedSec = $this->suggest($verdict, $predicted['total_sec'], $targetSec, $atRace, $spec);
+
+        $target = $this->clock($targetSec);
+        $weeks  = max(1, (int) ceil($daysLeft / 7));
+        $rows   = [
+            $this->paceRow($verdict, $deltaSec, $predicted['time'], $weeks),
+            $this->volumeRow($base, $weeklyKm, $longestKm, $spec, $ladder),
+        ];
 
         return [
             'kind'      => $verdict,
-            'headline'  => $this->headline($verdict, $event),
-            'detail'    => $this->detail($verdict, $deltaSec, $weeklyKm, $longestKm, $spec, $predicted, $daysLeft),
-            'target'    => $this->clock($targetSec),
+            'status'    => $this->status($verdict),
+            'headline'  => $this->headline($verdict, $target, $deltaSec, $predicted['total_sec'] - $targetSec),
+            'rows'      => $rows,
+            ...$this->actions($verdict, $target, $deltaSec, $suggestedSec ? $this->clock($suggestedSec) : null),
+            // Die Begründung in einem Stück, für alles, was keine Zeilen zeigt.
+            'detail'    => implode(' ', array_map(fn (array $r) => "{$r['label']}: {$r['text']}", $rows)),
+            'target'    => $target,
             'target_full' => $this->clockFull($targetSec),
             'predicted' => $predicted['time'],
             'suggested' => $suggestedSec ? $this->clock($suggestedSec) : null,
@@ -164,22 +225,59 @@ class GoalCheckService
     }
 
     /**
+     * Wie es um die Ausdauer steht:
+     *
+     * - `solid`    der Umfang trägt die Strecke schon heute
+     * - `building` heute dünn, aber der Plan bringt den langen Lauf rechtzeitig
+     *              auf die Länge, die die Distanz verlangt
+     * - `day`      der längste Trainingstag der Woche ist zu kurz dafür — das
+     *              lässt sich nicht wegtrainieren, nur umräumen
+     * - `weeks`    die Wochen bis zum Rennen reichen nicht
+     *
+     * Ob die Leiter trägt, sagt sie selbst (`reachable`) — dasselbe Urteil
+     * steht im Plan-Prompt ({@see TrainingPaceService}). Eine Leiter, die
+     * ihr Ziel nur erreicht, weil der Sonntag 85 Minuten hat, trägt keinen
+     * Halbmarathon: dann liegt ihr Ziel unter dem, das sie ohne den kurzen
+     * Tag hätte (`free_peak_km`).
+     */
+    private function base(bool $thin, ?array $ladder): string
+    {
+        if (! $thin) {
+            return 'solid';
+        }
+
+        // Ohne Leiter (keine Aufbauwoche mehr) bleibt nur der Stand von heute.
+        if (! $ladder) {
+            return 'weeks';
+        }
+
+        if ($ladder['ideal_peak_km'] < $ladder['free_peak_km'] - 0.5) {
+            return 'day';
+        }
+
+        return $ladder['reachable'] ? 'building' : 'weeks';
+    }
+
+    /**
      * Welche Art von Frage sich stellt — oder keine.
      *
      * Die interessanteste ist `pace_ok_base_thin`: Tempo und Ausdauer sagen
      * Verschiedenes. Genau dort ist eine einzelne Zahl als Antwort falsch.
+     * `base_building` ist ihr gutes Ende: das Tempo passt, und der Plan baut
+     * die Ausdauer rechtzeitig auf. Das ist keine Frage, sondern eine
+     * Auskunft — sie kommt einmal je Ziel, bis sie bestätigt ist.
      */
-    private function verdict(int $deltaSec, float $endurance, bool $hasVolumeData): ?string
+    private function verdict(int $deltaSec, float $endurance, string $base, Event $event): ?string
     {
-        if (! $hasVolumeData) {
-            return null; // Ohne Laufdaten ist jede Aussage geraten.
-        }
-
         if ($deltaSec > self::ASK_FASTER_SEC) {
             return 'too_ambitious';
         }
 
-        if ($endurance < self::THIN_BASE) {
+        if ($base === 'building') {
+            return $event->goal_confirmed_at === null ? 'base_building' : null;
+        }
+
+        if ($base !== 'solid') {
             return 'pace_ok_base_thin';
         }
 
@@ -194,9 +292,19 @@ class GoalCheckService
      * Ein Vorschlag, keine Wahrheit. Bei zu ehrgeizigen Zielen bekommt die
      * Prognose einen Aufschlag für den fehlenden Unterbau — beim Marathon
      * mehr als beim 5000er, weil dort der Umfang über das Rennen entscheidet.
+     *
+     * Der Unterbau ist der am Renntag, nicht der von heute: Jan stand nach
+     * einer OP-Pause bei einer Form für 1:34:54 und bekam 1:40
+     * vorgeschlagen, fünf Minuten langsamer als er heute laufen könnte —
+     * der Aufschlag rechnete mit 17 Wochenkilometern, obwohl sein Plan den
+     * langen Lauf in 19 Wochen auf knapp 18 km bringt.
      */
-    private function suggest(string $verdict, int $predictedSec, int $targetSec, float $endurance, array $spec): ?int
+    private function suggest(string $verdict, int $predictedSec, int $targetSec, float $enduranceAtRace, array $spec): ?int
     {
+        if ($verdict === 'base_building') {
+            return null;
+        }
+
         if ($verdict === 'too_conservative') {
             return $this->roundToFive($predictedSec);
         }
@@ -206,7 +314,7 @@ class GoalCheckService
         // ganze 2,9 % Aufschlag — zwei Minuten auf einen Marathon, bei dem
         // vierzig Prozent des noetigen Umfangs fehlen. Der Fehlbetrag muss
         // sich im Vorschlag wiederfinden, sonst ist er Zierde.
-        $shortfall = max(0.0, 1.0 - $endurance);
+        $shortfall = max(0.0, 1.0 - $enduranceAtRace);
         $suggested = $this->roundToFive((int) round($predictedSec * (1 + $shortfall * $spec['penalty'])));
 
         // Gerundet wird vor dem Vergleich, nicht danach: 3:32 wurde sonst zu
@@ -221,39 +329,133 @@ class GoalCheckService
         return (int) (round($seconds / 300) * 300);
     }
 
-    private function headline(string $verdict, Event $event): string
+    /** Die farbige Zeile über der Überschrift. */
+    private function status(string $verdict): array
     {
         return match ($verdict) {
-            'too_ambitious'     => "Passt deine Zielzeit für {$event->name} noch?",
-            'too_conservative'  => "Du bist schneller als dein Ziel für {$event->name}",
-            'pace_ok_base_thin' => "Dein Tempo trägt {$event->name} — dein Umfang noch nicht",
+            'too_ambitious'     => ['tone' => 'warn', 'label' => 'Ziel ist sportlich'],
+            'pace_ok_base_thin' => ['tone' => 'warn', 'label' => 'Ausdauer wird knapp'],
+            'too_conservative'  => ['tone' => 'ok',   'label' => 'Da geht mehr'],
+            'base_building'     => ['tone' => 'ok',   'label' => 'Ziel passt'],
         };
     }
 
-    private function detail(string $verdict, int $deltaSec, float $weekly, float $longest, array $spec, array $predicted, int $daysLeft): string
+    private function headline(string $verdict, string $target, int $deltaSec, int $gapSec): string
     {
-        $weeks = max(1, (int) ceil($daysLeft / 7));
-
         return match ($verdict) {
-            'too_ambitious' => sprintf(
-                'Deine Schwellenpace trägt derzeit %s. Dein Ziel verlangt %d Sekunden je Kilometer mehr, und in %d Wochen lässt sich das nicht mehr aufholen.',
-                $predicted['time'], $deltaSec, $weeks,
-            ),
-            'too_conservative' => sprintf(
-                'Deine Schwellenpace trägt %s, und dein Unterbau passt dazu — typische Woche %s km, längster Lauf %s km. Dein Ziel liegt %d Sekunden je Kilometer darunter.',
-                $predicted['time'], $this->num($weekly), $this->num($longest), abs($deltaSec),
-            ),
-            'pace_ok_base_thin' => sprintf(
-                'Vom Tempo her passt es: die Schwellenpace trägt %s. Der Unterbau nicht — %s km pro Woche und ein längster Lauf von %s km, nötig wären etwa %s und %s km. Im Rennen fehlt dann nicht das Tempo, sondern die Ausdauer, es über die ganze Strecke zu halten.',
-                $predicted['time'], $this->num($weekly), $this->num($longest),
-                $this->num($spec['weekly']), $this->num($spec['long']),
-            ),
+            'too_ambitious'     => "Für {$target} fehlen dir heute {$this->gap($gapSec)}.",
+            'too_conservative'  => 'Du bist schneller als dein Ziel.',
+            'pace_ok_base_thin' => "Das Tempo für {$target} hast du. Die Ausdauer wird knapp.",
+            'base_building'     => $deltaSec <= 0
+                ? "{$target} ist drin. Jetzt kommt die Ausdauer."
+                : "{$target} ist in Reichweite. Jetzt kommt die Ausdauer.",
         };
     }
 
-    private function num(float $v): string
+    /** Der Abstand zwischen Form und Ziel, so wie man ihn sagen würde. */
+    private function gap(int $seconds): string
     {
-        return rtrim(rtrim(number_format($v, 1, ',', '.'), '0'), ',');
+        return $seconds >= 120
+            ? ((int) round($seconds / 60)) . ' Minuten'
+            : "{$seconds} Sekunden";
+    }
+
+    private function paceRow(string $verdict, int $deltaSec, string $predicted, int $weeks): array
+    {
+        return match (true) {
+            $verdict === 'too_ambitious' => [
+                'label' => 'Tempo', 'tone' => 'warn',
+                'text'  => sprintf(
+                    'Heute wären %s möglich. Das Ziel verlangt %d Sekunden je Kilometer mehr, bis zum Rennen sind es %d Wochen.',
+                    $predicted, $deltaSec, $weeks,
+                ),
+            ],
+            $verdict === 'too_conservative' => [
+                'label' => 'Tempo', 'tone' => 'ok',
+                'text'  => sprintf(
+                    'Heute wären %s möglich. Dein Ziel liegt %d Sekunden je Kilometer darunter.',
+                    $predicted, abs($deltaSec),
+                ),
+            ],
+            $deltaSec <= 0 => [
+                'label' => 'Tempo', 'tone' => 'ok',
+                'text'  => "Passt. Heute wären {$predicted} möglich.",
+            ],
+            default => [
+                'label' => 'Tempo', 'tone' => 'ok',
+                'text'  => "Fast da. Heute wären {$predicted} möglich.",
+            ],
+        };
+    }
+
+    /**
+     * Die Zahlen gehören in die Begründung: was gelaufen wird, was üblich
+     * ist, und wohin der Plan kommt. Der lange Lauf am Ende ist der aus der
+     * Leiter — dieselbe Zahl, die im Plan stehen wird.
+     */
+    private function volumeRow(string $base, float $weekly, float $longest, array $spec, ?array $ladder): array
+    {
+        $km     = fn (float $v) => (string) (int) round($v);
+        $week   = "{$km($weekly)} km pro Woche";
+        $usual  = "{$week}, üblich sind etwa {$km($spec['weekly'])}.";
+        $peak   = $ladder ? $km($ladder['peak_km']) : null;
+        $wanted = $ladder ? $km($ladder['free_peak_km']) : null;
+        $budget = $ladder['day_budget_min'] ?? null;
+
+        return match ($base) {
+            'solid' => [
+                'label' => 'Umfang', 'tone' => 'ok',
+                'text'  => "{$week}, längster Lauf {$km($longest)} km. Das trägt die Strecke.",
+            ],
+            'building' => [
+                'label' => 'Umfang', 'tone' => 'warn',
+                'text'  => "{$usual} Der Plan baut das bis zum Rennen auf, der lange Lauf wächst auf {$peak} km.",
+            ],
+            'day' => [
+                'label' => 'Umfang', 'tone' => 'warn',
+                'text'  => $budget
+                    ? "{$week}. Dein längster Trainingstag hat {$budget} Minuten, damit wird der lange Lauf höchstens {$peak} km, gut wären {$wanted}. Mehr Zeit stellst du im Athletenprofil ein."
+                    : "{$week}. Der lange Lauf wird höchstens {$peak} km, gut wären {$wanted}.",
+            ],
+            default => [
+                'label' => 'Umfang', 'tone' => 'warn',
+                'text'  => $peak
+                    ? "{$usual} Bis zum Rennen kommt der lange Lauf auf {$peak} km, gut wären {$wanted}."
+                    : "{$usual} Dein längster Lauf hat {$km($longest)} km, üblich sind etwa {$km($spec['long'])}.",
+            ],
+        };
+    }
+
+    /**
+     * Was die Knöpfe tun. `edit` öffnet die Eingabe der Zielzeit (vorbelegt
+     * mit dem Vorschlag), `confirm` lässt das Ziel stehen.
+     *
+     * **Der gefüllte Knopf schlägt nie ein langsameres Ziel vor, wenn die
+     * Form das Ziel schon trägt.** Wird nur die Ausdauer knapp, heißt er
+     * „behalten", und das Anpassen steht daneben.
+     */
+    private function actions(string $verdict, string $target, int $deltaSec, ?string $suggested): array
+    {
+        $take = $suggested ? "Ziel {$suggested} nehmen" : 'Ziel anpassen';
+        $keep = "{$target} behalten";
+
+        return match ($verdict) {
+            'too_ambitious', 'too_conservative' => [
+                'primary'   => ['action' => 'edit', 'label' => $take],
+                'secondary' => ['action' => 'confirm', 'label' => $keep],
+                'link'      => null,
+            ],
+            'pace_ok_base_thin' => [
+                'primary'   => ['action' => 'confirm', 'label' => $keep],
+                'secondary' => ['action' => 'edit', 'label' => 'Ziel anpassen'],
+                'link'      => null,
+            ],
+            'base_building' => [
+                'primary'   => ['action' => 'confirm', 'label' => 'Alles klar'],
+                'secondary' => null,
+                'link'      => $deltaSec < 0 ? ['action' => 'edit', 'label' => 'Ziel schneller setzen?'] : null,
+            ],
+        };
     }
 
     private function clock(int $sec): string

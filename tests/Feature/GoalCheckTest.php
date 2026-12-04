@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\User;
 use App\Services\GoalCheckService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -27,6 +28,23 @@ class GoalCheckTest extends TestCase
     use RefreshDatabase;
 
     private int $seq = 910000;
+
+    /**
+     * Eine feste Gegenwart: seit die Prüfung die Leiter der langen Läufe
+     * fragt, hängt das Ergebnis an Wochengrenzen. Mit der echten Uhr fiele
+     * ein Fall an einem Sonntag anders aus als an einem Montag.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-12-02 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
 
     /**
      * Schwelle 4:35 → VDOT 45,6 → Marathon 3:26. Bis zur Umstellung auf
@@ -65,12 +83,46 @@ class GoalCheckTest extends TestCase
 
     private function marathon(User $user, int $h, int $m, int $daysUntil = 60): Event
     {
-        return Event::create([
+        return $this->race($user, 'marathon', $h, $m, $daysUntil);
+    }
+
+    /**
+     * Ein Ziel, das seit einem Monat steht. Ein frisch eingetragenes prüft
+     * die erste Woche niemand ({@see test_a_fresh_goal_gets_a_week_of_quiet}).
+     */
+    private function race(User $user, string $distance, int $h, int $m, int $daysUntil, int $ageDays = 30): Event
+    {
+        $event = Event::create([
             'user_id' => $user->id, 'name' => 'Berlin Marathon',
             'event_date' => now()->addDays($daysUntil),
-            'race_distance' => 'marathon', 'priority' => 'A',
+            'race_distance' => $distance, 'priority' => 'A',
             'target_time_hours' => $h, 'target_time_minutes' => $m,
         ]);
+
+        $event->forceFill(['created_at' => now()->subDays($ageDays)])->save();
+
+        return $event;
+    }
+
+    /**
+     * Mehrere Läufe je Woche, für Fälle, in denen der längste Lauf und der
+     * Wochenumfang getrennt stimmen müssen.
+     *
+     * @param  list<float>  $runs  Kilometer der Läufe einer Woche
+     */
+    private function weeksOf(User $user, array $runs, int $weeks = 4): void
+    {
+        $monday = CarbonImmutable::today()->startOfWeek();
+
+        for ($w = 1; $w <= $weeks; $w++) {
+            foreach ($runs as $i => $km) {
+                Activity::create([
+                    'user_id' => $user->id, 'strava_id' => $this->seq++, 'name' => 'Lauf', 'type' => 'Run',
+                    'distance' => $km * 1000, 'moving_time' => (int) ($km * 330), 'elapsed_time' => (int) ($km * 330),
+                    'start_date' => $monday->subWeeks($w)->addDays($i)->setTime(8, 0),
+                ]);
+            }
+        }
     }
 
     private function check(User $user, Event $event): ?array
@@ -95,9 +147,178 @@ class GoalCheckTest extends TestCase
 
         $this->assertNotNull($check);
         $this->assertSame('pace_ok_base_thin', $check['kind']);
-        $this->assertStringContainsString('Unterbau', $check['detail']);
-        $this->assertStringContainsString('25', $check['detail'], 'Die Zahl gehört in die Begründung');
+        $this->assertSame('warn', $check['status']['tone']);
+        $this->assertSame(['Tempo', 'Umfang'], array_column($check['rows'], 'label'));
+        $this->assertSame('ok', $check['rows'][0]['tone'], 'Das Tempo passt, und das steht auch da');
+        $this->assertSame('warn', $check['rows'][1]['tone']);
+        $this->assertStringContainsString('25 km pro Woche', $check['rows'][1]['text'], 'Die Zahl gehört in die Begründung');
         $this->assertNotNull($check['suggested'], 'Es braucht einen konkreten Vorschlag, nicht nur „langsamer"');
+    }
+
+    /**
+     * Der Fehler, der die Prüfung am 04.12.2026 umgebaut hat: Ziel 1:45,
+     * Form für 1:42:58, und der gefüllte Knopf hieß „Ziel 1:50". Trägt die
+     * Form das Ziel, schlägt der Hauptknopf nie ein langsameres vor — er
+     * lässt das Ziel stehen, und das Anpassen steht daneben.
+     */
+    public function test_the_main_button_never_offers_a_slower_goal_when_the_pace_fits(): void
+    {
+        $user = $this->athlete();
+        $this->weeklyVolume($user, 25, 16);
+
+        $check = $this->check($user, $this->marathon($user, 3, 30));
+
+        $this->assertSame('pace_ok_base_thin', $check['kind']);
+        $this->assertSame(['action' => 'confirm', 'label' => '3:30 behalten'], $check['primary']);
+        $this->assertSame(['action' => 'edit', 'label' => 'Ziel anpassen'], $check['secondary']);
+    }
+
+    // ── Die Ausdauer misst gegen den Plan ────────────────────────────────
+
+    /**
+     * Heute dünn, aber der Plan bringt den langen Lauf rechtzeitig auf die
+     * nötige Länge: das ist ein Weg, kein Urteil. Grün, ohne Vorschlag.
+     */
+    public function test_a_thin_base_the_plan_builds_in_time_is_good_news(): void
+    {
+        $user = $this->athlete();
+        $this->weeksOf($user, [12, 8, 7]);                // 27 km/Woche, längster 12 km
+        $event = $this->race($user, 'half_marathon', 1, 40, daysUntil: 140);
+
+        $check = $this->check($user, $event);
+
+        $this->assertNotNull($check);
+        $this->assertSame('base_building', $check['kind']);
+        $this->assertSame(['tone' => 'ok', 'label' => 'Ziel passt'], $check['status']);
+        $this->assertSame('1:40 ist drin. Jetzt kommt die Ausdauer.', $check['headline']);
+        $this->assertStringContainsString('Der Plan baut das bis zum Rennen auf', $check['rows'][1]['text']);
+        $this->assertStringContainsString('20 km', $check['rows'][1]['text'], 'Die Länge aus der Leiter, nicht eine erfundene');
+        $this->assertNull($check['suggested'], 'Kein langsameres Ziel, wenn alles passt');
+        $this->assertSame('confirm', $check['primary']['action']);
+        $this->assertNull($check['secondary']);
+    }
+
+    /** Die gute Nachricht kommt einmal je Ziel, nicht alle vier Wochen. */
+    public function test_the_good_news_is_told_once(): void
+    {
+        $user = $this->athlete();
+        $this->weeksOf($user, [12, 8, 7]);
+        $event = $this->race($user, 'half_marathon', 1, 40, daysUntil: 140);
+
+        $event->update(['goal_confirmed_at' => now()->subWeeks(6)]);
+
+        $this->assertNull($this->check($user, $event));
+    }
+
+    /**
+     * Der längste Trainingstag der Woche hat 85 Minuten: dann erreicht die
+     * Leiter ihr eigenes Ziel, aber nicht das der Distanz. Das lässt sich
+     * nicht wegtrainieren, und die Karte sagt, woran es liegt.
+     */
+    public function test_a_short_longest_day_is_named_as_the_reason(): void
+    {
+        $user = $this->athlete();
+        $user->runnerProfile->update(['weekly_availability' => [
+            'tuesday'  => ['available' => true, 'duration_min' => 45],
+            'thursday' => ['available' => true, 'duration_min' => 45],
+            'sunday'   => ['available' => true, 'duration_min' => 85],
+        ]]);
+        $this->weeksOf($user, [12, 8, 7]);
+        $event = $this->race($user, 'half_marathon', 1, 40, daysUntil: 140);
+
+        $check = $this->check($user, $event);
+
+        $this->assertSame('pace_ok_base_thin', $check['kind']);
+        $this->assertStringContainsString('85 Minuten', $check['rows'][1]['text']);
+        $this->assertStringContainsString('Athletenprofil', $check['rows'][1]['text']);
+        $this->assertSame('confirm', $check['primary']['action']);
+    }
+
+    /**
+     * Zu ehrgeizig, aber der Plan baut die Ausdauer auf: der Vorschlag ist
+     * die heutige Form, ohne Aufschlag. Vorher stand er fünf Minuten
+     * langsamer da, als der Athlet heute laufen könnte.
+     */
+    public function test_the_suggestion_carries_no_penalty_for_a_base_the_plan_builds(): void
+    {
+        $user = $this->athlete();                          // Halbmarathon heute rund 1:39
+        $this->weeksOf($user, [12, 8, 7]);
+        $event = $this->race($user, 'half_marathon', 1, 30, daysUntil: 140);
+
+        $check = $this->check($user, $event);
+
+        $this->assertSame('too_ambitious', $check['kind']);
+        $this->assertSame('1:40', $check['suggested']);
+        $this->assertSame(['action' => 'edit', 'label' => 'Ziel 1:40 nehmen'], $check['primary']);
+        $this->assertSame(['action' => 'confirm', 'label' => '1:30 behalten'], $check['secondary']);
+        $this->assertStringStartsWith('Für 1:30 fehlen dir heute ', $check['headline']);
+    }
+
+    /** Für eine Auskunft klingelt kein Telefon, für eine Frage schon. */
+    public function test_the_good_news_sends_no_push(): void
+    {
+        $building = $this->athlete();
+        $this->weeksOf($building, [12, 8, 7]);
+        $this->race($building, 'half_marathon', 1, 40, daysUntil: 140);
+
+        $asking = $this->athlete();
+        $this->weeklyVolume($asking, 25, 16);
+        $this->marathon($asking, 3, 30);
+
+        foreach ([$building, $asking] as $user) {
+            $user->forceFill(['push_notifications_enabled' => true])->save();
+            \App\Models\PushSubscription::create(['user_id' => $user->id, 'kind' => 'apns', 'endpoint' => "token-{$user->id}"]);
+        }
+
+        $this->mock(\App\Services\WebPushService::class)
+            ->shouldReceive('sendToUser')
+            ->once()
+            ->withArgs(fn (User $to) => $to->id === $asking->id);
+
+        $this->artisan('push:goal-check')->assertSuccessful();
+    }
+
+    // ── Nicht am ersten Tag ──────────────────────────────────────────────
+
+    /**
+     * Wer sich gerade angemeldet hat, bekam am ersten Tag „Passt deine
+     * Zielzeit noch?". Ein Ziel wird erst nach einer Woche geprüft.
+     */
+    public function test_a_fresh_goal_gets_a_week_of_quiet(): void
+    {
+        $user = $this->athlete();
+        $this->weeklyVolume($user, 25, 16);
+
+        $fresh = $this->race($user, 'marathon', 3, 30, daysUntil: 60, ageDays: 3);
+        $this->assertNull($this->check($user, $fresh));
+
+        $fresh->forceFill(['created_at' => now()->subDays(7)])->save();
+        $this->assertNotNull($this->check($user, $fresh));
+    }
+
+    /** Aus ein, zwei Läufen ist jedes Urteil geraten. */
+    public function test_two_runs_are_not_enough_for_a_verdict(): void
+    {
+        $user   = $this->athlete();
+        $monday = CarbonImmutable::today()->startOfWeek();
+
+        foreach ([1, 2] as $w) {
+            Activity::create([
+                'user_id' => $user->id, 'strava_id' => $this->seq++, 'name' => 'Lauf', 'type' => 'Run',
+                'distance' => 10000, 'moving_time' => 3300, 'elapsed_time' => 3300,
+                'start_date' => $monday->subWeeks($w),
+            ]);
+        }
+
+        $event = $this->marathon($user, 3, 30);
+        $this->assertNull($this->check($user, $event));
+
+        Activity::create([
+            'user_id' => $user->id, 'strava_id' => $this->seq++, 'name' => 'Lauf', 'type' => 'Run',
+            'distance' => 10000, 'moving_time' => 3300, 'elapsed_time' => 3300,
+            'start_date' => $monday->subWeeks(3),
+        ]);
+        $this->assertNotNull($this->check($user, $event));
     }
 
     /**
@@ -184,7 +405,9 @@ class GoalCheckTest extends TestCase
         $check = $this->check($user, $this->marathon($user, 3, 30));
 
         $this->assertNotSame($check['target'], $check['suggested']);
-        $this->assertSame('3:40', $check['suggested'], 'Prognose 3:26 plus Aufschlag fuer 39 % fehlenden Unterbau');
+        // Seit 04.12.2026 misst der Aufschlag am Renntag statt heute: der
+        // lange Lauf kommt in den acht Wochen auf 21 statt 30 km.
+        $this->assertSame('3:35', $check['suggested'], 'Prognose 3:26 plus Aufschlag fuer den langen Lauf, der bis zum Rennen fehlt');
     }
 
     /** Wer den Unterbau hat, wird nicht gefragt. */

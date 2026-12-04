@@ -644,6 +644,15 @@ const goalEditing   = ref(false);
 const goalHours     = ref(props.goalCheck?.suggested_hours ?? props.goalCheck?.target_hours ?? 0);
 const goalMinutes   = ref(props.goalCheck?.suggested_minutes ?? props.goalCheck?.target_minutes ?? 0);
 
+/** Die Knöpfe der Karte: `edit` öffnet die Eingabe, `confirm` lässt das Ziel stehen. */
+function goalAct(action) {
+    if (action === 'edit') {
+        goalEditing.value = true;
+    } else {
+        goalConfirm();
+    }
+}
+
 async function goalConfirm() {
     goalBusy.value = true;
     try {
@@ -685,7 +694,8 @@ async function goalDiscuss() {
         const question = {
             too_ambitious:     `Warum ist meine Zielzeit ${g.target} für ${g.event_name} zu ehrgeizig?`,
             too_conservative:  `Warum traust du mir für ${g.event_name} mehr zu als ${g.target}?`,
-            pace_ok_base_thin: `Mein Tempo passt für ${g.event_name}, aber mein Umfang nicht. Was heißt das für mein Ziel ${g.target}?`,
+            pace_ok_base_thin: `Mein Tempo passt für ${g.event_name}, aber die Ausdauer wird knapp. Was heißt das für mein Ziel ${g.target}?`,
+            base_building:     `Mein Tempo passt für ${g.event_name}. Wie baut der Plan die Ausdauer für ${g.target} auf?`,
         }[g.kind] ?? `Wie realistisch ist meine Zielzeit ${g.target} für ${g.event_name}?`;
         openChat(question);
     } finally {
@@ -1361,29 +1371,26 @@ async function resetLayout() {
                      ZIELPRÜFUNG — wöchentlich, nur bei echter Abweichung
                      ══════════════════════════════════════════════════ -->
                 <AppCard v-if="goalCheck && !goalAnswered">
-                    <div class="flex items-start gap-3">
-                        <svg class="mt-0.5 h-5 w-5 shrink-0 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path v-if="goalCheck.kind === 'too_conservative'" stroke-linecap="round" stroke-linejoin="round" d="M12 19.5V4.5m0 0L6.75 9.75M12 4.5l5.25 5.25" /><path v-else stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m0 0 5.25-5.25M12 19.5 6.75 14.25" /></svg>
-                        <div class="min-w-0 flex-1">
-                            <h2 class="text-[17px] font-semibold text-ink">{{ goalCheck.headline }}</h2>
-                            <p class="mt-1 text-[13px] leading-relaxed text-ink-3">{{ goalCheck.detail }}</p>
+                    <!-- Urteil in einer Zeile, dann der Satz, dann je eine Zeile
+                         für Tempo und Umfang. Texte, Farben und Knöpfe kommen
+                         fertig vom Server (GoalCheckService). -->
+                    <p class="text-[13px] font-bold" :class="goalCheck.status.tone === 'ok' ? 'text-success-ink' : 'text-warn-ink'">
+                        {{ goalCheck.status.label }}
+                    </p>
+                    <h2 class="mt-1 text-[22px] font-extrabold leading-[1.2] tracking-[-0.02em] text-ink">{{ goalCheck.headline }}</h2>
 
-                            <!-- Die beiden Zahlen nebeneinander: worauf der Plan
-                                 zielt, und was die Form derzeit trägt. -->
-                            <div class="mt-3 flex gap-2">
-                                <div class="flex-1 rounded-field bg-surface-2 px-3 py-2">
-                                    <p class="text-[13px] text-ink-3">Dein Ziel</p>
-                                    <p class="mt-0.5 font-rounded text-[22px] font-bold tabular-nums text-ink">{{ goalCheck.target_full ?? goalCheck.target }}</p>
-                                </div>
-                                <div class="flex-1 rounded-field bg-surface-2 px-3 py-2">
-                                    <p class="text-[13px] text-ink-3">Deine Form</p>
-                                    <p class="mt-0.5 font-rounded text-[22px] font-bold tabular-nums text-ink">{{ goalCheck.predicted }}</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <ul class="mt-2">
+                        <li v-for="row in goalCheck.rows" :key="row.label" class="flex items-start gap-3 border-t border-line py-3">
+                            <span class="mt-[5px] h-3 w-3 shrink-0 rounded-full" :class="row.tone === 'ok' ? 'bg-success' : 'bg-warn'" aria-hidden="true" />
+                            <p class="min-w-0 text-[16px] leading-[1.4] text-ink">
+                                <b class="font-bold">{{ row.label }}</b>
+                                <span class="block text-[15px] text-ink-2">{{ row.text }}</span>
+                            </p>
+                        </li>
+                    </ul>
 
                     <!-- Anpassen: der Vorschlag steht drin, änderbar bleibt er. -->
-                    <div v-if="goalEditing" class="mt-4 rounded-field bg-surface-2 p-3">
+                    <div v-if="goalEditing" class="mt-1 rounded-field bg-surface-2 p-3">
                         <p class="text-[13px] font-medium text-ink-2">Neue Zielzeit</p>
                         <div class="mt-2 flex items-center gap-2">
                             <input v-model="goalHours" type="number" min="0" max="23" inputmode="numeric"
@@ -1406,17 +1413,26 @@ async function resetLayout() {
                         </p>
                     </div>
 
-                    <div v-else class="mt-4 flex flex-wrap gap-2">
-                        <AppButton size="md" class="flex-1" :loading="goalBusy" @click="goalEditing = true">
-                            {{ goalCheck.suggested ? `Ziel ${goalCheck.suggested}` : 'Ziel anpassen' }}
-                        </AppButton>
-                        <AppButton variant="secondary" size="md" class="flex-1" :loading="goalBusy" @click="goalConfirm">
-                            Ziel bleibt
-                        </AppButton>
-                        <AppButton variant="ghost" size="md" class="w-full sm:w-auto" :loading="goalBusy" @click="goalDiscuss">
-                            Erklär mir das
-                        </AppButton>
-                    </div>
+                    <template v-else>
+                        <!-- Nebeneinander, solange beide Beschriftungen in eine
+                             Zeile passen; auf schmalen Telefonen untereinander. -->
+                        <div class="mt-1 flex flex-wrap gap-2.5">
+                            <AppButton size="md" class="flex-1 whitespace-nowrap !px-2 !text-[16px] lg:flex-none lg:!px-6" :loading="goalBusy" @click="goalAct(goalCheck.primary.action)">
+                                {{ goalCheck.primary.label }}
+                            </AppButton>
+                            <AppButton v-if="goalCheck.secondary" variant="secondary" size="md" class="flex-1 whitespace-nowrap !px-2 !text-[16px] lg:flex-none lg:!px-6" :loading="goalBusy" @click="goalAct(goalCheck.secondary.action)">
+                                {{ goalCheck.secondary.label }}
+                            </AppButton>
+                        </div>
+                        <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+                            <button v-if="goalCheck.link" type="button" class="text-[16px] text-accent active:opacity-60" @click="goalAct(goalCheck.link.action)">
+                                {{ goalCheck.link.label }}
+                            </button>
+                            <button type="button" class="text-[16px] text-accent active:opacity-60" :disabled="goalBusy" @click="goalDiscuss">
+                                Erklär mir das
+                            </button>
+                        </div>
+                    </template>
                 </AppCard>
 
                 <!-- ══════════════════════════════════════════════════

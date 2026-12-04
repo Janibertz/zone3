@@ -38,7 +38,10 @@ class SendGoalCheckReminders extends Command
         foreach ($users as $user) {
             $check = GoalCheckController::current($user, $goals);
 
-            if (! $check) {
+            // „Ziel passt, der Plan baut die Ausdauer auf" ist eine Auskunft,
+            // keine Entscheidung. Dafür klingelt kein Telefon; die Karte
+            // steht auf Heute.
+            if (! $check || $check['kind'] === 'base_building') {
                 continue;
             }
 
@@ -51,11 +54,11 @@ class SendGoalCheckReminders extends Command
                 ],
                 'pace_ok_base_thin' => [
                     'Kurz über dein Ziel reden?',
-                    "{$coach}: Dein Tempo trägt {$check['target']}, dein Wochenumfang noch nicht. Schau es dir an.",
+                    "{$coach}: Dein Tempo trägt {$check['target']}, die Ausdauer wird bis zum Rennen knapp. Schau es dir an.",
                 ],
                 default => [
                     'Passt deine Zielzeit noch?',
-                    "{$coach}: Für {$check['event_name']} steht {$check['target']}. Deine Form trägt derzeit {$check['predicted']}.",
+                    "{$coach}: Für {$check['event_name']} steht {$check['target']}. Heute wären {$check['predicted']} möglich.",
                 ],
             };
 
