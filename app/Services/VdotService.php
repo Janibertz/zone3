@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\BestEffort;
 use App\Models\GarminDailyMetric;
 use App\Models\RunnerProfile;
+use App\Models\User;
 use App\Services\PaceFormat;
+use App\Services\Run\ThresholdEstimate;
+use Carbon\CarbonImmutable;
 
 /**
  * Woher der VDOT eines Athleten kommt — die einzige Stelle, die das sagt.
@@ -31,6 +34,17 @@ use App\Services\PaceFormat;
  *
  * Eine Bestzeit, die nicht stimmen kann, zählt nicht
  * ({@see BestEffortService::implausible()}).
+ *
+ * **Eigene Läufe schlagen die Uhr** (Jan, 04.12.2026). Ohne gemessene
+ * Schwelle galt die VO2max der Uhr allein — bei zwei Konten mit Apple Health
+ * lag sie zwei Minuten pro Kilometer über dem, was die Läufe zeigen
+ * (Schwelle 5:45 gegen gerechnete 7:42), und jede Trainingspace stand auf
+ * dieser Zahl. Gibt es keine gemessene Schwelle, mindestens
+ * {@see self::OWN_RUNS_MIN} Läufe in sechs Wochen, und ist die Uhr mehr als
+ * {@see self::WATCH_GAP_SECONDS} Sekunden pro Kilometer schneller als die
+ * gerechnete Schwelle ({@see ThresholdEstimate}), gilt die Rechnung als
+ * vierte Quelle `runs` und die Uhr zählt nicht. Ein schneller Lauf hebt die
+ * Rechnung sofort; liegt sie wieder näher an der Uhr, gilt die Uhr.
  */
 class VdotService
 {
@@ -38,8 +52,16 @@ class VdotService
 
     private const EFFORT_KEYS = ['5k', '10k', 'half', 'marathon'];
 
+    /** So weit darf die Uhr schneller sein als die eigenen Läufe (Schwellenpace, s/km). */
+    public const WATCH_GAP_SECONDS = 45;
+
+    /** Aus weniger Läufen wird der Uhr nicht widersprochen. */
+    public const OWN_RUNS_MIN = 3;
+
+    public function __construct(private ThresholdEstimate $estimate) {}
+
     /**
-     * @return array{value: float, source: string, label: string, from_threshold: float|null, from_effort: float|null, from_garmin: float|null, candidates: array<string, array{vdot: float, label: string}>, ignored: list<string>}|null
+     * @return array{value: float, source: string, label: string, from_threshold: float|null, from_effort: float|null, from_garmin: float|null, from_runs: float|null, candidates: array<string, array{vdot: float, label: string}>, ignored: list<string>}|null
      */
     public function forProfile(?RunnerProfile $profile): ?array
     {
@@ -63,7 +85,14 @@ class VdotService
             ];
         }
 
-        if ($garmin = $this->garmin($profile->user_id)) {
+        $garmin = $this->garmin($profile->user_id);
+
+        // Vor der Uhr einsortiert: bei Gleichstand gewinnt die frühere Quelle.
+        if ($garmin && ! isset($candidates['threshold']) && ($runs = $this->ownRuns($profile, $garmin['vdot']))) {
+            $candidates['runs'] = $runs;
+        }
+
+        if ($garmin) {
             $candidates['garmin'] = $garmin;
         }
 
@@ -77,11 +106,13 @@ class VdotService
         // 17.11.2026): Garmin schätzte 51, Läufe und Garmins eigene
         // Laktatschwelle sagten beide 4:21 (VDOT 48,6) — die Anzeige stand
         // trotzdem auf 4:11. Sie bleibt als Hinweis in der Liste.
-        $counting = isset($candidates['threshold'])
+        // Ebenso, wenn die eigenen Läufe der Uhr deutlich widersprechen
+        // (Jan, 04.12.2026) — dann steht `runs` in der Liste.
+        $counting = isset($candidates['threshold']) || isset($candidates['runs'])
             ? array_diff_key($candidates, ['garmin' => true])
             : $candidates;
 
-        // Bei Gleichstand gewinnt die erste Quelle: Schwelle vor Bestzeit vor Garmin.
+        // Bei Gleichstand gewinnt die erste Quelle: Schwelle vor Bestzeit vor Läufen vor Garmin.
         $source = null;
         foreach ($counting as $key => $c) {
             if ($source === null || $c['vdot'] > $counting[$source]['vdot']) {
@@ -100,13 +131,60 @@ class VdotService
             'from_threshold' => $rounded('threshold'),
             'from_effort'    => $rounded('best_effort'),
             'from_garmin'    => $rounded('garmin'),
+            'from_runs'      => $rounded('runs'),
             // Alle Quellen mit Wert, für die Erklärung unter „Prognosen &
             // Verlauf" (Jan, 17.11.2026: die 4:11 neben gemessenen 4:21
             // war ohne die drei Quellen nicht zu verstehen).
             'candidates'     => array_map(fn ($c) => ['vdot' => $c['vdot'], 'label' => $c['label']], $candidates),
-            // Quellen, die nicht mitzählen (die VO2max neben einer Messung).
+            // Quellen, die nicht mitzählen (die VO2max neben einer Messung
+            // oder neben eigenen Läufen, die ihr deutlich widersprechen).
             'ignored'        => array_keys(array_diff_key($candidates, $counting)),
         ];
+    }
+
+    /**
+     * Die gerechnete Schwelle aus den eigenen Läufen — nur, wenn sie der
+     * VO2max der Uhr deutlich widerspricht. Sonst null, und die Uhr gilt.
+     *
+     * @return array{vdot: float, label: string}|null
+     */
+    private function ownRuns(RunnerProfile $profile, float $watchVdot): ?array
+    {
+        // Bewusst nicht `$profile->user`: die Relation bliebe am Profil
+        // hängen, und wo es danach ans Frontend geht, ginge das Konto mit.
+        $user = User::find($profile->user_id);
+
+        if (! $user) {
+            return null;
+        }
+
+        // Die Rechnung liest den Maximalpuls aus dem Profil — dieses hier,
+        // nicht ein zweites Mal aus der Datenbank.
+        $user->setRelation('runnerProfile', $profile);
+
+        $estimate = $this->estimate->forUser($user, CarbonImmutable::now(), self::EFFORT_WINDOW_DAYS);
+        $combined = $estimate['combined'];
+
+        if ($estimate['runs'] < self::OWN_RUNS_MIN || ! $combined) {
+            return null;
+        }
+
+        $watchPace = Vdot::paceAt($watchVdot, Vdot::THRESHOLD);
+
+        if ($combined['pace'] - $watchPace <= self::WATCH_GAP_SECONDS) {
+            return null;
+        }
+
+        if ($combined['source'] === 'performance') {
+            $p     = $estimate['performance'];
+            $label = 'aus ' . number_format($p['meters'] / 1000, 1, ',', '') . ' km in '
+                . RacePredictionService::clock($p['seconds']) . ' am '
+                . CarbonImmutable::parse($p['date'])->format('d.m.');
+        } else {
+            $label = 'aus Puls und Tempo von ' . $estimate['heart_rate']['runs'] . ' Läufen';
+        }
+
+        return ['vdot' => (float) $combined['vdot'], 'label' => $label];
     }
 
     /** @return array{vdot: float, label: string}|null */

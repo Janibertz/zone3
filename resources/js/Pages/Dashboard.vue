@@ -2061,7 +2061,8 @@ async function resetLayout() {
                                             </div>
                                             <p class="mt-2.5 text-[12px] leading-relaxed text-ink-3">
                                                 Es gilt die schnellste Schwelle aus deinen Läufen und Bestzeiten.
-                                                Die VO2max der Uhr zählt nur, solange es keine Messung gibt.
+                                                Die VO2max der Uhr zählt nur, solange es keine Messung gibt
+                                                und deine Läufe nicht deutlich weniger zeigen.
                                                 Danach richten sich Zonen, Prognosen und dein Plan.
                                             </p>
                                         </div>

@@ -137,7 +137,7 @@ class RunnerProfile extends Model
      * Pro Instanz gemerkt, solange sich die Schwellenpace nicht ändert:
      * Zonen, Prognose und Plan fragen ihn innerhalb eines Requests mehrfach.
      *
-     * @return array{value: float, source: string, label: string, from_threshold: float|null, from_effort: float|null, from_garmin: float|null}|null
+     * @return array{value: float, source: string, label: string, from_threshold: float|null, from_effort: float|null, from_garmin: float|null, from_runs: float|null}|null
      */
     public function vdotInfo(): ?array
     {
@@ -158,6 +158,7 @@ class RunnerProfile extends Model
     private const VDOT_SOURCE_NAMES = [
         'threshold'   => 'Deine Läufe',
         'best_effort' => 'Bestzeit',
+        'runs'        => 'Deine Läufe',
         'garmin'      => 'VO2max der Uhr',
     ];
 
@@ -197,7 +198,10 @@ class RunnerProfile extends Model
                 'pace'  => PaceFormat::fromSeconds(Vdot::paceAt($c['vdot'], Vdot::THRESHOLD)),
                 'label' => $key === 'threshold' ? 'aus deinen letzten Läufen berechnet' : $c['label'],
                 'used'  => $key === $info['source'],
-                'note'  => in_array($key, $info['ignored'] ?? [], true) ? 'zählt nur ohne Messung aus deinen Läufen' : null,
+                'note'  => ! in_array($key, $info['ignored'] ?? [], true) ? null : (isset($info['candidates']['runs'])
+                    // Jan, 04.12.2026: eigene Läufe schlagen die Uhr.
+                    ? 'zählt nicht, deine Läufe zeigen deutlich weniger'
+                    : 'zählt nur ohne Messung aus deinen Läufen'),
             ], array_keys($info['candidates'] ?? []), $info['candidates'] ?? [])),
         ];
     }

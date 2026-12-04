@@ -75,6 +75,9 @@ final class ThresholdComparison
             // Aufräumen.
             'best_efforts_rejected' => $this->rejectedEfforts($user),
             'watch'       => $candidate('garmin'),
+            // Nur gesetzt, wenn die eigenen Läufe die Uhr schlagen
+            // (VdotService, seit 04.12.2026).
+            'own_runs'    => $candidate('runs'),
             'computed'    => [
                 'runs'        => $computed['runs'],
                 'hr_max'      => $computed['hr_max'],

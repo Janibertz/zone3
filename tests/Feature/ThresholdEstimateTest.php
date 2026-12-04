@@ -14,7 +14,8 @@ use Tests\TestCase;
 /**
  * Die gerechnete Schwelle im Schattenbetrieb (Paket 3 der Plattform-Analyse,
  * 04.12.2026): zwei Werte aus den Läufen, immer gleich und mit Herkunft.
- * Nichts im Produkt liest sie — nur der Diagnose-Bericht.
+ * Der Diagnose-Bericht zeigt sie; im Produkt liest sie nur VdotService, wenn
+ * sie der VO2max der Uhr deutlich widerspricht (OwnRunsBeatWatchTest).
  */
 class ThresholdEstimateTest extends TestCase
 {

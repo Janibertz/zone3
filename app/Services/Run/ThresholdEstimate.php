@@ -29,9 +29,12 @@ use Carbon\CarbonImmutable;
  *   Lauf, hängt aber am Maximalpuls: fünf Schläge daneben sind rund vier
  *   Prozent im VDOT.
  *
- * Der Vorschlag ist der höhere von beiden. **Nichts liest diese Zahl außer
- * dem Diagnose-Bericht** — umgeschaltet wird erst, wenn Jan die
- * Vergleichstabelle gesehen hat (Entscheidung vom 04.12.2026).
+ * Der Vorschlag ist der höhere von beiden. Jan hat die Vergleichstabelle am
+ * 04.12.2026 gesehen und entschieden: **das Modell bleibt**, die Rechnung
+ * läuft als Kontrolle im Diagnose-Bericht mit (an sechs Rennen war sie nicht
+ * genauer). **Eine Stelle im Produkt liest sie:** ohne gemessene Schwelle
+ * schlägt sie die VO2max der Uhr, wenn beide weit auseinanderliegen
+ * ({@see \App\Services\VdotService}).
  */
 final class ThresholdEstimate
 {
