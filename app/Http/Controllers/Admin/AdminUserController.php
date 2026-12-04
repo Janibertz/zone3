@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\CalculateThresholdPaceJob;
+use App\Models\AccountDeletion;
 use App\Models\AiLog;
 use App\Models\RunnerProfile;
 use App\Models\User;
@@ -27,7 +28,20 @@ class AdminUserController extends Controller
         $rows = $insights->athleteRows();
 
         return Inertia::render('Admin/Users/Index', [
-            'athletes' => $rows,
+            'athletes'  => $rows,
+            'deletions' => AccountDeletion::with('admin:id,name')->latest('created_at')->limit(50)->get()
+                ->map(fn (AccountDeletion $d) => [
+                    'id'            => $d->id,
+                    'user_id'       => $d->user_id,
+                    'registered_on' => $d->registered_on?->toDateString(),
+                    'deleted_at'    => $d->created_at?->toIso8601String(),
+                    'by'            => $d->deleted_by,
+                    'admin'         => $d->admin ? strtok((string) $d->admin->name, ' ') : null,
+                    'impersonating' => $d->while_impersonating,
+                    'waitlisted'    => $d->was_waitlisted,
+                    'source'        => $d->signup_source,
+                    'reason'        => $d->reason,
+                ]),
             'filter'   => $request->query('filter', 'all'),
             'search'   => (string) $request->query('search', ''),
         ]);
@@ -289,6 +303,7 @@ class AdminUserController extends Controller
             return back()->with('error', 'Du kannst dein eigenes Konto nicht löschen.');
         }
 
+        $user->deletionContext = ['by' => AccountDeletion::BY_ADMIN, 'admin_id' => auth()->id()];
         $user->delete();
 
         return redirect()->route('admin.users.index')->with('success', 'Nutzer gelöscht.');

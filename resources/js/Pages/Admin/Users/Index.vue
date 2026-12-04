@@ -4,6 +4,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import AdminPage from '@/Components/Admin/AdminPage.vue';
 import AdminChips from '@/Components/Admin/AdminChips.vue';
+import AdminSection from '@/Components/Admin/AdminSection.vue';
 
 /**
  * Athleten (Mockup 18.11.2026): alle Konten, Filter mit Zahlen, Suche im
@@ -12,6 +13,8 @@ import AdminChips from '@/Components/Admin/AdminChips.vue';
  */
 const props = defineProps({
     athletes: { type: Array, default: () => [] },
+    /** Gelöschte Konten ohne Namen (account_deletions), neueste zuerst. */
+    deletions: { type: Array, default: () => [] },
     filter:   { type: String, default: 'all' },
     search:   { type: String, default: '' },
 });
@@ -62,6 +65,14 @@ const shown = computed(() => {
 
 const activeCount = computed(() => props.athletes.filter(FILTERS.active).length);
 
+function deletedBy(d) {
+    if (d.by === 'self') return d.impersonating ? `selbst, in der Übernahme durch ${d.admin ?? 'Admin'}` : 'selbst gelöscht';
+    if (d.by === 'admin') return `im Admin von ${d.admin ?? 'Admin'}`;
+    if (d.by === 'waitlist') return `Warteliste abgelehnt${d.admin ? ` von ${d.admin}` : ''}`;
+    return 'anderer Weg (Konsole)';
+}
+const fmtDay = (iso) => iso ? new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
+
 const toneText = { success: 'font-semibold text-success-ink', warn: 'font-semibold text-warn-ink', plain: 'text-ink-3' };
 const chipTone = { plain: 'bg-surface-2 text-ink-2', warn: 'bg-warn-soft text-warn-ink', danger: 'bg-danger-soft text-danger-ink' };
 </script>
@@ -103,6 +114,23 @@ const chipTone = { plain: 'bg-surface-2 text-ink-2', warn: 'bg-warn-soft text-wa
                     </div>
                 </Link>
             </div>
+
+            <AdminSection title="Gelöschte Konten" :aside="deletions.length || null" class="mt-4">
+                <div class="overflow-hidden rounded-[14px] bg-surface">
+                    <p v-if="!deletions.length" class="px-3.5 py-4 text-[15px] text-ink-3">Noch keine. Erfasst wird seit dem 04.12.2026.</p>
+                    <div v-for="(d, i) in deletions" :key="d.id" class="flex flex-col gap-0.5 px-3.5 py-3"
+                        :class="i < deletions.length - 1 ? 'border-b-[0.5px] border-line' : ''">
+                        <div class="flex justify-between gap-2">
+                            <span class="text-[16px] font-semibold">Konto {{ d.user_id }}</span>
+                            <span class="shrink-0 text-[13px] text-ink-3">{{ fmtDay(d.deleted_at) }}</span>
+                        </div>
+                        <div class="text-[13px] text-ink-3">
+                            {{ deletedBy(d) }} · dabei seit {{ fmtDay(d.registered_on) }}<template v-if="d.source"> · {{ d.source }}</template><template v-if="d.waitlisted"> · Warteliste</template>
+                        </div>
+                        <p v-if="d.reason" class="mt-1 whitespace-pre-line text-[15px] text-ink">„{{ d.reason }}“</p>
+                    </div>
+                </div>
+            </AdminSection>
         </AdminPage>
     </AdminLayout>
 </template>

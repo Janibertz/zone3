@@ -139,6 +139,7 @@ class AdminInvitationController extends Controller
     {
         abort_unless($user->waitlisted_at !== null && ! $user->is_admin, 404);
         $name = $user->name;
+        $user->deletionContext = ['by' => \App\Models\AccountDeletion::BY_WAITLIST, 'admin_id' => auth()->id()];
         $user->delete();
 
         return back()->with('success', "{$name} wurde abgelehnt und gelöscht.");

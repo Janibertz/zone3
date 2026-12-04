@@ -243,6 +243,8 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
+        $request->validate(['reason' => ['nullable', 'string', 'max:'.\App\Models\AccountDeletion::REASON_MAX]]);
+
         // Wer mit Apple oder per Link angemeldet ist, kennt kein Passwort und
         // bestätigt mit dem Wort LÖSCHEN — sonst ginge Löschen in der App
         // nicht (App Store 5.1.1(v)).
@@ -281,12 +283,21 @@ class ProfileController extends Controller
             app(\App\Services\Rouvy\RouvyDisconnector::class)->disconnect($user);
         }
 
+        // Vor dem Abmelden lesen: hat ein Admin in der Übernahme gelöscht?
+        $impersonator = $request->session()->get(\App\Http\Controllers\Admin\AdminImpersonationController::SESSION_KEY);
+
         Auth::logout();
 
         if ($user->avatar) {
             Storage::disk('public')->delete($user->avatar);
         }
 
+        $user->deletionContext = [
+            'by'            => \App\Models\AccountDeletion::BY_SELF,
+            'admin_id'      => $impersonator,
+            'impersonating' => $impersonator !== null,
+            'reason'        => $request->input('reason'),
+        ];
         $user->delete();
 
         $request->session()->invalidate();

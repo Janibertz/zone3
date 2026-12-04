@@ -700,7 +700,7 @@ const zoneColors = [
 // ── Delete account ───────────────────────────────────────────────────────────
 const confirmingDeletion  = ref(false);
 const deletePasswordInput = ref(null);
-const deleteForm = useForm({ password: '', confirm: '' });
+const deleteForm = useForm({ password: '', confirm: '', reason: '' });
 
 const confirmDeletion = () => { confirmingDeletion.value = true; nextTick(() => deletePasswordInput.value?.focus()); };
 const deleteAccount = () => {
@@ -1450,6 +1450,15 @@ const inputClass = 'z-input';
             @close="closeDeleteModal"
         >
             <div class="mt-4">
+                <label class="mb-1.5 block text-[15px] text-ink-2" for="delete-reason">Warum gehst du? <span class="text-ink-3">(freiwillig)</span></label>
+                <textarea
+                    id="delete-reason"
+                    v-model="deleteForm.reason"
+                    rows="3"
+                    maxlength="1000"
+                    placeholder="Hilft uns, Zone3 besser zu machen"
+                    class="z-input mb-3 focus:border-danger focus:ring-danger/20"
+                />
                 <input
                     v-if="hasPassword"
                     ref="deletePasswordInput"
@@ -1471,7 +1480,7 @@ const inputClass = 'z-input';
                     class="z-input focus:border-danger focus:ring-danger/20"
                     @keyup.enter="deleteAccount"
                 />
-                <InputError :message="deleteForm.errors.password || deleteForm.errors.confirm" class="mt-1.5" />
+                <InputError :message="deleteForm.errors.password || deleteForm.errors.confirm || deleteForm.errors.reason" class="mt-1.5" />
             </div>
         </ConfirmSheet>
 

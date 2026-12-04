@@ -48,7 +48,20 @@ class User extends Authenticatable
             StravaWebhookEvent::where('user_id', $user->id)->delete();
             GarminWebhookEvent::where('user_id', $user->id)->delete();
         });
+
+        // Jede Löschung hinterlässt eine Zeile ohne Namen (`AccountDeletion`).
+        static::deleted(function (User $user) {
+            AccountDeletion::record($user, $user->deletionContext ?? []);
+        });
     }
+
+    /**
+     * Wer löscht und warum, gesetzt vom Löschweg direkt vor `delete()`.
+     * Keine Spalte — nur für den `deleted`-Hook.
+     *
+     * @var array{by?: string, admin_id?: int|null, impersonating?: bool, reason?: string|null}|null
+     */
+    public ?array $deletionContext = null;
 
     /**
      * Get the attributes that should be cast.

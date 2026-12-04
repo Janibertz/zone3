@@ -97,7 +97,7 @@ class Faq
                     ['q' => 'Wie trenne ich eine Uhr oder nehme meine Einwilligung zurück?',
                      'a' => 'Unter Profil → Verbindungen trennst du jede Verbindung mit einem Tipp. Damit endet auch deine Einwilligung, und Zone3 löscht die Erholungswerte, die von dort kamen. Ob übernommene Trainings bleiben, hängt vom Anbieter ab, das steht in der <a href="/privacy">Datenschutzerklärung</a>.'],
                     ['q' => 'Wie lösche ich mein Konto?',
-                     'a' => 'Unter Profil → Konto → Konto löschen. Alle deine Daten werden sofort und endgültig gelöscht, auch die Protokolle der KI-Anfragen. Verbundene Uhren meldet Zone3 vorher ab.'],
+                     'a' => 'Unter Profil → Konto → Konto löschen. Alle deine Daten werden sofort und endgültig gelöscht, auch die Protokolle der KI-Anfragen. Verbundene Uhren meldet Zone3 vorher ab. Übrig bleibt nur eine Zeile ohne Namen und Mail: wann gelöscht wurde, von wem, und dein Grund, falls du freiwillig einen angibst.'],
                 ],
             ],
         ];

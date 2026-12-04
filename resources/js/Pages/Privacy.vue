@@ -11,7 +11,7 @@ import { LEGAL } from '@/legal';
  * personenbezogene Daten bekommt, trägt ihn in `empfaenger` ein. Die Seite
  * ist eine Zusage an Fremde, keine Beschreibung von Absichten.
  */
-const STAND = '1. Dezember 2026';
+const STAND = '4. Dezember 2026';
 const MAIL = LEGAL.email;
 
 const empfaenger = [
@@ -435,6 +435,13 @@ const empfaenger = [
                     Löschst du dein Konto unter <strong class="text-ink">Profil → Konto löschen</strong>, werden alle
                     zugehörigen Daten sofort und endgültig gelöscht, einschließlich der Protokolle der KI-Anfragen.
                     Server-Logs bewahren wir nur kurz zur Fehlersuche auf.
+                </p>
+                <p class="mt-3">
+                    Damit wir nachvollziehen können, wann und von wem ein Konto gelöscht wurde, behalten wir danach
+                    eine Zeile ohne Namen und ohne E-Mail-Adresse: die frühere Kontonummer, Anmelde- und Löschdatum,
+                    über welchen Link du gekommen bist, ob du selbst oder ein Admin gelöscht hat, und den Grund, falls du
+                    beim Löschen freiwillig einen angegeben hast (Art. 6 Abs. 1 lit. f DSGVO, berechtigtes Interesse am
+                    Betrieb und an der Verbesserung von Zone3).
                 </p>
                 <p class="mt-3">
                     Von jeder KI-Anfrage speichern wir zur Fehlersuche, was an OpenAI ging und was zurückkam. Diese Texte
