@@ -5,7 +5,6 @@ use App\Http\Controllers\AIController;
 use App\Http\Controllers\CoachChatController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\EventController;
-use App\Http\Controllers\GoalController;
 use App\Http\Controllers\LiveTrackController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\ProfileController;
@@ -23,11 +22,9 @@ use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\PlanInterviewController;
 use App\Models\WeeklyReview;
-use App\Services\ProgressService;
 use App\Services\ReturnToRunService;
 use App\Services\TrainingLoadService;
 use Carbon\Carbon;
-use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -42,9 +39,6 @@ Route::get('/app-version', function () {
 Route::get('/', function () {
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
         // ROUVY direkt, sobald die App bei ROUVY eingerichtet ist; vorher über intervals.icu.
         'rouvyDirect' => app(\App\Services\Rouvy\RouvyClient::class)->configured(),
         // Suunto erst, wenn es für alle freigeschaltet ist (SUUNTO_PUBLIC).
@@ -181,7 +175,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/activities/upload/history/done', [ActivityController::class, 'uploadHistoryDone'])->name('activities.upload-history.done');
 });
 
-Route::get('/dashboard', function (ProgressService $progressService, TrainingLoadService $trainingLoadService, ReturnToRunService $returnToRunService) {
+Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, ReturnToRunService $returnToRunService) {
     $user = auth()->user();
 
     $upcomingEvents = $user->events()->races()
@@ -258,19 +252,10 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
     }
 
     return Inertia::render('Dashboard', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
         'stravaConnected' => (bool) $user->stravaAccount,
-        'stravaAccount' => $user->stravaAccount ? [
-            'username' => $user->stravaAccount->username,
-            'last_synced_at' => $user->stravaAccount->last_synced_at,
-        ] : null,
         'events' => $upcomingEvents,
         // Die Liste im Modul „Aktivitäten“ zeigt fünf; die Wochenzahlen rechnet TrainingWeek.
         'recentActivities' => Activity::where('user_id', $user->id)->orderByDesc('start_date')->limit(5)->get(Activity::SUMMARY_COLUMNS),
-        'suggestions' => $progressService->generateTrainingSuggestions($user),
         'thresholdPace' => $thresholdPaceFormatted,
         // Für die Anzeige gilt die Schwelle aus dem VDOT, mit Herkunft (N10).
         'thresholdDisplay' => $runnerProfile?->thresholdDisplay(),
@@ -670,9 +655,6 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
         ]);
     })->name('calendar');
 
-    Route::get('/goals', [GoalController::class, 'index'])->name('goals.index');
-    Route::post('/goals', [GoalController::class, 'store'])->name('goals.store');
-    Route::delete('/goals/{goal}', [GoalController::class, 'destroy'])->name('goals.destroy');
 
     // Der feste Tab „Plan“ (Entscheidung von Jan, 03.11.2026). Vorher
     // wechselte der Tab zwischen „Rennen“ und „Plan“, je nachdem, ob ein Plan
@@ -731,8 +713,6 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::patch('/training-sessions/{session}/skip', [TrainingSessionController::class, 'skip'])->name('training-sessions.skip');
     Route::patch('/training-sessions/{session}/move', [TrainingSessionController::class, 'move'])->name('training-sessions.move');
     Route::delete('/training-sessions/{session}', [TrainingSessionController::class, 'destroy'])->name('training-sessions.destroy');
-    Route::post('/training-sessions/{session}/adjust', [TrainingSessionController::class, 'adjust'])->name('training-sessions.adjust');
-    Route::post('/training-sessions/{session}/adjust-intensity', [TrainingSessionController::class, 'adjustIntensity'])->name('training-sessions.adjust-intensity');
     Route::post('/training-sessions/{session}/send-to-garmin', [TrainingSessionController::class, 'sendToGarmin'])->name('training-sessions.send-to-garmin');
     Route::get('/training-sessions/{session}', [TrainingSessionController::class, 'show'])->name('training-sessions.show');
     Route::get('/training-sessions/{session}/steps', [TrainingSessionController::class, 'sessionSteps'])->name('training-sessions.steps');
@@ -782,9 +762,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::post('/api/week-availability',         [\App\Http\Controllers\WeekAvailabilityController::class, 'store'])->name('week-availability.store');
 
     Route::post('/api/wellbeing', [WellbeingController::class, 'store'])->name('wellbeing.store');
-    Route::get('/api/wellbeing/status', [WellbeingController::class, 'status'])->name('wellbeing.status');
     Route::get('/api/wellbeing/{entry}/check', [WellbeingController::class, 'check'])->name('wellbeing.check');
-    Route::get('/api/wellbeing/latest/{count?}', [WellbeingController::class, 'latest'])->name('wellbeing.latest');
 
     // Coach Chat
     Route::get('/api/coach/messages', [CoachChatController::class, 'messages'])->name('coach.messages');

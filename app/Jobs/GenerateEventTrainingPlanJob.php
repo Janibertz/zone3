@@ -280,8 +280,6 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
         $user->runnerProfile?->update([
             'today_recommendation' => null,
             'recommendation_date'  => null,
-            'daily_message'        => null,
-            'daily_message_date'   => null,
         ]);
 
         // Success — clear generation state

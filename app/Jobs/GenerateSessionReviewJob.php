@@ -679,7 +679,7 @@ class GenerateSessionReviewJob implements ShouldQueue
         $past  = TrainingSession::where('user_id', $s->user_id)
             ->whereNotIn('type', ['rest', 'cross_training'])
             ->where('planned_date', '>=', $since)
-            ->where('planned_date', '<=', $s->planned_date->toDateString())
+            ->whereDate('planned_date', '<=', $s->planned_date->toDateString())
             ->get(['status', 'was_unplanned']);
 
         $planned   = $past->where('was_unplanned', false)->count();
@@ -694,7 +694,7 @@ class GenerateSessionReviewJob implements ShouldQueue
             ->where('type', 'cross_training')
             ->where('status', 'completed')
             ->where('planned_date', '>=', $since)
-            ->where('planned_date', '<=', $s->planned_date->toDateString())
+            ->whereDate('planned_date', '<=', $s->planned_date->toDateString())
             ->count();
 
         // In einer Pause oder vor dem Planstart ist die Quote kein Zeichen

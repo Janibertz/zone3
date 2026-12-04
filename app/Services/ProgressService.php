@@ -86,25 +86,6 @@ class ProgressService
     }
 
     /**
-     * Get progress for all user goals.
-     *
-     * @param \App\Models\User $user
-     * @return array
-     */
-    public function getAllGoalsProgress($user): array
-    {
-        return $user->goals()
-            ->where('active', true)
-            ->get()
-            ->map(fn($goal) => [
-                'goal_id' => $goal->id,
-                'goal_name' => $goal->name,
-                'progress' => $this->calculateProgress($goal),
-            ])
-            ->toArray();
-    }
-
-    /**
      * Calculate pace recommendation based on remaining distance and time.
      *
      * @param float $remainingDistanceKm
@@ -169,93 +150,5 @@ class ProgressService
         } else {
             return 'behind';
         }
-    }
-
-    /**
-     * Generate training suggestions based on user activities and goals.
-     *
-     * @param \App\Models\User $user
-     * @return array
-     */
-    public function generateTrainingSuggestions($user): array
-    {
-        $suggestions = [];
-        $allGoalsProgress = $this->getAllGoalsProgress($user);
-
-        foreach ($allGoalsProgress as $goalProgress) {
-            $progress = $goalProgress['progress'];
-            $status = $progress['status'];
-
-            // Suggestion 1: If behind schedule
-            if ($status === 'behind') {
-                $suggestions[] = [
-                    'type' => 'behind_schedule',
-                    'title' => '⚠ Du hinkelst hinterher!',
-                    'message' => sprintf(
-                        'Dein Ziel "%s" ist bei %.1f%% Progress. Du solltest noch %s km trainieren.',
-                        $goalProgress['goal_name'],
-                        $progress['progress_percentage'],
-                        $progress['completed_distance_km']
-                    ),
-                    'goal_id' => $goalProgress['goal_id'],
-                    'priority' => 'high',
-                ];
-            }
-
-            // Suggestion 2: If on track
-            if ($status === 'on_track') {
-                $suggestions[] = [
-                    'type' => 'on_track',
-                    'title' => '🎯 Du bist auf Kurs!',
-                    'message' => sprintf(
-                        'Super! Du erreichst %.1f%% deines Ziels "%s". %s',
-                        $progress['progress_percentage'],
-                        $goalProgress['goal_name'],
-                        $progress['pace_recommendation']
-                    ),
-                    'goal_id' => $goalProgress['goal_id'],
-                    'priority' => 'normal',
-                ];
-            }
-
-            // Suggestion 3: If ahead
-            if ($status === 'on_track_ahead') {
-                $suggestions[] = [
-                    'type' => 'ahead_of_schedule',
-                    'title' => '🚀 Du bist voraus!',
-                    'message' => sprintf(
-                        'Fantastisch! Du hast bereits %.1f%% deines Ziels "%s" erreicht. Du könntest noch weiter gehen!',
-                        $progress['progress_percentage'],
-                        $goalProgress['goal_name']
-                    ),
-                    'goal_id' => $goalProgress['goal_id'],
-                    'priority' => 'low',
-                ];
-            }
-        }
-
-        // Suggestion 4: Rest recommendation — independent of any goal,
-        // so compute the weekly count once instead of per-goal (was N+1 + duplicate suggestions).
-        $recentActivitiesCount = Activity::where('user_id', $user->id)
-            ->where('start_date', '>=', Carbon::now()->subDays(7))
-            ->count();
-
-        if ($recentActivitiesCount >= 6) {
-            $suggestions[] = [
-                'type' => 'rest_day_recommended',
-                'title' => '😴 Zeit zum Ausruhen?',
-                'message' => 'Du hast in der letzten Woche ' . $recentActivitiesCount . ' Trainingseinheiten absolviert. Ein Ruhetag könnte gut für die Regeneration sein.',
-                'goal_id' => null,
-                'priority' => 'normal',
-            ];
-        }
-
-        // Sort by priority
-        usort($suggestions, fn($a, $b) => 
-            ($a['priority'] === 'high' ? 0 : ($a['priority'] === 'normal' ? 1 : 2)) <=>
-            ($b['priority'] === 'high' ? 0 : ($b['priority'] === 'normal' ? 1 : 2))
-        );
-
-        return array_slice($suggestions, 0, 3); // Return top 3 suggestions
     }
 }

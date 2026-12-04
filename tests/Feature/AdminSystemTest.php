@@ -503,4 +503,18 @@ class AdminSystemTest extends TestCase
         $this->assertSame(config('services.openai.model'), $props['environment']['model']);
         $this->assertSame(config('services.openai.model_mini'), $props['environment']['model_mini']);
     }
+
+    public function test_the_environment_block_says_which_state_is_running(): void
+    {
+        // Nach einem Push ließ sich von außen nicht sagen, ob der neue Stand
+        // läuft — eine gescheiterte Migration hält den Start an, und der
+        // alte Container antwortet weiter.
+        $props = $this->actingAs($this->admin())->get('/admin/system')->viewData('page')['props'];
+
+        $latest = \Illuminate\Support\Facades\DB::table('migrations')->orderByDesc('id')->value('migration');
+        $this->assertNotNull($latest);
+        $this->assertSame($latest, $props['environment']['last_migration']);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $props['environment']['built_at']);
+        $this->assertArrayHasKey('commit', $props['environment']);
+    }
 }

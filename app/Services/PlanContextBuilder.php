@@ -456,7 +456,7 @@ class PlanContextBuilder
             ->where('id', '!=', $event->id)
             ->where('goal_type', '!=', 'open')
             ->where('event_date', '>=', now()->toDateString())
-            ->where('event_date', '<=', $windowTo->toDateString())
+            ->whereDate('event_date', '<=', $windowTo->toDateString())
             ->get()
             ->map(fn ($e) => [
                 'date'     => $e->event_date->format('Y-m-d'),

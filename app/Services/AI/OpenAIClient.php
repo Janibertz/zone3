@@ -97,12 +97,6 @@ class OpenAIClient
         return $this->modelVision;
     }
 
-    /** Schreibt Sprachnachrichten ab. */
-    public function transcriber(): string
-    {
-        return $this->modelTranscribe;
-    }
-
     /** Das grosse Modell — nur noch fuer den Plan. */
     public function main(): string
     {
@@ -249,14 +243,6 @@ class OpenAIClient
         }
 
         return null;
-    }
-
-    public function todayUsage(): array
-    {
-        if (!$this->userId) return ['used' => 0, 'limit' => 20];
-        $user  = User::find($this->userId);
-        $limit = $user?->ai_daily_limit ?? 20;
-        return ['used' => AiLog::todayCountForUser($this->userId), 'limit' => $limit];
     }
 
     /**

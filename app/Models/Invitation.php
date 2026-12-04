@@ -78,11 +78,6 @@ class Invitation extends Model
         return self::issue($user, "Freunde von {$user->name}", self::REFERRAL_USES, self::REFERRAL_DAYS, self::REFERRAL_SOURCE);
     }
 
-    public function isReferral(): bool
-    {
-        return $this->source === self::REFERRAL_SOURCE && $this->created_by !== null;
-    }
-
     public function scopeUsable(Builder $query): Builder
     {
         return $query->whereNull('revoked_at')

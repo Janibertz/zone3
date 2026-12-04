@@ -34,12 +34,12 @@ class TodayExtrasTest extends TestCase
         parent::tearDown();
     }
 
-    private function lauf(User $user, string $date, float $km, float $paceSec, ?int $hr, ?array $points = null): Activity
+    private function lauf(User $user, string $date, float $km, float $paceSec, ?int $hr, ?array $points = null, string $type = 'Run'): Activity
     {
         static $id = 1000;
 
         return Activity::create([
-            'user_id' => $user->id, 'strava_id' => ++$id, 'name' => 'Lauf', 'type' => 'Run',
+            'user_id' => $user->id, 'strava_id' => ++$id, 'name' => 'Lauf', 'type' => $type,
             'distance' => $km * 1000, 'moving_time' => (int) ($km * $paceSec), 'elapsed_time' => (int) ($km * $paceSec),
             'average_speed' => 1000 / $paceSec, 'average_heartrate' => $hr, 'start_date' => $date,
             'polyline' => $points ? ['polyline' => Polyline::encode($points)] : null,
@@ -56,6 +56,47 @@ class TodayExtrasTest extends TestCase
 
         $this->assertStringStartsWith('Gestern 12 km in 5:32 bei Puls 144.', $line);
         $this->assertStringContainsString('bei 152. Deine Grundlage wächst.', $line);
+    }
+
+    public function test_a_heart_rate_that_cannot_be_right_is_no_progress(): void
+    {
+        // Befund B16 (04.12.2026): „lag bei gleichem Tempo bei 185“, jetzt
+        // 132. Das war kein Fortschritt, sondern ein Sensor, der den Schritt
+        // gezählt hat. 53 Schläge in vier Wochen feiert der Coach nicht.
+        $user = User::factory()->create();
+        $this->lauf($user, '2026-10-13 08:00', 10, 330, 185);
+        $this->lauf($user, '2026-11-09 08:00', 12, 332, 132);
+
+        $this->assertNull(app(TodayExtras::class)->coachLine($user, [], null));
+    }
+
+    public function test_one_outlier_among_the_older_runs_does_not_carry_the_sentence(): void
+    {
+        // Drei Vergleichsläufe, einer mit Sensorfehler: der Median bleibt
+        // bei 150, der Schnitt läge bei 162.
+        $user = User::factory()->create();
+        $this->lauf($user, '2026-10-12 08:00', 10, 330, 150);
+        $this->lauf($user, '2026-10-14 08:00', 10, 331, 186);
+        $this->lauf($user, '2026-10-16 08:00', 10, 329, 149);
+        $this->lauf($user, '2026-11-09 08:00', 12, 332, 144);
+
+        $this->assertStringContainsString('bei 150. Deine Grundlage wächst.',
+            app(TodayExtras::class)->coachLine($user, [], null));
+    }
+
+    public function test_trail_and_treadmill_do_not_count_for_the_heart_rate_sentence(): void
+    {
+        // Im Gelände sagt das Tempo nichts, auf dem Laufband ist die Strecke
+        // geschätzt — weder als heutiger Lauf noch als Vergleich.
+        $user = User::factory()->create();
+        $this->lauf($user, '2026-10-13 08:00', 10, 330, 152);
+        $this->lauf($user, '2026-11-09 08:00', 12, 332, 144, null, 'TrailRun');
+        $this->assertNull(app(TodayExtras::class)->coachLine($user, [], null));
+
+        $other = User::factory()->create();
+        $this->lauf($other, '2026-10-13 08:00', 10, 330, 152, null, 'VirtualRun');
+        $this->lauf($other, '2026-11-09 08:00', 12, 332, 144);
+        $this->assertNull(app(TodayExtras::class)->coachLine($other, [], null));
     }
 
     /** Die Woche in der Form von `TrainingWeek::week()`, nur die Summen. */

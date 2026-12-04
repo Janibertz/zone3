@@ -23,6 +23,7 @@ use App\Services\Widget\WidgetPayload;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Lesender Diagnose-Zugang für Claude (Jan, 14.11.2026: „Ein Diagnose-
@@ -47,6 +48,14 @@ class DiagnoseController extends Controller
             'watchdog'       => $watchdog->findings(),
             'live_activities'=> $health->liveActivities(),
             'strava_webhook' => $health->webhookHits(),
+            // Paket 5: das alte Ziele-Modell hat keine Oberfläche mehr, der
+            // Tagesvorschlag liest es aber noch. Die Zahl sagt, ob in der
+            // Produktion überhaupt noch etwas davon steht.
+            'leftovers'      => [
+                'goals'        => DB::table('goals')->count(),
+                'goals_active' => DB::table('goals')
+                    ->where('active', true)->whereDate('end_date', '>=', today())->count(),
+            ],
         ]));
     }
 

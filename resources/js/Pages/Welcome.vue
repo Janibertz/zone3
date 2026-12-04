@@ -29,7 +29,6 @@ const appExtras = ['Widgets', 'Live Activity', 'Apple Watch', 'Apple Health'];
 
 const props = defineProps({
     canLogin: { type: Boolean },
-    canRegister: { type: Boolean },
     rouvyDirect: { type: Boolean, default: false },
     suunto:      { type: Boolean, default: false },
 });

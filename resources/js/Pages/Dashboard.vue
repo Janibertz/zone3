@@ -43,16 +43,11 @@ import StepProfile from '@/Components/UI/StepProfile.vue';
 
 const props = defineProps({
     stravaConnected: Boolean,
-    stravaAccount: Object,
     events: { type: Array, default: () => [] },
     goalCheck:        { type: Object, default: null },
     starterChecklist: { type: Object, default: null },
     notifyOptions:    { type: Object, default: () => ({ vapidPublicKey: '', telegram: { available: false, linked: false } }) },
     recentActivities: {
-        type: Array,
-        default: () => [],
-    },
-    suggestions: {
         type: Array,
         default: () => [],
     },

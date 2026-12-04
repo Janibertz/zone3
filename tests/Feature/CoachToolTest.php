@@ -22,15 +22,13 @@ class CoachToolTest extends TestCase
         return $method->invoke($svc, $user->fresh(), $tool, $args);
     }
 
-    public function test_skipping_via_chat_invalidates_daily_message_cache(): void
+    public function test_skipping_via_chat_invalidates_the_stored_recommendation(): void
     {
         $today = now()->toDateString();
 
         $user    = User::factory()->create();
         $profile = RunnerProfile::create([
             'user_id'              => $user->id,
-            'daily_message'        => 'Heute läufst du locker!',
-            'daily_message_date'   => $today,
             'today_recommendation' => '{"type":"easy_run"}',
             'recommendation_date'  => $today,
         ]);
@@ -58,8 +56,6 @@ class CoachToolTest extends TestCase
         $this->assertSame('skipped', TrainingSession::find($sessionId)->status);
 
         $profile->refresh();
-        $this->assertNull($profile->daily_message);
-        $this->assertNull($profile->daily_message_date);
         $this->assertNull($profile->today_recommendation);
         $this->assertNull($profile->recommendation_date);
     }

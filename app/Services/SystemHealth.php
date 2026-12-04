@@ -295,6 +295,15 @@ class SystemHealth
         }
 
         return [
+            // Welcher Stand läuft? Nach einem Push ließ sich von außen nicht
+            // sagen, ob der Deploy durch ist (04.12.2026): `startup.sh`
+            // bricht bei einer gescheiterten Migration ab, und dann läuft
+            // der alte Container still weiter. Der Commit kommt von Coolify
+            // (`SOURCE_COMMIT`), die Bauzeit vom Checkout, die letzte
+            // Migration aus der Datenbank.
+            'commit'         => $this->commit(),
+            'built_at'       => $this->builtAt(),
+            'last_migration' => $this->lastMigration(),
             'php'          => PHP_VERSION,
             'laravel'      => app()->version(),
             'env'          => app()->environment(),
@@ -316,6 +325,29 @@ class SystemHealth
             'model'        => config('services.openai.model'),
             'model_mini'   => config('services.openai.model_mini'),
         ];
+    }
+
+    private function commit(): ?string
+    {
+        $commit = getenv('SOURCE_COMMIT');
+
+        return is_string($commit) && $commit !== '' ? substr($commit, 0, 12) : null;
+    }
+
+    private function builtAt(): ?string
+    {
+        $time = @filemtime(base_path('artisan'));
+
+        return $time ? date('Y-m-d H:i', $time) : null;
+    }
+
+    private function lastMigration(): ?string
+    {
+        try {
+            return DB::table('migrations')->orderByDesc('id')->value('migration');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
 

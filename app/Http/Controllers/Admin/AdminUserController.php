@@ -303,6 +303,10 @@ class AdminUserController extends Controller
             return back()->with('error', 'Du kannst dein eigenes Konto nicht löschen.');
         }
 
+        // Wie beim eigenen Löschen: erst bei den Anbietern abmelden. Vorher
+        // gingen hier nur die Tokens weg, und Zone3 blieb dort verbunden.
+        app(\App\Services\Account\ConnectedServices::class)->disconnectAll($user);
+
         $user->deletionContext = ['by' => AccountDeletion::BY_ADMIN, 'admin_id' => auth()->id()];
         $user->delete();
 

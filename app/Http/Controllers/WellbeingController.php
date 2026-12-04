@@ -3,8 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\RecommendForWellbeingJob;
-use App\Models\GarminDailyMetric;
-use App\Models\TrainingSession;
 use App\Models\WellbeingEntry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -83,57 +81,4 @@ class WellbeingController extends Controller
 
         return response()->json(['status' => RecommendForWellbeingJob::status($entry->id)]);
     }
-
-    /**
-     * Get last N wellbeing entries
-     */
-    public function latest($count = 7)
-    {
-        $user = Auth::user();
-        
-        $entries = $user->wellbeingEntries()
-            ->orderBy('date', 'desc')
-            ->limit($count)
-            ->get()
-            ->map(function ($entry) {
-                return [
-                    'date' => $entry->date->format('d.m.Y'),
-                    'score' => $entry->getWellbeingScore(),
-                    'status' => $entry->getStatus(),
-                    'is_sick' => $entry->is_sick,
-                    'is_injured' => $entry->is_injured,
-                ];
-            });
-
-        return response()->json($entries);
-    }
-
-    /**
-     * Get today's entry with wellbeing status
-     */
-    public function status()
-    {
-        $user = Auth::user();
-        $today = Carbon::today();
-        
-        $entry = $user->wellbeingEntries()
-            ->whereDate('date', $today)
-            ->first();
-
-        if (!$entry) {
-            return response()->json([
-                'exists' => false,
-                'status' => '📝 Bitte Tagesform eintragen',
-                'score' => null,
-            ]);
-        }
-
-        return response()->json([
-            'exists' => true,
-            'status' => $entry->getStatus(),
-            'score' => $entry->getWellbeingScore(),
-            'entry' => $entry,
-        ]);
-    }
-
 }

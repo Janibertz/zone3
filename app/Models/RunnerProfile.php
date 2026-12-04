@@ -40,8 +40,6 @@ class RunnerProfile extends Model
         'strength_days_per_week',
         'strength_equipment',
         'strength_experience',
-        'daily_message',
-        'daily_message_date',
         'pending_pr_activity_id',
         'pending_pr_message',
         'coach_notes',

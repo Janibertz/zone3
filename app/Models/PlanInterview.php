@@ -65,11 +65,6 @@ class PlanInterview extends Model
         return $this->belongsTo(Event::class, 'reviewed_event_id');
     }
 
-    public function isComplete(): bool
-    {
-        return $this->completed_at !== null;
-    }
-
     /**
      * Wie stark der Umfang gegenueber der reinen Fortschreibung gedeckelt
      * wird.
@@ -90,18 +85,5 @@ class PlanInterview extends Model
             'motivation' => 0.90,
             default      => 1.0,
         };
-    }
-
-    /** Die gelaufene Zeit als „3:38 Std" bzw. „24 Min". */
-    public function actualTimeLabel(): ?string
-    {
-        if (! $this->actual_minutes) {
-            return null;
-        }
-
-        $h = intdiv($this->actual_minutes, 60);
-        $m = $this->actual_minutes % 60;
-
-        return $h > 0 ? sprintf('%d:%02d Std', $h, $m) : "{$m} Min";
     }
 }

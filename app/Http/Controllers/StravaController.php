@@ -110,7 +110,14 @@ class StravaController extends Controller
         // vom 27.10.2026). Vorher verschwanden mit dem Trennen alle Läufe —
         // beim Wechsel zu Garmin auch die Wochen, aus denen Umfang,
         // Schwellenpace und Bestzeiten kommen.
-        $user->stravaAccount?->delete();
+        //
+        // Vor dem Löschen bei Strava abmelden, solange der Token noch da ist
+        // (seit 04.12.2026) — sonst bliebe Zone3 dort als verbundene App
+        // stehen und der Athlet belegte weiter einen Platz.
+        if ($account = $user->stravaAccount) {
+            app(StravaService::class)->revoke($account);
+            $account->delete();
+        }
 
         return redirect()->route('profile.edit')
             ->with('status', 'strava-disconnected');

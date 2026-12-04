@@ -6,13 +6,11 @@ use App\Jobs\GenerateRacePredictionJob;
 use App\Jobs\GenerateSessionReviewJob;
 use App\Jobs\RegeneratePlanJob;
 use App\Models\TrainingSession;
-use App\Services\AI\CoachingTextService;
 use App\Services\AI\SessionContentService;
 use App\Services\Strength\StrengthCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use App\Services\PaceFormat;
 use App\Services\WorkoutPaceResolver;
 
 class TrainingSessionController extends Controller
@@ -265,8 +263,6 @@ class TrainingSessionController extends Controller
         Auth::user()->runnerProfile?->update([
             'today_recommendation' => null,
             'recommendation_date'  => null,
-            'daily_message'        => null,
-            'daily_message_date'   => null,
         ]);
     }
 
@@ -454,100 +450,6 @@ class TrainingSessionController extends Controller
             'distance_km'  => $session->distance_km,
             'duration_min' => $session->duration_min,
         ]);
-    }
-
-    /**
-     * Adjust a planned session harder or softer via AI.
-     */
-    public function adjustIntensity(Request $request, TrainingSession $session, CoachingTextService $text)
-    {
-        abort_if($session->user_id !== Auth::id(), 403);
-        abort_if($session->status !== 'planned', 422);
-
-        $request->validate([
-            'direction' => 'required|in:harder,softer',
-        ]);
-
-        $user    = Auth::user();
-        $rp      = $user->runnerProfile;
-        $profile = $rp ? [
-            'threshold_speed'      => PaceFormat::fromMinutes($rp->threshold_speed),
-            'threshold_heart_rate' => $rp->threshold_heart_rate,
-            'max_heart_rate'       => $rp->max_heart_rate,
-        ] : null;
-
-        $wb = $user->wellbeingEntries()->whereDate('date', now()->toDateString())->first();
-        $wellbeing = $wb ? [
-            'energy_level'    => $wb->energy_level,
-            'muscle_soreness' => $wb->muscle_soreness,
-        ] : null;
-
-        $current = [
-            'type'         => $session->type,
-            'title'        => $session->title,
-            'description'  => $session->description,
-            'distance_km'  => $session->distance_km,
-            'duration_min' => $session->duration_min,
-            'pace_target'  => $session->pace_target,
-            'zone'         => $session->zone,
-            'intensity'    => $session->intensity,
-        ];
-
-        $text->withCoach($user->coach?->personality_prompt)->forUser(Auth::id());
-        $adjusted = $text->adjustTodayRecommendation($current, $request->direction, $profile, $wellbeing);
-
-        if (! $adjusted) {
-            return response()->json(['error' => 'Anpassung fehlgeschlagen. Bitte versuche es erneut.'], 500);
-        }
-
-        $this->applyAdjusted($session, $adjusted);
-
-        return response()->json(['session' => $this->formatSession($session->fresh())]);
-    }
-
-    /**
-     * AI-adjust a single session based on today's wellbeing.
-     */
-    public function adjust(TrainingSession $session, SessionContentService $sessions)
-    {
-        abort_if($session->user_id !== Auth::id(), 403);
-        abort_if($session->status !== 'planned', 422);
-
-        $wellbeing = Auth::user()->wellbeingEntries()
-            ->where('date', now()->toDateString())
-            ->first();
-
-        if (! $wellbeing) {
-            return response()->json([
-                'error' => 'Keine Tagesform für heute eingetragen. Füge zuerst einen Eintrag hinzu.',
-            ], 422);
-        }
-
-        $sessions->withCoach(Auth::user()->coach?->personality_prompt)->forUser(Auth::id());
-        $adjusted = $sessions->adjustSessionForWellbeing($session->toArray(), $wellbeing);
-
-        if (! $adjusted) {
-            return response()->json(['error' => 'Anpassung fehlgeschlagen. Bitte versuche es erneut.'], 500);
-        }
-
-        $this->applyAdjusted($session, $adjusted);
-
-        return response()->json(['session' => $this->formatSession($session->fresh())]);
-    }
-
-    /**
-     * Die Antwort des Modells übernehmen — den Ablauf baut der Katalog,
-     * mit der Dauer, die das Modell vorgibt.
-     */
-    private function applyAdjusted(TrainingSession $session, array $adjusted): void
-    {
-        $session->fill(array_intersect_key($adjusted, array_flip([
-            'type', 'title', 'description', 'distance_km',
-            'duration_min', 'pace_target', 'zone', 'intensity',
-        ])));
-        $session->steps = null;
-        app(\App\Services\Run\SessionStructure::class)->apply($session, $adjusted['workout'] ?? null);
-        $session->save();
     }
 
     /**

@@ -608,6 +608,16 @@ function daysAgo(value) {
                 </div>
                 <dl class="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-4">
                     <div class="bg-surface px-6 py-3">
+                        <dt class="text-xs text-ink-3">Stand</dt>
+                        <dd class="text-sm text-ink font-medium">
+                            {{ environment.commit || '—' }}<span v-if="environment.built_at" class="text-ink-3"> · gebaut {{ environment.built_at }}</span>
+                        </dd>
+                    </div>
+                    <div class="bg-surface px-6 py-3 lg:col-span-3">
+                        <dt class="text-xs text-ink-3">Letzte Migration</dt>
+                        <dd class="text-sm text-ink font-medium break-all">{{ environment.last_migration || '—' }}</dd>
+                    </div>
+                    <div class="bg-surface px-6 py-3">
                         <dt class="text-xs text-ink-3">PHP</dt>
                         <dd class="text-sm text-ink font-medium">{{ environment.php }}</dd>
                     </div>

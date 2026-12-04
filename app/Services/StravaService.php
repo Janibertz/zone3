@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\StravaAccount;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 
 class StravaService
 {
@@ -147,21 +147,57 @@ class StravaService
     }
 
     /**
-     * Fetch lap data for a single activity.
-     * Returns array of lap objects, each with distance, elapsed_time, moving_time,
-     * average_speed, average_heartrate, lap_index, pace_zone.
+     * Zone3 bei Strava abmelden — beim Trennen und beim Löschen des Kontos.
+     *
+     * Vorher wurde nur die eigene Zeile gelöscht: Zone3 blieb bei Strava als
+     * verbundene App stehen, mit gültigen Tokens, und der Athlet belegte
+     * weiter einen der knappen Athletenplätze (Befund B18, 04.12.2026).
+     *
+     * `POST /oauth/revoke` gibt es seit dem 01.06.2026 und ist ab dem
+     * 01.06.2027 der einzige Weg; das ältere `/oauth/deauthorize` fällt dann
+     * weg. Angemeldet wird mit Client-ID und Secret, widerrufen wird über den
+     * Refresh-Token — der läuft nicht ab, es braucht also keinen frischen
+     * Access-Token. Strava antwortet 200, ob es den Token kannte oder nicht.
+     *
+     * Hängt derselbe Strava-Athlet an einem zweiten Zone3-Konto, bleibt die
+     * Freigabe: ein Widerruf gilt für alle Tokens des Athleten.
+     *
+     * Ein Fehler hält das Trennen nie auf.
      */
-    public function fetchActivityLaps(StravaAccount $account, int $activityId): array
+    public function revoke(StravaAccount $account): bool
     {
-        if ($account->token_expires_at && $account->token_expires_at->isPast()) {
-            $account = $this->refreshToken($account);
+        $token = $account->refresh_token ?: $account->access_token;
+        if (! $token) {
+            return false;
         }
 
-        $response = Http::withToken($account->access_token)
-            ->get("https://www.strava.com/api/v3/activities/{$activityId}/laps");
+        $shared = StravaAccount::where('strava_id', $account->strava_id)
+            ->where('id', '!=', $account->id)
+            ->exists();
+        if ($shared) {
+            return false;
+        }
 
-        if ($response->failed()) return [];
+        try {
+            $response = Http::asForm()
+                ->withBasicAuth((string) $this->clientId, (string) $this->clientSecret)
+                ->timeout(10)
+                ->post('https://www.strava.com/oauth/revoke', [
+                    'token'           => $token,
+                    'token_type_hint' => $account->refresh_token ? 'refresh_token' : 'access_token',
+                ]);
+        } catch (\Throwable $e) {
+            Log::warning('Strava: Abmelden fehlgeschlagen', ['user_id' => $account->user_id, 'error' => $e->getMessage()]);
 
-        return $response->json() ?? [];
+            return false;
+        }
+
+        if ($response->failed()) {
+            Log::warning('Strava: Abmelden abgelehnt', ['user_id' => $account->user_id, 'status' => $response->status()]);
+
+            return false;
+        }
+
+        return true;
     }
 }

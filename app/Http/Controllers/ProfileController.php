@@ -259,29 +259,9 @@ class ProfileController extends Controller
             }
         }
 
-        // Bei Garmin abmelden, solange der Token noch da ist — sonst bliebe
-        // Zone3 dort als verbundene App stehen.
-        if ($user->garminConnection) {
-            app(\App\Services\Garmin\GarminDisconnector::class)->disconnect($user);
-        }
-        if ($user->corosConnection) {
-            app(\App\Services\Coros\CorosDisconnector::class)->disconnect($user);
-        }
-        if ($user->polarConnection) {
-            app(\App\Services\Polar\PolarDisconnector::class)->disconnect($user);
-        }
-        if ($user->whoopConnection) {
-            app(\App\Services\Whoop\WhoopDisconnector::class)->disconnect($user);
-        }
-        if ($user->suuntoConnection) {
-            app(\App\Services\Suunto\SuuntoDisconnector::class)->disconnect($user);
-        }
-        if ($user->intervalsConnection) {
-            app(\App\Services\Intervals\IntervalsDisconnector::class)->disconnect($user);
-        }
-        if ($user->rouvyConnection) {
-            app(\App\Services\Rouvy\RouvyDisconnector::class)->disconnect($user);
-        }
+        // Bei Garmin, COROS und den anderen abmelden, solange die Tokens noch
+        // da sind — sonst bliebe Zone3 dort als verbundene App stehen.
+        app(\App\Services\Account\ConnectedServices::class)->disconnectAll($user);
 
         // Vor dem Abmelden lesen: hat ein Admin in der Übernahme gelöscht?
         $impersonator = $request->session()->get(\App\Http\Controllers\Admin\AdminImpersonationController::SESSION_KEY);

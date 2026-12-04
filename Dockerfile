@@ -10,6 +10,10 @@ COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr
 RUN install-php-extensions pdo_mysql bcmath gd intl zip opcache pcntl gmp exif @composer \
  && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
+# Die PHP-Version nicht im Antwortkopf nennen (`X-Powered-By: PHP/8.4.x`).
+# Eigene Zeile, damit die Schicht mit den Extensions im Cache bleibt.
+RUN echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/zz-zone3.ini"
+
 # Gleicher Pfad wie bei Nixpacks -> Persistent-Storage-Mounts bleiben gültig
 WORKDIR /app
 

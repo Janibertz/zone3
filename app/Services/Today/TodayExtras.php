@@ -3,7 +3,6 @@
 namespace App\Services\Today;
 
 use App\Models\Activity;
-use App\Models\Event;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -230,37 +229,56 @@ class TodayExtras
             ?? $this->raceLine($race);
     }
 
+    /**
+     * Grenzen für den Puls-Satz. Ein Brustgurt, der verrutscht, oder eine
+     * Uhr, die den Schritt statt des Pulses zählt, liefert Schnitte wie 185
+     * bei einem lockeren Lauf — und drei Wochen später „53 Schläge weniger“
+     * (04.12.2026, Befund B16). So viel wächst keine Grundlage in sechs
+     * Wochen: mehr als {@see HR_DROP_MAX} Schläge sind ein Messfehler.
+     */
+    private const HR_DROP_MIN = 3;
+    private const HR_DROP_MAX = 15;
+    private const HR_PLAUSIBLE = [90, 210];
+
+    /**
+     * Gleicher Puls bei gleichem Tempo — nur aus Straßenläufen: im Gelände
+     * sagt das Tempo nichts, und auf dem Laufband ist die Strecke geschätzt.
+     */
     private function heartRateLine(User $user): ?string
     {
         $last = Activity::where('user_id', $user->id)
-            ->whereIn('type', self::RUN_TYPES)
+            ->paceRuns()
             ->where('start_date', '>=', now()->subDays(4))
             ->whereNotNull('average_heartrate')
             ->where('distance', '>=', 5000)
             ->orderByDesc('start_date')
             ->first();
-        if (! $last || $last->average_speed <= 0) {
+        if (! $last || $last->average_speed <= 0 || ! $this->plausibleHeartRate($last->average_heartrate)) {
             return null;
         }
 
         $pace  = 1000 / (float) $last->average_speed;
         $start = CarbonImmutable::parse($last->start_date);
         $older = Activity::where('user_id', $user->id)
-            ->whereIn('type', self::RUN_TYPES)
+            ->paceRuns()
             ->whereNotNull('average_heartrate')
             ->whereBetween('start_date', [$start->subDays(42), $start->subDays(21)])
             ->where('distance', '>=', $last->distance * 0.6)
             ->where('average_speed', '>', 0)
             ->get()
-            ->filter(fn (Activity $a) => abs(1000 / (float) $a->average_speed - $pace) <= 10);
+            ->filter(fn (Activity $a) => abs(1000 / (float) $a->average_speed - $pace) <= 10
+                && $this->plausibleHeartRate($a->average_heartrate));
 
         if ($older->count() < 1) {
             return null;
         }
 
-        $was  = (int) round($older->avg('average_heartrate'));
+        // Der Median, nicht der Schnitt: ein einzelner Ausreißer unter den
+        // Vergleichsläufen soll den Satz nicht tragen.
+        $was  = (int) round($older->median('average_heartrate'));
         $now  = (int) round($last->average_heartrate);
-        if ($was - $now < 3) {
+        $drop = $was - $now;
+        if ($drop < self::HR_DROP_MIN || $drop > self::HR_DROP_MAX) {
             return null;
         }
 
@@ -271,6 +289,11 @@ class TodayExtras
 
         return self::dayLabel($start) . " {$km} km in " . PaceFormat::fromSeconds($pace)
             . " bei Puls {$now}. Vor {$words} Wochen lag der bei gleichem Tempo bei {$was}. Deine Grundlage wächst.";
+    }
+
+    private function plausibleHeartRate(mixed $bpm): bool
+    {
+        return $bpm >= self::HR_PLAUSIBLE[0] && $bpm <= self::HR_PLAUSIBLE[1];
     }
 
     /**
