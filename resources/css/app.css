@@ -239,6 +239,10 @@
   /* Tab bar itself gets safe-area padding at the bottom */
   .pb-safe-tabbar    { padding-bottom: env(safe-area-inset-bottom); }
 
+  /* Pausentage (Trainingspause): gestreift statt leer, in Woche, Plan und
+     Kalender dasselbe Muster (Jan, 04.12.2026). */
+  .bg-pause-stripes  { background-image: repeating-linear-gradient(135deg, rgb(var(--z-surface-3)) 0 5px, rgb(var(--z-surface-2)) 5px 10px); }
+
   /* Sheets: content must clear the home indicator */
   .pb-safe-sheet     { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
 

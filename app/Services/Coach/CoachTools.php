@@ -285,7 +285,7 @@ class CoachTools
         $profile = $user->runnerProfile ?? RunnerProfile::firstOrCreate(['user_id' => $user->id]);
 
         if (empty($args['until'])) {
-            if (! $profile->training_paused_until) {
+            if (! $profile->isPausedOn()) {
                 return ['message' => 'Es läuft keine Pause.', 'action' => null];
             }
             $profile->endPause();

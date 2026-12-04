@@ -585,7 +585,7 @@ class PlanChange
                 }
             }
 
-            if ($runs->contains('status', 'planned') && $profile?->training_paused_until && $date <= $profile->training_paused_until->toDateString()) {
+            if ($runs->contains('status', 'planned') && $profile?->isPausedOn($date)) {
                 $errors[] = "Am {$date} läuft die Trainingspause (bis {$profile->training_paused_until->format('d.m.')}). Erst die Pause beenden (set_pause) oder fragen.";
             }
         }

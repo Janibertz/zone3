@@ -182,6 +182,123 @@ class TrainingPauseTest extends TestCase
         $this->assertFalse($user->runnerProfile->fresh()->isPausedOn());
     }
 
+    // ── Eine Pause hat einen Anfang (04.12.2026) ─────────────────────────
+
+    public function test_a_pause_starts_today_and_an_extension_keeps_the_start(): void
+    {
+        $user = $this->athlete();
+        $this->runTool($user, 'pause_training', ['until' => '2026-10-28', 'reason' => 'Urlaub']);
+
+        $profile = $user->runnerProfile->fresh();
+        $this->assertSame('2026-10-25', $profile->training_paused_from->toDateString());
+        $this->assertFalse($profile->isPausedOn('2026-10-24'), 'Vor ihrem Anfang läuft keine Pause');
+        $this->assertTrue($profile->isPausedOn('2026-10-25'));
+
+        // Zwei Tage später verlängert: der Anfang bleibt.
+        Carbon::setTestNow('2026-10-27 08:00:00');
+        $this->runTool($user, 'pause_training', ['until' => '2026-11-02', 'reason' => 'Urlaub']);
+        $profile = $user->runnerProfile->fresh();
+        $this->assertSame('2026-10-25', $profile->training_paused_from->toDateString());
+        $this->assertSame('2026-11-02', $profile->training_paused_until->toDateString());
+
+        // Eine neue Pause nach dem Ende der alten beginnt neu.
+        Carbon::setTestNow('2026-11-10 08:00:00');
+        $this->runTool($user, 'pause_training', ['until' => '2026-11-12']);
+        $profile = $user->runnerProfile->fresh();
+        $this->assertSame('2026-11-10', $profile->training_paused_from->toDateString());
+        $this->assertFalse($profile->isPausedOn('2026-11-02'), 'Die alte Pause ist ersetzt');
+    }
+
+    /** Früher beendet: die Pause endete gestern, ihre Tage bleiben als Pause sichtbar. */
+    public function test_a_pause_ended_early_keeps_the_days_it_lasted(): void
+    {
+        $user = $this->athlete();
+        $this->runTool($user, 'pause_training', ['until' => '2026-11-08', 'reason' => 'Erkältung']);
+
+        Carbon::setTestNow('2026-10-28 08:00:00');
+        $result = $this->runTool($user, 'end_training_pause', []);
+        $this->assertSame('training_resumed', $result['action']['type']);
+
+        $profile = $user->runnerProfile->fresh();
+        $this->assertFalse($profile->isPausedOn());
+        $this->assertTrue($profile->isPausedOn('2026-10-27'));
+        $this->assertSame(['2026-10-25', '2026-10-27', 'Erkältung'], [
+            $profile->pauseSpan()['from']->toDateString(), $profile->pauseSpan()['until']->toDateString(), $profile->pauseSpan()['reason'],
+        ]);
+
+        // Ein zweites Beenden findet keine Pause mehr.
+        $again = $this->runTool($user, 'end_training_pause', []);
+        $this->assertNull($again['action']);
+        $this->assertSame('2026-10-27', $user->runnerProfile->fresh()->training_paused_until->toDateString());
+
+        // Der Plan darf ab heute wieder schreiben.
+        $event = Event::create([
+            'user_id' => $user->id, 'name' => 'Halbmarathon Hannover', 'event_date' => now()->addDays(120),
+            'race_distance' => 'half_marathon', 'priority' => 'A',
+        ]);
+        $context = app(PlanContextBuilder::class)->build($user->refresh(), $event);
+        $this->assertArrayNotHasKey('2026-10-28', $context->availabilityOverrides);
+    }
+
+    /** Am selben Tag gesetzt und beendet: von der Pause bleibt nichts. */
+    public function test_a_pause_ended_on_its_first_day_leaves_nothing(): void
+    {
+        $user = $this->athlete();
+        $this->runTool($user, 'pause_training', ['until' => '2026-11-08', 'reason' => 'Erkältung']);
+        $this->runTool($user, 'end_training_pause', []);
+
+        $profile = $user->runnerProfile->fresh();
+        $this->assertNull($profile->training_paused_from);
+        $this->assertNull($profile->training_paused_until);
+        $this->assertNull($profile->training_pause_reason);
+        $this->assertNull($profile->pauseSpan());
+    }
+
+    /** Eine Zeile von vor dem 04.12.2026 kennt keinen Anfang und verhält sich wie bisher. */
+    public function test_a_pause_without_a_start_behaves_as_before(): void
+    {
+        $user = $this->athlete();
+        $user->runnerProfile->update(['training_paused_until' => '2026-10-27']);
+
+        $profile = $user->runnerProfile->fresh();
+        $this->assertTrue($profile->isPausedOn());
+        $this->assertTrue($profile->isPausedOn('2026-10-01'));
+        $this->assertFalse($profile->isPausedOn('2026-10-28'));
+        $this->assertSame('2026-10-27', $profile->pauseSpan()['from']->toDateString(), 'Ohne Anfang zeigt nur der letzte Tag „Pause“');
+    }
+
+    /** Die Migration findet den Anfang im Bestand: Krankheit, Coach-Nachricht, sonst vorsichtig. */
+    public function test_the_migration_finds_the_start_of_existing_pauses(): void
+    {
+        $ill = $this->athlete();
+        $ill->runnerProfile->update(['training_paused_until' => '2026-10-27', 'illness_pause_from' => '2026-10-20', 'illness_pause_until' => '2026-10-27']);
+
+        $told = $this->athlete();
+        $told->runnerProfile->update(['training_paused_until' => '2026-11-08']);
+        DB::table('coach_messages')->insert([
+            ['user_id' => $told->id, 'role' => 'assistant', 'content' => 'Pause gespeichert.', 'actions' => json_encode([['type' => 'training_paused', 'label' => 'Pause']]), 'created_at' => '2026-10-22 10:00:00'],
+            ['user_id' => $told->id, 'role' => 'assistant', 'content' => 'Alles klar.', 'actions' => json_encode([['type' => 'memory', 'label' => 'Gemerkt']]), 'created_at' => '2026-10-24 10:00:00'],
+        ]);
+
+        $running = $this->athlete();
+        $running->runnerProfile->update(['training_paused_until' => '2026-11-08']);
+
+        $past = $this->athlete();
+        $past->runnerProfile->update(['training_paused_until' => '2026-09-10']);
+
+        $none = $this->athlete();
+
+        \Illuminate\Support\Facades\Schema::table('runner_profiles', fn ($t) => $t->dropColumn('training_paused_from'));
+        (require database_path('migrations/2026_12_04_235000_add_the_start_of_a_training_pause.php'))->up();
+
+        $from = fn (User $u) => $u->runnerProfile->fresh()->training_paused_from?->toDateString();
+        $this->assertSame('2026-10-20', $from($ill));
+        $this->assertSame('2026-10-22', $from($told));
+        $this->assertSame('2026-10-25', $from($running), 'Laufende Pause ohne Hinweis: ab heute');
+        $this->assertSame('2026-09-10', $from($past), 'Vergangene Pause ohne Hinweis: nur ihr letzter Tag');
+        $this->assertNull($from($none));
+    }
+
     public function test_a_pause_in_the_past_is_refused(): void
     {
         $user = $this->athlete();

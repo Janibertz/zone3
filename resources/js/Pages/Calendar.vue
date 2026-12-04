@@ -28,6 +28,8 @@ const props = defineProps({
     events:           { type: Array, default: () => [] },
     trainingSessions: { type: Array, default: () => [] },
     phaseSegments:    { type: Array, default: () => [] },
+    /** Die Trainingspause mit ihren Tagen (`TrainingWeek::pause()`), oder null. */
+    pause:            { type: Object, default: null },
 });
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -70,6 +72,18 @@ const activitiesByDay = computed(() => groupBy(props.activities, (a) => {
 }));
 const sessionsByDay = computed(() => groupBy(props.trainingSessions, (s) => s.planned_date));
 const eventsByDay   = computed(() => groupBy(props.events, (e) => e.event_date));
+
+/**
+ * Tage der Trainingspause: im Raster gestreift, unten „Pause“ (Jan,
+ * 04.12.2026). Welche Tage das sind, sagt der Server — dieselbe Regel wie
+ * die Woche auf Heute.
+ */
+const pauseDays = computed(() => new Set(props.pause?.days ?? []));
+const pauseRange = computed(() => {
+    if (!props.pause) return '';
+    const f = (d) => new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+    return props.pause.from === props.pause.until ? f(props.pause.from) : `${f(props.pause.from)} bis ${f(props.pause.until)}`;
+});
 
 /** Erste Einheit des Tages, die kein Ruhetag ist — sie gibt die Farbe. */
 const mainSession = (sessions) => sessions.find((s) => s.type !== 'rest') ?? null;
@@ -116,6 +130,7 @@ const cells = computed(() => {
         return {
             key, inMonth, day: date.getDate(), sessions, acts, event, main,
             isToday: key === todayKey,
+            pause: pauseDays.value.has(key),
             dot,
             dotState: done || event ? 'done' : main?.status === 'skipped' ? 'skipped' : 'open',
         };
@@ -139,10 +154,11 @@ const daySessions = computed(() => {
     if (!c) return [];
     const list = c.acts.length ? c.sessions.filter((s) => s.status !== 'completed') : c.sessions;
     const real = list.filter((s) => s.type !== 'rest');
-    return real.length ? real : list;
+    // An einem Pausentag steht „Pause“ da, kein Ruhetag daneben.
+    return real.length || c.pause ? real : list;
 });
 
-const dayIsEmpty = computed(() => selected.value && !selected.value.event && !selected.value.acts.length && !daySessions.value.length);
+const dayIsEmpty = computed(() => selected.value && !selected.value.pause && !selected.value.event && !selected.value.acts.length && !daySessions.value.length);
 
 /* ── Phasenstreifen ─────────────────────────────────────────────── */
 
@@ -177,7 +193,7 @@ const canMove = (s) => canChange(s) || (isMissed(s) && !['rest', 'race_prep'].in
 const actionError = ref('');
 
 function reloadSessions() {
-    router.reload({ only: ['trainingSessions'], preserveScroll: true });
+    router.reload({ only: ['trainingSessions', 'pause'], preserveScroll: true });
 }
 
 const { drag, start: startDrag } = useDragToDay(async (session, date) => {
@@ -276,10 +292,10 @@ const LEGEND = [
                         <button v-for="c in cells" :key="c.key" type="button"
                             :data-drop-date="dropDate(c)"
                             :disabled="!c.inMonth"
-                            :aria-label="new Date(c.key + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })"
+                            :aria-label="new Date(c.key + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) + (c.pause ? ', Pause' : '')"
                             :aria-pressed="c.key === selectedKey"
                             class="flex min-h-[48px] min-w-0 flex-col items-center gap-[5px] rounded-[12px] pt-1 transition-colors sm:min-h-[84px]"
-                            :class="drag.overDate && drag.overDate === dropDate(c) ? 'bg-accent-soft ring-2 ring-inset ring-accent' : ''"
+                            :class="drag.overDate && drag.overDate === dropDate(c) ? 'bg-accent-soft ring-2 ring-inset ring-accent' : c.inMonth && c.pause ? 'bg-pause-stripes' : ''"
                             @click="selectedKey = c.key">
                             <span class="flex h-[30px] w-[30px] items-center justify-center rounded-full text-[17px] tabular-nums"
                                 :class="c.key === selectedKey && !c.isToday ? 'bg-ink font-bold text-canvas'
@@ -287,10 +303,11 @@ const LEGEND = [
                                     : c.inMonth ? 'text-ink' : 'text-ink-3/60'">
                                 {{ c.day }}
                             </span>
-                            <span v-if="c.inMonth && c.dot" class="h-1.5 w-1.5 rounded-full"
+                            <span v-if="c.inMonth && c.dot && !(c.pause && c.dotState === 'skipped')" class="h-1.5 w-1.5 rounded-full"
                                 :class="[c.dotState === 'skipped' ? 'bg-ink-3/40' : c.dot, c.dotState === 'open' ? 'opacity-40' : '']" />
                             <!-- Ab sm Platz für den Titel; am Desktop zieht man ihn direkt von hier. -->
-                            <span v-if="c.inMonth && (c.event || c.main)"
+                            <span v-if="c.inMonth && c.pause && !c.event" class="hidden w-full px-1 text-center text-[11px] font-medium leading-[15px] text-ink-3 sm:block">Pause</span>
+                            <span v-else-if="c.inMonth && (c.event || c.main)"
                                 :title="c.event ? c.event.name : c.main.title"
                                 class="hidden w-full px-1 text-[12px] font-medium leading-tight [overflow-wrap:anywhere] sm:line-clamp-2"
                                 :class="[
@@ -341,6 +358,17 @@ const LEGEND = [
                             </div>
                         </Link>
 
+                        <!-- Trainingspause -->
+                        <div v-if="selected.pause" class="flex items-center gap-3 rounded-card bg-surface p-5">
+                            <span aria-hidden="true" class="flex h-9 w-9 shrink-0 items-center justify-center gap-1 rounded-full bg-surface-2">
+                                <span class="h-3.5 w-1 rounded-full bg-ink-2" /><span class="h-3.5 w-1 rounded-full bg-ink-2" />
+                            </span>
+                            <div class="min-w-0">
+                                <h3 class="text-[17px] font-semibold leading-6 text-ink">{{ pause.label }}</h3>
+                                <p class="text-[13px] text-ink-3">Trainingspause {{ pauseRange }}</p>
+                            </div>
+                        </div>
+
                         <!-- Einheiten -->
                         <SwipeRow v-for="s in daySessions" :key="s.id"
                             class="rounded-card"
@@ -362,7 +390,7 @@ const LEGEND = [
                                 @contextmenu="canMove(s) && $event.preventDefault()"
                                 @click="openSession(s)">
                                 <SessionCard :session="s"
-                                    :badge="s.status === 'completed' ? 'Erledigt' : s.status === 'skipped' ? 'Ausgelassen' : isMissed(s) ? 'Verpasst' : s.status === 'appointment' ? 'Fester Termin' : null"
+                                    :badge="s.status === 'completed' ? 'Erledigt' : s.status === 'skipped' ? (selected.pause ? 'Pause' : 'Ausgelassen') : isMissed(s) ? 'Verpasst' : s.status === 'appointment' ? 'Fester Termin' : null"
                                     :badge-tone="s.status === 'completed' ? 'success' : 'neutral'" />
                                 <button v-if="finePointer && canChange(s)" type="button"
                                     :aria-label="`${s.title} löschen`" title="Löschen"

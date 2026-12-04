@@ -44,6 +44,8 @@ const props = defineProps({
     planlessSessions: { type: Array, default: () => [] },
     /** Summen der laufenden Woche aus `TrainingWeek` (nur beim aktiven Plan). */
     week:         { type: Object, default: null },
+    /** Die Trainingspause mit ihren Tagen (`TrainingWeek::pause()`), oder null. */
+    pause:        { type: Object, default: null },
     backyard:     { type: Object, default: null }, // { readiness, rhythm } for Backyard Ultra events
     planIsRolling: { type: Boolean, default: false }, // race beyond the rolling window → plan extends over time
     isPastEvent:  { type: Boolean, default: false },
@@ -70,7 +72,7 @@ const overviewSessions = computed(() => [...currentSessions.value, ...(props.pla
 /** Eine Einheit ohne Plan öffnet ihr eigenes Sheet wie auf Heute. */
 const planlessDetailId = ref(null);
 function reloadAfterSheet() {
-    router.reload({ only: ['sessions', 'planlessSessions', 'week'], preserveScroll: true,
+    router.reload({ only: ['sessions', 'planlessSessions', 'week', 'pause'], preserveScroll: true,
         onSuccess: (page) => { currentSessions.value = page.props.sessions ?? []; } });
 }
 const generating      = ref(props.event.plan_generating ?? false);
@@ -494,6 +496,11 @@ async function deleteSession(session, ask = false) {
 }
 
 // Past events: show all sessions as history; future: only today + forward
+/** Liegt die Einheit an einem Tag der Trainingspause? Dann heißt sie „Pause“, nicht „Ausgelassen“ oder „Ruhetag“. */
+const pauseDays = computed(() => new Set(props.pause?.days ?? []));
+const inPause = (s) => pauseDays.value.has(s.planned_date) && (s.status === 'skipped' || s.type === 'rest');
+const pauseLabel = computed(() => props.pause?.label ?? 'Pause');
+
 const visibleSessions = computed(() =>
     props.isPastEvent
         ? currentSessions.value
@@ -1140,7 +1147,7 @@ const lapHeightPct = computed(() => {
                         darunter nicht ankam (29.10.2026).
                     -->
                     <!-- Am Desktop: Fotoband, diese Woche, nächste Wochen (Mockup „mehr Leben“, 10.11.2026). -->
-                    <PlanDesktopOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week"
+                    <PlanDesktopOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
                         :prediction="backyard ? null : prediction" :is-open-goal="isOpenGoal" :sharing="sharingPlan"
                         class="mb-8" @open="openDetail" @share="sharePlan" />
                     <h2 v-if="!isPastEvent" class="mb-3 hidden text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:block">Alle Einheiten</h2>
@@ -1215,7 +1222,7 @@ const lapHeightPct = computed(() => {
                     </section>
 
                     <!-- Woche und Wochenbalken auch am Telefon (Jan, 12.11.2026); am Desktop stehen sie in PlanDesktopOverview. -->
-                    <PlanWeeksOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week" class="lg:hidden" @open="openDetail" />
+                    <PlanWeeksOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week" :pause="pause" class="lg:hidden" @open="openDetail" />
 
 
                         <!-- ── Einheiten ───────────────────────────── -->
@@ -1304,8 +1311,9 @@ const lapHeightPct = computed(() => {
                                                 </p>
                                                 <h3 class="truncate"
                                                     :class="session.type === 'rest' ? 'text-[15px] leading-5 text-ink-3'
-                                                        : session.status === 'skipped' ? 'text-[17px] leading-6 text-ink-2' : 'text-[17px] leading-6 font-semibold text-ink'">{{ session.title }}</h3>
-                                                <p v-if="session.status === 'skipped'" class="text-[13px] text-ink-3">
+                                                        : session.status === 'skipped' ? 'text-[17px] leading-6 text-ink-2' : 'text-[17px] leading-6 font-semibold text-ink'">{{ session.type === 'rest' && inPause(session) ? pauseLabel : session.title }}</h3>
+                                                <p v-if="session.type !== 'rest' && inPause(session)" class="text-[13px] text-ink-3">{{ pauseLabel }}</p>
+                                                <p v-else-if="session.status === 'skipped'" class="text-[13px] text-ink-3">
                                                     Ausgelassen<template v-if="session.skip_reason"> · {{ session.skip_reason }}</template>
                                                 </p>
                                                 <p v-else-if="session.status === 'appointment'" class="text-[13px] text-ink-3">Fester Termin · Ablauf gibt der Termin vor</p>

@@ -138,6 +138,7 @@ class DiagnoseController extends Controller
                 'paces_vdot'            => $profile->paces_vdot,
                 'training_model'        => $profile->trainingModelOn($day),
                 'weekly_availability'   => $profile->weekly_availability,
+                'training_paused_from'  => $profile->training_paused_from,
                 'training_paused_until' => $profile->training_paused_until,
                 'recommendation_date'   => $profile->recommendation_date,
                 'today_recommendation'  => is_string($profile->today_recommendation) ? json_decode($profile->today_recommendation, true) : $profile->today_recommendation,

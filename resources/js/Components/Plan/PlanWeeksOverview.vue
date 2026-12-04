@@ -24,6 +24,8 @@ const props = defineProps({
     sessions: { type: Array, default: () => [] },
     /** Summen der laufenden Woche vom Server (`TrainingWeek`), sonst wird aus den Einheiten gezählt. */
     week:     { type: Object, default: null },
+    /** Die Trainingspause mit ihren Tagen (`TrainingWeek::pause()`), oder null. */
+    pause:    { type: Object, default: null },
 });
 const emit = defineEmits(['open']);
 
@@ -85,6 +87,8 @@ function describe(s) {
 // ── Diese Woche ─────────────────────────────────────────────────────────
 const thisMonday = mondayOf(todayIso);
 
+const pauseDays = computed(() => new Set(props.pause?.days ?? []));
+
 const weekDays = computed(() => Array.from({ length: 7 }, (_, i) => {
     const date = addDays(thisMonday, i);
     const day = props.sessions.filter((s) => s.planned_date === date && s.status !== 'skipped');
@@ -98,6 +102,8 @@ const weekDays = computed(() => Array.from({ length: 7 }, (_, i) => {
     else if (main?.duration_min) { value = String(main.duration_min); unit = 'min'; }
     return {
         date, main, active, look: lk, done, value, unit, short,
+        // Tag der Trainingspause: „Pause“ statt „Ruhetag“ (Jan, 04.12.2026).
+        pause: !active && pauseDays.value.has(date),
         // Der Tag ist ohne Training verstrichen: blass, Tipp öffnet „Nachholen“.
         missed: isMissed(main),
         // Der Laufclub vor dem Planstart: sichtbar, aber ohne Details.
@@ -209,10 +215,10 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
             <div class="grid grid-cols-7 gap-1.5 lg:gap-3">
                 <component :is="d.active && !d.appointment ? 'button' : 'div'" v-for="d in weekDays" :key="d.date"
                     :type="d.active && !d.appointment ? 'button' : undefined" @click="d.active && !d.appointment && emit('open', d.main)"
-                    :aria-label="d.active ? `${d.label}: ${d.main.title}${d.missed ? ' (verpasst)' : ''}` : `${d.label}: Ruhetag`"
+                    :aria-label="d.active ? `${d.label}: ${d.main.title}${d.missed ? ' (verpasst)' : ''}` : `${d.label}: ${d.pause ? 'Pause' : 'Ruhetag'}`"
                     class="relative flex h-[112px] min-w-0 flex-col justify-between overflow-hidden rounded-[14px] p-2 text-left transition lg:h-[190px] lg:rounded-[18px] lg:p-3.5"
                     :class="[
-                        d.done && d.look ? [d.look.cls, d.look.dark ? 'text-black' : 'text-white'] : 'bg-surface text-ink',
+                        d.done && d.look ? [d.look.cls, d.look.dark ? 'text-black' : 'text-white'] : d.pause ? 'bg-pause-stripes text-ink' : 'bg-surface text-ink',
                         d.active && !d.appointment ? 'active:scale-[0.97]' : '',
                         d.today ? 'ring-2 ring-accent ring-offset-2 ring-offset-canvas' : '',
                         d.missed ? 'opacity-50' : '',
@@ -224,7 +230,8 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
                         <span class="hidden lg:inline">{{ d.label }}</span>
                         <svg v-if="d.done" class="h-3.5 w-3.5 lg:h-4 lg:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" role="img" aria-label="erledigt"><path d="M5 12l5 5L20 7" /></svg>
                     </span>
-                    <span v-if="!d.active" class="text-[12px] font-bold text-ink-3 lg:text-[16px]">
+                    <span v-if="d.pause" class="text-[12px] font-bold text-ink-2 lg:text-[16px]">Pause</span>
+                    <span v-else-if="!d.active" class="text-[12px] font-bold text-ink-3 lg:text-[16px]">
                         <span class="lg:hidden">Ruhe</span><span class="hidden lg:inline">Ruhetag</span>
                     </span>
                     <span v-else class="min-w-0">

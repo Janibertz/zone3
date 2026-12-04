@@ -517,6 +517,37 @@ class CoachStageTwoTest extends TestCase
         $this->assertFalse($profile->isPausedOn('2026-11-24'));
     }
 
+    /**
+     * Eine Pause hat einen Anfang (04.12.2026). Früher beendet, endete sie
+     * gestern: ihre Tage bleiben für die Woche als Pause stehen, und ein
+     * zweites Beenden findet keine laufende Pause mehr.
+     */
+    public function test_ending_a_pause_keeps_its_days_and_a_second_end_finds_none(): void
+    {
+        [$user] = $this->sunday();
+        $this->script = [[['set_pause', ['until' => '2026-11-26', 'reason' => 'Erkältung']]], 'Pause bis Donnerstag.'];
+        $this->ask($user, 'Ich bin erkältet, Pause bis Donnerstag');
+        $this->assertSame('2026-11-22', $user->runnerProfile->fresh()->training_paused_from->toDateString());
+
+        Carbon::setTestNow('2026-11-24 09:00:00');
+        $this->requests = [];
+        $this->script   = [[['set_pause', []]], 'Schön, dann geht es weiter.'];
+        $reply = $this->ask($user, 'Bin wieder fit, Pause beenden');
+
+        $this->assertStringContainsString('TRAININGSPAUSE bis einschließlich', $this->requests[0]['messages'][0]['content']);
+        $this->assertSame('training_resumed', $reply->actions[0]['type']);
+        $profile = $user->runnerProfile->fresh();
+        $this->assertFalse($profile->isPausedOn());
+        $this->assertSame(['2026-11-22', '2026-11-23'], [$profile->pauseSpan()['from']->toDateString(), $profile->pauseSpan()['until']->toDateString()]);
+
+        $this->requests = [];
+        $this->script   = [[['set_pause', []]], 'Es läuft keine Pause mehr.'];
+        $this->ask($user, 'Pause beenden');
+        $this->assertStringNotContainsString('TRAININGSPAUSE', $this->requests[0]['messages'][0]['content']);
+        $this->assertStringContainsString('Es läuft keine Pause.', $this->toolResult(1)['message'] ?? $this->toolResult(1)['raw'] ?? '');
+        $this->assertSame('2026-11-23', $user->runnerProfile->fresh()->training_paused_until->toDateString());
+    }
+
     /** „Verpasst“ (04.12.2026): der Coach kennt die ID und holt per move nach. */
     public function test_a_missed_session_is_in_the_context_and_is_caught_up_by_moving(): void
     {

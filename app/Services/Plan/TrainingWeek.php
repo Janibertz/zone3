@@ -38,9 +38,17 @@ use Illuminate\Support\Collection;
  *   ab dem Planstart.
  * - **Ein Lauf** ist `TrainingSession::isRun()` — Trail und Laufband
  *   eingeschlossen, Rad und Schwimmen nicht.
+ * - **Pause** (seit 04.12.2026): ein Tag der Trainingspause, an dem nichts
+ *   gelaufen wurde und nichts ansteht, hat den Zustand `pause` — nicht
+ *   „leer“ und nicht „Ruhetag“. Wer aus einer Pause zurückkam, sah vier
+ *   leere Säulen und „0 von 10,8 km“: ein Versäumnis statt einer Pause.
+ *   {@see pause()} liefert die Tage für Planseite und Kalender.
  */
 class TrainingWeek
 {
+    /** So viele Tage einer Pause zeigen Planseite und Kalender höchstens. */
+    private const PAUSE_DAYS_SHOWN = 120;
+
     /**
      * Welche Einheiten für diesen Athleten zählen: die des aktiven Plans und
      * die eingeplanten ohne Plan. Einheiten alter, abgeschalteter Pläne nie.
@@ -133,6 +141,7 @@ class TrainingWeek
      * @return array{
      *   monday: string, sunday: string,
      *   days: list<array{date: string, items: list<array<string, mixed>>, main: ?array, state: string, planned_km: float, run_km: float}>,
+     *   pause: array{days: list<string>, running: bool, reason: ?string, line: string}|null,
      *   planned_km: float, run_km: float, runs: int, open_runs: int, missed_runs: int, done_runs: int, plan_covers_week: bool, counts_from: string
      * }
      */
@@ -150,6 +159,10 @@ class TrainingWeek
 
         $countsFrom = $this->countsFrom($user, $monday, $sunday);
         $runKmByDay = $this->runKmByDay($user, $countsFrom, $sunday);
+        $span       = $user->runnerProfile?->pauseSpan();
+        // Ob an einem Pausentag gelaufen wurde, zählt ab Montag — auch wenn
+        // die Wochensumme erst ab dem Planstart rechnet ({@see pause()}).
+        $ranByDay   = $span && $countsFrom->gt($monday) ? $this->runKmByDay($user, $monday, $sunday) : $runKmByDay;
 
         $days = [];
         for ($i = 0; $i < 7; $i++) {
@@ -158,12 +171,13 @@ class TrainingWeek
             usort($dayItems, fn ($a, $b) => ($a['appointment'] <=> $b['appointment']));
             $main  = $this->main($dayItems);
             $runKm = round($runKmByDay[$date] ?? 0.0, 2);
+            $pause = self::showsPause($span, $date, $dayItems, (float) ($ranByDay[$date] ?? 0.0));
 
             $days[] = [
                 'date'       => $date,
                 'items'      => $dayItems,
                 'main'       => $main,
-                'state'      => $this->state($main, $runKm, $date, $today->toDateString()),
+                'state'      => $pause ? 'pause' : $this->state($main, $runKm, $date, $today->toDateString()),
                 'planned_km' => round(array_sum(array_column($dayItems, 'planned_km')), 2),
                 'run_km'     => $runKm,
             ];
@@ -175,6 +189,7 @@ class TrainingWeek
             'monday'           => $monday->toDateString(),
             'sunday'           => $sunday->toDateString(),
             'days'             => $days,
+            'pause'            => $this->weekPause($span, $days, $today),
             'planned_km'       => round(array_sum(array_column($runs, 'planned_km')), 1),
             'run_km'           => round(array_sum($runKmByDay), 1),
             'runs'             => count($runs),
@@ -225,7 +240,129 @@ class TrainingWeek
         return TrainingToday::lead($items);
     }
 
-    /** done · today · open · rest · empty */
+    /**
+     * Zeigt der Tag „Pause“? Ja, wenn er in der Trainingspause liegt, nichts
+     * gelaufen wurde und außer einem Ruhetag nichts dasteht. Wer in der
+     * Pause trotzdem trainiert oder sich etwas einplant, sieht das.
+     *
+     * @param  array{from: CarbonImmutable, until: CarbonImmutable, reason: ?string}|null  $span
+     * @param  list<array<string, mixed>>  $items
+     */
+    private static function showsPause(?array $span, string $date, array $items, float $runKm): bool
+    {
+        if (! $span || $date < $span['from']->toDateString() || $date > $span['until']->toDateString()) {
+            return false;
+        }
+        if ($runKm > 0) {
+            return false;
+        }
+
+        return ! array_filter($items, fn ($it) => $it['type'] !== 'rest');
+    }
+
+    /**
+     * Die Pausentage dieser Woche mit einem Satz dazu, oder null.
+     *
+     * @param  list<array<string, mixed>>  $days
+     * @return array{days: list<string>, running: bool, reason: ?string, line: string}|null
+     */
+    private function weekPause(?array $span, array $days, CarbonImmutable $today): ?array
+    {
+        $dates = array_values(array_map(fn ($d) => $d['date'], array_filter($days, fn ($d) => $d['state'] === 'pause')));
+        if (! $span || ! $dates) {
+            return null;
+        }
+
+        $running = $today->toDateString() <= $span['until']->toDateString() && $today->toDateString() >= $span['from']->toDateString();
+        $why     = $span['reason'] ? " ({$span['reason']})" : '';
+        $short   = fn (string $d) => CarbonImmutable::parse($d)->locale('de')->isoFormat('dd');
+        $sunday  = end($days)['date'];
+
+        if ($running) {
+            $until = $span['until'];
+            $line  = $until->toDateString() <= $sunday
+                ? 'Pause bis ' . $until->locale('de')->isoFormat('dddd') . $why . '.'
+                : 'Pause bis ' . $until->format('d.m.') . $why . '.';
+        } else {
+            $first = $dates[0];
+            $last  = end($dates);
+            $line  = ($first === $last ? "Pause am {$short($first)}" : "Pause {$short($first)} bis {$short($last)}") . $why . '.';
+
+            // Was nach der Pause in dieser Woche noch kommt.
+            $open = [];
+            foreach ($days as $d) {
+                foreach ($d['items'] as $it) {
+                    if ($d['date'] >= $today->toDateString() && $it['type'] !== 'rest' && $it['status'] === 'planned') {
+                        $open[] = $it + ['weekday' => CarbonImmutable::parse($d['date'])->locale('de')->isoFormat('dddd'), 'today' => $d['date'] === $today->toDateString()];
+                    }
+                }
+            }
+            // Am ersten Tag nach der Pause: „Die Woche beginnt für dich heute“.
+            $lead = $span['until']->addDay()->toDateString() === $today->toDateString()
+                ? ' Die Woche beginnt für dich heute: noch '
+                : ' Diese Woche noch ';
+            if (count($open) === 1) {
+                $line .= $lead . 'eine Einheit ' . ($open[0]['today'] ? 'heute' : "am {$open[0]['weekday']}") . '.';
+            } elseif ($open) {
+                $line .= $lead . count($open) . ' Einheiten.';
+            }
+        }
+
+        return ['days' => $dates, 'running' => $running, 'reason' => $span['reason'], 'line' => $line];
+    }
+
+    /**
+     * Die letzte Trainingspause mit den Tagen, die „Pause“ zeigen — für
+     * Ansichten, die mehr als eine Woche zeichnen (Planseite, Kalender).
+     * Dieselbe Regel wie in {@see week()}.
+     *
+     * @return array{from: string, until: string, reason: ?string, running: bool, label: string, days: list<string>}|null
+     */
+    public function pause(User $user): ?array
+    {
+        $span = $user->runnerProfile?->pauseSpan();
+        if (! $span) {
+            return null;
+        }
+
+        // Eine sehr lange Pause: die letzten Monate reichen für jede Ansicht.
+        $from  = $span['from']->max($span['until']->subDays(self::PAUSE_DAYS_SHOWN - 1));
+        $until = $span['until'];
+        $today = CarbonImmutable::today();
+
+        $busy = [];
+        foreach ($this->sessions($user, $from, $until) as $s) {
+            if ($s->type !== 'rest') {
+                $busy[$s->planned_date->toDateString()] = true;
+            }
+        }
+        foreach ($this->appointments($user, $from, $until) as $a) {
+            $busy[$a['planned_date']] = true;
+        }
+        foreach ($this->runKmByDay($user, $from, $until) as $date => $km) {
+            if ($km > 0) {
+                $busy[$date] = true;
+            }
+        }
+
+        $days = [];
+        for ($d = $from; $d->lte($until); $d = $d->addDay()) {
+            if (! isset($busy[$d->toDateString()])) {
+                $days[] = $d->toDateString();
+            }
+        }
+
+        return [
+            'from'    => $span['from']->toDateString(),
+            'until'   => $until->toDateString(),
+            'reason'  => $span['reason'],
+            'running' => $today->gte($span['from']) && $today->lte($until),
+            'label'   => $span['reason'] ? "Pause · {$span['reason']}" : 'Pause',
+            'days'    => $days,
+        ];
+    }
+
+    /** done · today · open · rest · empty (und `pause`, siehe {@see showsPause()}) */
     private function state(?array $main, float $runKm, string $date, string $today): string
     {
         if ($runKm > 0 || ($main && $main['status'] === 'completed')) {

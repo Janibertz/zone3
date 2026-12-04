@@ -45,6 +45,7 @@ class RunnerProfile extends Model
         'coach_notes',
         'memory_reviewed_at',
         'return_to_run_dismissed_at',
+        'training_paused_from',
         'training_paused_until',
         'training_pause_reason',
         'illness_pause_from',
@@ -85,6 +86,7 @@ class RunnerProfile extends Model
         'strength_days_per_week'     => 'integer',
         'strength_equipment'         => 'array',
         'return_to_run_dismissed_at' => 'datetime',
+        'training_paused_from'       => 'date',
         'training_paused_until'      => 'date',
         'illness_pause_from'         => 'date',
         'illness_pause_until'        => 'date',
@@ -264,9 +266,36 @@ class RunnerProfile extends Model
             return false;
         }
 
-        $day = $day ? \Carbon\Carbon::parse($day) : now();
+        $day = ($day ? \Carbon\Carbon::parse($day) : now())->startOfDay();
 
-        return $day->startOfDay()->lte($this->training_paused_until->copy()->startOfDay());
+        // Eine Pause hat einen Anfang (seit 04.12.2026). Ohne ihn zählte
+        // jeder Tag vor ihrem Ende als Pause, auch der Lauf von vor einem
+        // Jahr. Ältere Zeilen ohne Anfang verhalten sich wie bisher.
+        if ($this->training_paused_from && $day->lt($this->training_paused_from->copy()->startOfDay())) {
+            return false;
+        }
+
+        return $day->lte($this->training_paused_until->copy()->startOfDay());
+    }
+
+    /**
+     * Die letzte Pause als Zeitraum, auch nachdem sie vorbei ist — bis die
+     * nächste sie ersetzt. Ansichten zeigen ihre Tage als „Pause“
+     * ({@see \App\Services\Plan\TrainingWeek::pause()}).
+     *
+     * @return array{from: \Carbon\CarbonImmutable, until: \Carbon\CarbonImmutable, reason: ?string}|null
+     */
+    public function pauseSpan(): ?array
+    {
+        if (! $this->training_paused_until) {
+            return null;
+        }
+        $until = \Carbon\CarbonImmutable::parse($this->training_paused_until)->startOfDay();
+        $from  = $this->training_paused_from
+            ? \Carbon\CarbonImmutable::parse($this->training_paused_from)->startOfDay()
+            : $until;
+
+        return ['from' => $from->gt($until) ? $until : $from, 'until' => $until, 'reason' => $this->training_pause_reason ?: null];
     }
 
     /**
@@ -277,25 +306,41 @@ class RunnerProfile extends Model
      */
     public function startPause(string $until, ?string $reason): void
     {
-        $attrs = ['training_paused_until' => $until, 'training_pause_reason' => $reason];
+        // Eine verlängerte Pause behält ihren Anfang.
+        $running = $this->isPausedOn(today());
+
+        $attrs = [
+            'training_paused_from'  => $running && $this->training_paused_from
+                ? $this->training_paused_from->toDateString()
+                : today()->toDateString(),
+            'training_paused_until' => $until,
+            'training_pause_reason' => $reason,
+        ];
 
         if (\App\Services\Wellbeing\HarderProposal::looksIll($reason)) {
-            // Eine verlängerte Pause behält ihren Anfang.
-            $running = $this->isPausedOn(today()) && $this->illness_pause_from;
-            $attrs['illness_pause_from']  = $running ? $this->illness_pause_from->toDateString() : today()->toDateString();
+            $attrs['illness_pause_from']  = $running && $this->illness_pause_from ? $this->illness_pause_from->toDateString() : today()->toDateString();
             $attrs['illness_pause_until'] = $until;
         }
 
         $this->update($attrs);
     }
 
-    /** Die Pause endet heute; eine Krankheitspause endete damit gestern. */
+    /**
+     * Die Pause endet heute: ihr letzter Tag war gestern. Zeitraum und Grund
+     * bleiben stehen, damit die Woche die Pausentage weiter zeigt; begann
+     * sie erst heute, bleibt nichts von ihr.
+     */
     public function endPause(): void
     {
-        $attrs = ['training_paused_until' => null, 'training_pause_reason' => null];
+        $yesterday = today()->subDay();
+        $began     = $this->training_paused_from;
+        $keep      = $began && $began->lte($yesterday);
+
+        $attrs = $keep
+            ? ['training_paused_until' => $yesterday->toDateString()]
+            : ['training_paused_from' => null, 'training_paused_until' => null, 'training_pause_reason' => null];
 
         if ($this->illness_pause_from && $this->illness_pause_until?->gte(today())) {
-            $yesterday = today()->subDay();
             $attrs['illness_pause_until'] = $yesterday->lt($this->illness_pause_from) ? null : $yesterday->toDateString();
             if ($attrs['illness_pause_until'] === null) {
                 $attrs['illness_pause_from'] = null;

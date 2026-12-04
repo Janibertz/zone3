@@ -647,6 +647,9 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
                 'training_phase'        => $e->training_phase,
             ]),
             'trainingSessions' => $trainingSessions,
+            // Die Trainingspause mit ihren Tagen (`TrainingWeek::pause()`):
+            // im Raster gestreift, in der Tagesansicht „Pause“.
+            'pause' => app(\App\Services\Plan\TrainingWeek::class)->pause($user),
             // Die Phasen bis zum Rennen des aktiven Plans, ab heute — der
             // Streifen unter dem Raster.
             'phaseSegments' => $activePlan?->event

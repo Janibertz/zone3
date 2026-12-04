@@ -712,7 +712,7 @@ const weekItems = computed(() => (props.today.week?.days ?? []).flatMap((d) => d
 /**
  * Je Tag Farbe und Zustand, wie der Server sie festlegt (`TrainingWeek`):
  * done = erledigt oder gelaufen, today = heute offen, open = kommt noch,
- * rest = Ruhetag, empty = nichts.
+ * rest = Ruhetag, empty = nichts, pause = Tag der Trainingspause.
  */
 const weekDots = computed(() => {
     const labels = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -816,7 +816,9 @@ const weekColumns = computed(() => {
         return { ...d, size: minutes.get(d.date) ?? (km > 0 ? km * 6 : 0) };
     });
     const max = Math.max(1, ...days.map(d => d.size));
-    return days.map(d => ({ ...d, height: d.size > 0 ? Math.max(14, Math.round(d.size / max * 100)) : 10 }));
+    // Ein Pausentag ist gestreift und etwas höher als ein leerer Tag: man
+    // soll die Pause sehen, kein Versäumnis.
+    return days.map(d => ({ ...d, height: d.state === 'pause' ? 24 : d.size > 0 ? Math.max(14, Math.round(d.size / max * 100)) : 10 }));
 });
 
 /** Legende: nur die Farben, die diese Woche vorkommen. */
@@ -1670,11 +1672,11 @@ async function resetLayout() {
                         <!-- Säulen: Höhe = geplante Minuten, voll = erledigt, blass = geplant, Ring = heute -->
                         <div class="mt-3.5 grid h-24 grid-cols-7 items-end gap-2 lg:mt-[22px] lg:h-[150px] lg:gap-3" role="list" aria-label="Diese Woche">
                             <div v-for="d in weekColumns" :key="d.key" role="listitem" class="flex h-full flex-col justify-end"
-                                :aria-label="`${d.label}: ${d.km ?? 'nichts'}`">
+                                :aria-label="`${d.label}: ${d.state === 'pause' ? 'Pause' : d.km ?? 'nichts'}`">
                                 <div class="rounded-[7px] transition-[height] duration-500 ease-out-strong lg:rounded-[10px]"
                                     :style="{ height: d.height + '%' }"
                                     :class="[
-                                        !d.dot || d.rest ? 'bg-surface-3' : d.dot,
+                                        d.state === 'pause' ? 'bg-pause-stripes' : !d.dot || d.rest ? 'bg-surface-3' : d.dot,
                                         d.dot && !d.rest && d.state !== 'done' && d.state !== 'today' ? 'opacity-25' : '',
                                         d.state === 'today' && d.dot && !d.rest ? 'ring-2 ring-offset-2 ring-offset-surface ' + (TODAY_RING[d.dot] ?? 'ring-accent') : '',
                                     ]" />
@@ -1685,6 +1687,13 @@ async function resetLayout() {
                                 <span class="lg:hidden">{{ d.label.charAt(0) }}</span><span class="hidden lg:inline">{{ d.label }}</span>
                             </span>
                         </div>
+                        <!-- Trainingspause in dieser Woche: ein Satz, warum die Tage leer sind (`TrainingWeek`). -->
+                        <p v-if="props.today.week?.pause" class="mt-3.5 flex items-center gap-2.5 rounded-[12px] bg-surface-2 px-3 py-2.5 text-[15px] leading-5 text-ink lg:mt-4">
+                            <span aria-hidden="true" class="flex h-[26px] w-[26px] shrink-0 items-center justify-center gap-[3px] rounded-full bg-surface-3">
+                                <span class="h-2.5 w-[3px] rounded-full bg-ink-2" /><span class="h-2.5 w-[3px] rounded-full bg-ink-2" />
+                            </span>
+                            <span>{{ props.today.week.pause.line }}</span>
+                        </p>
                         <div v-if="weekLegend.length" class="mt-4 hidden flex-wrap gap-x-4 gap-y-1.5 lg:flex">
                             <span v-for="l in weekLegend" :key="l.dot" class="inline-flex items-center gap-1.5 text-[13px] text-ink-2">
                                 <span class="h-2 w-2 rounded-full" :class="l.dot" />{{ l.label }}

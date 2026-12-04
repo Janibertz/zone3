@@ -208,7 +208,8 @@ class HarderProposalTest extends TestCase
         Carbon::setTestNow('2026-12-07 08:00:00');
         $profile->fresh()->endPause();
         $p = $profile->fresh();
-        $this->assertNull($p->training_paused_until);
+        $this->assertFalse($p->isPausedOn());
+        $this->assertSame('2026-12-06', $p->training_paused_until->toDateString(), 'Die Pausentage bleiben für die Woche sichtbar');
         $this->assertSame('2026-12-06', $p->illness_pause_until->toDateString());
     }
 

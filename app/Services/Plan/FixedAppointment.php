@@ -97,10 +97,12 @@ class FixedAppointment
             ->flip();
 
         $overrides = $plan?->availability_overrides ?? [];
+        $profile   = $user->runnerProfile;
         $out = [];
         for ($d = $from; $d->lte($last); $d = $d->addDay()) {
             $key = $d->toDateString();
-            if (isset($taken[$key]) || ! ($fixed = self::on($weekly, $overrides, $d))) {
+            // In der Trainingspause fällt der Termin aus: der Tag zeigt „Pause“.
+            if (isset($taken[$key]) || $profile?->isPausedOn($d) || ! ($fixed = self::on($weekly, $overrides, $d))) {
                 continue;
             }
 

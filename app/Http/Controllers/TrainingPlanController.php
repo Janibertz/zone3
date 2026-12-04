@@ -222,6 +222,11 @@ class TrainingPlanController extends Controller
                     ['monday', 'planned_km', 'run_km'],
                 )
                 : null,
+            // Die Trainingspause mit ihren Tagen: „Diese Woche“ und die Liste
+            // zeigen dort „Pause“ statt „Ruhetag“ oder „Ausgelassen“.
+            'pause' => $plan && $plan->is_active && ! $isPastEvent
+                ? app(\App\Services\Plan\TrainingWeek::class)->pause(Auth::user())
+                : null,
             'isPastEvent' => $isPastEvent,
 
             // Gesetzt, wenn die Zeit gerade aus Strava uebernommen wurde —

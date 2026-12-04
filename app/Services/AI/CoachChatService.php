@@ -1379,7 +1379,7 @@ class CoachChatService
 
             case 'end_training_pause': {
                 $profile = $user->runnerProfile;
-                if (! $profile?->training_paused_until) {
+                if (! $profile?->isPausedOn()) {
                     return ['message' => 'Es läuft keine Pause.', 'action' => null];
                 }
 

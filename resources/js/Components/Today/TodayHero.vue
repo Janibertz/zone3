@@ -32,6 +32,8 @@ const ride  = computed(() => RIDES.includes(props.session.sport_type));
 
 const chip = computed(() => {
     const zone = zoneSpan(props.session);
+    // Eine Trainingspause heißt „Pause“, nicht „Ruhetag“ (Jan, 04.12.2026).
+    if (props.session.pause) return 'Pause';
     const label = props.session.activity_type ? activityType(props.session.activity_type).label
         : ride.value ? 'Rad' : meta.value.label;
     return zone && !rest.value ? `${label} · Zone ${zone}` : label;

@@ -251,7 +251,9 @@ class WidgetPayload
             'id'          => null,
             'activity_id' => null,
             'type'        => 'rest',
-            'label'       => self::LABELS['rest'] ?? 'Ruhetag',
+            // „Pause“, nicht „Ruhetag“ (Jan, 04.12.2026) — der Chip im Widget
+            // zeigt dieses Wort, auch in älteren App-Builds.
+            'label'       => 'Pause',
             'accent'      => self::ACCENTS['rest'] ?? 'neutral',
             'photo'       => self::PHOTOS['rest'] ?? 'rest',
             'scene'       => self::scene('rest'),
