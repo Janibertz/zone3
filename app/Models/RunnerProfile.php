@@ -49,6 +49,8 @@ class RunnerProfile extends Model
         'return_to_run_dismissed_at',
         'training_paused_until',
         'training_pause_reason',
+        'illness_pause_from',
+        'illness_pause_until',
         'ftp',
         'training_model',
         'training_model_next',
@@ -85,6 +87,8 @@ class RunnerProfile extends Model
         'strength_equipment'         => 'array',
         'return_to_run_dismissed_at' => 'datetime',
         'training_paused_until'      => 'date',
+        'illness_pause_from'         => 'date',
+        'illness_pause_until'        => 'date',
         'memory_reviewed_at'         => 'datetime',
         'today_cleared_on'           => 'date',
         'training_model_next_from'   => 'date',
@@ -260,6 +264,42 @@ class RunnerProfile extends Model
         $day = $day ? \Carbon\Carbon::parse($day) : now();
 
         return $day->startOfDay()->lte($this->training_paused_until->copy()->startOfDay());
+    }
+
+    /**
+     * Eine Pause setzen. Klingt der Grund nach Krankheit, merkt sich das
+     * Profil Anfang und Ende auch über das Ende der Pause hinaus — danach
+     * schlägt die Tagesform-Prüfung einige Tage nichts Härteres vor
+     * ({@see \App\Services\Wellbeing\HarderProposal}, Jan 04.12.2026).
+     */
+    public function startPause(string $until, ?string $reason): void
+    {
+        $attrs = ['training_paused_until' => $until, 'training_pause_reason' => $reason];
+
+        if (\App\Services\Wellbeing\HarderProposal::looksIll($reason)) {
+            // Eine verlängerte Pause behält ihren Anfang.
+            $running = $this->isPausedOn(today()) && $this->illness_pause_from;
+            $attrs['illness_pause_from']  = $running ? $this->illness_pause_from->toDateString() : today()->toDateString();
+            $attrs['illness_pause_until'] = $until;
+        }
+
+        $this->update($attrs);
+    }
+
+    /** Die Pause endet heute; eine Krankheitspause endete damit gestern. */
+    public function endPause(): void
+    {
+        $attrs = ['training_paused_until' => null, 'training_pause_reason' => null];
+
+        if ($this->illness_pause_from && $this->illness_pause_until?->gte(today())) {
+            $yesterday = today()->subDay();
+            $attrs['illness_pause_until'] = $yesterday->lt($this->illness_pause_from) ? null : $yesterday->toDateString();
+            if ($attrs['illness_pause_until'] === null) {
+                $attrs['illness_pause_from'] = null;
+            }
+        }
+
+        $this->update($attrs);
     }
 
     /**

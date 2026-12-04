@@ -90,10 +90,19 @@ class RecommendForWellbeingJob implements ShouldQueue
             $metrics['lines'][]  = \App\Services\Readiness\ReadinessService::promptLine($readiness);
         }
 
-        // Mit Konto: der Aufruf steht in den KI-Logs des Athleten und zählt
-        // in sein Tagesbudget (Jan, 04.12.2026).
-        $sessions->forUser($user->id);
-        $adjusted = $sessions->adjustSessionForWellbeing($session->toArray(), $wellbeing, $metrics);
+        // Sehr gut erholt: der Coach schlägt eine harte Einheit vor (Jan,
+        // 04.12.2026). Das entscheidet der Code, ohne Modellaufruf.
+        $harder   = app(\App\Services\Wellbeing\HarderProposal::class)->for($session, $wellbeing, $readiness ?: null, $metrics['flags'] ?? []);
+        $adjusted = null;
+
+        if ($harder) {
+            $adjusted = $harder + ['workout' => $harder['workout_variant']];
+        } else {
+            // Mit Konto: der Aufruf steht in den KI-Logs des Athleten und zählt
+            // in sein Tagesbudget (Jan, 04.12.2026).
+            $sessions->forUser($user->id);
+            $adjusted = $sessions->adjustSessionForWellbeing($session->toArray(), $wellbeing, $metrics);
+        }
 
         if (! $adjusted) {
             Log::warning('RecommendForWellbeingJob: AI returned no result', [
@@ -111,6 +120,19 @@ class RecommendForWellbeingJob implements ShouldQueue
         $before = collect(SessionRecommendation::FIELDS)
             ->mapWithKeys(fn ($f) => [$f => $session->{$f}])
             ->all();
+
+        // Härter macht nur {@see \App\Services\Wellbeing\HarderProposal} —
+        // sagt das Modell trotzdem „mehr“, gilt die Einheit, wie sie ist.
+        if (! $harder && $this->isHarder($before, $after)) {
+            Log::info('Wellbeing: Modell wollte härter, verworfen', [
+                'user_id'    => $this->userId,
+                'session_id' => $session->id,
+                'after'      => $after,
+            ]);
+            self::mark($this->wellbeingEntryId, self::STATUS_UNCHANGED);
+
+            return;
+        }
 
         if ($this->sameInSubstance($before, $after)) {
             Log::info('Wellbeing: keine Anpassung noetig', [
@@ -153,7 +175,7 @@ class RecommendForWellbeingJob implements ShouldQueue
 
         self::mark($this->wellbeingEntryId, self::STATUS_CHANGED);
 
-        Log::info('Wellbeing: Empfehlung angelegt', [
+        Log::info($harder ? 'Wellbeing: härtere Einheit vorgeschlagen' : 'Wellbeing: Empfehlung angelegt', [
             'user_id'      => $this->userId,
             'session_id'   => $session->id,
             'new_type'     => $adjusted['type'] ?? null,
@@ -169,6 +191,32 @@ class RecommendForWellbeingJob implements ShouldQueue
             'user_id' => $this->userId,
             'error'   => $e->getMessage(),
         ]);
+    }
+
+    /** Intensität höher, ein harter Typ statt eines lockeren oder deutlich länger. */
+    private function isHarder(array $before, array $after): bool
+    {
+        $rank = ['rest' => 0, 'low' => 1, 'medium' => 2, 'high' => 3];
+        $old  = $rank[$before['intensity'] ?? ''] ?? null;
+        $new  = $rank[$after['intensity'] ?? ''] ?? null;
+        if ($old !== null && $new !== null && $new > $old) {
+            return true;
+        }
+
+        $hard = [...\App\Services\WeeklyPatternService::HARD_TYPES, 'race_prep'];
+        if (in_array($after['type'] ?? null, $hard, true) && ! in_array($before['type'] ?? null, $hard, true)) {
+            return true;
+        }
+
+        foreach (['duration_min', 'distance_km'] as $f) {
+            $o = (float) ($before[$f] ?? 0);
+            $n = (float) ($after[$f] ?? 0);
+            if ($o > 0 && $n > $o * 1.05) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

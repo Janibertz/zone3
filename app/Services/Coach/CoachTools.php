@@ -288,7 +288,7 @@ class CoachTools
             if (! $profile->training_paused_until) {
                 return ['message' => 'Es läuft keine Pause.', 'action' => null];
             }
-            $profile->update(['training_paused_until' => null, 'training_pause_reason' => null]);
+            $profile->endPause();
             $this->writer->invalidateCoachCaches($user);
 
             return ['message' => 'Pause beendet.', 'action' => ['type' => 'training_resumed', 'label' => 'Pause beendet', 'reload' => true]];
@@ -304,7 +304,7 @@ class CoachTools
         }
 
         $reason = mb_substr(trim((string) ($args['reason'] ?? '')), 0, 160) ?: null;
-        $profile->update(['training_paused_until' => $until, 'training_pause_reason' => $reason]);
+        $profile->startPause($until, $reason);
         $count = TrainingSession::where('user_id', $user->id)
             ->whereDate('planned_date', '>=', today()->toDateString())
             ->whereDate('planned_date', '<=', $until)

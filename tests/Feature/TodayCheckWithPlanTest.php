@@ -28,7 +28,7 @@ class TodayCheckWithPlanTest extends TestCase
 
     private const SAME = '{"reason":"Alles im grünen Bereich.","type":"easy_run","title":"Locker","description":"Ruhig.","distance_km":5,"duration_min":30,"pace_target":null,"zone":2,"intensity":"low","workout":"locker"}';
 
-    private const HARDER = '{"reason":"Sehr gute Werte.","type":"tempo_run","title":"Schwelle","description":"Zügig.","distance_km":8,"duration_min":45,"pace_target":null,"zone":4,"intensity":"high","workout":"schwelle_dauer"}';
+    private const SHORTER = '{"reason":"Stress 8/10.","type":"easy_run","title":"Locker kurz","description":"Ruhig.","distance_km":3.5,"duration_min":20,"pace_target":null,"zone":2,"intensity":"low","workout":"locker"}';
 
     protected function setUp(): void
     {
@@ -80,7 +80,9 @@ class TodayCheckWithPlanTest extends TestCase
 
     private function checkin(User $user): array
     {
-        return ['energy_level' => 8, 'mood' => 9, 'sleep_quality' => 9, 'muscle_soreness' => 1, 'stress_level' => 2];
+        // Mittelmäßig: bei sehr guten Werten schlägt der Code ohne Modell
+        // etwas Härteres vor ({@see HarderProposalTest}).
+        return ['energy_level' => 6, 'mood' => 7, 'sleep_quality' => 6, 'muscle_soreness' => 2, 'stress_level' => 5];
     }
 
     public function test_no_suggestion_and_no_model_call_when_a_plan_session_is_today(): void
@@ -143,7 +145,7 @@ class TodayCheckWithPlanTest extends TestCase
     public function test_the_check_reports_a_proposal(): void
     {
         [$user] = $this->athlete();
-        $this->fakeModel(self::HARDER);
+        $this->fakeModel(self::SHORTER);
 
         $id = $this->actingAs($user)->postJson('/api/wellbeing', $this->checkin($user))->json('check_id');
 

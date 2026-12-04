@@ -1508,7 +1508,7 @@ class CoachChatService
 
                 $reason  = mb_substr(trim((string) ($args['reason'] ?? '')), 0, 160) ?: null;
                 $profile = $user->runnerProfile ?? \App\Models\RunnerProfile::firstOrCreate(['user_id' => $user->id]);
-                $profile->update(['training_paused_until' => $until, 'training_pause_reason' => $reason]);
+                $profile->startPause($until, $reason);
 
                 $count = \App\Models\TrainingSession::where('user_id', $user->id)
                     ->whereDate('planned_date', '>=', now()->toDateString())
@@ -1534,7 +1534,7 @@ class CoachChatService
                     return ['message' => 'Es läuft keine Pause.', 'action' => null];
                 }
 
-                $profile->update(['training_paused_until' => null, 'training_pause_reason' => null]);
+                $profile->endPause();
                 $this->invalidateCoachCaches($user);
 
                 return ['message' => 'Pause beendet.', 'action' => ['type' => 'training_resumed', 'label' => 'Pause beendet', 'reload' => true]];
