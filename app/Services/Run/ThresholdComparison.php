@@ -22,24 +22,24 @@ final class ThresholdComparison
     public function __construct(private ThresholdEstimate $estimate) {}
 
     /** @return list<array<string, mixed>> */
-    public function rows(?CarbonImmutable $today = null): array
+    public function rows(?CarbonImmutable $today = null, int $days = ThresholdEstimate::WINDOW_DAYS): array
     {
         $today = $today ?? CarbonImmutable::now();
 
         return User::query()->with('runnerProfile')->orderBy('id')->get()
             ->filter(fn (User $u) => $u->runnerProfile !== null)
-            ->map(fn (User $u) => $this->row($u, $today))
+            ->map(fn (User $u) => $this->row($u, $today, $days))
             ->values()->all();
     }
 
     /** @return array<string, mixed> */
-    public function row(User $user, CarbonImmutable $today): array
+    public function row(User $user, CarbonImmutable $today, int $days = ThresholdEstimate::WINDOW_DAYS): array
     {
         $profile  = $user->runnerProfile;
         $info     = $profile->vdotInfo();
         $history  = (array) ($profile->threshold_pace_history ?? []);
         $last     = $history ? end($history) : null;
-        $computed = $this->estimate->forUser($user, $today);
+        $computed = $this->estimate->forUser($user, $today, $days);
 
         $candidate = fn (string $key) => isset($info['candidates'][$key])
             ? self::entry($info['candidates'][$key]['vdot']) + ['label' => $info['candidates'][$key]['label']]

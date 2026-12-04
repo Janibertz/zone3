@@ -255,9 +255,12 @@ class DiagnoseController extends Controller
      * Schattenbetrieb der gerechneten Schwelle: je Konto Modell, Rechnung,
      * Bestzeiten, Uhr und Rennen nebeneinander (Paket 3 der Plattform-Analyse).
      */
-    public function thresholds(\App\Services\Run\ThresholdComparison $comparison): JsonResponse
+    public function thresholds(Request $request, \App\Services\Run\ThresholdComparison $comparison): JsonResponse
     {
-        return response()->json(['now' => now()->toIso8601String(), 'window_days' => \App\Services\Run\ThresholdEstimate::WINDOW_DAYS, 'rows' => $comparison->rows()]);
+        // `days` nur zum Vergleichen: wie weit zurück die Läufe zählen.
+        $days = max(14, min(365, $request->integer('days', \App\Services\Run\ThresholdEstimate::WINDOW_DAYS)));
+
+        return response()->json(['now' => now()->toIso8601String(), 'window_days' => $days, 'rows' => $comparison->rows(days: $days)]);
     }
 
     private static function firstName(User $u): string

@@ -68,6 +68,32 @@ class ThresholdEstimateTest extends TestCase
         $this->assertEqualsWithDelta(Vdot::fromPerformance(5000, 1200), $result['performance']['vdot'], 0.001);
     }
 
+    public function test_a_stored_best_effort_counts_where_the_laps_miss_it(): void
+    {
+        $user = $this->athlete();
+
+        // 24 km in 2:00 h ohne Runden, darin 10 km in 44:37 (aus den Messpunkten).
+        $run = $this->lauf($user, 20, 24000, 7200);
+        \App\Models\BestEffort::create([
+            'user_id' => $user->id, 'activity_id' => $run->id, 'distance_key' => '10k',
+            'distance_m' => 10000, 'elapsed_time' => 2677, 'achieved_at' => $run->start_date,
+        ]);
+
+        $result = app(ThresholdEstimate::class)->forUser($user);
+
+        $this->assertSame(10000, $result['performance']['meters']);
+        $this->assertEqualsWithDelta(Vdot::fromPerformance(10000, 2677), $result['performance']['vdot'], 0.001);
+    }
+
+    public function test_the_window_can_be_widened_for_the_comparison(): void
+    {
+        $user = $this->athlete();
+        $this->lauf($user, 70, 10000, 2400);
+
+        $this->assertNull(app(ThresholdEstimate::class)->forUser($user)['performance']);
+        $this->assertNotNull(app(ThresholdEstimate::class)->forUser($user, days: 90)['performance']);
+    }
+
     public function test_a_measuring_error_never_becomes_fitness(): void
     {
         $user = $this->athlete();

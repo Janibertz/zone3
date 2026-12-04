@@ -3,7 +3,9 @@
 namespace App\Services\Run;
 
 use App\Models\Activity;
+use App\Models\BestEffort;
 use App\Models\User;
+use App\Services\BestEffortService;
 use App\Services\Vdot;
 use Carbon\CarbonImmutable;
 
@@ -18,7 +20,7 @@ use Carbon\CarbonImmutable;
  * immer gleich und mit Herkunft:
  *
  * - **Leistung:** der schnellste zusammenhängende Abschnitt ab zehn Minuten
- *   (aufeinanderfolgende Runden, oder der ganze Lauf), über Daniels in einen
+ *   (aufeinanderfolgende Runden, der ganze Lauf, die Bestzeiten), über Daniels in einen
  *   VDOT gerechnet, als wäre er voll gelaufen. Eine **Untergrenze**: wer das
  *   gelaufen ist, ist mindestens so fit.
  * - **Puls:** aus Tempo und Puls gleichmäßig gelaufener Runden. Der
@@ -68,13 +70,14 @@ final class ThresholdEstimate
      *     combined: array{vdot: float, pace: float, source: string}|null
      * }
      */
-    public function forUser(User $user, ?CarbonImmutable $today = null): array
+    public function forUser(User $user, ?CarbonImmutable $today = null, int $days = self::WINDOW_DAYS): array
     {
         $today = $today ?? CarbonImmutable::now();
+        $from  = $today->subDays($days);
 
         $runs = Activity::where('user_id', $user->id)
             ->paceRuns()
-            ->where('start_date', '>=', $today->subDays(self::WINDOW_DAYS)->toDateTimeString())
+            ->where('start_date', '>=', $from->toDateTimeString())
             ->where('start_date', '<=', $today->toDateTimeString())
             ->where('distance', '>', 0)
             ->orderBy('start_date')
@@ -95,6 +98,15 @@ final class ThresholdEstimate
             if ($hrMax && ($pulse = $this->pulseEstimate($run, $hrMax['value']))) {
                 $byPulse[] = $pulse['vdot'];
                 $minutes  += (int) round($pulse['seconds'] / 60);
+            }
+        }
+
+        // Die gespeicherten Bestzeiten kommen aus den Messpunkten und finden
+        // einen schnellen Abschnitt auch dort, wo die Runden fehlen oder
+        // quer zu ihm liegen.
+        foreach ($this->storedEfforts($runs->pluck('start_date', 'id')->all()) as $effort) {
+            if (! $performance || $effort['vdot'] > $performance['vdot']) {
+                $performance = $effort;
             }
         }
 
@@ -221,6 +233,44 @@ final class ThresholdEstimate
         }
 
         return $best;
+    }
+
+    /**
+     * Die Bestzeiten dieser Läufe (5 km bis Marathon, ab zehn Minuten).
+     *
+     * @param  array<int, \Carbon\CarbonInterface>  $runDates  Lauf-ID → Start
+     * @return list<array{vdot: float, activity_id: int, date: string, meters: int, seconds: int}>
+     */
+    private function storedEfforts(array $runDates): array
+    {
+        if ($runDates === []) {
+            return [];
+        }
+
+        $efforts = [];
+
+        $rows = BestEffort::whereIn('activity_id', array_keys($runDates))
+            ->where('elapsed_time', '>=', self::MIN_EFFORT_SECONDS)
+            ->get(['activity_id', 'distance_key', 'distance_m', 'elapsed_time']);
+
+        foreach ($rows as $row) {
+            $meters = (float) ($row->distance_m ?: (BestEffortService::DISTANCES[$row->distance_key] ?? 0));
+            $vdot   = $meters > 0 && $meters / $row->elapsed_time <= self::MAX_SPEED
+                ? Vdot::fromPerformance($meters, $row->elapsed_time)
+                : null;
+
+            if ($vdot !== null && $vdot >= self::VDOT_RANGE[0] && $vdot <= self::VDOT_RANGE[1]) {
+                $efforts[] = [
+                    'vdot'        => $vdot,
+                    'activity_id' => (int) $row->activity_id,
+                    'date'        => $runDates[$row->activity_id]->toDateString(),
+                    'meters'      => (int) round($meters),
+                    'seconds'     => (int) $row->elapsed_time,
+                ];
+            }
+        }
+
+        return $efforts;
     }
 
     /**
