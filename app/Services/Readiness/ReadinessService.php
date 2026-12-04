@@ -141,7 +141,7 @@ class ReadinessService
             return null;
         }
 
-        $rows = GarminDailyMetric::where('user_id', $user->id)
+        $rows = GarminDailyMetric::leading()->where('user_id', $user->id)
             ->whereDate('date', '>=', $day->subDays(self::BASELINE_DAYS)->toDateString())
             ->whereDate('date', '<=', $day->toDateString())
             ->orderBy('date')

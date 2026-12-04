@@ -2,8 +2,8 @@
 
 namespace App\Services\Whoop;
 
-use App\Models\GarminConnection;
 use App\Models\GarminDailyMetric;
+use App\Services\Health\HealthSources;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -42,11 +42,7 @@ class WhoopHealthImporter
 
     public function reads(User $user): bool
     {
-        return (bool) $user->whoopConnection?->readsData()
-            && ! $user->garminConnection?->allows(GarminConnection::HEALTH)
-            && ! $user->corosConnection?->readsData()
-            // Reihenfolge (Jan, 02.12.2026): Garmin → COROS → Suunto → WHOOP → Polar.
-            && ! $user->suuntoConnection?->readsData();
+        return HealthSources::reads($user, self::SOURCE);
     }
 
     /** @return array<string, int>|null geschriebene Tage je Spalte; null = nicht abgefragt */
@@ -161,11 +157,7 @@ class WhoopHealthImporter
                 continue;
             }
 
-            // whereDate, nicht where: SQLite speichert das Datum mit Uhrzeit.
-            $metric = GarminDailyMetric::where('user_id', $user->id)->whereDate('date', $date)->first()
-                ?? new GarminDailyMetric(['user_id' => $user->id, 'date' => $date]);
-
-            $metric->fill($values + ['source' => self::SOURCE])->save();
+            GarminDailyMetric::rowFor($user->id, $date, self::SOURCE)->fill($values)->save();
 
             foreach (array_keys($values) as $column) {
                 $written[$column] = ($written[$column] ?? 0) + 1;

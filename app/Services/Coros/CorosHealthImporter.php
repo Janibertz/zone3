@@ -3,6 +3,7 @@
 namespace App\Services\Coros;
 
 use App\Models\GarminDailyMetric;
+use App\Services\Health\HealthSources;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -40,7 +41,7 @@ class CorosHealthImporter
     {
         $connection = $user->corosConnection;
 
-        if (! $connection?->readsData() || $user->garminConnection?->allows(\App\Models\GarminConnection::HEALTH)) {
+        if (! HealthSources::reads($user, self::SOURCE)) {
             return null;
         }
 
@@ -80,11 +81,7 @@ class CorosHealthImporter
 
         $written = [];
         foreach ($byDay as $date => $values) {
-            // whereDate, nicht where: SQLite speichert das Datum mit Uhrzeit.
-            $metric = GarminDailyMetric::where('user_id', $user->id)->whereDate('date', $date)->first()
-                ?? new GarminDailyMetric(['user_id' => $user->id, 'date' => $date]);
-
-            $metric->fill($values + ['source' => self::SOURCE])->save();
+            GarminDailyMetric::rowFor($user->id, $date, self::SOURCE)->fill($values)->save();
 
             foreach (array_keys($values) as $column) {
                 $written[$column] = ($written[$column] ?? 0) + 1;

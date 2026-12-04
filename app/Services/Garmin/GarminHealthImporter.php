@@ -4,6 +4,7 @@ namespace App\Services\Garmin;
 
 use App\Models\GarminConnection;
 use App\Models\GarminDailyMetric;
+use App\Services\Health\HealthSources;
 use App\Models\GarminWebhookEvent;
 
 /**
@@ -69,9 +70,7 @@ class GarminHealthImporter
                     continue;
                 }
 
-                // whereDate, nicht where: SQLite speichert das Datum mit Uhrzeit.
-                $metric = GarminDailyMetric::where('user_id', $connection->user_id)->whereDate('date', $date)->first()
-                    ?? new GarminDailyMetric(['user_id' => $connection->user_id, 'date' => $date]);
+                $metric = GarminDailyMetric::rowFor($connection->user_id, $date, HealthSources::GARMIN);
 
                 // Der Stress-Verlauf kann in Teilen kommen. Tiefster und
                 // hoechster Wert gelten dann ueber alle Teile, nicht nur ueber
@@ -90,7 +89,7 @@ class GarminHealthImporter
                     }
                 }
 
-                $metric->fill($values + ['source' => 'garmin'])->save();
+                $metric->fill($values)->save();
 
                 $event->update(['outcome' => GarminWebhookEvent::OUTCOME_STORED, 'note' => implode(',', array_keys($values))]);
                 $written[$type] = ($written[$type] ?? 0) + 1;

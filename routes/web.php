@@ -470,7 +470,7 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
         'garminMetrics' => (function () use ($user) {
             if (! $user->receivesHealthMetrics()) return null;
 
-            $rows = \App\Models\GarminDailyMetric::where('user_id', $user->id)
+            $rows = \App\Models\GarminDailyMetric::leading()->where('user_id', $user->id)
                 ->where('date', '>=', now()->subDays(60)->toDateString())
                 ->orderBy('date')
                 ->get([
@@ -496,14 +496,7 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
             ])->values();
 
             // Woher die Werte kommen — fuer die Beschriftung der Kacheln.
-            $source = match (true) {
-                (bool) $user->garminConnection?->allows(\App\Models\GarminConnection::HEALTH) => 'Garmin',
-                (bool) $user->corosConnection?->readsData()                                    => 'COROS',
-                (bool) $user->suuntoConnection?->readsData()                                   => 'Suunto',
-                (bool) $user->whoopConnection?->readsData()                                    => 'WHOOP',
-                (bool) $user->polarConnection?->readsData()                                    => 'Polar',
-                default                                                                        => 'Apple Health',
-            };
+            $source = \App\Services\Health\HealthSources::label(\App\Services\Health\HealthSources::leading($user));
 
             return ['latest' => $series->last(), 'series' => $series, 'source' => $source];
         })(),

@@ -2,8 +2,8 @@
 
 namespace App\Services\Suunto;
 
-use App\Models\GarminConnection;
 use App\Models\GarminDailyMetric;
+use App\Services\Health\HealthSources;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -38,9 +38,7 @@ class SuuntoHealthImporter
 
     public function reads(User $user): bool
     {
-        return (bool) $user->suuntoConnection?->readsData()
-            && ! $user->garminConnection?->allows(GarminConnection::HEALTH)
-            && ! $user->corosConnection?->readsData();
+        return HealthSources::reads($user, self::SOURCE);
     }
 
     /** @return array<string, int>|null geschriebene Tage je Spalte; null = nicht abgefragt */
@@ -176,12 +174,10 @@ class SuuntoHealthImporter
                 continue;
             }
 
-            // whereDate, nicht where: SQLite speichert das Datum mit Uhrzeit.
-            $metric = GarminDailyMetric::where('user_id', $user->id)->whereDate('date', $date)->first()
-                ?? new GarminDailyMetric(['user_id' => $user->id, 'date' => $date]);
+            $metric = GarminDailyMetric::rowFor($user->id, $date, self::SOURCE);
 
             // Ressourcen kommen in Teilen: die Spanne des Tages wächst, der Stand bleibt der neueste.
-            if (isset($values['body_battery_low']) && $metric->exists && $metric->source === self::SOURCE) {
+            if (isset($values['body_battery_low']) && $metric->exists) {
                 if ($metric->body_battery_low !== null) {
                     $values['body_battery_low'] = min($metric->body_battery_low, $values['body_battery_low']);
                 }
@@ -193,7 +189,7 @@ class SuuntoHealthImporter
                 }
             }
 
-            $metric->fill($values + ['source' => self::SOURCE])->save();
+            $metric->fill($values)->save();
 
             foreach (array_keys($values) as $column) {
                 $written[$column] = ($written[$column] ?? 0) + 1;

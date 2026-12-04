@@ -194,7 +194,7 @@ class VdotService
             return null;
         }
 
-        $metric = GarminDailyMetric::where('user_id', $userId)
+        $metric = GarminDailyMetric::leading()->where('user_id', $userId)
             ->whereNotNull('vo2max')
             ->whereDate('date', '>=', now()->subDays(self::EFFORT_WINDOW_DAYS)->toDateString())
             ->orderByDesc('date')

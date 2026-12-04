@@ -44,7 +44,7 @@ class FatigueCheck
 
         $signals = [];
 
-        $metrics = GarminDailyMetric::where('user_id', $user->id)
+        $metrics = GarminDailyMetric::leading()->where('user_id', $user->id)
             ->whereDate('date', '>=', $today->subDays(self::BASELINE_DAYS + self::RECENT_DAYS)->toDateString())
             ->whereDate('date', '<=', $today->toDateString())
             ->get(['date', 'hrv', 'resting_hr']);

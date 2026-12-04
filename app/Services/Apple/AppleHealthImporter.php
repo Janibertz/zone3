@@ -3,6 +3,7 @@
 namespace App\Services\Apple;
 
 use App\Models\GarminDailyMetric;
+use App\Services\Health\HealthSources;
 use App\Models\User;
 
 /**
@@ -42,7 +43,9 @@ class AppleHealthImporter
             return null;
         }
 
-        if ($user->receivesWatchHealthMetrics()) {
+        // Eine Uhr mit eigener Anbindung führt: nichts annehmen, und was von
+        // Apple da ist, geht (SDNN gegen RMSSD, nie in einer Grundlinie).
+        if (! HealthSources::reads($user, self::SOURCE)) {
             $this->forget($user);
 
             return null;
@@ -66,17 +69,9 @@ class AppleHealthImporter
                 continue;
             }
 
-            // whereDate, nicht where: SQLite speichert das Datum mit Uhrzeit.
-            $metric = GarminDailyMetric::where('user_id', $user->id)->whereDate('date', $day['date'])->first();
-
-            // Eine Zeile einer Uhr bleibt, wie sie ist (Vorrang).
-            if ($metric && $metric->source !== null && $metric->source !== self::SOURCE) {
-                continue;
-            }
-
-            ($metric ?? new GarminDailyMetric(['user_id' => $user->id, 'date' => $day['date']]))
-                ->fill($values + ['source' => self::SOURCE])
-                ->save();
+            // Apples eigene Zeile. Steht für den Tag noch die Zeile einer
+            // Uhr, gilt beim Lesen die (GarminDailyMetric::leading()).
+            GarminDailyMetric::rowFor($user->id, $day['date'], self::SOURCE)->fill($values)->save();
 
             foreach (array_keys($values) as $column) {
                 $written[$column] = ($written[$column] ?? 0) + 1;

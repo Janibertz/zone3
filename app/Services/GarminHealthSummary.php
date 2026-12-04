@@ -35,7 +35,7 @@ class GarminHealthSummary
     {
         $today = $today ?? CarbonImmutable::today();
 
-        $rows = GarminDailyMetric::where('user_id', $userId)
+        $rows = GarminDailyMetric::leading()->where('user_id', $userId)
             ->where('date', '>=', $today->subDays(self::BASELINE_DAYS)->toDateString())
             ->orderBy('date')
             ->get();
@@ -172,7 +172,7 @@ class GarminHealthSummary
     {
         $day = $day ?? CarbonImmutable::today();
 
-        $today = GarminDailyMetric::where('user_id', $userId)
+        $today = GarminDailyMetric::leading()->where('user_id', $userId)
             ->whereDate('date', $day->toDateString())
             ->first();
 
@@ -180,7 +180,7 @@ class GarminHealthSummary
             return ['has_data' => false, 'lines' => [], 'flags' => [], 'values' => [], 'flagged' => []];
         }
 
-        $baseline = GarminDailyMetric::where('user_id', $userId)
+        $baseline = GarminDailyMetric::leading()->where('user_id', $userId)
             ->where('date', '>=', $day->subDays(self::BASELINE_DAYS)->toDateString())
             ->where('date', '<', $day->toDateString())
             ->get();

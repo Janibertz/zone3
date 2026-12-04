@@ -4,6 +4,7 @@ namespace App\Services\Garmin;
 
 use App\Models\GarminDailyMetric;
 use App\Models\GarminScheduledWorkout;
+use App\Services\Health\HealthSources;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -50,6 +51,7 @@ class GarminDisconnector
 
         GarminScheduledWorkout::where('user_id', $user->id)->delete();
         $connection?->delete();
-        GarminDailyMetric::where('user_id', $user->id)->delete();
+        // Nur Garmins eigene Zeilen: was eine andere Uhr geschrieben hat, bleibt.
+        GarminDailyMetric::where('user_id', $user->id)->where('source', HealthSources::GARMIN)->delete();
     }
 }

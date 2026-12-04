@@ -262,7 +262,7 @@ class SystemHealth
         $garmin = [];
         if (Schema::hasTable('garmin_daily_metrics')) {
             $garmin = DB::table('garmin_daily_metrics')
-                ->selectRaw('user_id, MAX(`date`) as last_date, COUNT(*) as days')
+                ->selectRaw('user_id, MAX(`date`) as last_date, COUNT(DISTINCT `date`) as days')
                 ->groupBy('user_id')
                 ->get()
                 ->map(fn ($r) => [

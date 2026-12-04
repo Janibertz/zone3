@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\Goal;
 use App\Models\TrainingSession;
 use App\Models\StravaAccount;
+use App\Services\Health\HealthSources;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -228,7 +229,7 @@ class User extends Authenticatable
      */
     public function receivesHealthMetrics(): bool
     {
-        return $this->receivesWatchHealthMetrics() || $this->apple_health_consent_at !== null;
+        return HealthSources::leading($this) !== null;
     }
 
     /**
@@ -238,11 +239,7 @@ class User extends Authenticatable
      */
     public function receivesWatchHealthMetrics(): bool
     {
-        return (bool) $this->garminConnection?->allows(GarminConnection::HEALTH)
-            || (bool) $this->corosConnection?->readsData()
-            || (bool) $this->suuntoConnection?->readsData()
-            || (bool) $this->whoopConnection?->readsData()
-            || (bool) $this->polarConnection?->readsData();
+        return HealthSources::watch($this) !== null;
     }
 
     /** Workouts gehen ueber die Training API — offizielle Verbindung mit Workout-Freigabe. */
