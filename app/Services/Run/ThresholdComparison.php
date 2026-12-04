@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Services\Run;
+
+use App\Models\Activity;
+use App\Models\Event;
+use App\Models\User;
+use App\Services\PaceFormat;
+use App\Services\RacePredictionService;
+use App\Services\Vdot;
+use Carbon\CarbonImmutable;
+
+/**
+ * Die Vergleichstabelle zum Schattenbetrieb der gerechneten Schwelle: je
+ * Konto die Schwelle des Modells neben den zwei gerechneten Werten
+ * ({@see ThresholdEstimate}), den Bestzeiten, der VO2max der Uhr und den
+ * gelaufenen Rennen. Alles als Schwellenpace, damit die Spalten vergleichbar
+ * sind. Liest nur, ruft kein Modell.
+ */
+final class ThresholdComparison
+{
+    public function __construct(private ThresholdEstimate $estimate) {}
+
+    /** @return list<array<string, mixed>> */
+    public function rows(?CarbonImmutable $today = null): array
+    {
+        $today = $today ?? CarbonImmutable::now();
+
+        return User::query()->with('runnerProfile')->orderBy('id')->get()
+            ->filter(fn (User $u) => $u->runnerProfile !== null)
+            ->map(fn (User $u) => $this->row($u, $today))
+            ->values()->all();
+    }
+
+    /** @return array<string, mixed> */
+    public function row(User $user, CarbonImmutable $today): array
+    {
+        $profile  = $user->runnerProfile;
+        $info     = $profile->vdotInfo();
+        $history  = (array) ($profile->threshold_pace_history ?? []);
+        $last     = $history ? end($history) : null;
+        $computed = $this->estimate->forUser($user, $today);
+
+        $candidate = fn (string $key) => isset($info['candidates'][$key])
+            ? self::entry($info['candidates'][$key]['vdot']) + ['label' => $info['candidates'][$key]['label']]
+            : null;
+
+        return [
+            'id'          => $user->id,
+            'first_name'  => strtok((string) $user->name, ' ') ?: '—',
+            'source'      => $user->activitySource(),
+            'model'       => $profile->threshold_speed > 0 ? [
+                'pace'          => PaceFormat::fromMinutes((float) $profile->threshold_speed),
+                'vdot'          => round((float) Vdot::fromThresholdPace($profile->threshold_speed * 60), 1),
+                'calculated_at' => $profile->threshold_pace_calculated_at?->toDateString(),
+                'confidence'    => $last['confidence'] ?? null,
+            ] : null,
+            'applies'     => $info ? self::entry($info['value']) + ['source' => $info['source']] : null,
+            'best_effort' => $candidate('best_effort'),
+            'watch'       => $candidate('garmin'),
+            'computed'    => [
+                'runs'        => $computed['runs'],
+                'hr_max'      => $computed['hr_max'],
+                'performance' => $computed['performance'] ? self::entry($computed['performance']['vdot']) + [
+                    'activity_id' => $computed['performance']['activity_id'],
+                    'date'        => $computed['performance']['date'],
+                    'km'          => round($computed['performance']['meters'] / 1000, 2),
+                    'time'        => RacePredictionService::clock($computed['performance']['seconds']),
+                ] : null,
+                'heart_rate'  => $computed['heart_rate'] ? self::entry($computed['heart_rate']['vdot']) + [
+                    'runs'    => $computed['heart_rate']['runs'],
+                    'minutes' => $computed['heart_rate']['minutes'],
+                    // Die mittlere Hälfte der Läufe, als Pace: so weit streut die Schätzung.
+                    'range'   => PaceFormat::fromSeconds(Vdot::paceAt($computed['heart_rate']['high'], Vdot::THRESHOLD))
+                        . '–' . PaceFormat::fromSeconds(Vdot::paceAt($computed['heart_rate']['low'], Vdot::THRESHOLD)),
+                ] : null,
+                'combined'    => $computed['combined']
+                    ? self::entry($computed['combined']['vdot']) + ['source' => $computed['combined']['source']]
+                    : null,
+            ],
+            'races'       => $this->races($user, $today),
+        ];
+    }
+
+    /**
+     * Gelaufene Rennen des letzten Jahres: der längste Lauf am Renntag, wenn
+     * er die Renndistanz fast erreicht — die härteste Probe für jede Schwelle.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function races(User $user, CarbonImmutable $today): array
+    {
+        $races = [];
+
+        $events = Event::where('user_id', $user->id)->races()
+            ->whereDate('event_date', '>=', $today->subYear()->toDateString())
+            ->whereDate('event_date', '<', $today->toDateString())
+            ->orderBy('event_date')->get();
+
+        foreach ($events as $event) {
+            $km = $event->race_km;
+            if (! $km) {
+                continue;
+            }
+
+            $run = Activity::where('user_id', $user->id)->runs()
+                ->whereDate('start_date', $event->event_date->toDateString())
+                ->where('distance', '>=', $km * 900)
+                ->orderByDesc('distance')
+                ->first();
+
+            $seconds = $run ? (int) ($run->elapsed_time ?: $run->moving_time) : 0;
+            $vdot    = $run && $seconds > 0 ? Vdot::fromPerformance((float) $run->distance, $seconds) : null;
+
+            if ($vdot) {
+                $races[] = self::entry($vdot) + [
+                    'date' => $event->event_date->toDateString(),
+                    'km'   => round($run->distance / 1000, 1),
+                    'time' => RacePredictionService::clock($seconds),
+                    'road' => Activity::countsForPace($run->type),
+                ];
+            }
+        }
+
+        return $races;
+    }
+
+    /** @return array{pace: string, vdot: float} */
+    private static function entry(float $vdot): array
+    {
+        return ['pace' => PaceFormat::fromSeconds(Vdot::paceAt($vdot, Vdot::THRESHOLD)), 'vdot' => round($vdot, 1)];
+    }
+}

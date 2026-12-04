@@ -109,6 +109,43 @@ final class Vdot
         return ($lo + $hi) / 2;
     }
 
+    /**
+     * Daniels' Zuordnung von Puls zu Belastung: Anteil am Maximalpuls →
+     * Anteil am VO2max. Stützstellen aus seiner Tabelle der Trainingstempi
+     * (E 59–74 % bei 65–79 % HFmax, T 83–88 % bei 88–92 %, I bis 100 %).
+     */
+    private const HEART_RATE_POINTS = [[0.65, 0.59], [0.79, 0.74], [0.88, 0.83], [0.92, 0.88], [1.00, 1.00]];
+
+    /** Anteil am VO2max bei diesem Anteil am Maximalpuls (gleichmäßige Belastung). */
+    public static function fractionAtHeartRate(float $hrFraction): float
+    {
+        $points = self::HEART_RATE_POINTS;
+        $last   = count($points) - 1;
+
+        for ($i = 1; $i <= $last; $i++) {
+            if ($hrFraction <= $points[$i][0] || $i === $last) {
+                [$x0, $y0] = $points[$i - 1];
+                [$x1, $y1] = $points[$i];
+
+                return $y0 + ($hrFraction - $x0) * ($y1 - $y0) / ($x1 - $x0);
+            }
+        }
+
+        return 1.0;
+    }
+
+    /**
+     * VDOT aus einem gleichmäßig gelaufenen Abschnitt: der Sauerstoffbedarf
+     * des Tempos, geteilt durch den Anteil, den der Puls anzeigt. Eine
+     * Schätzung — sie hängt am Maximalpuls.
+     */
+    public static function fromHeartRate(float $metersPerMinute, float $hrFraction): ?float
+    {
+        $fraction = self::fractionAtHeartRate($hrFraction);
+
+        return $metersPerMinute > 0 && $fraction > 0 ? self::vo2($metersPerMinute) / $fraction : null;
+    }
+
     private static function vo2(float $metersPerMinute): float
     {
         return -4.60 + 0.182258 * $metersPerMinute + 0.000104 * $metersPerMinute ** 2;
