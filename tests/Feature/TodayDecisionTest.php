@@ -169,6 +169,72 @@ class TodayDecisionTest extends TestCase
         $this->assertStringNotContainsString('Vorschlag für heute', $v['telegram']);
     }
 
+    public function test_the_fixed_appointment_stands_beside_a_scheduled_session_everywhere(): void
+    {
+        // Laufclub-Tag vor dem Planstart, dazu Kraft eingeplant: Widget und
+        // Live Activity zeigten den Laufclub vorn, Heute, Telegram und der
+        // Coach nur die Kraft (Jan, 04.12.2026: überall beides).
+        config(['services.openai.coach_tools' => 'v2']);
+        $user     = $this->athlete(planLater: true, fixed: ['wednesday' => ['type' => 'interval', 'label' => 'Laufclub', 'duration_min' => 75]]);
+        $strength = $this->unit($user, 'strength', 'planned', ['title' => 'Kraft']);
+
+        $decision = app(TrainingToday::class)->decide($user->fresh());
+        $this->assertSame(TrainingToday::KIND_SESSIONS, $decision['kind']);
+        $this->assertSame('Laufclub', $decision['appointment']['title']);
+        $this->assertTrue($decision['appointment_leads']);
+
+        // Heute: zwei Folien, der Laufclub vorn; die Knöpfe bleiben an der Einheit.
+        $today  = app(\App\Services\Today\TodayView::class)->for($user->fresh());
+        $slides = $today['hero']['slides'];
+        $this->assertSame(['Laufclub', 'Kraft'], array_column($slides, 'title'));
+        $this->assertSame([false, true], array_column($slides, 'main'));
+        $this->assertSame('Fester Termin', $slides[0]['badge']);
+        $this->assertSame('appointment', $slides[0]['key']);
+        $this->assertSame(route('calendar'), $slides[0]['details_href']);
+        $this->assertNull($slides[0]['distance_km']);
+        $this->assertSame($strength->id, $slides[1]['id']);
+        $this->actingAs($user->fresh())->get(route('dashboard'))->assertOk();
+
+        $v = $this->views($user);
+        $this->assertSame(['Kraft', 'Laufclub'], array_column($v['widget_items'], 'title'));
+        $this->assertSame('Laufclub', collect($v['widget_items'])->firstWhere('lead', true)['title']);
+        $this->assertSame('Laufclub', $v['live']['title']);
+        $this->assertStringContainsString("**Heute: Laufclub** (fester Termin)", $v['telegram']);
+        $this->assertStringContainsString('Kraft', $v['telegram']);
+        $this->assertLessThan(strpos($v['telegram'], 'Kraft'), strpos($v['telegram'], 'Laufclub'));
+        $this->assertStringContainsString("[ID:{$strength->id}]", $v['coach']);
+        $this->assertStringContainsString('Dazu heute der feste Termin „Laufclub“', $v['coach']);
+
+        // Erledigt: der Laufclub bleibt vorn, die Kraft dahinter als erledigt.
+        $strength->update(['status' => 'completed']);
+        $slides = app(\App\Services\Today\TodayView::class)->for($user->fresh())['hero']['slides'];
+        $this->assertSame(['Laufclub', 'Kraft'], array_column($slides, 'title'));
+        $this->assertSame('Erledigt', $slides[1]['badge']);
+
+        // Für heute abgesagt (Coach: op cancel): er steht nirgends mehr.
+        $plan = $user->fresh()->activeTrainingPlan;
+        $plan->update(['availability_overrides' => [self::TODAY => ['available' => true, 'fixed_off' => true]]]);
+        $v = $this->views($user);
+        $this->assertSame(['Kraft'], array_column(app(\App\Services\Today\TodayView::class)->for($user->fresh())['hero']['slides'], 'title'));
+        $this->assertSame(['Kraft'], array_column($v['widget_items'], 'title'));
+        $this->assertStringNotContainsString('Laufclub', $v['telegram']);
+        $this->assertStringNotContainsString('fester Termin', $v['coach']);
+    }
+
+    public function test_a_run_or_a_rest_day_still_replaces_the_fixed_appointment(): void
+    {
+        // Unverändert: steht ein Lauf oder ein Ruhetag am Tag, gibt es
+        // keinen festen Termin daneben.
+        $user = $this->athlete(planLater: true, fixed: ['wednesday' => ['type' => 'interval', 'label' => 'Laufclub', 'duration_min' => 75]]);
+        $run  = $this->unit($user, 'easy_run', 'planned', ['title' => 'Locker', 'distance_km' => 8]);
+
+        $decision = app(TrainingToday::class)->decide($user->fresh());
+        $this->assertNull($decision['appointment']);
+        $this->assertFalse($decision['appointment_leads']);
+        $this->assertSame(['Locker'], array_column(app(\App\Services\Today\TodayView::class)->for($user->fresh())['hero']['slides'], 'title'));
+        $this->assertStringNotContainsString('Laufclub', app(TelegramBriefing::class)->today($user->fresh()));
+    }
+
     // ── Der Tagesvorschlag ───────────────────────────────────────────────
 
     public function test_the_stored_suggestion_is_the_same_everywhere(): void

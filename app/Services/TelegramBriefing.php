@@ -115,6 +115,14 @@ class TelegramBriefing
             }
         }
 
+        // Der feste Termin neben einer eingeplanten Einheit (Laufclub-Tag mit
+        // Kraft): er steht mit da, vorn oder hinten wie auf Heute und im
+        // Widget (Jan, 04.12.2026 — vorher nannte die Nachricht nur die Kraft).
+        if ($today['appointment']) {
+            $line = "**Heute: {$today['appointment']['title']}** (fester Termin). Den Ablauf gibt der Termin vor.";
+            $today['appointment_leads'] ? array_unshift($lines, $line) : array_push($lines, $line);
+        }
+
         return implode("\n", $lines);
     }
 

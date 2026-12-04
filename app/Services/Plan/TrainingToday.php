@@ -80,12 +80,15 @@ class TrainingToday
      *    Live Activity nichts (Jan, 02.12.2026).
      *
      * `appointment` steht auch neben `sessions` im Ergebnis (Laufclub-Tag
-     * mit einer eingeplanten Krafteinheit): Widget und Live Activity zeigen
-     * ihn als Eintrag des Tages.
+     * mit einer eingeplanten Krafteinheit): **jede** Ansicht zeigt ihn dann
+     * als Eintrag des Tages (Jan, 04.12.2026 — vorher nur Widget und Live
+     * Activity; Heute, Telegram und Coach nannten nur die Kraft).
+     * `appointment_leads` sagt, ob er vor der Einheit steht: dieselbe
+     * Rangfolge wie überall ({@see rank()}), bei Gleichstand die Einheit.
      *
      * @return array{
      *   kind: string, pause: ?array, sessions: Collection<int, TrainingSession>,
-     *   lead: ?TrainingSession, appointment: ?array, suggestion: ?array
+     *   lead: ?TrainingSession, appointment: ?array, appointment_leads: bool, suggestion: ?array
      * }
      */
     public function decide(User $user, ?CarbonImmutable $day = null): array
@@ -98,6 +101,7 @@ class TrainingToday
         $suggestion  = ! $pause && $sessions->isEmpty() && ! $appointment
             ? $this->storedSuggestion($user, $day)
             : null;
+        $lead        = self::leadOf($sessions);
 
         return [
             'kind' => match (true) {
@@ -110,10 +114,17 @@ class TrainingToday
             },
             'pause'       => $pause,
             'sessions'    => $sessions,
-            'lead'        => self::leadOf($sessions),
+            'lead'        => $lead,
             'appointment' => $appointment,
+            'appointment_leads' => $appointment && (! $lead || self::appointmentRank($appointment) < self::rankOf($lead)),
             'suggestion'  => $suggestion,
         ];
+    }
+
+    /** Rang eines festen Termins ohne Planeinheit: offen, Lauf nach seinem Typ. */
+    public static function appointmentRank(array $appointment): int
+    {
+        return self::rank((string) $appointment['type'], null, 'appointment', in_array($appointment['type'], TrainingSession::RUN_TYPES, true));
     }
 
     /**

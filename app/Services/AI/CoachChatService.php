@@ -332,7 +332,8 @@ class CoachChatService
 
         if ($todaySessions->isNotEmpty()) {
             $ctx[] = "HEUTE (" . $todaySessions->count() . ' ' . ($todaySessions->count() === 1 ? 'Einheit' : 'Einheiten') . ($v2 ? ', jede mit ihrer ID — plan_change spricht sie über session_id an' : ', jede mit ihrer ID — Werkzeuge treffen die Einheit über Datum und Typ, nenne den Typ genau') . "):\n"
-                . $todaySessions->map(fn ($s) => '  - ' . $this->sessionLine($s, $todayRuns))->implode("\n");
+                . $todaySessions->map(fn ($s) => '  - ' . $this->sessionLine($s, $todayRuns))->implode("\n")
+                . $this->fixedBesideSessionsLine($user, $today, $v2);
         } else {
             $ctx[] = $this->noSessionTodayLine($user, $today);
         }
@@ -961,6 +962,28 @@ class CoachChatService
         if ($s->status === 'planned' && $s->description) $line .= "\n    Beschreibung: {$s->description}";
 
         return $line;
+    }
+
+    /**
+     * Der feste Termin von heute, den kein Plan trägt, neben einer
+     * eingeplanten Einheit (Laufclub-Tag vor dem Planstart mit Kraft). Der
+     * Athlet sieht beides auf „Heute“, im Widget und in Telegram — bis
+     * 04.12.2026 kannte der Coach hier nur die Einheit mit ID.
+     */
+    private function fixedBesideSessionsLine(\App\Models\User $user, string $today, bool $v2): string
+    {
+        if (! $v2) {
+            return '';
+        }
+        $day   = \Carbon\CarbonImmutable::parse($today);
+        $decision = app(\App\Services\Plan\TrainingToday::class)->decide($user, $day);
+        $fixed    = $decision['pause'] ? null : $decision['appointment'];
+        if (! $fixed) {
+            return '';
+        }
+
+        return "\n  - Dazu heute der feste Termin „{$fixed['title']}“ ({$fixed['type']}) aus dem Wochenraster, ohne ID. Der Athlet sieht ihn auf „Heute“, im Kalender und im Widget neben der Einheit oben; fragt er, was heute ansteht, nenne beides."
+            . "\n    Geht er nicht hin: plan_change mit op cancel und date {$today} sagt den Termin für heute ab. Ein Laufclub an einem anderen Tag ist NICHT gemeint.";
     }
 
     private function noSessionTodayLine(\App\Models\User $user, string $today): string

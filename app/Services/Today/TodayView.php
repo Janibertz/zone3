@@ -103,6 +103,14 @@ class TodayView
             $more[] = $slide;
         }
 
+        // Der feste Termin, den noch kein Plan trägt, neben einer
+        // eingeplanten Einheit (Laufclub-Tag mit Kraft): er steht als eigene
+        // Folie da, wie im Widget und in der Live Activity (Jan, 04.12.2026).
+        // Ohne Einheit bleibt es beim Tagesvorschlag, der den Termin kennt.
+        $appointment = ! $pause && $decision['lead'] && $decision['appointment']
+            ? $this->appointmentSlide($decision['appointment'], $day)
+            : null;
+
         $later = $plan ? $user->planStartsLater() : null;
 
         return [
@@ -111,7 +119,7 @@ class TodayView
             // Vor dem Planstart: wann es losgeht (für den Satz über dem Vorschlag).
             'bridge'    => $state === TrainingToday::BEFORE_START ? $later : null,
             'plan_href' => $plan?->event_id ? "/events/{$plan->event_id}/plan" : '/events',
-            'hero'      => $main ? ['kind' => $kind, 'slides' => $this->arrange($main, $more, $kind)] : null,
+            'hero'      => $main ? ['kind' => $kind, 'slides' => $this->arrange($main, $more, $kind, $appointment, $decision['appointment_leads'])] : null,
             'more'      => $main ? [] : array_map(fn ($s) => $this->finish($s, false, null), $more),
             'next'      => $this->next($user, $day, $lead && ($lead->planned_date->isSameDay($day) || ! $later) ? $lead->id : null),
             'week'      => $this->week->present($this->week->week($user, $day)),
@@ -122,13 +130,17 @@ class TodayView
      * Die Folien in der Reihenfolge, in der sie stehen: offene von heute,
      * dann Erledigtes, eine Einheit von einem anderen Tag (die nächste
      * Planeinheit) ganz hinten. Ein Ruhetag fällt weg, sobald heute anderes
-     * da ist — eine Trainingspause nicht.
+     * da ist — eine Trainingspause nicht. Der feste Termin steht vor oder
+     * hinter der Einheit vorn, wie die Rangfolge es sagt.
      *
      * @return list<array<string, mixed>>
      */
-    private function arrange(array $main, array $more, string $kind): array
+    private function arrange(array $main, array $more, string $kind, ?array $appointment = null, bool $appointmentLeads = false): array
     {
         $slides = [$this->finish($main, true, $kind), ...array_map(fn ($s) => $this->finish($s, false, $kind), $more)];
+        if ($appointment) {
+            array_splice($slides, $appointmentLeads ? 0 : 1, 0, [$appointment]);
+        }
 
         if (count($slides) > 1) {
             $shown  = array_values(array_filter($slides, fn ($s) => $s['type'] !== 'rest' || ! empty($s['pause'])));
@@ -217,6 +229,26 @@ class TodayView
             'zwo_url'      => $s->hasBikeSteps() ? route('training-sessions.zwo', $s) : null,
             'watch_url'    => AppleWorkoutWriter::offered($s, ! $user->offersAppleWatch()) ? route('training-sessions.apple-workout', $s) : null,
         ], $s->activity_id ? $s->activity : null);
+    }
+
+    /**
+     * Der feste Termin als Folie: ohne Zahlen und ohne Ablauf — den gibt der
+     * Termin vor. „Details“ führt in den Kalender, wie die Kachel unter
+     * „Als Nächstes“. Knöpfe (Tauschen, Uhr) hat er keine.
+     */
+    private function appointmentSlide(array $a, CarbonImmutable $day): array
+    {
+        return [
+            'id' => null, 'type' => $a['type'], 'sport_type' => null,
+            'title' => $a['title'], 'description' => $a['description'],
+            'steps' => null, 'distance_km' => null, 'duration_min' => null, 'pace_target' => null,
+            'zone' => null, 'intensity' => null, 'status' => 'appointment', 'activity_id' => null,
+            'event_id' => null, 'planless' => true, 'plan_id' => null, 'event_name' => null,
+            'session_date' => $day->toDateString(), 'is_today' => true, 'zwo_url' => null, 'watch_url' => null,
+            'appointment' => true,
+            'key' => 'appointment', 'main' => false, 'badge' => 'Fester Termin',
+            'details_href' => route('calendar'), 'sheet' => false, 'swap' => false,
+        ];
     }
 
     /**
