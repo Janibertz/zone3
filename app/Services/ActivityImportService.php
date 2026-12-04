@@ -11,6 +11,9 @@ use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\Run\ActivityStreamStore;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -58,13 +61,48 @@ class ActivityImportService
         $stream   = $attributes[ActivityStreamStore::KEY] ?? null;
         unset($attributes[ActivityStreamStore::KEY]);
 
-        $activity = $this->storeRow($userId, $source, $externalId, $attributes, $otherId);
+        $activity = $this->locked($userId, fn () => $this->storeRow($userId, $source, $externalId, $attributes, $otherId));
 
         if ($stream) {
             ActivityStreamStore::keep($activity, $source, $stream);
         }
 
         return $activity;
+    }
+
+    /** So lange wartet ein Import auf einen anderen desselben Athleten. */
+    private const LOCK_WAIT_SECONDS = 8;
+
+    /**
+     * Je Athlet nur ein Import zur selben Zeit (Befund B11 der Plattform-Analyse,
+     * 04.12.2026). `storeRow()` sucht erst und legt dann an. Dazwischen konnte
+     * ein zweiter Prozess dieselbe Suche machen: Webhook und `strava:sync`
+     * gleichzeitig endeten in einer Ausnahme am Unique-Index, zwei Quellen
+     * gleichzeitig (Zwift über Strava und ROUVY) in zwei Zeilen für eine
+     * Fahrt — doppelte Kilometer, zwei Reviews. Mit der Sperre sieht der
+     * zweite die Zeile des ersten und frischt auf bzw. hängt sich an.
+     *
+     * Bekommt ein Import die Sperre nicht, läuft er ohne sie weiter wie
+     * vorher: ein Lauf, der nicht ankommt, wäre schlimmer als der seltene
+     * Doppelte.
+     */
+    private function locked(int $userId, callable $work): Activity
+    {
+        $lock = Cache::lock("activity-import:{$userId}", 30);
+
+        try {
+            $lock->block(self::LOCK_WAIT_SECONDS);
+        } catch (LockTimeoutException) {
+            Log::warning('Import ohne Sperre: ein anderer Import desselben Athleten läuft noch', ['user_id' => $userId]);
+
+            return $work();
+        }
+
+        try {
+            return $work();
+        } finally {
+            $lock->release();
+        }
     }
 
     private function storeRow(int $userId, string $source, int $externalId, array $attributes, ?int $otherId): Activity
@@ -99,7 +137,24 @@ class ActivityImportService
             return $twin;
         }
 
-        return Activity::create(['user_id' => $userId, $column => $externalId, 'source' => $source] + $attributes);
+        try {
+            return Activity::create(['user_id' => $userId, $column => $externalId, 'source' => $source] + $attributes);
+        } catch (UniqueConstraintViolationException $e) {
+            // Ohne Sperre (Wartezeit abgelaufen) hat ein anderer Prozess die
+            // Zeile zwischen Suche und Anlegen geschrieben. Sie ist da, also
+            // ist das hier ein Auffrischen und kein neuer Lauf.
+            $existing = Activity::where('user_id', $userId)->where($column, $externalId)->first();
+
+            if (! $existing) {
+                throw $e;
+            }
+
+            Log::info('Aktivität gleichzeitig angelegt, bestehende Zeile übernommen', [
+                'user_id' => $userId, 'activity_id' => $existing->id, 'source' => $source,
+            ]);
+
+            return $existing;
+        }
     }
 
     /**
