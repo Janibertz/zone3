@@ -109,6 +109,24 @@ test('Tagesform öffnet sich', async ({ page }) => {
         () => page.getByRole('dialog').filter({ visible: true }).first().isVisible());
 });
 
+test('Heute zeigt Woche, Coach und die nächsten Einheiten', async ({ page }) => {
+    await page.goto('/dashboard');
+    await expect(page.getByRole('region', { name: 'Deine Woche' })).toBeVisible();
+    await expect(visible(page, 'Als Nächstes')).toBeVisible();
+    await expect(visible(page, 'Zuletzt')).toBeVisible();
+    // Form und Tempo stehen nicht mehr auf Heute, nur der Weg dorthin.
+    await expect(visible(page, /in der Statistik/)).toBeVisible();
+    await expect(page.getByText('Schwellenpace')).toHaveCount(0);
+});
+
+test('Statistik zeigt Umfang und Form', async ({ page }) => {
+    await page.goto('/statistics');
+    await expect(page.getByRole('tab', { name: 'Umfang' })).toHaveAttribute('aria-selected', 'true');
+    await tapUntil(page, () => page.getByRole('tab', { name: 'Form' }),
+        () => visible(page, 'Schwellenpace').isVisible());
+    await expect(visible(page, 'Locker / Hart')).toBeVisible();
+});
+
 test('Mehr zeigt die Einstellungen', async ({ page }) => {
     await page.goto('/mehr');
     await expect(visible(page, 'Verbindungen')).toBeVisible();

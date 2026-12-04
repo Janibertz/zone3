@@ -1,8 +1,9 @@
 <script setup>
 /**
- * Das Rennen auf Heute, immer sichtbar (Mockup „Zone3 mit mehr Leben“):
- * am Telefon ein Fotostreifen mit Countdown rechts, ab lg eine hohe Karte
- * neben dem Aufmacher. Ohne Rennen zeigt sie den Block.
+ * Das Rennen auf Heute, immer sichtbar: ab lg eine hohe Fotokarte neben dem
+ * Aufmacher (Mockup „Zone3 mit mehr Leben“), am Telefon seit 04.12.2026 eine
+ * Zeile mit kleinem Foto (`row`, Mockup „Heute im Alltag“: Name und Datum,
+ * darunter Tage, Planwoche und Phase). Ohne Rennen zeigt sie den Block.
  */
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
@@ -10,6 +11,8 @@ import { RACE_PHOTO } from '@/Composables/useMomentPhotos';
 
 const props = defineProps({
     race: { type: Object, required: true },
+    /** Die Zeile fürs Telefon statt der Fotokarte. */
+    row:  { type: Boolean, default: false },
 });
 
 const daysWord = computed(() => props.race.days === 1 ? 'Tag' : 'Tage');
@@ -25,31 +28,50 @@ const weekLine = computed(() => {
 const sub = computed(() => props.race.open
     ? (props.race.open_test ? `5-km-Test am ${props.race.date_label}` : `Block endet am ${props.race.date_label}`)
     : [props.race.date_label, props.race.target ? `Ziel ${props.race.target.replace(/\s*Std\.?$/, '')}` : null].filter(Boolean).join(' · '));
-const shortSub = computed(() => props.race.open
-    ? props.race.name
-    : [props.race.name, props.race.target ? `Ziel ${props.race.target.replace(/\s*Std\.?$/, '')}` : null].filter(Boolean).join(' · '));
+
+/**
+ * Zeile: „Halbmarathon · 25. April“, darunter „78 Tage · Woche 10 von 21 ·
+ * Aufbau“. Das Datum steht nur da, wenn es neben den Namen passt (ein echter
+ * Rennname wie „Halbmarathon Hannover 2027“ füllt die Zeile allein) — es
+ * rutscht sonst in eine zweite Zeile, die die Höhe abschneidet.
+ */
+const rowDate = computed(() => {
+    if (props.race.open) return null;
+    const [y, m, d] = String(props.race.date).split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+});
+const rowSub = computed(() => {
+    const p = props.race.progress;
+    const days = props.race.days === 0 ? 'Heute' : `${props.race.days} ${daysWord.value}${props.race.open ? ' ' + until.value : ''}`;
+    const phase = p && !(p.starts_in > 0) && !props.race.open ? p.phase : null;
+    const target = !p && props.race.target ? `Ziel ${props.race.target.replace(/\s*Std\.?$/, '')}` : null;
+    // Umbruch nur zwischen den Teilen, der Punkt bleibt am Zeilenende.
+    return [days, weekLine.value, phase, target].filter(Boolean).map((t) => t.replaceAll(' ', '\u00A0')).join('\u00A0· ');
+});
 </script>
 
 <template>
-    <Link :href="race.href" class="relative isolate block overflow-hidden rounded-[20px] bg-black text-white transition active:scale-[0.99] lg:rounded-[28px]"
+    <!-- Telefon: eine Zeile mit kleinem Foto -->
+    <Link v-if="row" :href="race.href" class="flex items-center gap-2.5 transition active:opacity-60"
+        :aria-label="`${race.name}: noch ${race.days} ${daysWord}`">
+        <img :src="RACE_PHOTO.src" alt="" aria-hidden="true" class="h-10 w-10 shrink-0 rounded-[11px] object-cover" :style="{ objectPosition: RACE_PHOTO.pos }" />
+        <span class="min-w-0 flex-1">
+            <span class="flex max-h-[22px] flex-wrap overflow-hidden text-[17px] font-bold leading-[22px] tracking-[-0.02em] text-ink">
+                <span class="max-w-full truncate">{{ race.name }}</span>
+                <span v-if="rowDate" class="whitespace-pre">&nbsp;· {{ rowDate }}</span>
+            </span>
+            <span class="block text-[13px] leading-[18px] text-ink-3">{{ rowSub }}</span>
+        </span>
+        <svg class="h-4 w-4 shrink-0 text-ink-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+    </Link>
+
+    <Link v-else :href="race.href" class="relative isolate block overflow-hidden rounded-[20px] bg-black text-white transition active:scale-[0.99] lg:rounded-[28px]"
         :aria-label="`${race.name}: noch ${race.days} ${daysWord}`">
         <img :src="RACE_PHOTO.src" alt="" aria-hidden="true" class="absolute inset-0 -z-10 h-full w-full object-cover" :style="{ objectPosition: RACE_PHOTO.pos }" />
-        <div class="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 to-black/20 lg:bg-gradient-to-b lg:from-black/10 lg:to-black/75" aria-hidden="true" />
-
-        <!-- Telefon: Streifen -->
-        <div class="flex h-[120px] items-center justify-between gap-4 p-[18px] lg:hidden">
-            <span class="min-w-0">
-                <span class="block truncate text-[13px] font-semibold text-white/80">{{ shortSub }}</span>
-                <span v-if="weekLine" class="mt-1 block text-[17px] font-bold">{{ weekLine }}</span>
-            </span>
-            <span class="shrink-0 text-right">
-                <span class="block font-rounded text-[48px] font-black leading-[48px] tracking-[-0.05em] tabular-nums">{{ race.days }}</span>
-                <span class="text-[13px] text-white/80">{{ daysWord }}</span>
-            </span>
-        </div>
+        <div class="absolute inset-0 -z-10 bg-gradient-to-b from-black/10 to-black/75" aria-hidden="true" />
 
         <!-- Ab lg: hohe Karte -->
-        <div class="hidden h-full min-h-[420px] flex-col justify-between p-7 lg:flex">
+        <div class="flex h-full min-h-[420px] flex-col justify-between p-7">
             <span class="text-[13px] font-bold text-white/85">{{ race.open ? 'Dein Block' : 'Dein Rennen' }}</span>
             <div>
                 <p class="font-rounded text-[88px] font-black leading-[84px] tracking-[-0.05em] tabular-nums">{{ race.days }}</p>

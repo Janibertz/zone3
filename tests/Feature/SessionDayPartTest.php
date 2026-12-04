@@ -223,10 +223,9 @@ class SessionDayPartTest extends TestCase
             ->where('today.hero.slides.0.day_part', 'Morgens')
             ->where('today.hero.slides.1.title', 'Laufkraft aufbauen')
             ->where('today.hero.slides.1.day_part', 'Abends')
-            ->where('today.next.0.title', 'Laufkraft aufbauen')
-            ->where('today.next.0.day_part', 'Abends')
-            ->where('today.next.1.title', 'Ruhige Kilometer')
-            ->where('today.next.1.day_part', 'Morgens'));
+            // „Als Nächstes“ beginnt morgen: die Kraft am Abend ist schon eine Folie.
+            ->where('today.next.0.title', 'Ruhige Kilometer')
+            ->where('today.next.0.day_part', 'Morgens'));
 
         $this->actingAs($user)->get("/events/{$plan->event_id}/plan")->assertInertia(function ($page) use ($run, $strength) {
             $sessions = collect($page->toArray()['props']['sessions'])->keyBy('id');

@@ -6,8 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Der Wochenrückblick. Seit Stufe 4 (01.12.2026) Sonntagnacht geschrieben,
- * Montag auf Heute, die letzten vier im Coach-Chat, auf der Gedächtnis-Seite
- * zu löschen, nach zwölf Wochen weg.
+ * bis Montagabend auf Heute ({@see freshFor()}), die letzten vier im
+ * Coach-Chat, auf der Gedächtnis-Seite zu löschen, nach zwölf Wochen weg.
  */
 class WeeklyReview extends Model
 {
@@ -30,6 +30,26 @@ class WeeklyReview extends Model
 
         return "DEINE WOCHENRÜCKBLICKE (von dir geschrieben, neueste zuerst — greif sie auf, wenn es passt, statt dieselbe Frage neu zu stellen):\n"
             . $reviews->map(fn ($r) => '- Woche ab ' . $r->week_start->format('d.m.') . ': ' . preg_replace('/\s+/u', ' ', trim($r->content)))->implode("\n");
+    }
+
+    /**
+     * Der Rückblick, solange er frisch ist: geschrieben am Sonntagabend der
+     * Woche, auf „Heute“ bis zum Ende des Montags danach (Jan, 04.12.2026).
+     * Danach steht er nur noch unter „Was der Coach sich merkt“.
+     *
+     * @return array{content: string, week_start: string}|null
+     */
+    public static function freshFor(User $user): ?array
+    {
+        $review = self::where('user_id', $user->id)->orderByDesc('week_start')->first();
+
+        // week_start ist der Montag der beschriebenen Woche; acht Tage später
+        // beginnt der Dienstag danach.
+        if (! $review || now()->gte($review->week_start->copy()->addDays(8)->startOfDay())) {
+            return null;
+        }
+
+        return ['content' => $review->content, 'week_start' => $review->week_start->toDateString()];
     }
 
     public static function prune(): int

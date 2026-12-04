@@ -275,6 +275,10 @@ class TodayView
      * Wochen voraus — weiter vorn ändert der Plan sich noch. Dazu der feste
      * Termin ohne Planeinheit (ab morgen — heute nennt ihn der Tagesvorschlag).
      *
+     * Ab morgen (seit 04.12.2026): jede Einheit von heute steht schon als
+     * Folie im Aufmacher. Vorher fehlte hier nur die vorderste, und die
+     * Kraft am Abend stand zweimal auf der Seite.
+     *
      * @return list<array<string, mixed>>
      */
     private function next(User $user, CarbonImmutable $day, ?int $hideId): array
@@ -282,7 +286,8 @@ class TodayView
         $eventId = $user->activeTrainingPlan?->event_id;
 
         return $this->week->sessions($user, $day, $day->addDays(14))
-            ->filter(fn ($t) => $t->status === 'planned' && $t->type !== 'rest' && $t->id !== $hideId)
+            ->filter(fn ($t) => $t->status === 'planned' && $t->type !== 'rest' && $t->id !== $hideId
+                && ! $t->planned_date->isSameDay($day))
             ->map(fn ($t) => [
                 'id'           => $t->id,
                 'date'         => $t->planned_date->format('Y-m-d'),

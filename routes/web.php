@@ -23,8 +23,6 @@ use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\PlanInterviewController;
 use App\Models\WeeklyReview;
 use App\Services\ReturnToRunService;
-use App\Services\TrainingLoadService;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -175,41 +173,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/activities/upload/history/done', [ActivityController::class, 'uploadHistoryDone'])->name('activities.upload-history.done');
 });
 
-Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, ReturnToRunService $returnToRunService) {
+Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
     $user = auth()->user();
-
-    $upcomingEvents = $user->events()->races()
-        ->where('event_date', '>=', now()->toDateString())
-        ->orderBy('event_date')
-        ->get()
-        ->map(fn($e) => [
-            'id'                  => $e->id,
-            'name'                => $e->name,
-            'event_date'          => $e->event_date->format('Y-m-d'),
-            'race_distance'       => $e->race_distance,
-            'distance_label'      => $e->distance_label,
-            'priority'            => $e->priority,
-            'target_time_hours'   => $e->target_time_hours,
-            'target_time_minutes' => $e->target_time_minutes,
-            'target_time_formatted' => $e->target_time_formatted,
-            'days_until'          => $e->days_until,
-            'weeks_until'         => $e->weeks_until,
-            'training_phase'      => $e->training_phase,
-        ]);
-
-    $runnerProfile = $user->runnerProfile;
-    $thresholdPaceFormatted = null;
-    $racePredictions = null;
-
-    if ($runnerProfile && $runnerProfile->threshold_speed) {
-        $thresholdPaceFormatted = \App\Services\PaceFormat::fromMinutes((float) $runnerProfile->threshold_speed);
-
-        // Dieselbe Quelle wie auf der Planseite — die Formel stand hier
-        // als zweite Kopie und musste von Hand mitgepflegt werden.
-        // Aus dem VDOT — siehe VdotService für die Quellen.
-        $vdot            = $runnerProfile->vdot();
-        $racePredictions = $vdot ? app(\App\Services\RacePredictionService::class)->standardDistances($vdot) : null;
-    }
 
     // „Heute“ aus einer Stelle (04.12.2026): was oben steht, die Folien in
     // Anzeige-Reihenfolge, „Als Nächstes“ und die Woche. Die Seite zeichnet
@@ -252,18 +217,6 @@ Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, Ret
     }
 
     return Inertia::render('Dashboard', [
-        'stravaConnected' => (bool) $user->stravaAccount,
-        'events' => $upcomingEvents,
-        // Die Liste im Modul „Aktivitäten“ zeigt fünf; die Wochenzahlen rechnet TrainingWeek.
-        'recentActivities' => Activity::where('user_id', $user->id)->orderByDesc('start_date')->limit(5)->get(Activity::SUMMARY_COLUMNS),
-        'thresholdPace' => $thresholdPaceFormatted,
-        // Für die Anzeige gilt die Schwelle aus dem VDOT, mit Herkunft (N10).
-        'thresholdDisplay' => $runnerProfile?->thresholdDisplay(),
-        'thresholdPaceCalculatedAt' => $runnerProfile?->threshold_pace_calculated_at?->format('d.m.Y H:i'),
-        'paceZones' => $runnerProfile?->pace_zones,
-        'thresholdPaceHistory' => $runnerProfile?->threshold_pace_history ?? [],
-        'racePredictions' => $racePredictions,
-        'thresholdPaceCalculating' => (bool) ($runnerProfile?->threshold_pace_calculating),
         'syncResult' => session('sync_result'),
         'today'                      => $today,
         'coachRecommendation'        => $coachRecommendation,
@@ -281,8 +234,6 @@ Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, Ret
                 'lastActivities' => $extras->recentActivities($user, 5),
             ];
         })(),
-        // Reihenfolge und Sichtbarkeit der Module, siehe App\Services\DashboardLayout.
-        'dashboardLayout' => \App\Services\DashboardLayout::resolve($user->dashboard_layout),
         // Einsteiger-Checkliste, fest oben (Jan, 07.11.2026); null = geschlossen.
         'starterChecklist' => app(\App\Services\StarterChecklist::class)->forUser($user),
         'notifyOptions' => [
@@ -300,23 +251,10 @@ Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, Ret
             ->whereDate('date', now()->toDateString())
             ->exists(),
 
-        // Werte des heutigen Check-ins — speisen die Kennzahl-Kacheln, wenn
-        // keine Garmin-Verbindung besteht.
-        'wellbeingToday' => (function () use ($user) {
-            $entry = $user->wellbeingEntries()
-                ->whereDate('date', now()->toDateString())
-                ->first(['energy_level', 'mood', 'sleep_quality', 'muscle_soreness', 'stress_level', 'is_sick', 'is_injured']);
-
-            return $entry ? [
-                'energy_level'    => $entry->energy_level,
-                'mood'            => $entry->mood,
-                'sleep_quality'   => $entry->sleep_quality,
-                'muscle_soreness' => $entry->muscle_soreness,
-                'stress_level'    => $entry->stress_level,
-                'is_sick'         => (bool) $entry->is_sick,
-                'is_injured'      => (bool) $entry->is_injured,
-            ] : null;
-        })(),
+        // Die Körperwerte von heute (Readiness, Tagesform, Werte der Uhr) für
+        // die Kachelreihe. Form, Locker/Hart, Tempo und der Verlauf der
+        // Erholung stehen seit 04.12.2026 in der Statistik — dieselbe Klasse.
+        'body' => app(\App\Services\Stats\AthleteInsights::class)->body($user),
 
         // Sessions completed without any feedback (no stars, no RPE, no notes), excluding rest days
         'unratedSessions' => TrainingSession::where('user_id', $user->id)
@@ -344,21 +282,9 @@ Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, Ret
             ])
             ->values(),
 
-        // CTL / ATL / TSB training load metrics
-        'trainingLoad' => $trainingLoadService->calculate($user->id),
-        // 80/20 nach dem, was gelaufen wurde — nicht nach dem Plan.
-        'intensityDistribution' => app(\App\Services\IntensityDistributionService::class)->forUser($user->id, $runnerProfile?->vdot(), null, $runnerProfile?->trainingModelOn() ?? 'polarized'),
-
-        // Wochenrückblick (Sonntagnacht, Stufe 4)
-        'weeklyReview' => (function () use ($user) {
-            // Seit Stufe 4 Sonntagnacht geschrieben: der neueste aus dieser
-            // oder der letzten Woche.
-            $review = WeeklyReview::where('user_id', $user->id)
-                ->whereDate('week_start', '>=', Carbon::now()->startOfWeek(Carbon::MONDAY)->subWeek()->toDateString())
-                ->orderByDesc('week_start')
-                ->first();
-            return $review ? ['content' => $review->content, 'week_start' => $review->week_start->toDateString()] : null;
-        })(),
+        // Wochenrückblick (Sonntagnacht, Stufe 4): von Sonntagabend bis
+        // Montagabend im Coach-Block, danach unter „Was der Coach sich merkt“.
+        'weeklyReview' => WeeklyReview::freshFor($user),
 
         // Pending PR celebration from coach — generated off-request by a job
         // so the dashboard render never blocks on an OpenAI call. The message
@@ -446,66 +372,6 @@ Route::get('/dashboard', function (TrainingLoadService $trainingLoadService, Ret
             return ['weekStart' => $start->format('Y-m-d'), 'days' => $days];
         })(),
 
-        // Zone3s Readiness (seit 18.11.2026): eigener Wert aus den Uhr-Werten
-        // der Nacht, Belastung und Tagesform — Garmins kommt über keine API.
-        'readiness' => app(\App\Services\Readiness\ReadinessService::class)->forDay($user),
-
-        // Garmin recovery data (HRV, sleep, RHR, Body Battery, stress, steps).
-        // Per Push ueber die Health API. Missing values stay null ("keine Daten").
-        'garminMetrics' => (function () use ($user) {
-            if (! $user->receivesHealthMetrics()) return null;
-
-            $rows = \App\Models\GarminDailyMetric::leading()->where('user_id', $user->id)
-                ->where('date', '>=', now()->subDays(60)->toDateString())
-                ->orderBy('date')
-                ->get([
-                    'date', 'hrv', 'resting_hr', 'sleep_hours', 'sleep_score',
-                    'body_battery_low', 'body_battery_high', 'recovery_score', 'stress_avg',
-                    'steps', 'vo2max',
-                ]);
-
-            if ($rows->isEmpty()) return ['latest' => null, 'series' => [], 'source' => null];
-
-            $series = $rows->map(fn ($r) => [
-                'date'               => $r->date->format('Y-m-d'),
-                'hrv'                => $r->hrv,
-                'resting_hr'         => $r->resting_hr,
-                'sleep_hours'        => $r->sleep_hours,
-                'sleep_score'        => $r->sleep_score,
-                'body_battery_low'   => $r->body_battery_low,
-                'body_battery_high'  => $r->body_battery_high,
-                'recovery_score'     => $r->recovery_score,
-                'stress_avg'         => $r->stress_avg,
-                'steps'              => $r->steps,
-                'vo2max'             => $r->vo2max,
-            ])->values();
-
-            // Woher die Werte kommen — fuer die Beschriftung der Kacheln.
-            $source = \App\Services\Health\HealthSources::label(\App\Services\Health\HealthSources::leading($user));
-
-            return ['latest' => $series->last(), 'series' => $series, 'source' => $source];
-        })(),
-
-        // Activities for the recovery dashboard's logbook + weekly-km chart (last 60 days).
-        'recoveryActivities' => (function () use ($user) {
-            if (! $user->receivesHealthMetrics() && ! $user->stravaAccount) return [];
-
-            return Activity::where('user_id', $user->id)
-                ->where('start_date', '>=', now()->subDays(60))
-                ->orderByDesc('start_date')
-                ->limit(200)
-                ->get(['id', 'name', 'source', 'type', 'distance', 'moving_time', 'average_speed', 'average_heartrate', 'start_date'])
-                ->map(fn ($a) => [
-                    'date'        => $a->start_date?->format('Y-m-d'),
-                    'name'        => $a->display_name,
-                    'type'        => $a->type,
-                    'distance_km' => $a->distance ? round($a->distance / 1000, 2) : null,
-                    'moving_time' => $a->moving_time,
-                    'speed'       => $a->average_speed,   // m/s
-                    'avg_hr'      => $a->average_heartrate,
-                ])
-                ->values();
-        })(),
     ]);
 })->middleware(['auth', 'verified', 'onboarding'])->name('dashboard');
 
@@ -542,8 +408,6 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
 
         return back();
     })->name('starter-checklist.dismiss');
-    Route::put('/dashboard/layout', [\App\Http\Controllers\DashboardLayoutController::class, 'update'])->name('dashboard.layout');
-    Route::delete('/dashboard/layout', [\App\Http\Controllers\DashboardLayoutController::class, 'destroy'])->name('dashboard.layout.reset');
     Route::delete('/profile/telegram', [\App\Http\Controllers\TelegramLinkController::class, 'destroy'])->name('telegram.unlink');
     Route::post('/profile/calendar', [\App\Http\Controllers\CalendarFeedController::class, 'store'])->name('calendar-feed.store');
     Route::delete('/profile/calendar', [\App\Http\Controllers\CalendarFeedController::class, 'destroy'])->name('calendar-feed.destroy');

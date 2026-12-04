@@ -84,10 +84,10 @@ class DashboardRenderTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('wellbeingToday.energy_level', 7)
-                ->where('wellbeingToday.sleep_quality', 8)
-                ->where('wellbeingToday.muscle_soreness', 3)
-                ->where('wellbeingToday.stress_level', 4)
+                ->where('body.wellbeing.energy_level', 7)
+                ->where('body.wellbeing.sleep_quality', 8)
+                ->where('body.wellbeing.muscle_soreness', 3)
+                ->where('body.wellbeing.stress_level', 4)
                 ->where('hasWellbeingToday', true)
             );
     }
@@ -99,7 +99,7 @@ class DashboardRenderTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('wellbeingToday', null)
+                ->where('body.wellbeing', null)
                 ->where('hasWellbeingToday', false)
             );
     }

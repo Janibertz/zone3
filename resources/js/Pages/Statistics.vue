@@ -8,6 +8,10 @@ import AppButton from '@/Components/UI/AppButton.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import EmptyState from '@/Components/UI/EmptyState.vue';
+import FormCard from '@/Components/Stats/FormCard.vue';
+import IntensityCard from '@/Components/Stats/IntensityCard.vue';
+import TempoCard from '@/Components/Stats/TempoCard.vue';
+import GarminRecovery from '@/Components/GarminRecovery.vue';
 import { fmtNum, clock, hours } from '@/Composables/useFormat';
 
 /**
@@ -18,8 +22,16 @@ import { fmtNum, clock, hours } from '@/Composables/useFormat';
  * Seite öffnet: *wie läuft es gerade?* Jetzt eine Hauptzahl für den
  * laufenden Zeitraum mit dem Vergleich zum vorigen, die Balken davor,
  * vier Kacheln ohne Umbruch und die Bestzeiten als Liste.
+ *
+ * Drei Reiter (seit 04.12.2026): „Umfang“ ist diese Seite, „Form“ (Belastung,
+ * Locker/Hart, Tempo) und „Erholung“ (Werte der Uhr) standen bis dahin als
+ * Module auf „Heute“. Der Server rechnet nur den Reiter, der gezeigt wird.
  */
 const props = defineProps({
+    tab:          { type: String, default: 'umfang' },
+    tabs:         { type: Array,  default: () => [] },
+    form:         { type: Object, default: null },
+    recovery:     { type: Object, default: null },
     sport:        { type: String, default: 'all' },
     period:       { type: String, default: 'month' },
     sportOptions: { type: Array,  default: () => [] },
@@ -44,8 +56,18 @@ function visit(params) {
     }, { preserveScroll: true, preserveState: true, replace: true });
 }
 
+/** Reiter wechseln. „Umfang“ ist die Vorgabe und steht nicht in der Adresse. */
+function openTab(value) {
+    if (value === props.tab) return;
+    router.get(route('statistics.index'), value === 'umfang' ? {} : { tab: value }, { preserveScroll: true, replace: true });
+}
+
 const sportLabel = computed(() => props.sportOptions.find(o => o.value === props.sport)?.label ?? 'Alle');
-const eyebrow = computed(() => (props.sport === 'all' ? 'Alle Sportarten' : sportLabel.value));
+const eyebrow = computed(() => {
+    if (props.tab === 'form') return 'Belastung und Tempo';
+    if (props.tab === 'erholung') return props.recovery?.metrics?.source ? `Werte von ${props.recovery.metrics.source}` : 'Werte deiner Uhr';
+    return props.sport === 'all' ? 'Alle Sportarten' : sportLabel.value;
+});
 
 const hasData = computed(() => (props.totals?.runs ?? 0) > 0);
 
@@ -120,6 +142,25 @@ const dateLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE
             </PageHeader>
 
             <div class="mx-auto max-w-3xl space-y-6 px-4 pb-8 pt-3 lg:px-8">
+                <!-- Reiter der Seite: Text mit Strich, damit darunter die beiden Segmente von „Umfang“ nicht zu dritt stapeln. -->
+                <div v-if="tabs.length > 1" class="flex gap-6 border-b border-line" role="tablist" aria-label="Bereiche der Statistik">
+                    <button v-for="t in tabs" :key="t.value" type="button" role="tab" :aria-selected="tab === t.value"
+                        class="-mb-px border-b-2 pb-2.5 text-[17px] transition-colors active:opacity-60"
+                        :class="tab === t.value ? 'border-accent font-bold text-ink' : 'border-transparent font-semibold text-ink-3 hover:text-ink-2'"
+                        @click="openTab(t.value)">{{ t.label }}</button>
+                </div>
+
+                <!-- ── Form: Belastung, Locker/Hart, Tempo ───────────── -->
+                <template v-if="tab === 'form' && form">
+                    <FormCard v-if="form.load" :load="form.load" />
+                    <IntensityCard v-if="form.intensity" :distribution="form.intensity" />
+                    <TempoCard :tempo="form.tempo" />
+                </template>
+
+                <!-- ── Erholung: die Werte der Uhr über 60 Tage ──────── -->
+                <GarminRecovery v-else-if="tab === 'erholung' && recovery?.metrics" :metrics="recovery.metrics" :activities="recovery.activities" />
+
+                <template v-else>
                 <div class="space-y-2.5">
                     <SegmentedControl :model-value="period" :options="PERIODS" @update:model-value="v => { picked = null; visit({ period: v }); }" />
                     <SegmentedControl :model-value="sport" :options="sportOptions" @update:model-value="v => { picked = null; visit({ sport: v }); }" />
@@ -213,6 +254,7 @@ const dateLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE
                         <AppButton :href="route('activities.index')" variant="secondary">Aktivitäten ansehen</AppButton>
                     </EmptyState>
                 </AppCard>
+                </template>
             </div>
         </div>
     </AuthenticatedLayout>

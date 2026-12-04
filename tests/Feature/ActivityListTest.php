@@ -289,8 +289,7 @@ class ActivityListTest extends TestCase
 
         $this->actingAs($user)->get(route('dashboard'))
             ->assertInertia(fn ($page) => $page
-                ->where('lastActivities.0.name', 'Lockerer Erhaltungslauf')
-                ->where('recentActivities.0.display_name', 'Lockerer Erhaltungslauf'));
+                ->where('lastActivities.0.name', 'Lockerer Erhaltungslauf'));
 
         $this->actingAs($user)->get(route('calendar'))
             ->assertInertia(fn ($page) => $page->where('activities.0.display_name', 'Lockerer Erhaltungslauf'));

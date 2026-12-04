@@ -9,6 +9,8 @@ use Inertia\Inertia;
 use App\Models\BestEffort;
 use App\Services\BestEffortService;
 use App\Services\IntensityDistributionService;
+use App\Models\User;
+use App\Services\Stats\AthleteInsights;
 
 class StatisticsController extends Controller
 {
@@ -49,9 +51,27 @@ class StatisticsController extends Controller
      * selben Tag** — ein angefangener Monat gegen einen ganzen wäre am
      * Monatsanfang immer „−90 %", ganz gleich wie trainiert wurde.
      */
-    public function index(Request $request, IntensityDistributionService $intensity, BestEffortService $bestEfforts)
+    public function index(Request $request, IntensityDistributionService $intensity, BestEffortService $bestEfforts, AthleteInsights $insights)
     {
         $user = $request->user();
+
+        // Drei Reiter (seit 04.12.2026): „Umfang“ ist die Seite von vorher,
+        // „Form“ und „Erholung“ sind die Module, die bis dahin auf „Heute“
+        // standen. Gerechnet wird nur der Reiter, der gezeigt wird.
+        $tabs = $this->tabs($user);
+        $tab  = $request->string('tab')->toString() ?: 'umfang';
+        if (! in_array($tab, array_column($tabs, 'value'), true)) {
+            $tab = 'umfang';
+        }
+
+        if ($tab !== 'umfang') {
+            return Inertia::render('Statistics', [
+                'tab'      => $tab,
+                'tabs'     => $tabs,
+                'form'     => $tab === 'form' ? $insights->form($user) : null,
+                'recovery' => $tab === 'erholung' ? $insights->recovery($user) : null,
+            ]);
+        }
 
         // Die Seite zaehlte fest nur Laeufe. Ueber Strava kommt aber alles
         // herein, und wer Rad faehrt, sah seine Kilometer nirgends.
@@ -103,6 +123,8 @@ class StatisticsController extends Controller
         $runner = $user->runnerProfile;
 
         return Inertia::render('Statistics', [
+            'tab'          => $tab,
+            'tabs'         => $tabs,
             'sport'        => $sport,
             'period'       => $period,
             'sportOptions' => $this->sportOptions(),
@@ -128,6 +150,21 @@ class StatisticsController extends Controller
                 'km'   => round($ofSport(Activity::where('user_id', $user->id))->sum('distance') / 1000, 1),
             ],
         ]);
+    }
+
+    /**
+     * Die Reiter der Seite. „Erholung“ gibt es nur mit einer Uhr, die
+     * Erholungswerte liefert — ohne sie hätte der Reiter nichts zu zeigen.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private function tabs(User $user): array
+    {
+        return array_values(array_filter([
+            ['value' => 'umfang', 'label' => 'Umfang'],
+            ['value' => 'form', 'label' => 'Form'],
+            $user->receivesHealthMetrics() ? ['value' => 'erholung', 'label' => 'Erholung'] : null,
+        ]));
     }
 
     private function periodStart(Carbon $now, string $period): Carbon

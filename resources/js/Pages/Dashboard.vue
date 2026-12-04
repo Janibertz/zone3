@@ -1,19 +1,14 @@
 <script setup>
-import { zoneRangeShort } from '@/Composables/usePaceZones';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import WellbeingSheet from '@/Components/WellbeingSheet.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
-import GarminRecovery from '@/Components/GarminRecovery.vue';
 import StarterChecklistCard from '@/Components/StarterChecklistCard.vue';
 import NotificationChoice from '@/Components/Settings/NotificationChoice.vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { activityType } from '@/Composables/useActivityTypes';
-import { speedOf } from '@/Composables/useFormat';
 import { useCoachChat } from '@/Composables/useCoachChat';
-import { Inertia } from '@inertiajs/inertia';
 import { router } from '@inertiajs/vue3';
 import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
@@ -25,6 +20,7 @@ import TodayHero from '@/Components/Today/TodayHero.vue';
 import SnapSlider from '@/Components/UI/SnapSlider.vue';
 import RaceCard from '@/Components/Today/RaceCard.vue';
 import CoachLine from '@/Components/Today/CoachLine.vue';
+import BodyRow from '@/Components/Today/BodyRow.vue';
 import LastActivityCard from '@/Components/Today/LastActivityCard.vue';
 import PersonalRecordMoment from '@/Components/Moments/PersonalRecordMoment.vue';
 import WeekDoneMoment from '@/Components/Moments/WeekDoneMoment.vue';
@@ -32,9 +28,6 @@ import RaceDoneMoment from '@/Components/Moments/RaceDoneMoment.vue';
 import { activityHref } from '@/Composables/useActivityLink';
 import AppCard from '@/Components/UI/AppCard.vue';
 import EmptyState from '@/Components/UI/EmptyState.vue';
-import StatChip from '@/Components/UI/StatChip.vue';
-import GaugeTile from '@/Components/UI/GaugeTile.vue';
-import { garminGauges, wellbeingGauges, readinessTile, tagesformTile } from '@/Composables/useRecoveryGauges.js';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import { paceValue, sessionType, stepAmount, stepProfile } from '@/Composables/useSessionTypes';
@@ -42,43 +35,9 @@ import StepProfile from '@/Components/UI/StepProfile.vue';
 
 
 const props = defineProps({
-    stravaConnected: Boolean,
-    events: { type: Array, default: () => [] },
     goalCheck:        { type: Object, default: null },
     starterChecklist: { type: Object, default: null },
     notifyOptions:    { type: Object, default: () => ({ vapidPublicKey: '', telegram: { available: false, linked: false } }) },
-    recentActivities: {
-        type: Array,
-        default: () => [],
-    },
-    thresholdPace: {
-        type: String,
-        default: null,
-    },
-    thresholdDisplay: {
-        type: Object,
-        default: null,
-    },
-    thresholdPaceCalculatedAt: {
-        type: String,
-        default: null,
-    },
-    paceZones: {
-        type: Object,
-        default: null,
-    },
-    thresholdPaceHistory: {
-        type: Array,
-        default: () => [],
-    },
-    racePredictions: {
-        type: Object,
-        default: null,
-    },
-    thresholdPaceCalculating: {
-        type: Boolean,
-        default: false,
-    },
     syncResult: {
         type: String,
         default: null,
@@ -109,15 +68,8 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    /** Der Wochenrückblick, nur von Sonntagabend bis Montagabend: { content, week_start }. */
     weeklyReview: {
-        type: Object,
-        default: null,
-    },
-    trainingLoad: {
-        type: Object,
-        default: null,
-    },
-    intensityDistribution: {
         type: Object,
         default: null,
     },
@@ -141,26 +93,12 @@ const props = defineProps({
         type: Object,
         default: null,
     },
-    dashboardLayout: {
-        type: Array,
-        default: () => [],
-    },
-    readiness: {
-        type: Object,
-        default: null,
-    },
-    garminMetrics: {
-        type: Object,
-        default: null,
-    },
-    wellbeingToday: {
-        type: Object,
-        default: null,
-    },
-    recoveryActivities: {
-        type: Array,
-        default: () => [],
-    },
+    /**
+     * Die Körperwerte von heute aus `AthleteInsights::body()`:
+     * { readiness, wellbeing, metrics }. Form, Locker/Hart, Tempo und der
+     * Verlauf der Erholung stehen seit 04.12.2026 in der Statistik.
+     */
+    body: { type: Object, default: () => ({ readiness: null, wellbeing: null, metrics: null }) },
     // Sonntag und Montag: passt die kommende Woche zum Raster im Profil?
     weekCheck: {
         type: Object,
@@ -432,8 +370,6 @@ watch(
     { immediate: true }
 );
 
-const showPaceDetails = ref(false);
-const shownThreshold = computed(() => props.thresholdDisplay?.pace ?? props.thresholdPace);
 
 // ── Inline-Rating (Noch zu bewerten) ─────────────────────────────────────────
 const ratedIds       = ref(new Set());
@@ -518,7 +454,7 @@ function onWellbeingSaved(data) {
     wellbeingEnteredToday.value = true;
     // Kacheln und Readiness zeigen die neuen Werte; ein Vorschlag zu den
     // alten Werten ist beim Speichern verfallen.
-    router.reload({ only: ['wellbeingToday', 'readiness', 'coachRecommendation'] });
+    router.reload({ only: ['body', 'coachRecommendation'] });
     if (data?.plan_adjusted) {
         showWellbeingToast({
             type: 'ai',
@@ -535,7 +471,6 @@ function onWellbeingSaved(data) {
     // Immediately fetch the recommendation now that wellbeing is available
     getTodayRecommendation();
 }
-const syncing = ref(false);
 
 const trainingRecommendation = ref(null); // structured object { type, title, description, distance_km, ... }
 const recommendationLoading = ref(false);
@@ -577,31 +512,8 @@ const headerLine = computed(() => {
 // ── Kennzahl-Kacheln ganz oben ───────────────────────────────────────────────
 const checkinDone = computed(() => wellbeingEnteredToday.value);
 
-/** Letzter Garmin-Tag mit Werten. */
-const garminLatest = computed(() => props.garminMetrics?.latest ?? null);
 
-/**
- * Die Kacheln unter „Körper“: Garmin-Bögen, ohne Garmin der Check-in in
- * derselben Darstellung. Die Rechnung steht in useRecoveryGauges.js.
- */
-const metricTiles = computed(() => {
-    // Die Tagesform lässt sich per Tipp ändern, und das startet die Prüfung
-    // der heutigen Einheit neu (Jan, 04.12.2026). Mit Uhr steht sie als eine
-    // Kachel hinter der Readiness, ohne Uhr sind es ihre eigenen Kacheln.
-    const tiles = garminLatest.value
-        ? [{ ...tagesformTile(props.wellbeingToday), tappable: true }, ...garminGauges(props.garminMetrics)]
-        : wellbeingGauges(props.wellbeingToday).map((t) => ({ ...t, tappable: true }));
-    // Die Readiness steht vorn (Jan, 18.11.2026).
-    const r = readinessTile(props.readiness);
-    return r ? [r, ...tiles] : tiles;
-});
 
-/** Woher die Kacheln stammen — für die Beschriftung darüber. */
-const metricSource = computed(() => {
-    if (garminLatest.value) return props.garminMetrics?.source ?? 'Garmin';
-    if (props.wellbeingToday) return 'Tagesform';
-    return null;
-});
 
 // ── Wochenstreifen ───────────────────────────────────────────────────────────
 /** Sieben Tage ab Montag mit Kilometern und Trainings-Flag. */
@@ -710,6 +622,16 @@ const fmtNum = (v, digits = 1) => Number(v || 0).toLocaleString('de-DE', { maxim
 const weekItems = computed(() => (props.today.week?.days ?? []).flatMap((d) => d.items));
 
 /**
+ * Eine Woche, in der nichts steht und nichts gelaufen wurde (neues Konto
+ * ohne Ziel), ist kein Block: sieben leere Säulen und „0 km“ sagen nichts.
+ * Mit Rennen bleibt die Karte, weil dessen Zeile am Telefon in ihr steht.
+ */
+const weekHasContent = computed(() => weekItems.value.length > 0
+    || (props.today.week?.run_km ?? 0) > 0
+    || !!props.today.week?.pause
+    || !!props.raceCard);
+
+/**
  * Je Tag Farbe und Zustand, wie der Server sie festlegt (`TrainingWeek`):
  * done = erledigt oder gelaufen, today = heute offen, open = kommt noch,
  * rest = Ruhetag, empty = nichts, pause = Tag der Trainingspause.
@@ -762,6 +684,35 @@ const heroSlides = computed(() => {
     }, ...done];
 });
 const hasHero = computed(() => heroSlides.value.length > 0);
+
+/**
+ * Der Körper-Block fragt nach der Tagesform — aber nicht doppelt. Solange es
+ * keine Werte zu zeigen gibt, schweigt er, wenn der nächste Schritt der
+ * Einsteiger-Checkliste genau diese Frage ist oder wenn (ohne Planeinheit)
+ * der Tagesvorschlag darauf wartet: dort steht die Frage dann, wo die
+ * Antwort etwas auslöst.
+ */
+const showBody = computed(() => {
+    const b = props.body ?? {};
+    if (b.metrics?.latest || b.wellbeing || b.readiness) return true;
+    if (props.starterChecklist?.items?.find((i) => !i.done && !i.optional)?.key === 'wellbeing') return false;
+    return hasHero.value || props.today.state === 'plan';
+});
+
+/**
+ * Der Coach-Block: ein Satz aus den Daten (`TodayExtras`). Von Sonntagabend
+ * bis Montagabend hängt der Wochenrückblick daran; gibt es gerade keinen
+ * Satz, kündigt der Block den Rückblick an.
+ */
+const showWeeklyReview = ref(false);
+const coachText = computed(() => props.coachLine ?? (props.weeklyReview ? 'Dein Rückblick auf die Woche ist da.' : null));
+const weeklyReviewRange = computed(() => {
+    if (!props.weeklyReview) return null;
+    const from = new Date(props.weeklyReview.week_start + 'T12:00:00');
+    const to = new Date(from); to.setDate(from.getDate() + 6);
+    const f = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+    return `${f(from)} bis ${f(to)}`;
+});
 /** Die Folie mit den Knöpfen (vom Server), oder null. */
 const mainSlide = computed(() => props.today.hero?.slides.find((s) => s.main) ?? null);
 /**
@@ -785,17 +736,13 @@ const greeting = computed(() => {
     const part = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
     return `${part}, ${firstName.value}`;
 });
-/** Woche, Als Nächstes und Zuletzt stehen fest im Aufbau des Mockups — sofern nicht ausgeblendet. */
 const initials = (name) => (name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'Z';
-const LEBEN_KEYS = ['woche', 'naechste', 'zuletzt'];
-const shows = (key) => layout.value.some(m => m.key === key && !m.hidden);
 const heroContext = computed(() => {
     const r = props.raceCard;
     const p = r?.progress;
     if (!p || p.starts_in > 0) return null;
     return r.open ? `Block ${r.block} · Woche ${p.week} von ${p.weeks}` : `Woche ${p.week} von ${p.weeks} · ${p.phase}`;
 });
-const sideCards = computed(() => (props.coachLine ? 1 : 0) + (props.raceCard ? 1 : 0));
 
 /** Säulenhöhe je Tag: geplante Minuten (ohne Ruhetag), sonst gelaufene Kilometer. */
 const weekColumns = computed(() => {
@@ -847,25 +794,9 @@ const TODAY_RING = {
 const weekRunKm = computed(() => props.today.week?.run_km ?? 0);
 const weekPlannedKm = computed(() => props.today.week?.planned_km ?? 0);
 
-function openActivityDetail(activity) {
-    router.visit(activityHref(activity.id, '/dashboard'));
-}
 
 
-/** 10,5 statt 10.50 — eine Nachkommastelle reicht für eine Liste. */
-function formatDistance(meters) {
-    return fmtNum(meters / 1000, 1);
-}
 
-function formatTime(seconds) {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    // Wie eine Uhr: 46:22 oder 1:02:10 statt „46m 22s".
-    const pad = (n) => String(n).padStart(2, '0');
-    if (hours > 0) return `${hours}:${pad(minutes)}:${pad(secs)}`;
-    return `${minutes}:${pad(secs)}`;
-}
 
 const weather = ref(null);
 
@@ -876,62 +807,14 @@ onMounted(() => {
         .catch(() => {});
 });
 
-/*
- * Dritte Kopie derselben Tabelle, hier als Emoji-Map. Ersetzt durch den
- * gemeinsamen Zugriff; das Icon ist jetzt ein Strich-Pfad.
- */
-const activityIcon = (type) => activityType(type).icon;
-
-function eventRingProps(daysUntil) {
-    const progress = Math.min(1, Math.max(0, (180 - daysUntil) / 180));
-    const circumference = 2 * Math.PI * 14; // r=14
-    const dashOffset = circumference * (1 - progress);
-    // Je näher das Event, desto dringlicher die Farbe.
-    let ringClass;
-    if (daysUntil <= 14)       ringClass = 'text-danger';
-    else if (daysUntil <= 60)  ringClass = 'text-warn';
-    else if (daysUntil <= 120) ringClass = 'text-info';
-    else                       ringClass = 'text-accent';
-    return { circumference, dashOffset, ringClass };
-}
 
 
-/** Tempo einer Aktivität je Sport, aus `useFormat` (dort wird einmal gerundet — kein „5:60“). */
-function activityPaceLabel(activity) {
-    const v = speedOf(activity);
-    return v ? `${v.value} ${v.unit}` : null;
-}
 
-// Relative date: "Heute", "Gestern", "vor 3 Tagen", etc.
-function relativeDate(dateString) {
-    if (!dateString) return '—';
-    const d = new Date(dateString);
-    const now = new Date();
-    // Normalize to calendar days (local time) to avoid off-by-one from sub-24h differences
-    const dDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    const nowDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const diffDays = Math.round((nowDay - dDay) / 86400000);
-    if (diffDays === 0) return 'Heute';
-    if (diffDays === 1) return 'Gestern';
-    if (diffDays < 7)  return `vor ${diffDays} Tagen`;
-    if (diffDays < 14) return 'vor 1 Woche';
-    if (diffDays < 30) return `vor ${Math.floor(diffDays / 7)} Wochen`;
-    return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
-}
+
 
 // Pace color: schnell = grün, langsam = orange
 
 
-function formatDate(dateString) {
-    if (!dateString) return '—';
-    const date = new Date(dateString);
-    const day = date.getDate().toString().padStart(2, '0');
-    const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    const year = date.getFullYear();
-    const hours = date.getHours().toString().padStart(2, '0');
-    const minutes = date.getMinutes().toString().padStart(2, '0');
-    return `${day}.${month}.${year} ${hours}:${minutes}`;
-}
 
 
 
@@ -998,84 +881,8 @@ async function acceptRecommendation() {
     }
 }
 
-// SVG chart for threshold pace history
-// Parse "d.m.Y" date string to timestamp
-function parseDMY(dateStr) {
-    if (!dateStr) return null;
-    const parts = dateStr.split('.');
-    if (parts.length !== 3) return null;
-    return new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0])).getTime();
-}
 
-const chartData = computed(() => {
-    const history = props.thresholdPaceHistory;
-    if (!history || history.length < 2) return null;
 
-    // Only show chart when data spans more than 7 days
-    const firstDate = parseDMY(history[0]?.date);
-    const lastDate  = parseDMY(history[history.length - 1]?.date);
-    if (!firstDate || !lastDate) return null;
-    const spanDays = (lastDate - firstDate) / (1000 * 60 * 60 * 24);
-    if (spanDays < 7) return null;
-
-    const W = 560, H = 120, padX = 6, padY = 10;
-    const plotW = W - padX * 2;
-    const plotH = H - padY * 2;
-
-    const paces = history.map(h => h.pace);
-    const minPace = Math.min(...paces);
-    const maxPace = Math.max(...paces);
-    const range = maxPace - minPace || 0.5;
-
-    const points = history.map((h, i) => {
-        const x = padX + (i / (history.length - 1)) * plotW;
-        // Invert Y: lower pace (faster) = higher on chart
-        const y = padY + ((h.pace - minPace) / range) * plotH;
-        return { x, y, pace: h.pace_formatted, date: String(h.date ?? '').slice(0, 6) };
-    });
-
-    // Smooth polyline path
-    const pathD = points.map((p, i) => {
-        if (i === 0) return `M ${p.x} ${p.y}`;
-        const prev = points[i - 1];
-        const cpX = (prev.x + p.x) / 2;
-        return `C ${cpX} ${prev.y}, ${cpX} ${p.y}, ${p.x} ${p.y}`;
-    }).join(' ');
-
-    // Fill area below curve
-    const fillD = pathD + ` L ${points[points.length - 1].x} ${H - padY} L ${padX} ${H - padY} Z`;
-
-    const fastest = history.reduce((a, b) => (b.pace < a.pace ? b : a)).pace_formatted;
-
-    return { points, pathD, fillD, W, H, minPace, maxPace, padX, padY, fastest };
-});
-
-// CTL/ATL chart — dual-line SVG over last 60 days
-const loadChartData = computed(() => {
-    const history = props.trainingLoad?.history;
-    if (!history || history.length < 5) return null;
-
-    const W = 560, H = 80, padX = 4, padY = 6;
-    const plotW = W - padX * 2;
-    const plotH = H - padY * 2;
-
-    const maxVal = Math.max(...history.map(d => Math.max(d.ctl, d.atl)), 1);
-
-    const toX = (i) => padX + (i / (history.length - 1)) * plotW;
-    const toY = (v) => padY + plotH - (v / maxVal) * plotH;
-
-    const ctlPoints = history.map((d, i) => ({ x: toX(i), y: toY(d.ctl) }));
-    const atlPoints = history.map((d, i) => ({ x: toX(i), y: toY(d.atl) }));
-
-    const smooth = (pts) => pts.map((p, i) => {
-        if (i === 0) return `M ${p.x} ${p.y}`;
-        const prev = pts[i - 1];
-        const cpX = (prev.x + p.x) / 2;
-        return `C ${cpX} ${prev.y}, ${cpX} ${p.y}, ${p.x} ${p.y}`;
-    }).join(' ');
-
-    return { ctlPath: smooth(ctlPoints), atlPath: smooth(atlPoints), W, H };
-});
 
 onMounted(() => {
     getTodayRecommendation();
@@ -1089,20 +896,8 @@ onMounted(() => {
         url.searchParams.delete('tagesform');
         window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
     }
-    // „Übersicht anpassen" auf der Mehr-Seite.
-    if (url.searchParams.has('layout')) {
-        openLayoutSheet();
-        url.searchParams.delete('layout');
-        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    }
 });
 
-function syncStrava() {
-    syncing.value = true;
-    router.post('/strava/sync', {}, {
-        onFinish: () => { syncing.value = false; },
-    });
-}
 
 
 // ── Wochenabfrage ────────────────────────────────────────────────────────────
@@ -1147,101 +942,6 @@ async function saveWeek() {
         weekError.value = e?.response?.data?.error ?? 'Speichern fehlgeschlagen.';
     } finally {
         weekSaving.value = false;
-    }
-}
-
-// ── Übersicht anpassen ───────────────────────────────────────────────────────
-// Reihenfolge und Sichtbarkeit der Module unter „Heute". Die Liste kommt
-// vollständig vom Server (App\Services\DashboardLayout) — auch Module, die
-// gerade nichts zu zeigen haben, damit man sie im Sheet findet.
-const layout       = ref(props.dashboardLayout);
-const layoutSheet  = ref(false);
-const layoutDraft  = ref([]);
-const layoutSaving = ref(false);
-const layoutError  = ref('');
-
-// Ein Modul ohne Daten bleibt weg, statt eine leere Zelle ins Raster zu legen.
-const moduleHasData = computed(() => ({
-    naechste:    (props.today.next || []).length > 0,
-    zuletzt:     props.lastActivities.length > 0,
-    form:        !!props.trainingLoad,
-    intensitaet: !!props.intensityDistribution,
-    rueckblick:  !!props.weeklyReview,
-    erholung:    !!props.garminMetrics,
-}));
-
-const visibleModules = computed(() =>
-    layout.value.filter(m => !m.hidden && !LEBEN_KEYS.includes(m.key) && moduleHasData.value[m.key] !== false));
-
-/**
- * Die halben Module stehen ab lg zu zweit, ab 2xl zu dritt nebeneinander,
- * und `grid-flow-row-dense` zieht sie über die breiten hinweg zusammen.
- * Geht die Zahl nicht auf, blieb am Ende ein Loch neben einer einzelnen
- * kleinen Karte (Jan, 29.10.2026: „kleine Boxen, die das Design auf dem
- * Desktop brechen"). Das letzte halbe Modul nimmt deshalb den Rest der
- * Zeile ein.
- */
-const lastHalfSpan = computed(() => {
-    const halves = visibleModules.value.filter(m => !m.wide);
-    const last = halves.at(-1)?.key ?? null;
-    // Volle Klassennamen, damit Tailwind sie findet. Ab 2xl muss die
-    // lg-Spanne gegebenenfalls zurückgesetzt werden (col-span-1).
-    const lg = halves.length % 2 === 1 ? 'lg:col-span-2' : '';
-    const xl = ['2xl:col-span-1', '2xl:col-span-3', '2xl:col-span-2'][halves.length % 3];
-    return { key: last, cls: `${lg} ${xl}` };
-});
-
-function moduleClass(m) {
-    if (m.wide) return 'min-w-0 lg:col-span-full';
-    return m.key === lastHalfSpan.value.key ? `min-w-0 ${lastHalfSpan.value.cls}` : 'min-w-0';
-}
-
-function moduleHint(m) {
-    if (moduleHasData.value[m.key] !== false) return null;
-    return { form: 'erscheint mit genug Trainingsdaten', intensitaet: 'erscheint mit genug Läufen',
-        rueckblick: 'erscheint montags', erholung: 'nur mit Garmin', naechste: 'erscheint mit einem Plan', zuletzt: 'erscheint nach deiner nächsten Einheit' }[m.key];
-}
-
-function openLayoutSheet() {
-    layoutDraft.value = layout.value.map(m => ({ ...m }));
-    layoutError.value = '';
-    layoutSheet.value = true;
-}
-
-function moveModule(index, delta) {
-    const to = index + delta;
-    if (to < 0 || to >= layoutDraft.value.length) return;
-    const list = [...layoutDraft.value];
-    [list[index], list[to]] = [list[to], list[index]];
-    layoutDraft.value = list;
-}
-
-async function saveLayout() {
-    layoutSaving.value = true;
-    try {
-        const { data } = await axios.put(route('dashboard.layout'), {
-            order:  layoutDraft.value.map(m => m.key),
-            hidden: layoutDraft.value.filter(m => m.hidden).map(m => m.key),
-        });
-        layout.value = data.layout;
-        layoutSheet.value = false;
-    } catch (e) {
-        layoutError.value = 'Speichern fehlgeschlagen.';
-    } finally {
-        layoutSaving.value = false;
-    }
-}
-
-async function resetLayout() {
-    layoutSaving.value = true;
-    try {
-        const { data } = await axios.delete(route('dashboard.layout.reset'));
-        layout.value = data.layout;
-        layoutDraft.value = data.layout.map(m => ({ ...m }));
-    } catch (e) {
-        layoutError.value = 'Zurücksetzen fehlgeschlagen.';
-    } finally {
-        layoutSaving.value = false;
     }
 }
 </script>
@@ -1466,22 +1166,14 @@ async function resetLayout() {
                     deinem Training" plus ein KI-Spruch auf Englisch). Sie kostete
                     jeden Tag einen Modellaufruf und sagte nichts, was die Seite
                     nicht ohnehin zeigt. Geblieben ist sie nur dort, wo sie etwas
-                    will: eine neue Bestzeit feiern oder nach der Tagesform fragen.
+                    will: eine neue Bestzeit feiern. Nach der Tagesform fragt
+                    seit 04.12.2026 der Körper-Block weiter unten.
                     Das Wetter steht in der Datumszeile darüber.
                 -->
-                <AppCard v-if="(coachPrMessage && !personalRecord && !prDismissed) || !checkinDone">
-                    <template v-if="coachPrMessage && !personalRecord && !prDismissed">
-                        <h2 class="text-[22px] font-bold leading-7 tracking-tight text-ink">Stark gelaufen, {{ firstName }}!</h2>
-                        <p class="mt-2 text-[15px] leading-relaxed text-ink-2">{{ coachPrMessage }}</p>
-                        <AppButton size="md" variant="secondary" class="mt-4" @click="dismissPr">Danke, gesehen</AppButton>
-                    </template>
-                    <template v-else>
-                        <h2 class="text-[22px] font-bold leading-7 tracking-tight text-ink">Wie geht's dir heute?</h2>
-                        <p class="mt-2 text-[15px] leading-relaxed text-ink-2">
-                            Trag kurz deine Tagesform ein, danach prüft {{ coach ? coach.name : 'dein Coach' }} das heutige Training.
-                        </p>
-                        <AppButton size="md" class="mt-4" @click="showWellbeingModal = true">Tagesform eintragen</AppButton>
-                    </template>
+                <AppCard v-if="coachPrMessage && !personalRecord && !prDismissed">
+                    <h2 class="text-[22px] font-bold leading-7 tracking-tight text-ink">Stark gelaufen, {{ firstName }}!</h2>
+                    <p class="mt-2 text-[15px] leading-relaxed text-ink-2">{{ coachPrMessage }}</p>
+                    <AppButton size="md" variant="secondary" class="mt-4" @click="dismissPr">Danke, gesehen</AppButton>
                 </AppCard>
 
                 <!-- Meldungen -->
@@ -1635,14 +1327,20 @@ async function resetLayout() {
                             <AppButton size="sm" class="mt-4" :loading="restoringRecommendation" @click="restoreRecommendation">Doch einen Vorschlag holen</AppButton>
                         </AppCard>
 
-                        <!-- Fehlt nur die Tagesform, fragt die Karte oben danach. -->
-                        <AppCard v-else-if="recommendationHint && checkinDone">
+                        <!-- Ohne Tagesform gibt es keinen Vorschlag: die Frage steht hier, wo er hinkommt. -->
+                        <AppCard v-else-if="!checkinDone">
+                            <p class="text-[17px] font-bold text-ink">Wie geht’s dir heute?</p>
+                            <p class="mt-1 text-[15px] text-ink-3">Trag kurz deine Tagesform ein, danach schlägt dir {{ coach ? coach.name : 'dein Coach' }} eine Einheit vor.</p>
+                            <AppButton size="sm" class="mt-4" @click="showWellbeingModal = true">Tagesform eintragen</AppButton>
+                        </AppCard>
+
+                        <AppCard v-else-if="recommendationHint">
                             <p class="text-[15px] font-bold text-ink">Fast geschafft</p>
                             <p class="mt-1 text-[15px] text-ink-3">{{ recommendationHint }}</p>
                             <AppButton size="sm" class="mt-4" @click="showWellbeingModal = true">Tagesform eintragen</AppButton>
                         </AppCard>
 
-                        <AppCard v-else-if="checkinDone">
+                        <AppCard v-else>
                             <EmptyState title="Noch keine Empfehlung" description="Dein Coach schlägt dir eine Einheit passend zu deiner Tagesform vor.">
                                 <AppButton @click="getTodayRecommendation">Empfehlung holen</AppButton>
                             </EmptyState>
@@ -1654,12 +1352,20 @@ async function resetLayout() {
                 <RaceCard v-if="!hasHero && props.raceCard" :race="props.raceCard" class="max-lg:hidden lg:!h-auto" />
 
                 <!-- ══════════════════════════════════════════════════
-                     REIHE 2: WOCHE + COACH. Am Telefon: Coach, Woche, Rennen.
+                     KÖRPER: Readiness, Tagesform und die Werte der Uhr. Der Block
+                     ist zugleich die Frage nach der Tagesform. Solange die
+                     Checkliste danach fragt, fragt er nicht ein zweites Mal.
                      ══════════════════════════════════════════════════ -->
-                <div v-if="props.coachLine || (shows('woche') && weekItems.length) || props.raceCard" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
-                    <CoachLine v-if="props.coachLine" :text="props.coachLine" :coach="coach" class="lg:col-start-3 lg:row-start-1" @reply="openChat()" />
-                    <section v-if="shows('woche')" aria-label="Deine Woche" class="rounded-[20px] bg-surface p-[18px] lg:col-span-2 lg:col-start-1 lg:row-start-1 lg:rounded-[24px] lg:px-7 lg:py-[26px]"
-                        :class="props.coachLine ? '' : 'lg:col-span-3'">
+                <BodyRow v-if="showBody" :body="props.body" @tagesform="showWellbeingModal = true" />
+
+                <!-- ══════════════════════════════════════════════════
+                     COACH + WOCHE. Am Telefon: Coach, Woche mit dem Rennen als Fußzeile.
+                     ══════════════════════════════════════════════════ -->
+                <div v-if="weekHasContent || coachText" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
+                    <CoachLine v-if="coachText" :text="coachText" :coach="coach" :review="!!props.weeklyReview" :class="weekHasContent ? 'lg:col-start-3 lg:row-start-1' : 'lg:col-span-3'"
+                        @reply="openChat()" @review="showWeeklyReview = true" />
+                    <section v-if="weekHasContent" aria-label="Deine Woche" class="min-w-0 rounded-[20px] bg-surface p-[18px] lg:col-span-2 lg:col-start-1 lg:row-start-1 lg:rounded-[24px] lg:px-7 lg:py-[26px]"
+                        :class="coachText ? '' : 'lg:col-span-3'">
                         <div class="flex items-baseline justify-between gap-4">
                             <Link href="/statistics" class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">
                                 <span class="lg:hidden">Woche</span><span class="hidden lg:inline">Deine Woche</span>
@@ -1699,24 +1405,25 @@ async function resetLayout() {
                                 <span class="h-2 w-2 rounded-full" :class="l.dot" />{{ l.label }}
                             </span>
                         </div>
+                        <!-- Am Telefon steht das Rennen als Zeile in der Wochenkarte; ab lg neben dem Aufmacher. -->
+                        <RaceCard v-if="props.raceCard" :race="props.raceCard" row class="mt-4 border-t border-line pt-3.5 lg:hidden" />
                     </section>
-                    <RaceCard v-if="props.raceCard" :race="props.raceCard" class="lg:hidden" />
                 </div>
 
                 <!-- ══════════════════════════════════════════════════
                      REIHE 3: ALS NÄCHSTES + ZULETZT
                      ══════════════════════════════════════════════════ -->
-                <div v-if="(shows('naechste') && props.today.next.length) || (shows('zuletzt') && props.lastActivities.length)" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
-                    <section v-if="shows('naechste') && props.today.next.length" aria-label="Als Nächstes" class="min-w-0"
-                        :class="shows('zuletzt') && props.lastActivities.length ? 'lg:col-span-2' : 'lg:col-span-3'">
+                <div v-if="props.today.next.length || props.lastActivities.length" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
+                    <section v-if="props.today.next.length" aria-label="Als Nächstes" class="min-w-0"
+                        :class="props.lastActivities.length ? 'lg:col-span-2' : 'lg:col-span-3'">
                         <div class="mx-1 mb-2.5 flex items-baseline justify-between lg:mx-0 lg:mb-3">
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">Als Nächstes</h2>
                             <Link :href="props.today.plan_href" class="text-[15px] font-semibold text-accent">Plan</Link>
                         </div>
                         <UpcomingSessions :sessions="props.today.next" @open="detailSessionId = $event" />
                     </section>
-                    <section v-if="shows('zuletzt') && props.lastActivities.length" aria-label="Zuletzt" class="min-w-0"
-                        :class="shows('naechste') && props.today.next.length ? '' : 'lg:col-span-3'">
+                    <section v-if="props.lastActivities.length" aria-label="Zuletzt" class="min-w-0"
+                        :class="props.today.next.length ? '' : 'lg:col-span-3'">
                         <div class="mx-1 mb-2.5 flex items-baseline justify-between lg:mx-0 lg:mb-3">
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">Zuletzt</h2>
                             <Link href="/activities" class="text-[15px] font-semibold text-accent">Alle</Link>
@@ -1849,432 +1556,16 @@ async function resetLayout() {
                 </section>
 
                 <!--
-                    Ab hier ordnet jeder Athlet selbst: Reihenfolge und Sichtbarkeit
-                    kommen aus `dashboardLayout` (App\Services\DashboardLayout). Alles
-                    darueber bleibt fest — Heute, und die Karten, die eine Antwort
-                    verlangen. Ein ausgeblendeter Coach-Vorschlag waere eine
-                    Entscheidung, die nie getroffen wird.
-
-                    Die Bloecke stehen im DOM in der gewaehlten Reihenfolge (v-for
-                    statt CSS `order`), damit Vorlesen und Tabulator dieselbe Folge
-                    sehen wie das Auge. Halbe Module liegen ab lg nebeneinander.
+                    Hier standen bis 04.12.2026 elf Module zum Sortieren (Form,
+                    Locker/Hart, Tempo, Erholung, Aktivitäten, Rennen …). Heute
+                    zeigt nur noch, was jetzt zu tun ist; der Rest steht in der
+                    Statistik unter „Form“ und „Erholung“.
                 -->
-                <div class="grid grid-cols-1 gap-x-5 gap-y-7 lg:grid-flow-row-dense lg:grid-cols-2 2xl:grid-cols-3">
-                    <template v-for="m in visibleModules" :key="m.key">
-                        <div v-if="m.key === 'koerper'" :class="moduleClass(m)">
-                            <!-- ══════════════════════════════════════════════════
-                                 KÖRPERWERTE — Garmin, sonst der Check-in
-                                 ══════════════════════════════════════════════════ -->
-                            <!--
-                                Stand frueher ganz oben, vor dem Training. Was heute
-                                ansteht, ist die erste Frage beim Oeffnen; die Koerperwerte
-                                sind die zweite — sie erklaeren das Training, sie ersetzen
-                                es nicht.
-                            -->
-                            <section v-if="metricTiles.length">
-                                <SectionHeader title="Körper">
-                                    <template #action>
-                                        <span class="text-[15px] text-ink-3">{{ metricSource }}</span>
-                                    </template>
-                                </SectionHeader>
-                                <!-- Eine Reihe (Jan): am iPhone wischbar, ab lg alle nebeneinander -->
-                                <div class="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 lg:mx-0 lg:grid lg:overflow-visible lg:px-0"
-                                    :class="metricTiles.length >= 8 ? 'lg:grid-cols-8' : metricTiles.length === 7 ? 'lg:grid-cols-7' : metricTiles.length === 6 ? 'lg:grid-cols-6' : metricTiles.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
-                                    <GaugeTile v-for="t in metricTiles" :key="t.key" v-bind="t"
-                                        @click="t.tappable && (showWellbeingModal = true)"
-                                        class="w-[28%] min-w-[104px] shrink-0 snap-start lg:w-auto lg:min-w-0" />
-                                </div>
-                            </section>
-
-                            <!-- Ohne Garmin und ohne Check-in stand hier eine dritte
-                                 Aufforderung zur Tagesform. Es fragt jetzt nur noch
-                                 die Karte oben. -->
-                        </div>
-
-                        <div v-if="m.key === 'form'" :class="moduleClass(m)">
-                            <!-- Form -->
-                            <section v-if="props.trainingLoad" class="min-w-0">
-                                <SectionHeader title="Form">
-                                    <template #action>
-                                        <span class="rounded-full px-3 py-1.5 text-[13px] font-semibold"
-                                            :class="{
-                                                'bg-danger-soft text-danger-ink':   props.trainingLoad.form_color === 'red',
-                                                'bg-warn-soft text-warn-ink':       props.trainingLoad.form_color === 'orange',
-                                                'bg-success-soft text-success-ink': props.trainingLoad.form_color === 'green',
-                                                'bg-info-soft text-info-ink':       props.trainingLoad.form_color === 'blue',
-                                                'bg-surface-2 text-ink-2':          props.trainingLoad.form_color === 'gray',
-                                            }">{{ props.trainingLoad.form_label }}</span>
-                                    </template>
-                                </SectionHeader>
-
-                                <AppCard>
-                                    <!-- Je Kennzahl eine Farbe, wie in Health — dieselbe
-                                         Farbe traegt die Linie im Verlauf darunter. -->
-                                    <div class="grid grid-cols-3 gap-4">
-                                        <div>
-                                            <p class="text-[15px] font-semibold text-fitness">Fitness</p>
-                                            <p class="font-rounded text-[28px] font-bold leading-8 tabular-nums text-ink">{{ fmtNum(props.trainingLoad.ctl, 0) }}</p>
-                                        </div>
-                                        <div>
-                                            <p class="text-[15px] font-semibold text-warn">Ermüdung</p>
-                                            <p class="font-rounded text-[28px] font-bold leading-8 tabular-nums text-ink">{{ fmtNum(props.trainingLoad.atl, 0) }}</p>
-                                        </div>
-                                        <div>
-                                            <p class="text-[15px] font-semibold text-form">Form</p>
-                                            <p class="font-rounded text-[28px] font-bold leading-8 tabular-nums text-ink">{{ props.trainingLoad.tsb > 0 ? '+' : props.trainingLoad.tsb < 0 ? '−' : '' }}{{ fmtNum(Math.abs(props.trainingLoad.tsb), 0) }}</p>
-                                        </div>
-                                    </div>
-
-                                    <div v-if="loadChartData" class="mt-4 overflow-hidden">
-                                        <svg :viewBox="`0 0 ${loadChartData.W} ${loadChartData.H}`" class="w-full" preserveAspectRatio="none">
-                                            <path :d="loadChartData.atlPath" fill="none" stroke="rgb(var(--z-warn))" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
-                                            <path :d="loadChartData.ctlPath" fill="none" stroke="rgb(var(--z-fitness))" stroke-width="2" stroke-linecap="round" />
-                                        </svg>
-                                        <div class="flex items-center gap-3 px-1 pb-2 pt-1.5">
-                                            <span class="flex items-center gap-1.5 text-[12px] text-ink-3">
-                                                <span class="inline-block h-0.5 w-4 rounded bg-fitness" /> Fitness
-                                            </span>
-                                            <span class="flex items-center gap-1.5 text-[12px] text-ink-3">
-                                                <span class="inline-block h-0.5 w-4 rounded bg-warn" /> Ermüdung
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <p v-if="props.trainingLoad.enough_data === false" class="mt-3 text-[13px] leading-relaxed text-ink-3">
-                                        Die Form ist ein Schnitt über sechs Wochen. Nach etwa vier Wochen mit Läufen sagt sie etwas aus.
-                                    </p>
-                                    <p v-else class="mt-3 text-[13px] leading-relaxed text-ink-3">
-                                        Form ist Fitness minus Ermüdung. −10 bis +5 heißt wettkampfbereit,
-                                        darunter steckst du in einem Trainingsblock.
-                                    </p>
-                                </AppCard>
-                            </section>
-                        </div>
-
-                        <div v-if="m.key === 'intensitaet'" :class="moduleClass(m)">
-                            <!-- 80/20 — was tatsächlich gelaufen wurde -->
-                            <section v-if="props.intensityDistribution" class="min-w-0">
-                                <SectionHeader title="Locker / Hart">
-                                    <template #action>
-                                        <span class="rounded-full px-3 py-1.5 text-[13px] font-semibold"
-                                            :class="props.intensityDistribution.hard_pct > (props.intensityDistribution.limit_pct ?? 25)
-                                                ? 'bg-warn-soft text-warn-ink'
-                                                : 'bg-success-soft text-success-ink'">
-                                            {{ props.intensityDistribution.hard_pct > (props.intensityDistribution.limit_pct ?? 25)
-                                                ? 'Zu viel hart'
-                                                : (props.intensityDistribution.model === 'norwegian' ? 'Passt zum Modell' : 'Passt zu 80/20') }}
-                                        </span>
-                                    </template>
-                                </SectionHeader>
-
-                                <AppCard>
-                                    <div class="grid grid-cols-2 gap-4">
-                                        <div>
-                                            <p class="text-[15px] font-semibold text-success">Locker</p>
-                                            <p class="font-rounded text-[28px] font-bold leading-8 tabular-nums text-ink">
-                                                {{ 100 - props.intensityDistribution.hard_pct }}<span class="ml-0.5 text-[15px] font-semibold text-ink-3">%</span>
-                                            </p>
-                                        </div>
-                                        <div>
-                                            <p class="text-[15px] font-semibold text-warn">Hart</p>
-                                            <p class="font-rounded text-[28px] font-bold leading-8 tabular-nums text-ink">
-                                                {{ props.intensityDistribution.hard_pct }}<span class="ml-0.5 text-[15px] font-semibold text-ink-3">%</span>
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <!-- Je Woche ein Balken, der harte Anteil vorn. -->
-                                    <div class="mt-4 space-y-2">
-                                        <div v-for="w in props.intensityDistribution.weeks" :key="w.label" class="flex items-center gap-3">
-                                            <span class="w-12 shrink-0 text-[13px] tabular-nums text-ink-3">{{ w.label }}</span>
-                                            <div class="flex h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
-                                                <template v-if="w.hard_pct !== null">
-                                                    <div class="h-full bg-warn" :style="{ width: w.hard_pct + '%' }" />
-                                                    <div class="h-full bg-success" :style="{ width: (100 - w.hard_pct) + '%' }" />
-                                                </template>
-                                            </div>
-                                            <span class="w-12 shrink-0 whitespace-nowrap text-right text-[13px] tabular-nums text-ink-3">{{ w.hard_pct !== null ? w.hard_pct + ' %' : '–' }}</span>
-                                        </div>
-                                    </div>
-
-                                    <p class="mt-3 text-[13px] leading-relaxed text-ink-3">
-                                        Laufzeit der letzten vier Wochen nach Pace, Runde für Runde.
-                                        Hart ist alles ab Zone 3. Höchstens 20 % sollten es sein, sonst
-                                        sind meist die lockeren Läufe zu schnell.
-                                    </p>
-                                </AppCard>
-                            </section>
-                        </div>
-
-                        <div v-if="m.key === 'tempo'" :class="moduleClass(m)">
-                            <!-- Tempo -->
-                            <section class="min-w-0">
-                                <SectionHeader title="Tempo">
-                                    <template #action>
-                                        <AppButton v-if="props.stravaConnected" variant="plain"
-                                            :loading="syncing" :disabled="props.thresholdPaceCalculating" @click="syncStrava">
-                                            {{ syncing ? 'Sync…' : 'Sync' }}
-                                        </AppButton>
-                                    </template>
-                                </SectionHeader>
-
-                                <AppCard>
-                                    <p class="text-[15px] font-semibold text-accent">Schwellenpace</p>
-                                    <!--
-                                        Die Schwelle aus dem VDOT, mit Herkunft (Befund N10, Jan
-                                        03.11.2026): dieselbe Zahl, aus der Zonen und Tempoläufe
-                                        rechnen. Die gemessene steht daneben, wenn sie abweicht.
-                                    -->
-                                    <p v-if="shownThreshold" class="mt-0.5 flex items-baseline gap-1.5">
-                                        <span class="font-rounded text-[40px] font-bold leading-[44px] tabular-nums tracking-tight text-ink">{{ shownThreshold }}</span>
-                                        <span class="text-[17px] font-semibold text-ink-3">/km</span>
-                                    </p>
-                                    <p v-else class="mt-1 text-xl font-bold text-ink-3">Noch nicht berechnet</p>
-                                    <p class="mt-1 text-[13px] text-ink-3">
-                                        <span v-if="props.thresholdPaceCalculating">Analyse läuft im Hintergrund…</span>
-                                        <template v-else-if="props.thresholdDisplay">
-                                            <span class="first-letter:uppercase inline-block">{{ props.thresholdDisplay.label }}</span>
-                                            <span v-if="props.thresholdDisplay.measured"> · gemessen {{ props.thresholdDisplay.measured }}</span>
-                                        </template>
-                                        <span v-else-if="props.thresholdPaceCalculatedAt">{{ props.thresholdPaceCalculatedAt }} · letzte 20 Läufe</span>
-                                        <span v-else>Wird aus deinen ersten Läufen berechnet</span>
-                                    </p>
-
-                                    <div v-if="props.paceZones" class="mt-4 grid grid-cols-5 gap-1.5">
-                                        <div v-for="(zone, key) in props.paceZones" :key="key" class="rounded-field bg-surface-2 p-2 text-center">
-                                            <p class="flex items-center justify-center gap-1 text-[13px] font-semibold text-ink">
-                                                <span class="h-2 w-2 rounded-full" :class="{ z1: 'bg-ink-3', z2: 'bg-success', z3: 'bg-accent', z4: 'bg-warn', z5: 'bg-danger' }[key]" />{{ key.toUpperCase() }}
-                                            </p>
-                                            <p class="mt-0.5 text-[12px] leading-tight tabular-nums text-ink-3">
-                                                <template v-if="zone.max_pace === '∞' || zone.min_pace === '0:00'">{{ zoneRangeShort(zone) }}</template>
-                                                <template v-else>{{ zone.min_pace }}<br><span class="opacity-70">{{ zone.max_pace }}</span></template>
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <button @click="showPaceDetails = !showPaceDetails"
-                                        class="mt-4 flex items-center gap-1.5 text-[13px] font-semibold text-ink-2 transition-colors hover:text-ink">
-                                        <svg class="h-4 w-4 transition-transform duration-200 ease-in-out-strong" :class="showPaceDetails ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                                        </svg>
-                                        {{ showPaceDetails ? 'Weniger' : 'Prognosen & Verlauf' }}
-                                    </button>
-
-                                    <div v-if="showPaceDetails">
-                                        <!--
-                                            Woher die Schwelle kommt (Jan, 17.11.2026: Push „4:21",
-                                            hier 4:11 — ohne die Quellen nicht zu verstehen). Jede
-                                            Quelle mit der Schwelle, die aus ihr folgt; die schnellste gilt.
-                                        -->
-                                        <div v-if="props.thresholdDisplay?.sources?.length" class="mt-4 rounded-field bg-surface-2 px-3 py-2.5">
-                                            <p class="text-[13px] font-semibold text-ink">Woher die Schwelle kommt</p>
-                                            <div v-for="s in props.thresholdDisplay.sources" :key="s.key"
-                                                class="mt-2 flex items-baseline justify-between gap-3 text-[13px]">
-                                                <div class="min-w-0">
-                                                    <p class="font-semibold" :class="s.used ? 'text-ink' : 'text-ink-2'">{{ s.name }}</p>
-                                                    <p class="text-ink-3 first-letter:uppercase">{{ s.label }}</p>
-                                                    <p v-if="s.note" class="text-ink-3 italic">{{ s.note }}</p>
-                                                </div>
-                                                <p class="shrink-0 tabular-nums" :class="s.used ? 'font-semibold text-ink' : 'text-ink-3'">
-                                                    {{ s.pace }}<span v-if="s.used" class="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">gilt</span>
-                                                </p>
-                                            </div>
-                                            <p class="mt-2.5 text-[12px] leading-relaxed text-ink-3">
-                                                Es gilt die schnellste Schwelle aus deinen Läufen und Bestzeiten.
-                                                Die VO2max der Uhr zählt nur, solange es keine Messung gibt
-                                                und deine Läufe nicht deutlich weniger zeigen.
-                                                Danach richten sich Zonen, Prognosen und dein Plan.
-                                            </p>
-                                        </div>
-
-                                        <!--
-                                            Immer zwei Spalten: das Modul ist auch am Desktop oft nur
-                                            ~400 px breit, und vier Spalten ließen „Halbmarathon“ und
-                                            „1:33:22“ aus dem Kasten laufen (Jan, 03.11.2026).
-                                        -->
-                                        <div v-if="props.racePredictions" class="mt-4 grid grid-cols-2 gap-2">
-                                            <div v-for="(pred, key) in props.racePredictions" :key="key" class="min-w-0 rounded-field bg-surface-2 px-3 py-2.5">
-                                                <p class="truncate text-[13px] text-ink-3">{{ pred.label }}</p>
-                                                <p class="mt-0.5 font-rounded text-[22px] font-bold tabular-nums text-ink">{{ pred.total_time }}</p>
-                                                <p class="text-[13px] tabular-nums text-ink-3">{{ pred.pace }} /km</p>
-                                            </div>
-                                        </div>
-
-                                        <div v-if="chartData" class="mt-4">
-                                            <div class="w-full overflow-hidden rounded-field bg-surface-2" style="aspect-ratio: 560 / 120;">
-                                                <svg :viewBox="`0 0 ${chartData.W} ${chartData.H}`" class="h-full w-full" preserveAspectRatio="none">
-                                                    <path :d="chartData.fillD" fill="rgb(var(--z-accent) / 0.12)" />
-                                                    <path :d="chartData.pathD" fill="none" stroke="rgb(var(--z-accent))" stroke-width="2" stroke-linecap="round" />
-                                                </svg>
-                                            </div>
-                                            <!--
-                                                Beschriftung als Text statt im SVG: das SVG wird gestreckt,
-                                                Schrift darin landete bei 6 px (Jan, 03.11.2026).
-                                            -->
-                                            <div class="mt-2 grid grid-cols-3 text-[13px] tabular-nums">
-                                                <p class="text-ink-3">{{ chartData.points[0].date }}<br><span class="font-semibold text-ink">{{ chartData.points[0].pace }}</span></p>
-                                                <p class="text-center text-ink-3">Schnellste<br><span class="font-semibold text-ink">{{ chartData.fastest }}</span></p>
-                                                <p class="text-right text-ink-3">{{ chartData.points[chartData.points.length - 1].date }}<br><span class="font-semibold text-ink">{{ chartData.points[chartData.points.length - 1].pace }}</span></p>
-                                            </div>
-                                            <p class="mt-1.5 text-center text-[12px] text-ink-3">Gemessene Schwelle · oben = schneller</p>
-                                        </div>
-                                        <p v-else-if="props.thresholdPace" class="mt-3 text-[13px] text-ink-3">
-                                            Der Verlauf erscheint, sobald Daten über mehr als 7 Tage vorliegen.
-                                        </p>
-                                    </div>
-                                </AppCard>
-                            </section>
-                        </div>
-
-                        <div v-if="m.key === 'rueckblick'" :class="moduleClass(m)">
-                            <!-- Wochenrückblick -->
-                            <section v-if="props.weeklyReview" class="min-w-0">
-                                <SectionHeader title="Wochenrückblick" />
-                                <AppCard>
-                                    <div class="mb-3 flex items-center gap-3">
-                                        <div v-if="coach" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-white"
-                                            :style="`background-color: ${coach.avatar_color}`">{{ coach.avatar_initials }}</div>
-                                        <div v-else class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-3"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.1a7.5 7.5 0 0 1 15 0v.15a24 24 0 0 1-15 0v-.15Z" /></svg></div>
-                                        <div>
-                                            <p class="text-[15px] font-bold text-ink">{{ coach ? coach.name : 'Dein Coach' }}</p>
-                                            <p class="text-[13px] text-ink-3">ab {{ new Date(props.weeklyReview.week_start).toLocaleDateString('de-DE', {day:'2-digit', month:'short'}) }}</p>
-                                        </div>
-                                    </div>
-                                    <p class="text-[15px] leading-relaxed text-ink-2">{{ props.weeklyReview.content }}</p>
-                                </AppCard>
-                            </section>
-                        </div>
-
-                        <div v-if="m.key === 'erholung'" :class="moduleClass(m)">
-                            <!-- Garmin-Erholung -->
-                            <GarminRecovery
-                                v-if="props.garminMetrics"
-                                :metrics="props.garminMetrics"
-                                :activities="props.recoveryActivities"
-                            />
-                        </div>
-
-                        <div v-if="m.key === 'aktivitaeten'" :class="moduleClass(m)">
-                            <!-- ══════════════════════════════════════════════════
-                                 ZULETZT GELAUFEN
-                                 ══════════════════════════════════════════════════ -->
-                            <section>
-                                <SectionHeader title="Aktivitäten">
-                                    <template #action>
-                                        <AppButton variant="plain" href="/activities">Alle</AppButton>
-                                    </template>
-                                </SectionHeader>
-
-                                <AppCard v-if="props.recentActivities.length === 0">
-                                    <!-- Garmin zuerst (Jan, 03.11.2026): Strava nur, wenn es schon verbunden ist. -->
-                                    <EmptyState v-if="props.stravaConnected" title="Noch keine Aktivitäten" description="Synchronisiere Strava, dann erscheinen deine Einheiten hier.">
-                                        <AppButton :loading="syncing" @click="syncStrava">Jetzt synchronisieren</AppButton>
-                                    </EmptyState>
-                                    <EmptyState v-else-if="$page.props.auth.garminLinked" title="Noch keine Aktivitäten"
-                                        description="Garmin schickt jeden Lauf, sobald die Uhr synchronisiert. Dein nächster Lauf erscheint hier." />
-                                    <EmptyState v-else title="Noch keine Aktivitäten" description="Verbinde deine Uhr, dann erscheinen deine Einheiten hier.">
-                                        <AppButton :href="route('profile.edit', { section: 'connections' })">Uhr verbinden</AppButton>
-                                    </EmptyState>
-                                </AppCard>
-
-                                <!--
-                                    Eine gruppierte Liste wie in Health statt acht einzelner
-                                    Karten: links Name und Tag, rechts die eine Zahl groß
-                                    und die Pace darunter. Puls, Höhenmeter und Pillen
-                                    stehen in der Aktivität selbst.
-                                -->
-                                <div v-else class="divide-y divide-line overflow-hidden rounded-card bg-surface">
-                                    <button
-                                        v-for="activity in props.recentActivities.slice(0, 5)"
-                                        :key="activity.id"
-                                        type="button"
-                                        @click="openActivityDetail(activity)"
-                                        class="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors duration-150 active:bg-surface-2"
-                                    >
-                                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-2">
-                                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true" v-html="activityIcon(activity.type)" />
-                                        </span>
-                                        <span class="min-w-0 flex-1">
-                                            <span class="block truncate text-[17px] text-ink">{{ activity.display_name }}</span>
-                                            <span class="block text-[13px] text-ink-3">{{ relativeDate(activity.start_date) }}</span>
-                                        </span>
-                                        <span class="shrink-0 text-right">
-                                            <span class="block font-rounded text-[17px] font-bold tabular-nums text-ink">
-                                                <template v-if="activity.distance > 0">{{ formatDistance(activity.distance) }} km</template>
-                                                <template v-else>{{ formatTime(activity.moving_time) }}</template>
-                                            </span>
-                                            <span v-if="activity.average_speed > 0 && activity.distance > 0" class="block text-[13px] tabular-nums text-ink-3">{{ activityPaceLabel(activity) }}</span>
-                                            <span v-else-if="activity.distance > 0" class="block text-[13px] tabular-nums text-ink-3">{{ formatTime(activity.moving_time) }}</span>
-                                        </span>
-                                    </button>
-                                </div>
-                            </section>
-                        </div>
-
-                        <div v-if="m.key === 'events'" :class="moduleClass(m)">
-                            <section class="min-w-0">
-                                <SectionHeader title="Rennen">
-                                    <template #action>
-                                        <AppButton variant="plain" href="/events">Alle</AppButton>
-                                    </template>
-                                </SectionHeader>
-
-                                <AppCard v-if="props.events.length === 0">
-                                    <EmptyState title="Kein Event geplant" description="Ein Ziel im Kalender macht jedes Training konkreter.">
-                                        <AppButton href="/events">Event anlegen</AppButton>
-                                    </EmptyState>
-                                </AppCard>
-
-                                <AppCard v-else flush>
-                                    <div class="divide-y divide-line">
-                                        <a v-for="event in props.events.slice(0, 4)" :key="event.id" href="/events"
-                                            class="flex items-center gap-3.5 px-5 py-4 transition-colors hover:bg-surface-2">
-                                            <div class="relative h-11 w-11 shrink-0">
-                                                <svg viewBox="0 0 36 36" class="h-11 w-11 -rotate-90">
-                                                    <circle cx="18" cy="18" r="14" fill="none" stroke="rgb(var(--z-surface-3))" stroke-width="3" />
-                                                    <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
-                                                        :stroke-dasharray="eventRingProps(event.days_until).circumference"
-                                                        :stroke-dashoffset="eventRingProps(event.days_until).dashOffset"
-                                                        :class="eventRingProps(event.days_until).ringClass" />
-                                                </svg>
-                                                <div class="absolute inset-0 flex items-center justify-center">
-                                                    <span class="text-[12px] font-black"
-                                                        :class="{
-                                                            'text-danger': event.priority === 'A',
-                                                            'text-warn':   event.priority === 'B',
-                                                            'text-ink-3':  event.priority === 'C',
-                                                        }">{{ event.priority }}</span>
-                                                </div>
-                                            </div>
-                                            <div class="min-w-0 flex-1">
-                                                <p class="truncate text-[15px] font-semibold text-ink">{{ event.name }}</p>
-                                                <div class="mt-0.5 flex items-center gap-2">
-                                                    <span class="text-[13px] text-ink-3">{{ new Date(event.event_date).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) }}</span>
-                                                    <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                                                        :class="{
-                                                            'bg-danger-soft text-danger-ink':   event.training_phase.key === 'race_week',
-                                                            'bg-warn-soft text-warn-ink':       event.training_phase.key === 'taper' || event.training_phase.key === 'peak',
-                                                            'bg-info-soft text-info-ink':       event.training_phase.key === 'build',
-                                                            'bg-success-soft text-success-ink': event.training_phase.key === 'base',
-                                                        }">{{ event.training_phase.label }}</span>
-                                                </div>
-                                            </div>
-                                            <div class="shrink-0 text-right">
-                                                <p class="font-rounded text-[22px] font-bold tabular-nums leading-none text-ink">{{ event.days_until }}</p>
-                                                <p class="text-[12px] text-ink-3">Tage</p>
-                                            </div>
-                                        </a>
-                                    </div>
-                                </AppCard>
-                            </section>
-                        </div>
-
-                    </template>
-                </div>
-
-                <div class="flex justify-center">
-                    <AppButton variant="plain" @click="openLayoutSheet">Übersicht anpassen</AppButton>
-                </div>
+                <p class="pt-1 text-center">
+                    <Link :href="route('statistics.index', { tab: 'form' })" class="text-[15px] font-semibold text-accent active:opacity-60">
+                        Form, Locker/Hart und Tempo: in der Statistik
+                    </Link>
+                </p>
 
             </div>
         </div>
@@ -2305,59 +1596,19 @@ async function resetLayout() {
              Wischen, das das Sheet schliesst, und mit dem Scrollen. -->
         <SessionDetailSheet :session-id="detailSessionId" @close="detailSessionId = null" @changed="sessionChanged" />
 
+        <!-- Wochenrückblick: Sonntagabend bis Montagabend im Coach-Block, danach unter „Was der Coach sich merkt“. -->
+        <AppSheet dialog :show="showWeeklyReview" title="Deine Woche im Rückblick" :subtitle="weeklyReviewRange" @close="showWeeklyReview = false">
+            <p v-if="props.weeklyReview" class="whitespace-pre-line text-[17px] leading-[25px] text-ink">{{ props.weeklyReview.content }}</p>
+            <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
+                <AppButton size="md" @click="showWeeklyReview = false; openChat()">Dem Coach antworten</AppButton>
+                <Link :href="route('more.memory')" class="text-[16px] text-accent active:opacity-60">Frühere Rückblicke</Link>
+            </div>
+        </AppSheet>
+
         <AppSheet dialog :show="notifySheet" title="Benachrichtigungen" subtitle="Telegram, Push oder beides" @close="notifySheet = false; refreshStarter()">
             <NotificationChoice :vapid-public-key="notifyOptions.vapidPublicKey" :telegram="notifyOptions.telegram" @changed="refreshStarter" />
         </AppSheet>
 
-        <AppSheet :show="layoutSheet" title="Übersicht anpassen" subtitle="Gilt auf allen deinen Geräten" @close="layoutSheet = false">
-            <p class="z-hint mb-4">
-                „Heute“ und Hinweise, die eine Antwort brauchen, stehen immer oben.
-            </p>
-
-            <div class="divide-y divide-line rounded-card bg-surface-2">
-                <div v-for="(m, i) in layoutDraft" :key="m.key" class="flex min-h-[52px] items-center gap-2 py-1.5 pl-4 pr-2">
-                    <div class="min-w-0 flex-1">
-                        <p class="truncate text-[17px]" :class="m.hidden ? 'text-ink-3' : 'text-ink'">{{ m.label }}</p>
-                        <p v-if="moduleHint(m)" class="text-[13px] text-ink-3">{{ moduleHint(m) }}</p>
-                    </div>
-
-                    <button type="button" :aria-label="`${m.label} nach oben`" :disabled="i === 0"
-                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 transition active:bg-surface-3 disabled:opacity-30"
-                        @click="moveModule(i, -1)">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" /></svg>
-                    </button>
-                    <button type="button" :aria-label="`${m.label} nach unten`" :disabled="i === layoutDraft.length - 1"
-                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 transition active:bg-surface-3 disabled:opacity-30"
-                        @click="moveModule(i, 1)">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
-                    </button>
-
-                    <button
-                        type="button"
-                        role="switch"
-                        :aria-checked="!m.hidden"
-                        :aria-label="`${m.label} anzeigen`"
-                        class="relative ml-1 inline-flex h-[31px] w-[51px] shrink-0 rounded-full p-0.5 transition-colors duration-200 ease-out-strong"
-                        :class="m.hidden ? 'bg-surface-3' : 'bg-success'"
-                        @click="m.hidden = !m.hidden"
-                    >
-                        <span
-                            class="h-[27px] w-[27px] rounded-full bg-white shadow-[0_2px_4px_rgb(0_0_0/0.2)] transition-transform duration-200 ease-out-strong"
-                            :class="m.hidden ? 'translate-x-0' : 'translate-x-5'"
-                        />
-                    </button>
-                </div>
-            </div>
-
-            <p v-if="layoutError" class="z-error">{{ layoutError }}</p>
-
-            <template #footer>
-                <div class="space-y-2">
-                    <AppButton block :loading="layoutSaving" @click="saveLayout">Fertig</AppButton>
-                    <AppButton block variant="plain" :disabled="layoutSaving" @click="resetLayout">Standard wiederherstellen</AppButton>
-                </div>
-            </template>
-        </AppSheet>
 
 
         <!-- ══════════════════════════════════════════════════

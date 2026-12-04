@@ -61,7 +61,6 @@ const P = {
     send:  'M21 3 3 11l7 3 3 7z',
     cal:   'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4',
     pin:   'M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
-    layout:'M4 5h16M4 12h16M4 19h10',
     bell:  'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
     story: 'M12 3a9 9 0 1 0 9 9M12 7v5l3 2',
     user:  'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
@@ -97,7 +96,6 @@ const groups = computed(() => [
         { name: 'Kalender-Abo', href: profile('connections'), icon: P.cal,   tint: 'bg-danger', value: s.value.calendar ? 'an' : 'aus' },
     ] },
     { title: 'App', rows: [
-        { name: 'Übersicht anpassen', href: route('dashboard', { layout: 1 }), icon: P.layout, tint: 'bg-accent', value: '' },
         { name: 'Mitteilungen',       href: profile('notifications'),          icon: P.bell,   tint: 'bg-danger',
           value: s.value.push ? (s.value.reminder ?? 'an') : 'aus' },
         { name: 'Live-Verfolgung',    href: route('live.manage'),              icon: P.pin,    tint: 'bg-success', value: '' },

@@ -30,6 +30,7 @@ class ZoneFacts
             . "- Apple Watch und Apple Health gehen NUR in der iPhone-App, nicht im Browser: App laden (nutzt der Athlet laut ZUGANG nicht schon die iPhone-App, nenne den App-Store-Link oben ausgeschrieben), mit demselben Konto anmelden, Mehr → Geräte & Apps → Apple Watch, Zugriff erlauben. Dann kommen Watch-Trainings, Schlaf, HRV und Ruhepuls von selbst, und die geplanten Läufe stehen als Training auf der Watch.\n"
             . "- Garmin und COROS" . ($suunto ? ' (und Suunto als SuuntoPlus Guides)' : '') . " legen die geplanten Läufe von selbst auf die Uhr; Radeinheiten gehen direkt zu ROUVY oder über intervals.icu zu Zwift.\n"
             . "- Ohne Verbindung: Training als FIT-Datei unter Aktivitäten hochladen.\n"
+            . "- Heute zeigt, was heute zu tun ist. Form (Fitness, Ermüdung), Locker/Hart, Schwellenpace mit Zonen und Prognosen und der Verlauf von Schlaf, HRV und Ruhepuls stehen unter Mehr → Statistik (Reiter Form und Erholung).\n"
             . "- Telegram, Kalender-Abo und Mitteilungen stehen unter Mehr.\n"
             . "- Was du dir über den Athleten merkst, sieht er unter Mehr → Was der Coach sich merkt (auch über einen Tipp auf deinen Namen oben im Chat). Dort kann er Einträge ändern, selbst schreiben und löschen.\n"
             . "- Fehler, Wünsche oder Fragen, die du nicht sicher beantworten kannst: Mehr → Hilfe & Feedback oder Mehr → Häufige Fragen.";

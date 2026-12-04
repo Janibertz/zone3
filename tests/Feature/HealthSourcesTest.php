@@ -190,9 +190,9 @@ class HealthSourcesTest extends TestCase
         $this->actingAs($this->user->fresh())->get('/dashboard')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('garminMetrics.source', 'Garmin')
-                ->has('garminMetrics.series', 2)
-                ->where('garminMetrics.latest.hrv', 48));
+                ->where('body.metrics.source', 'Garmin')
+                ->has('body.metrics.series', 2)
+                ->where('body.metrics.latest.hrv', 48));
     }
 
     public function test_fatigue_does_not_count_a_day_twice(): void
