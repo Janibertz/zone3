@@ -13,31 +13,17 @@ use Carbon\Carbon;
 class WellbeingController extends Controller
 {
     /**
-     * Get today's wellbeing entry or create new
+     * Der heutige Eintrag, sonst null. Bis 04.12.2026 kam ohne Eintrag ein
+     * erfundener mit lauter 5en zurück, und das Formular startete damit
+     * vorausgefüllt — gegen „ohne Vorauswahl“ (Befund P2-14).
      */
     public function today()
     {
-        $user = Auth::user();
-        $today = Carbon::today();
-        
-        $entry = $user->wellbeingEntries()
-            ->whereDate('date', $today)
+        $entry = Auth::user()->wellbeingEntries()
+            ->whereDate('date', Carbon::today())
             ->first();
 
-        if (!$entry) {
-            $entry = new WellbeingEntry([
-                'date' => $today,
-                'energy_level' => 5,
-                'mood' => 5,
-                'sleep_quality' => 5,
-                'muscle_soreness' => 5,
-                'stress_level' => 5,
-                'is_sick' => false,
-                'is_injured' => false,
-            ]);
-        }
-
-        return $entry;
+        return response()->json($entry);
     }
 
     /**
@@ -68,21 +54,8 @@ class WellbeingController extends Controller
         $entry->user_id = $user->id;
         $entry->save();
 
-        // Auto-adjust today's planned session if an active plan exists
-        $today = Carbon::today()->toDateString();
-        $hasPlannedSession = TrainingSession::where('user_id', $user->id)
-            ->whereDate('planned_date', $today)
-            ->where('status', 'planned')
-            ->where('type', '!=', 'rest')
-            ->whereHas('trainingPlan', fn ($q) => $q->where('is_active', true))
-            ->exists();
-
-        if ($hasPlannedSession) {
-            // Vor dem Dispatch: unter QUEUE_CONNECTION=sync steht der
-            // Ausgang danach schon fest.
-            RecommendForWellbeingJob::mark($entry->id, RecommendForWellbeingJob::STATUS_PENDING);
-            RecommendForWellbeingJob::dispatch($user->id, $entry->id);
-        }
+        // Prüft die heutige Planeinheit — auch beim Ändern der Tagesform.
+        $hasPlannedSession = RecommendForWellbeingJob::start($user, $entry);
 
         $message = $hasPlannedSession
             ? 'Tagesform gespeichert! Der Coach prüft deine heutige Einheit.'

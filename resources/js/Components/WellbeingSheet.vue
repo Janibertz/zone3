@@ -106,7 +106,7 @@ watch(() => props.show, async (open) => {
     saveError.value = '';
     try {
         const { data } = await axios.get('/api/wellbeing/today');
-        if (data) {
+        if (data?.id) {
             form.value = {
                 energy_level:    data.energy_level    || null,
                 mood:            data.mood            || null,
@@ -117,6 +117,8 @@ watch(() => props.show, async (open) => {
                 is_sick:         data.is_sick         || false,
                 is_injured:      data.is_injured      || false,
             };
+        } else {
+            form.value = blank();
         }
     } catch {
         loadError.value = 'Der heutige Eintrag konnte nicht geladen werden — du startest bei den Standardwerten.';

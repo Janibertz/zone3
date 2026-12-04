@@ -50,6 +50,45 @@ class RecommendForWellbeingJob implements ShouldQueue
         \Illuminate\Support\Facades\Cache::put(self::cacheKey($wellbeingEntryId), $status, 3600);
     }
 
+    /**
+     * Startet die Prüfung der heutigen Planeinheit, auch ein zweites Mal
+     * (Jan, 04.12.2026: Tagesform ändern auf Heute und Admin-Knopf). Ein
+     * offener Tagesform-Vorschlag von heute verfällt vorher, auch wenn die
+     * neue Prüfung „passt so“ sagt — sonst stünde ein Vorschlag zu Werten
+     * da, die nicht mehr gelten. Liefert, ob es eine Einheit zu prüfen gibt.
+     */
+    public static function start(User $user, WellbeingEntry $entry): bool
+    {
+        $day = $entry->date->toDateString();
+
+        SessionRecommendation::where('user_id', $user->id)
+            ->where('source', SessionRecommendation::SOURCE_WELLBEING)
+            ->where('status', SessionRecommendation::STATUS_PENDING)
+            ->whereHas('session', fn ($q) => $q->whereDate('planned_date', $day))
+            ->update([
+                'status'       => SessionRecommendation::STATUS_EXPIRED,
+                'responded_at' => now(),
+            ]);
+
+        $hasPlannedSession = TrainingSession::where('user_id', $user->id)
+            ->whereDate('planned_date', $day)
+            ->where('status', 'planned')
+            ->where('type', '!=', 'rest')
+            ->whereHas('trainingPlan', fn ($q) => $q->where('is_active', true))
+            ->exists();
+
+        if (! $hasPlannedSession) {
+            return false;
+        }
+
+        // Vor dem Dispatch: unter QUEUE_CONNECTION=sync steht der Ausgang
+        // danach schon fest.
+        self::mark($entry->id, self::STATUS_PENDING);
+        self::dispatch($user->id, $entry->id);
+
+        return true;
+    }
+
     public function handle(SessionContentService $sessions, GarminHealthSummary $garmin): void
     {
         $user = User::find($this->userId);

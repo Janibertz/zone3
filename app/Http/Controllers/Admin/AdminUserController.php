@@ -183,6 +183,25 @@ class AdminUserController extends Controller
         return back()->with('success', 'Tagesempfehlung wurde zurückgesetzt.');
     }
 
+    /**
+     * Prüft die heutige Einheit noch einmal gegen die Tagesform, ohne dass
+     * der Athlet etwas speichern muss (Jan, 04.12.2026). Derselbe Weg wie
+     * das Speichern auf Heute; der Ausgang landet dort als Vorschlag.
+     */
+    public function recheckWellbeing(User $user)
+    {
+        $entry = $user->wellbeingEntries()->whereDate('date', Carbon::today())->first();
+        if (! $entry) {
+            return back()->with('error', 'Heute ist noch keine Tagesform eingetragen.');
+        }
+
+        if (! \App\Jobs\RecommendForWellbeingJob::start($user, $entry)) {
+            return back()->with('error', 'Heute steht keine Planeinheit an, die sich prüfen ließe.');
+        }
+
+        return back()->with('success', 'Prüfung gestartet. Ein Vorschlag erscheint auf Heute, sobald sie fertig ist.');
+    }
+
     public function triggerWeeklyReview(User $user, CoachingTextService $text)
     {
         $weekStart = Carbon::now()->startOfWeek(Carbon::MONDAY)->subWeek()->toDateString();

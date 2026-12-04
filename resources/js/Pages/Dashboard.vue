@@ -35,7 +35,7 @@ import AppCard from '@/Components/UI/AppCard.vue';
 import EmptyState from '@/Components/UI/EmptyState.vue';
 import StatChip from '@/Components/UI/StatChip.vue';
 import GaugeTile from '@/Components/UI/GaugeTile.vue';
-import { garminGauges, wellbeingGauges, readinessTile } from '@/Composables/useRecoveryGauges.js';
+import { garminGauges, wellbeingGauges, readinessTile, tagesformTile } from '@/Composables/useRecoveryGauges.js';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import { paceValue, sessionType, stepAmount, stepProfile } from '@/Composables/useSessionTypes';
@@ -555,6 +555,9 @@ onBeforeUnmount(() => clearTimeout(wellbeingCheckTimer));
 function onWellbeingSaved(data) {
     showWellbeingModal.value = false;
     wellbeingEnteredToday.value = true;
+    // Kacheln und Readiness zeigen die neuen Werte; ein Vorschlag zu den
+    // alten Werten ist beim Speichern verfallen.
+    router.reload({ only: ['wellbeingToday', 'readiness', 'coachRecommendation'] });
     if (data?.plan_adjusted) {
         showWellbeingToast({
             type: 'ai',
@@ -650,9 +653,12 @@ const garminLatest = computed(() => props.garminMetrics?.latest ?? null);
  * derselben Darstellung. Die Rechnung steht in useRecoveryGauges.js.
  */
 const metricTiles = computed(() => {
+    // Die Tagesform lässt sich per Tipp ändern, und das startet die Prüfung
+    // der heutigen Einheit neu (Jan, 04.12.2026). Mit Uhr steht sie als eine
+    // Kachel hinter der Readiness, ohne Uhr sind es ihre eigenen Kacheln.
     const tiles = garminLatest.value
-        ? garminGauges(props.garminMetrics)
-        : wellbeingGauges(props.wellbeingToday);
+        ? [{ ...tagesformTile(props.wellbeingToday), tappable: true }, ...garminGauges(props.garminMetrics)]
+        : wellbeingGauges(props.wellbeingToday).map((t) => ({ ...t, tappable: true }));
     // Die Readiness steht vorn (Jan, 18.11.2026).
     const r = readinessTile(props.readiness);
     return r ? [r, ...tiles] : tiles;
@@ -2249,8 +2255,9 @@ async function resetLayout() {
                                 </SectionHeader>
                                 <!-- Eine Reihe (Jan): am iPhone wischbar, ab lg alle nebeneinander -->
                                 <div class="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 lg:mx-0 lg:grid lg:overflow-visible lg:px-0"
-                                    :class="metricTiles.length >= 7 ? 'lg:grid-cols-7' : metricTiles.length === 6 ? 'lg:grid-cols-6' : metricTiles.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
+                                    :class="metricTiles.length >= 8 ? 'lg:grid-cols-8' : metricTiles.length === 7 ? 'lg:grid-cols-7' : metricTiles.length === 6 ? 'lg:grid-cols-6' : metricTiles.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
                                     <GaugeTile v-for="t in metricTiles" :key="t.key" v-bind="t"
+                                        @click="t.tappable && (showWellbeingModal = true)"
                                         class="w-[28%] min-w-[104px] shrink-0 snap-start lg:w-auto lg:min-w-0" />
                                 </div>
                             </section>

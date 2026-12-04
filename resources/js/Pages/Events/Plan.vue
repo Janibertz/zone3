@@ -105,7 +105,7 @@ const today = new Date().toISOString().slice(0, 10);
 onMounted(async () => {
     try {
         const res = await axios.get(route('wellbeing.today'));
-        todayWellbeing.value = res.data;
+        todayWellbeing.value = res.data?.id ? res.data : null;
     } catch { /* no wellbeing today — that's fine */ }
     finally { wellbeingLoaded.value = true; }
 

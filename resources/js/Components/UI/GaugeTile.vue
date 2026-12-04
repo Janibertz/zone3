@@ -23,6 +23,8 @@ const props = defineProps({
     /** { text, tone } */
     status:  { type: Object, default: null },
     hint:    { type: String, default: null },
+    /** Antippbar (Tagesform ändern): als Knopf mit Druckfeedback. */
+    tappable: { type: Boolean, default: false },
 });
 
 const START = 135, SWEEP = 270, GAP = 4, R = 41;
@@ -94,7 +96,9 @@ const statusColor = computed(() => {
 </script>
 
 <template>
-    <div class="flex min-w-0 flex-col items-center rounded-card bg-surface px-2 pb-3.5 pt-3">
+    <component :is="tappable ? 'button' : 'div'" :type="tappable ? 'button' : undefined"
+        class="flex min-w-0 flex-col items-center rounded-card bg-surface px-2 pb-3.5 pt-3"
+        :class="tappable ? 'text-left transition active:scale-[0.97] active:opacity-80' : null">
         <svg v-if="iconPaths" class="h-[18px] w-[18px] text-ink-3" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path v-for="(d, i) in iconPaths" :key="i" :d="d" />
@@ -115,5 +119,5 @@ const statusColor = computed(() => {
         <p class="mt-0.5 w-full truncate text-center text-[13px] font-semibold text-ink">{{ label }}</p>
         <p v-if="status" class="w-full truncate text-center text-[12px] font-semibold" :style="{ color: statusColor }">{{ status.text }}</p>
         <p v-if="hint" class="w-full truncate text-center text-[12px] text-ink-3">{{ hint }}</p>
-    </div>
+    </component>
 </template>

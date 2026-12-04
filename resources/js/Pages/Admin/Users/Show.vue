@@ -53,6 +53,7 @@ const toolGroups = computed(() => [
     ] },
     { title: 'Plan und Coach', rows: [
         { label: 'Tagesvorschlag zurücksetzen', run: resetRecommendation },
+        { label: 'Tagesform-Prüfung neu starten', run: recheckWellbeing },
         { label: 'Schwelle neu berechnen', run: recalculateThreshold },
         { label: 'Wochenrückblick erzeugen', run: confirmWeeklyReview },
         ...(o.value.gaps ? [{ label: 'Lücken mit Ruhetagen schließen', value: `${o.value.gaps} Tage`, run: fillGaps }] : []),
@@ -119,6 +120,9 @@ function deleteUser() {
 
 function resetRecommendation() {
     router.post(route('admin.users.reset-recommendation',  props.user.id), {}, { preserveScroll: true });
+}
+function recheckWellbeing() {
+    router.post(route('admin.users.recheck-wellbeing', props.user.id), {}, { preserveScroll: true });
 }
 function confirmWeeklyReview() { showWeeklyModal.value = true; }
 function triggerWeeklyReview() {

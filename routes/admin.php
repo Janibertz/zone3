@@ -45,6 +45,7 @@ Route::patch('/users/{user}/toggle-admin',         [AdminUserController::class, 
 Route::patch('/users/{user}/toggle-active',        [AdminUserController::class, 'toggleActive'])       ->name('users.toggle-active');
 Route::patch('/users/{user}/toggle-strava',        [AdminUserController::class, 'toggleStrava'])       ->name('users.toggle-strava');
 Route::post('/users/{user}/reset-recommendation',    [AdminUserController::class, 'resetRecommendation'])   ->name('users.reset-recommendation');
+Route::post('/users/{user}/recheck-wellbeing',      [AdminUserController::class, 'recheckWellbeing'])     ->name('users.recheck-wellbeing');
 Route::post('/users/{user}/trigger-weekly-review',  [AdminUserController::class, 'triggerWeeklyReview'])  ->name('users.trigger-weekly-review');
 Route::post('/users/{user}/recalculate-threshold',  [AdminUserController::class, 'recalculateThreshold']) ->name('users.recalculate-threshold');
 Route::post('/users/{user}/reset-password',         [AdminUserController::class, 'resetPassword'])        ->name('users.reset-password');

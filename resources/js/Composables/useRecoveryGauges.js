@@ -315,3 +315,36 @@ export function wellbeingGauges(w) {
         tile('stress', 'stress', 'Stress',  w.stress_level,    ['Hoch', 'Mittel', 'Niedrig'], true),
     ];
 }
+
+/**
+ * Mit Uhr: die Tagesform als eine Kachel neben den Werten der Uhr — dort
+ * lässt sie sich per Tipp ändern (Jan, 04.12.2026). Der Wert ist derselbe
+ * Schnitt wie im Formular (Muskelkater und Stress invertiert). Ohne Eintrag
+ * steht „–“ und „Eintragen“.
+ */
+export function tagesformTile(w) {
+    const base = { key: 'tagesform', icon: 'energy', label: 'Tagesform', mode: 'fill', unit: '/ 10', min: 0, max: 10, zones: WELLBEING_ZONES };
+    if (!w) {
+        return { ...base, value: null, display: '–', status: { text: 'Eintragen', tone: 'accent' } };
+    }
+    const vals = [
+        w.energy_level, w.mood, w.sleep_quality,
+        w.muscle_soreness == null ? null : 10 - w.muscle_soreness,
+        w.stress_level == null ? null : 10 - w.stress_level,
+    ].filter((v) => v != null);
+    const score = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    const zone = zoneOf(WELLBEING_ZONES, score);
+    const words = { danger: 'Schwach', warn: 'Mittel', success: 'Gut' };
+
+    let status = zone ? { text: words[zone.tone], tone: zone.tone } : null;
+    if (w.is_sick) status = { text: 'Krank', tone: 'danger' };
+    else if (w.is_injured) status = { text: 'Verletzt', tone: 'danger' };
+
+    return {
+        ...base,
+        value: score,
+        display: score == null ? '–' : nf(score, 1),
+        status,
+        hint: 'Ändern ›',
+    };
+}
