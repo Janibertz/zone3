@@ -228,6 +228,11 @@ class ThresholdEstimateTest extends TestCase
         // Schattenbetrieb: der Bericht ändert nichts am Profil.
         $this->assertEqualsWithDelta(4.4, (float) $user->runnerProfile->fresh()->threshold_speed, 0.0001);
 
+        // Rückblick: am Morgen des Rennens kennt die Rechnung das Rennen noch nicht.
+        $before = $this->getJson('/diagnose/thresholds?at=' . now()->subDays(120)->toDateString(), ['Authorization' => 'Bearer ' . self::TOKEN])->assertOk();
+        $this->assertNull(collect($before->json('rows'))->firstWhere('id', $user->id)['computed']['performance']);
+        $this->assertSame('4:24', $row['model']['history'][0]['pace']);
+
         $this->getJson('/diagnose/thresholds')->assertNotFound();
     }
 

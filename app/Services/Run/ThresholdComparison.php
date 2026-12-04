@@ -59,6 +59,12 @@ final class ThresholdComparison
                 // Berechnung seither wurde verworfen.
                 'accepted'      => count($history),
                 'last_accepted' => $last['date'] ?? null,
+                // Was das Modell wann gesagt hat — um es an gelaufenen Rennen zu messen.
+                'history'       => array_map(fn ($h) => [
+                    'date'       => $h['date'] ?? null,
+                    'pace'       => isset($h['pace']) ? PaceFormat::fromMinutes((float) $h['pace']) : null,
+                    'confidence' => $h['confidence'] ?? null,
+                ], array_values($history)),
             ] : null,
             'applies'     => $info ? self::entry($info['value']) + ['source' => $info['source']] : null,
             'best_effort' => $candidate('best_effort'),

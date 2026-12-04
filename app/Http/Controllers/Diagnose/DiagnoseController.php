@@ -260,7 +260,11 @@ class DiagnoseController extends Controller
         // `days` nur zum Vergleichen: wie weit zurück die Läufe zählen.
         $days = max(14, min(365, $request->integer('days', \App\Services\Run\ThresholdEstimate::WINDOW_DAYS)));
 
-        return response()->json(['now' => now()->toIso8601String(), 'window_days' => $days, 'rows' => $comparison->rows(days: $days)]);
+        // `at`: die Rechnung, wie sie am Morgen dieses Tages ausgesehen hätte
+        // (für den Vergleich mit einem Rennen an dem Tag).
+        $at = $request->filled('at') ? CarbonImmutable::parse($request->string('at')->toString())->startOfDay() : CarbonImmutable::now();
+
+        return response()->json(['now' => now()->toIso8601String(), 'at' => $at->toIso8601String(), 'window_days' => $days, 'rows' => $comparison->rows($at, $days)]);
     }
 
     private static function firstName(User $u): string
