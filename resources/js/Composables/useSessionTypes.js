@@ -281,6 +281,13 @@ export const isRunSession = (s) => s.run ?? (!s.sport_label && !NON_RUN_TYPES.in
  */
 export const isMissed = (s) => s?.status === 'missed';
 
+/**
+ * Die Tageszeit steht als Label vor dem Typ („Morgens · Locker“), nicht mehr
+ * im Titel — dort kürzte sie jeden Titel („Morgens: Locker mit L…“). Der
+ * Server liefert `day_part` fertig als „Morgens“ / „Abends“ oder null.
+ */
+export const withDayPart = (label, session) => (session?.day_part ? `${session.day_part} · ${label}` : label);
+
 /** Geplante km einer Einheit: der Sollwert vom Server, nicht die gelaufene Strecke. */
 export const plannedKmOf = (s) => s.planned_km ?? s.distance_km ?? 0;
 

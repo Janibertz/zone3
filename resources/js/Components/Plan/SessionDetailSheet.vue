@@ -23,7 +23,7 @@ import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import StrengthSession from '@/Components/Strength/StrengthSession.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
-import { isMissed, paceValue, sessionType, stepAmount, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isMissed, paceValue, sessionType, stepAmount, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
 
 const props = defineProps({
@@ -98,7 +98,7 @@ const typeLine = computed(() => {
     const s = session.value;
     if (!s) return '';
     const zone = isStrength.value ? null : zoneSpan(s, steps.value);
-    return (s.sport_label || meta.value.label) + (zone ? ` · Zone ${zone}` : '');
+    return withDayPart(s.sport_label || meta.value.label, s) + (zone ? ` · Zone ${zone}` : '');
 });
 const statusLine = computed(() => {
     const s = session.value;

@@ -351,7 +351,8 @@ class NorwegianModelTest extends TestCase
 
         $this->actingAs($user)->get('/dashboard')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('today.hero.slides.0.title', 'Abends: Sub-Schwelle'));
+            ->assertInertia(fn ($page) => $page->where('today.hero.slides.0.title', 'Sub-Schwelle')
+                ->where('today.hero.slides.0.day_part', 'Abends'));
     }
 
     // ── Der Wechsel ──────────────────────────────────────────────────────

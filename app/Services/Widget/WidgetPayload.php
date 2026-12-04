@@ -133,7 +133,7 @@ class WidgetPayload
         $until = $today->addDays(self::DAYS - 1);
         $days  = $this->week->sessions($user, $today, $until)
             ->groupBy(fn ($s) => $s->planned_date->toDateString())
-            ->map(fn ($group) => $group->map(fn ($s) => $this->item($s, $this->href($plan, $s)))->values()->all())
+            ->map(fn ($group) => $group->map(fn ($s) => $this->item($s, $this->href($plan, $s), self::twoRuns($group)))->values()->all())
             ->all();
 
         foreach ($this->week->appointments($user, $today, $until) as $f) {
@@ -201,9 +201,11 @@ class WidgetPayload
 
         // Wie im Widget: auch der feste Termin vor dem Planstart (Jan,
         // 02.12.2026) und die Trainingspause als Ruhetag.
+        $sessions = $this->week->sessions($user, $day, $day);
+
         return $this->markLead([
-            ...$this->week->sessions($user, $day, $day)
-                ->map(fn ($s) => $this->item($s, $this->href($plan, $s)))
+            ...$sessions
+                ->map(fn ($s) => $this->item($s, $this->href($plan, $s), self::twoRuns($sessions)))
                 ->values()
                 ->all(),
             ...array_map(fn ($f) => $this->appointmentItem($f), $this->week->appointments($user, $day, $day)),
@@ -280,8 +282,19 @@ class WidgetPayload
         return ($plan->event_id ? "/events/{$plan->event_id}/plan" : '/calendar') . "?open={$s->id}";
     }
 
+    /**
+     * Zwei Läufe an einem Tag (Doppel-Schwelle)? Beide heißen dort gleich
+     * und tragen dasselbe Label — dann, und nur dann, bleibt die Tageszeit
+     * im Titel („Morgens: Sub-Schwelle“). Sonst steht der Titel sauber da;
+     * das Label des Widgets lässt sich ohne App-Build nicht erweitern.
+     */
+    private static function twoRuns($sessions): bool
+    {
+        return collect($sessions)->filter(fn (TrainingSession $s) => $s->isRun())->count() >= 2;
+    }
+
     /** @return array<string, mixed> */
-    private function item(TrainingSession $s, string $url): array
+    private function item(TrainingSession $s, string $url, bool $withDayPart = false): array
     {
         $ride  = in_array($s->sport_type, TrainingSession::BIKE_SPORTS, true);
         $swim  = $s->sport_type === 'Swim';
@@ -297,7 +310,7 @@ class WidgetPayload
             'photo'  => $ride ? 'field' : (self::PHOTOS[$s->type] ?? 'field'),
             'scene'  => self::scene($s->type, $s->sport_type),
             'run'    => $s->isRun(),
-            'title'  => $s->title,
+            'title'  => $withDayPart ? $s->titleWithDayPart() : $s->title,
             'km'     => $s->distance_km && ! $ride ? round((float) $s->distance_km, 1) : null,
             'min'    => $s->duration_min ? (int) $s->duration_min : null,
             'pace'   => $ride ? null : self::paceValue($s->pace_target, $steps),

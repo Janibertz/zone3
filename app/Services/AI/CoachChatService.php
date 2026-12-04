@@ -132,7 +132,7 @@ class CoachChatService
         }
 
         if ($upcoming->isNotEmpty()) {
-            $ctx[] = "NÄCHSTE 7 TAGE:\n".$upcoming->map(fn($s)=>'- '.$s->planned_date->format('d.m.').$this->halfLabel($s, $upcoming)." [ID:{$s->id}] ".$s->title.' ('.$s->type.($s->sport_type ? ", Sport {$s->sport_type}" : '').($s->distance_km?", {$s->distance_km}km":'').')')->implode("\n");
+            $ctx[] = "NÄCHSTE 7 TAGE:\n".$upcoming->map(fn($s)=>'- '.$s->planned_date->format('d.m.').$this->halfLabel($s, $upcoming)." [ID:{$s->id}] ".$s->titleWithDayPart().' ('.$s->type.($s->sport_type ? ", Sport {$s->sport_type}" : '').($s->distance_km?", {$s->distance_km}km":'').')')->implode("\n");
         }
         if ($v2 && ($missedLine = $this->missedLine($user, $today))) {
             $ctx[] = $missedLine;
@@ -750,7 +750,7 @@ class CoachChatService
         }
 
         return "VERPASST (letzte 7 Tage: der Tag ist ohne dieses Training verstrichen; die Einheit zählt weiter zum Wochenziel. Sprich es nicht von dir aus an. Will der Athlet sie nachholen: plan_change move mit ihrer session_id auf heute oder später, NICHT neu anlegen):\n"
-            . $missed->map(fn ($s) => '- ' . $s->planned_date->locale('de')->isoFormat('dddd, DD.MM.') . " [ID:{$s->id}] " . $s->title
+            . $missed->map(fn ($s) => '- ' . $s->planned_date->locale('de')->isoFormat('dddd, DD.MM.') . " [ID:{$s->id}] " . $s->titleWithDayPart()
                 . ' (' . $s->type . ($s->sport_type ? ", Sport {$s->sport_type}" : '') . ($s->distance_km ? ", {$s->distance_km}km" : '') . ($s->duration_min ? ", {$s->duration_min} min" : '') . ')')->implode("\n");
     }
 
@@ -770,7 +770,7 @@ class CoachChatService
         $half = $todayRuns->count() > 1 && $todayRuns->contains('id', $s->id)
             ? ($todayRuns->first()->id === $s->id ? ', morgens' : ', abends')
             : '';
-        $line = "[ID:{$s->id}] {$status}{$half} — Typ:{$s->type}" . ($s->sport_type ? ", Sport:{$s->sport_type}" : '') . ", Titel:\"{$s->title}\"";
+        $line = "[ID:{$s->id}] {$status}{$half} — Typ:{$s->type}" . ($s->sport_type ? ", Sport:{$s->sport_type}" : '') . ", Titel:\"{$s->titleWithDayPart()}\"";
 
         if ($s->status === 'completed' && $s->activity?->isStravaOnly()) {
             return $line . ' (Zahlen nicht verfügbar)';

@@ -95,6 +95,9 @@ const tiles = computed(() => {
                     <span class="font-rounded text-[24px] font-bold">{{ t.dur.value }}</span>
                     <span class="ml-0.5 text-[13px] text-white/75">{{ t.dur.unit }}</span>
                 </span>
+                <!-- Die Tageszeit steht unten rechts: oben neben Typ und Datum
+                     wurde in der schmalen Kachel „Morgens · Lockerer…“ daraus. -->
+                <span v-if="t.day_part" class="ml-auto text-[13px] font-semibold text-white/80">{{ t.day_part }}</span>
             </span>
         </component>
     </div>

@@ -664,7 +664,7 @@ class PlanContextBuilder
             ->map(fn ($s) => [
                 'date'         => $s->planned_date->format('Y-m-d'),
                 'type'         => $s->type,
-                'title'        => $s->title,
+                'title'        => $s->titleWithDayPart(),
                 'distance_km'  => $s->distance_km,
                 'duration_min' => $s->duration_min,
             ])

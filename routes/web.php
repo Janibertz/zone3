@@ -608,6 +608,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
             'planned_date' => $s->planned_date->format('Y-m-d'),
             'type'         => $s->type,
             'title'        => $s->title,
+            'day_part'     => $s->dayPartLabel(),
             'description'  => $s->description,
             'distance_km'  => $s->distance_km,
             'duration_min' => $s->duration_min,

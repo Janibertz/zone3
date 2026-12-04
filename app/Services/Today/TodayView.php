@@ -210,6 +210,7 @@ class TodayView
             'type'         => $s->type,
             'sport_type'   => $s->sport_type,
             'title'        => $s->title,
+            'day_part'     => $s->dayPartLabel(),
             'description'  => $s->description,
             'steps'        => $s->steps,
             'distance_km'  => $s->distance_km,
@@ -288,6 +289,7 @@ class TodayView
                 'type'         => $t->type,
                 'sport_type'   => $t->sport_type,
                 'title'        => $t->title,
+                'day_part'     => $t->dayPartLabel(),
                 'distance_km'  => $t->distance_km ? (float) $t->distance_km : null,
                 'duration_min' => $t->duration_min ? (int) $t->duration_min : null,
                 // Ohne Plan öffnet die Kachel das Details-Sheet auf Heute (Jan, 28.11.2026).

@@ -41,7 +41,7 @@ class CorosWorkoutBuilder
     public function forSession(TrainingSession $session): array
     {
         return $this->build(
-            $session->title ?: 'Lauf',
+            $session->titleWithDayPart() ?: 'Lauf',
             $session->description,
             $this->steps->stepsFor($session),
         );

@@ -72,7 +72,7 @@ class WorkoutKitPayload
         $body = [
             'session'  => $session->id,
             'date'     => $session->planned_date->toDateString(),
-            'name'     => mb_substr((string) $session->title, 0, 60),
+            'name'     => mb_substr($session->titleWithDayPart(), 0, 60),
             'activity' => 'running',
             'location' => 'outdoor',
             // Ein- und Auslaufen ohne Pace-Alarm: wer locker einläuft, soll

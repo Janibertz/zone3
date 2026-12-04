@@ -58,7 +58,7 @@ class GarminStrengthBuilder
         }
 
         return [
-            'workoutName'                => mb_substr($session->title ?: 'Kraft', 0, 50, 'UTF-8'),
+            'workoutName'                => mb_substr($session->titleWithDayPart() ?: 'Kraft', 0, 50, 'UTF-8'),
             'description'                => $session->description ? mb_substr($session->description, 0, 1024, 'UTF-8') : null,
             'sport'                      => 'STRENGTH_TRAINING',
             'workoutProvider'            => GarminWorkoutBuilder::PROVIDER,

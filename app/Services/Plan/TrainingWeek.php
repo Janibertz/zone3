@@ -387,6 +387,7 @@ class TrainingWeek
             'type'         => $s->type,
             'sport_type'   => $s->sport_type,
             'title'        => $s->title,
+            'day_part'     => $s->dayPartLabel(),
             'status'       => $s->status,
             'run'          => $s->isRun(),
             'planned_km'   => self::plannedKm($s),

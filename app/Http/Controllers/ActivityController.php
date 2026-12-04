@@ -246,6 +246,7 @@ class ActivityController extends Controller
                 'id'           => $s->id,
                 'date'         => $s->planned_date->toDateString(),
                 'title'        => $s->title,
+                'day_part'     => $s->dayPartLabel(),
                 'type'         => $s->type,
                 'sport_type'   => $s->sport_type,
                 'distance_km'  => $s->distance_km !== null ? (float) $s->distance_km : null,

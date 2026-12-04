@@ -136,8 +136,8 @@ class RouvyWorkoutSync
     public function payload(TrainingSession $session): array
     {
         $date     = $session->planned_date->format('Y-m-d');
-        $zwo      = $this->zwo->write($session->title, (string) $session->description, $session->steps);
-        $filename = Str::slug('zone3-' . $date . '-' . str_replace('×', 'x', $session->title)) . '.zwo';
+        $zwo      = $this->zwo->write($session->titleWithDayPart(), (string) $session->description, $session->steps);
+        $filename = Str::slug('zone3-' . $date . '-' . str_replace('×', 'x', $session->titleWithDayPart())) . '.zwo';
 
         return [
             'date'     => $date,

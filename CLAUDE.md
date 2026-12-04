@@ -984,6 +984,19 @@ Aus der Design-Prüfung (Befund 7, Mockup „Woche mit Pause“, Jan: „Go“).
 - Nicht gebaut: Einheiten, die eine Pause übersprungen hat, kommen nicht zurück, wenn sie früher endet (wie bisher; der Coach oder die nächste Neuberechnung schreibt neu).
 - Tests: Fälle in `TrainingWeekTest` (jede Ansicht sagt dasselbe), `TrainingPauseTest` (Anfang, Verlängerung, früheres Ende, Migration), `CoachStageTwoTest`, Eval 34.
 
+### Tageszeit als Label, nicht im Titel (seit 04.12.2026)
+
+Aus der Design-Prüfung (Befund 9, Mockup „Plan als Liste“, Jan: „Go“). Stehen zwei Einheiten an einem Tag (Lauf und Kraft), verlangt der Plan-Prompt die Tageszeit im Titel („Morgens: Locker mit Lauf-ABC“, „Abends: Laufkraft aufbauen“). In der App kürzte das jeden Titel („Morgens: Locker mit L…“).
+
+- **`training_sessions.day_part`** (`am` / `pm` / null). **Der Titel-Setter an `TrainingSession` ist die eine Stelle:** jeder Titel, der mit „Morgens:“ oder „Abends:“ beginnt, wird in sauberen Titel und `day_part` getrennt (`splitDayPart()`). Plan-Prompt und Validator sind **unverändert** — das Präfix bleibt das Format, in dem das Modell die Tageszeit liefert; ob Plan, Coach oder ein angenommener Vorschlag schreibt, ist egal. Die Migration `2026_12_05_000000` hat den Bestand getrennt.
+- **Die Tageszeit bleibt an der Einheit**, auch wenn Titel oder Typ wechseln (es ist weiter der Lauf vor der Kraft am Abend) und wenn sie auf einen anderen Tag rückt (wie vorher das Präfix). Nur ein Ruhetag hat keine (`saving`-Hook). Ein neuer Titel mit Präfix setzt sie neu.
+- **In der App ein Label vor dem Typ** („Morgens · Lockerer Lauf“): die Ansichten bekommen `day_part` fertig als „Morgens“ / „Abends“ (`dayPartLabel()`), `withDayPart()` in `useSessionTypes.js` setzt es vor das Typ-Label — Aufmacher auf Heute, Planseite (Zeile und Details), Kalender-Karte, `SessionDetailSheet`, Blase der Wochenbalken, „Mit Einheit verbinden“. In der schmalen Kachel „Als Nächstes“ steht sie unten rechts (oben wurde „Morgens · Lockerer…“ daraus).
+- **Alles ohne eigenes Label nimmt `titleWithDayPart()`** und sieht aus wie vorher („Morgens: Locker mit Lauf-ABC“): Namen auf der Uhr (Garmin, COROS, Suunto, WorkoutKit, `.workout`, `.zwo`, intervals.icu, ROUVY — die Prüfsummen ändern sich nicht, also kein Neuabgleich), Kalender-Abo, Coach-Kontext und `get_plan`, die Einheiten im Plan-Prompt („steht bereits“). **Wer eine Einheit irgendwohin schreibt, wo kein Label daneben steht, nimmt `titleWithDayPart()`, nie `title` + eigenes Präfix.**
+- **Telegram** nennt die Tageszeit als Zeilenanfang („**Morgens: Locker mit Lauf-ABC**“ statt „Heute: Morgens: …“; an einem Tag mit zwei Läufen stand sie vorher doppelt).
+- **Widget und Live Activity** zeigen den sauberen Titel; ihr Label lässt sich ohne App-Build nicht erweitern. Nur an einem Tag mit zwei Läufen (Doppel-Schwelle, beide „Sub-Schwelle“ mit demselben Label) bleibt die Tageszeit im Titel (`WidgetPayload::twoRuns()`).
+- Welche Hälfte einer Doppel-Schwelle morgens ist, sagt weiter `sort_order`, nicht `day_part` (Coach-Werkzeuge, `halfLabel()`).
+- Tests: `SessionDayPartTest`.
+
 ### „Heute“ entscheidet der Server (seit 04.12.2026, Paket 2 Etappe 1)
 
 Bis dahin schickte die Dashboard-Route drei lose Teile (`todayPlanSession`, `todayRecommendationSession`, `todayMore`), und `Dashboard.vue` entschied im Browser, was oben steht (`heroKind`), in welcher Reihenfolge, mit welchem Abzeichen und wohin „Details“ führt; die Wochenkachel rechnete dort noch einmal selbst (`weekStats`). Jetzt **`App\Services\Today\TodayView::for()`**, als Prop `today`:

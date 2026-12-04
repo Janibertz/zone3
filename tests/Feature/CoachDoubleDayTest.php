@@ -100,8 +100,8 @@ class CoachDoubleDayTest extends TestCase
 
         $this->tool($user, 'modify_training_session', ['date' => self::TUESDAY, 'part' => 'pm', 'title' => 'Abends: 8×1000 m']);
 
-        $this->assertSame('Morgens: 5×6 min', $am->fresh()->title);
-        $this->assertSame('Abends: 8×1000 m', $pm->fresh()->title);
+        $this->assertSame('Morgens: 5×6 min', $am->fresh()->titleWithDayPart());
+        $this->assertSame('Abends: 8×1000 m', $pm->fresh()->titleWithDayPart());
     }
 
     public function test_create_without_part_on_a_double_day_changes_nothing(): void
@@ -113,7 +113,7 @@ class CoachDoubleDayTest extends TestCase
 
         $this->assertNull($result['action']);
         $this->assertStringContainsString('part', $result['message']);
-        $this->assertSame(['Morgens: 5×6 min', 'Abends: 10×1000 m'], $this->runsOn($user, self::TUESDAY)->pluck('title')->all());
+        $this->assertSame(['Morgens: 5×6 min', 'Abends: 10×1000 m'], $this->runsOn($user, self::TUESDAY)->map->titleWithDayPart()->all());
     }
 
     public function test_create_with_part_replaces_only_that_half(): void
@@ -125,7 +125,7 @@ class CoachDoubleDayTest extends TestCase
 
         $runs = $this->runsOn($user, self::TUESDAY);
         $this->assertCount(2, $runs);
-        $this->assertSame('Morgens: 5×6 min', $am->fresh()->title);
+        $this->assertSame('Morgens: 5×6 min', $am->fresh()->titleWithDayPart());
         $this->assertSame('easy_run', $pm->fresh()->type);
     }
 
@@ -136,7 +136,7 @@ class CoachDoubleDayTest extends TestCase
 
         $this->tool($user, 'create_training_session', ['date' => self::TUESDAY, 'type' => 'tempo_run', 'part' => 'pm', 'title' => 'Abends: 10×1000 m', 'duration_min' => 50]);
 
-        $this->assertSame(['Schwelle 5×6 min', 'Abends: 10×1000 m'], $this->runsOn($user, self::TUESDAY)->pluck('title')->all());
+        $this->assertSame(['Schwelle 5×6 min', 'Abends: 10×1000 m'], $this->runsOn($user, self::TUESDAY)->map->titleWithDayPart()->all());
     }
 
     public function test_a_morning_half_goes_in_front(): void
@@ -146,7 +146,7 @@ class CoachDoubleDayTest extends TestCase
 
         $this->tool($user, 'create_training_session', ['date' => self::TUESDAY, 'type' => 'tempo_run', 'part' => 'am', 'title' => 'Morgens: 5×6 min', 'duration_min' => 50]);
 
-        $this->assertSame(['Morgens: 5×6 min', 'Schwelle 10×1000 m'], $this->runsOn($user, self::TUESDAY)->pluck('title')->all());
+        $this->assertSame(['Morgens: 5×6 min', 'Schwelle 10×1000 m'], $this->runsOn($user, self::TUESDAY)->map->titleWithDayPart()->all());
     }
 
     /** Ohne Abendfenster bleibt es bei „ein Lauf pro Tag". */
@@ -157,7 +157,7 @@ class CoachDoubleDayTest extends TestCase
 
         $this->tool($user, 'create_training_session', ['date' => self::TUESDAY, 'type' => 'tempo_run', 'part' => 'pm', 'title' => 'Abends: 10×1000 m']);
 
-        $this->assertSame(['Abends: 10×1000 m'], $this->runsOn($user, self::TUESDAY)->pluck('title')->all());
+        $this->assertSame(['Abends: 10×1000 m'], $this->runsOn($user, self::TUESDAY)->map->titleWithDayPart()->all());
     }
 
     public function test_no_double_in_the_polarized_model(): void
@@ -178,7 +178,7 @@ class CoachDoubleDayTest extends TestCase
 
         $this->tool($user, 'move_training_session', ['from_date' => self::TUESDAY, 'to_date' => self::WEDNESDAY]);
 
-        $this->assertSame(['Morgens: 5×6 min', 'Abends: 10×1000 m'], $this->runsOn($user, self::WEDNESDAY)->pluck('title')->all());
+        $this->assertSame(['Morgens: 5×6 min', 'Abends: 10×1000 m'], $this->runsOn($user, self::WEDNESDAY)->map->titleWithDayPart()->all());
         // Der leere Dienstag bekommt einen Ruhetag statt eines Lochs.
         $this->assertSame(['rest'], TrainingSession::where('user_id', $user->id)->whereDate('planned_date', self::TUESDAY)->pluck('type')->all());
     }
@@ -203,7 +203,7 @@ class CoachDoubleDayTest extends TestCase
 
         $this->tool($user, 'move_training_session', ['from_date' => self::TUESDAY, 'to_date' => self::WEDNESDAY]);
 
-        $this->assertSame(['Langer Lauf'], $this->runsOn($user, self::WEDNESDAY)->pluck('title')->all());
+        $this->assertSame(['Langer Lauf'], $this->runsOn($user, self::WEDNESDAY)->map->titleWithDayPart()->all());
     }
 
     public function test_deleting_one_half_keeps_the_other(): void
@@ -225,7 +225,7 @@ class CoachDoubleDayTest extends TestCase
 
         $this->tool($user, 'create_training_session', ['date' => self::TUESDAY, 'type' => 'interval', 'part' => 'pm', 'title' => '6×800 m']);
 
-        $this->assertSame(['6×800 m'], $this->runsOn($user, self::TUESDAY)->pluck('title')->all());
+        $this->assertSame(['6×800 m'], $this->runsOn($user, self::TUESDAY)->map->titleWithDayPart()->all());
     }
 
     public function test_the_briefing_names_morning_and_evening(): void
@@ -236,8 +236,11 @@ class CoachDoubleDayTest extends TestCase
 
         $text = app(TelegramBriefing::class)->today($user->fresh());
 
-        $this->assertStringContainsString('**Morgens: Morgens: 5×6 min', $text);
-        $this->assertStringContainsString('**Abends: Abends: 10×1000 m', $text);
+        // Die Tageszeit steht einmal da — bis 04.12.2026 stand sie doppelt
+        // („Morgens: Morgens: 5×6 min“), einmal vom Briefing, einmal im Titel.
+        $this->assertStringContainsString('**Morgens: 5×6 min', $text);
+        $this->assertStringContainsString('**Abends: 10×1000 m', $text);
+        $this->assertStringNotContainsString('Morgens: Morgens', $text);
         $this->assertStringNotContainsString('Heute:', $text);
     }
 }

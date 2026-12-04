@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Activity;
@@ -119,6 +120,79 @@ class TrainingSession extends Model
         'progressive_run', 'test_run', 'race_prep',
         'back_to_back_long', 'time_on_feet', 'night_run', 'yard_simulation',
     ];
+
+    /**
+     * Die Tageszeit einer Einheit (`day_part`): am = morgens, pm = abends.
+     *
+     * Stehen zwei Einheiten an einem Tag, schreibt das Modell die Tageszeit
+     * in den Titel („Morgens: Locker mit Lauf-ABC“) — so verlangt es der
+     * Plan-Prompt, und so kam sie bis 04.12.2026 in die Datenbank. In der
+     * App kürzte das jeden Titel („Morgens: Locker mit L…“). Jetzt trennt
+     * der Titel-Setter beides an der einen Stelle, durch die jeder Titel
+     * muss: der Titel bleibt sauber, die Tageszeit steht daneben und wird
+     * als Label gezeigt („Morgens · Locker“).
+     *
+     * Was kein Label hat (Uhr, Kalender-Abo, Telegram, Coach-Kontext),
+     * nimmt {@see titleWithDayPart()} und sieht aus wie vorher.
+     */
+    public const DAY_PARTS = ['am' => 'Morgens', 'pm' => 'Abends'];
+
+    /**
+     * Trennt „Morgens: Titel“ in Tageszeit und Titel. Ohne Tageszeit vorn
+     * kommt der Titel unverändert zurück.
+     *
+     * @return array{0: ?string, 1: ?string}  [day_part, title]
+     */
+    public static function splitDayPart(?string $title): array
+    {
+        if ($title !== null && preg_match('/^\s*(morgens|abends)\s*:\s*(\S.*)$/isu', $title, $m)) {
+            return [mb_strtolower($m[1]) === 'morgens' ? 'am' : 'pm', trim($m[2])];
+        }
+
+        return [null, $title];
+    }
+
+    /** Jeder Titel geht hier durch: eine Tageszeit vorn wandert nach `day_part`. */
+    protected function title(): Attribute
+    {
+        return Attribute::make(
+            set: function ($value) {
+                [$part, $title] = self::splitDayPart($value);
+
+                return $part ? ['title' => $title, 'day_part' => $part] : ['title' => $value];
+            },
+        );
+    }
+
+    /**
+     * Ein Ruhetag hat keine Tageszeit. Wird aus „Morgens: Locker“ ein
+     * Ruhetag (Coach, Vorschlag angenommen), fällt sie mit weg — vorher
+     * verschwand sie mit dem alten Titel. Sonst bleibt sie an der Einheit,
+     * auch wenn Titel oder Typ wechseln: es ist weiter der Lauf vor der
+     * Kraft am Abend.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (TrainingSession $session) {
+            if ($session->type === 'rest' && $session->day_part !== null) {
+                $session->day_part = null;
+            }
+        });
+    }
+
+    /** „Morgens“ / „Abends“, oder null. */
+    public function dayPartLabel(): ?string
+    {
+        return self::DAY_PARTS[$this->day_part] ?? null;
+    }
+
+    /** Der Titel für alles ohne eigenes Label: „Morgens: Locker mit Lauf-ABC“. */
+    public function titleWithDayPart(): string
+    {
+        $label = $this->dayPartLabel();
+
+        return $label && $this->title ? "{$label}: {$this->title}" : (string) $this->title;
+    }
 
     /** Die Sportart im Klartext. Ohne Angabe: Laufen. */
     public function sportLabel(): string
@@ -267,6 +341,7 @@ class TrainingSession extends Model
         'type',
         'sport_type',
         'title',
+        'day_part',
         'description',
         'distance_km',
         'workout_variant',

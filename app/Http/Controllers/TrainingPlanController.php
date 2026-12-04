@@ -677,6 +677,8 @@ class TrainingPlanController extends Controller
             // Lauf → als Training auf die Apple Watch, ausser Garmin ist verbunden.
             'watch_url'    => \App\Services\Watch\AppleWorkoutWriter::offered($s, $watchBlocked) ? route('training-sessions.apple-workout', $s) : null,
             'title'        => $s->title,
+            // „Morgens“ / „Abends“ als Label vor dem Typ, nicht mehr im Titel.
+            'day_part'     => $s->dayPartLabel(),
             'description'  => $s->description,
             'steps'        => $s->steps,
             'distance_km'  => $s->distance_km,

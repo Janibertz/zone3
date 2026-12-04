@@ -4,7 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
-import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
@@ -1307,7 +1307,7 @@ const lapHeightPct = computed(() => {
                                                     :class="session.status === 'skipped' ? 'text-ink-3' : typeOf(session.type).text">
                                                     <svg v-if="session.status === 'completed'" class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                                                     <svg v-if="session.pinned && session.status === 'planned'" class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-label="Von dir gesetzt"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" /></svg>
-                                                    <span class="truncate">{{ session.sport_label || typeOf(session.type).label }}</span>
+                                                    <span class="truncate">{{ withDayPart(session.sport_label || typeOf(session.type).label, session) }}</span>
                                                 </p>
                                                 <h3 class="truncate"
                                                     :class="session.type === 'rest' ? 'text-[15px] leading-5 text-ink-3'
@@ -1675,7 +1675,7 @@ const lapHeightPct = computed(() => {
                     <p class="mt-1 flex items-center gap-1.5 text-[15px] font-semibold" :class="typeOf(detailSession.type).text">
                         <span class="h-2 w-2 rounded-full" :class="typeOf(detailSession.type).dot" />
                         <!-- Bei Fremdsport die Sportart statt "Alternativtraining". -->
-                        {{ detailSession.sport_label || typeOf(detailSession.type).label }}<template v-if="zoneSpan(detailSession, aiSteps)"> · Zone {{ zoneSpan(detailSession, aiSteps) }}</template>
+                        {{ withDayPart(detailSession.sport_label || typeOf(detailSession.type).label, detailSession) }}<template v-if="zoneSpan(detailSession, aiSteps)"> · Zone {{ zoneSpan(detailSession, aiSteps) }}</template>
                     </p>
                     <h2 class="mt-1 text-[28px] font-extrabold leading-[34px] tracking-[-0.03em] text-ink">{{ detailSession.title }}</h2>
                 </div>

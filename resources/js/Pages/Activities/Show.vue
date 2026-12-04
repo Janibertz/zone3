@@ -54,6 +54,7 @@ const linkTarget = ref(null);
 const linking    = ref(false);
 const linkLine = (s) => {
     const parts = [new Date(`${s.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })];
+    if (s.day_part) parts.push(s.day_part);
     if (s.distance_km) parts.push(`${fmtNum(s.distance_km, s.distance_km % 1 ? 1 : 0)} km`);
     if (s.duration_min) parts.push(`${s.duration_min} min`);
     return parts.join(' · ');

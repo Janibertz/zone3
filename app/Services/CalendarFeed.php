@@ -86,7 +86,7 @@ class CalendarFeed
 
     private function sessionEvent(TrainingSession $session): array
     {
-        $title = $session->title ?: (TrainingSession::TYPE_LABELS[$session->type] ?? $session->type);
+        $title = $session->titleWithDayPart() ?: (TrainingSession::TYPE_LABELS[$session->type] ?? $session->type);
         if ($session->status === 'completed') {
             $title = '✓ ' . $title;
         }

@@ -14,7 +14,7 @@
  * lange Lauf).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { isMissed, isRunSession, plannedRunKm, sessionType } from '@/Composables/useSessionTypes';
+import { isMissed, isRunSession, plannedRunKm, sessionType, withDayPart } from '@/Composables/useSessionTypes';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import { fmtNum } from '@/Composables/useFormat';
 import { useFinePointer } from '@/Composables/useFinePointer';
@@ -78,7 +78,7 @@ function typeLabel(s) {
 
 function describe(s) {
     const day = new Date(s.planned_date + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\.,?/, '');
-    const parts = [day, typeLabel(s)];
+    const parts = [day, withDayPart(typeLabel(s), s)];
     if (s.duration_min) parts.push(`${s.duration_min} min`);
     if (s.distance_km && isRun(s)) parts.push(`${fmtNum(s.distance_km)} km`);
     return parts.join(' · ');

@@ -70,6 +70,14 @@ class CoachChange extends Model
             foreach ($this->before ?? [] as $row) {
                 $session = TrainingSession::find($row['id']) ?? new TrainingSession();
                 $attributes = array_diff_key($row, array_flip(['created_at', 'updated_at']));
+                // Eine Zeile von vor dem 04.12.2026 trägt die Tageszeit noch
+                // im Titel („Morgens: …“). Roh zurückgeschrieben stünde sie
+                // dort wieder, am Setter vorbei.
+                [$part, $title] = TrainingSession::splitDayPart($attributes['title'] ?? null);
+                if ($part) {
+                    $attributes['title']    = $title;
+                    $attributes['day_part'] = $part;
+                }
                 // Die Zeile kommt roh aus der Datenbank: JSON als Text, so
                 // wie es gespeichert war.
                 $session->setRawAttributes(array_merge($session->getAttributes(), $attributes));

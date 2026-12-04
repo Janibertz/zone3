@@ -99,7 +99,9 @@ class TelegramBriefing
         $runs  = $sessions->filter(fn ($s) => $s->isRun())->values();
         $label = function (TrainingSession $s) use ($runs): string {
             if ($runs->count() < 2 || ! $runs->contains('id', $s->id)) {
-                return 'Heute';
+                // Lauf morgens, Kraft abends: die Tageszeit steht an der
+                // Einheit, nicht mehr im Titel.
+                return $s->dayPartLabel() ?? 'Heute';
             }
 
             return $runs->first()->id === $s->id ? 'Morgens' : 'Abends';

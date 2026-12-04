@@ -340,8 +340,8 @@ class TrainingSessionController extends Controller
 
         abort_unless($session->hasBikeSteps(), 404);
 
-        $xml  = $writer->write($session->title, (string) $session->description, $session->steps);
-        $name = \Illuminate\Support\Str::slug('zone3-' . $session->planned_date->format('Y-m-d') . '-' . str_replace('×', 'x', $session->title)) . '.zwo';
+        $xml  = $writer->write($session->titleWithDayPart(), (string) $session->description, $session->steps);
+        $name = \Illuminate\Support\Str::slug('zone3-' . $session->planned_date->format('Y-m-d') . '-' . str_replace('×', 'x', $session->titleWithDayPart())) . '.zwo';
 
         return response($xml, 200, [
             'Content-Type'        => 'application/xml; charset=UTF-8',
@@ -361,8 +361,8 @@ class TrainingSessionController extends Controller
 
         abort_unless($writer::supports($session), 404);
 
-        $bytes = $writer->write((string) $session->title, $writer->stepsFor($session));
-        $name  = \Illuminate\Support\Str::slug('zone3-' . $session->planned_date->format('Y-m-d') . '-' . str_replace('×', 'x', $session->title)) . '.workout';
+        $bytes = $writer->write($session->titleWithDayPart(), $writer->stepsFor($session));
+        $name  = \Illuminate\Support\Str::slug('zone3-' . $session->planned_date->format('Y-m-d') . '-' . str_replace('×', 'x', $session->titleWithDayPart())) . '.workout';
 
         return response($bytes, 200, [
             'Content-Type'        => 'application/octet-stream',
@@ -575,6 +575,7 @@ class TrainingSessionController extends Controller
             // Krafteinheit stand in den Details als "Lauf".
             'sport_label'  => $s->sport_type && ! $s->isRun() ? $s->sportLabel() : null,
             'title'        => $s->title,
+            'day_part'     => $s->dayPartLabel(),
             'description'  => $s->description,
             'distance_km'  => $s->distance_km,
             'duration_min' => $s->duration_min,

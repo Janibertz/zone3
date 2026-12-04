@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { paceValue, sessionType, stepRows, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { paceValue, sessionType, stepRows, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 
 /**
  * Eine Trainingseinheit als Karte — geplant, empfohlen oder eingebucht.
@@ -78,7 +78,7 @@ const barClass = (row) => ({
         <div class="flex items-center justify-between gap-3">
             <span class="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold" :class="meta.text">
                 <svg class="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true" v-html="meta.icon" />
-                <span class="truncate">{{ meta.label }}</span>
+                <span class="truncate">{{ withDayPart(meta.label, session) }}</span>
             </span>
             <span v-if="badge" class="shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-semibold" :class="badgeClass">{{ badge }}</span>
         </div>

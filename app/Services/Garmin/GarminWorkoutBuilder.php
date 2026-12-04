@@ -52,7 +52,7 @@ class GarminWorkoutBuilder
         }
 
         return $this->build(
-            $session->title ?: 'Training',
+            $session->titleWithDayPart() ?: 'Training',
             $session->description,
             $this->steps->stepsFor($session),
         );

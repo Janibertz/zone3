@@ -528,7 +528,7 @@ class CoachTools
             'status'      => $s->status,
             'sport'       => $this->planChange->sportOf($s),
             'type'        => $s->type,
-            'title'       => $s->title,
+            'title'       => $s->titleWithDayPart(),
             'description' => $s->description,
             'duration_min'=> $s->duration_min,
             'distance_km' => $this->planChange->sportOf($s) === 'run' ? $s->distance_km : null,

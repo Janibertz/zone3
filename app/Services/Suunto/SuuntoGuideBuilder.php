@@ -58,7 +58,7 @@ class SuuntoGuideBuilder
         }
 
         $date  = $session->planned_date->format('Y-m-d');
-        $title = self::text((string) ($session->title ?: 'Training'), 60) ?: 'Training';
+        $title = self::text($session->titleWithDayPart() ?: 'Training', 60) ?: 'Training';
         $about = self::text((string) $session->description, 256);
 
         return [

@@ -117,6 +117,7 @@ class DiagnoseController extends Controller
                 'type'        => $s->type,
                 'sport_type'  => $s->sport_type,
                 'title'       => $s->title,
+                'day_part'    => $s->day_part,
                 'status'      => $s->status,
                 'pinned'      => (bool) $s->pinned_at,
                 'variant'     => $s->workout_variant,

@@ -155,11 +155,11 @@ class IntervalsWorkoutSync
             'start_date_local' => $date . 'T00:00:00',
             'type'             => 'VirtualRide',
             'indoor'           => true,
-            'name'             => $session->title,
+            'name'             => $session->titleWithDayPart(),
             'description'      => trim((string) $session->description),
             'moving_time'      => $seconds ?: (int) round(((float) $session->duration_min) * 60),
-            'filename'         => Str::slug('zone3-' . $date . '-' . str_replace('×', 'x', $session->title)) . '.zwo',
-            'file_contents'    => $this->zwo->write($session->title, (string) $session->description, $session->steps),
+            'filename'         => Str::slug('zone3-' . $date . '-' . str_replace('×', 'x', $session->titleWithDayPart())) . '.zwo',
+            'file_contents'    => $this->zwo->write($session->titleWithDayPart(), (string) $session->description, $session->steps),
         ];
 
         return [

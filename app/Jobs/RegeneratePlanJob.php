@@ -199,7 +199,7 @@ class RegeneratePlanJob implements ShouldQueue
                 $keptSessions[] = [
                     'date'         => $date,
                     'type'         => $kept->type,
-                    'title'        => $kept->title,
+                    'title'        => $kept->titleWithDayPart(),
                     'distance_km'  => $kept->distance_km,
                     'duration_min' => $kept->duration_min,
                 ];
