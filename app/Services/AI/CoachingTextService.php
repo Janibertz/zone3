@@ -278,6 +278,7 @@ PROMPT;
         $statusWord = fn ($s) => match (true) {
             $s->status === 'completed' => 'erledigt',
             $s->status === 'skipped'   => 'ausgelassen' . ($s->skip_reason ? " ({$s->skip_reason})" : ''),
+            $s->status === \App\Models\TrainingSession::STATUS_MISSED => 'verpasst',
             default                    => 'nicht gemacht',
         };
         $planLines = $sessions->map(function ($s) use ($statusWord) {

@@ -206,7 +206,7 @@ const ratings = [
                     </div>
                     <div>
                         <p class="font-rounded text-[28px] font-bold tabular-nums" :class="prefill.adherence.skip_pct >= 25 ? 'text-warn' : 'text-ink'">{{ prefill.adherence.skipped }}</p>
-                        <p class="text-[13px] text-ink-3">ausgelassen</p>
+                        <p class="text-[13px] text-ink-3">ausgefallen</p>
                     </div>
                     <div>
                         <p class="font-rounded text-[28px] font-bold tabular-nums text-ink">{{ prefill.adherence.skip_pct ?? 0 }}<span class="ml-0.5 text-[15px] text-ink-3">%</span></p>

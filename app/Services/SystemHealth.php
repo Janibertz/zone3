@@ -412,6 +412,7 @@ class SystemHealth
                 'planned'   => $sessions->where('status', 'planned')->count(),
                 'completed' => $sessions->where('status', 'completed')->count(),
                 'skipped'   => $sessions->where('status', 'skipped')->count(),
+                'missed'    => $sessions->where('status', TrainingSession::STATUS_MISSED)->count(),
             ],
             'gaps'      => $holes,
             'orphans'   => $orphans->all(),

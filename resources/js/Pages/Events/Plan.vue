@@ -4,7 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
-import { isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
@@ -70,7 +70,7 @@ const overviewSessions = computed(() => [...currentSessions.value, ...(props.pla
 /** Eine Einheit ohne Plan öffnet ihr eigenes Sheet wie auf Heute. */
 const planlessDetailId = ref(null);
 function reloadAfterSheet() {
-    router.reload({ only: ['sessions', 'planlessSessions'], preserveScroll: true,
+    router.reload({ only: ['sessions', 'planlessSessions', 'week'], preserveScroll: true,
         onSuccess: (page) => { currentSessions.value = page.props.sessions ?? []; } });
 }
 const generating      = ref(props.event.plan_generating ?? false);
@@ -722,7 +722,8 @@ const detailPace = computed(() => {
 async function openDetail(session) {
     // Der Laufclub vor dem Planstart hat keine Details: den Ablauf gibt der Termin vor.
     if (session.type === 'rest' || session.status === 'appointment') return;
-    if (session.planless && session.status !== 'completed') {
+    // Auch eine verpasste Planeinheit: das Sheet kennt „Nachholen“.
+    if ((session.planless && session.status !== 'completed') || isMissed(session)) {
         planlessDetailId.value = session.id;
         return;
     }

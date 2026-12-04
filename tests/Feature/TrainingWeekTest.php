@@ -153,6 +153,36 @@ class TrainingWeekTest extends TestCase
         $this->assertNotContains('2026-12-01', array_column($v['widgetDays'], 'date'));
     }
 
+    public function test_a_missed_run_stays_in_the_weekly_target(): void
+    {
+        // Jan, 04.12.2026: „Ausgelassen ist deine Entscheidung, verpasst
+        // nicht, und das Wochenziel soll nicht schrumpfen, weil ein Tag
+        // verstrichen ist.“
+        [$user, $plan] = $this->athlete('2026-11-30');
+        $this->unit($user, $plan, '2026-11-30', 'easy_run', 8.0, 'missed');
+        $this->unit($user, $plan, '2026-12-01', 'strength', null, 'missed');
+        $act = $this->ran($user, '2026-12-02 07:00', 6.2);
+        $this->unit($user, $plan, '2026-12-02', 'easy_run', 6.2, 'completed', [
+            'activity_id' => $act->id, 'planned_snapshot' => ['type' => 'easy_run', 'distance_km' => 6.0],
+        ]);
+        $this->unit($user, $plan, '2026-12-05', 'long_run', 14.0);
+
+        $w = $this->week($user);
+        $this->assertSame(28.0, $w['planned_km'], 'die verpassten 8 km bleiben im Ziel');
+        $this->assertSame(6.2, $w['run_km']);
+        $this->assertSame(1, $w['missed_runs']);
+        $this->assertSame(1, $w['open_runs'], 'offen ist nur, was noch kommt');
+        $this->assertSame('open', $w['days'][0]['state']);
+        $this->assertSame('missed', $w['days'][0]['main']['status']);
+        $this->assertSame('open', $w['days'][1]['state']);
+
+        $v = $this->assertViewsAgree($user, $w);
+        // Kein „dann steht die Woche“: mit einer verpassten Einheit steht sie nicht.
+        $this->assertSame('Diese Woche 6,2 von 28 km. Noch eine Einheit.', $v['coach']);
+        // Das Widget zeigt ab heute; die Wochenzahl trägt die verpassten km.
+        $this->assertNotContains('2026-11-30', array_column($v['widgetDays'], 'date'));
+    }
+
     public function test_planned_is_the_target_not_what_was_run(): void
     {
         [$user, $plan] = $this->athlete('2026-11-30');

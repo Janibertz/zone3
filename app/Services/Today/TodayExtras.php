@@ -289,6 +289,16 @@ class TodayExtras
         $open    = (int) $week['open_runs'];
         $fmt     = fn (float $v) => str_replace('.', ',', (string) round($v, 1));
 
+        $missed  = (int) ($week['missed_runs'] ?? 0);
+
+        // Mit einer verpassten Einheit „steht“ die Woche nicht — dann nur
+        // der Stand, ohne Lob und ohne Versprechen.
+        if ($missed > 0) {
+            $rest = $open === 0 ? '' : ' Noch ' . ($open === 1 ? 'eine Einheit' : "{$open} Einheiten") . '.';
+
+            return "Diese Woche {$fmt($done)} von {$fmt($planned)} km.{$rest}";
+        }
+
         if ($open === 0) {
             if ($done <= 0) {
                 return null;

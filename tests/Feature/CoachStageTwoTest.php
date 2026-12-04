@@ -516,4 +516,32 @@ class CoachStageTwoTest extends TestCase
         $this->assertTrue($profile->isPausedOn('2026-11-23'));
         $this->assertFalse($profile->isPausedOn('2026-11-24'));
     }
+
+    /** „Verpasst“ (04.12.2026): der Coach kennt die ID und holt per move nach. */
+    public function test_a_missed_session_is_in_the_context_and_is_caught_up_by_moving(): void
+    {
+        [$user, , , , , $plan] = $this->sunday();
+        $missed = TrainingSession::create(['user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $plan->event_id, 'description' => '',
+            'planned_date' => '2026-11-20', 'type' => 'easy_run', 'title' => 'Lockerer Dauerlauf', 'intensity' => 'low', 'status' => 'missed', 'sort_order' => 1, 'duration_min' => 40, 'distance_km' => 7]);
+        // Älter als sieben Tage: steht nicht im Kontext.
+        $old = TrainingSession::create(['user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $plan->event_id, 'description' => '',
+            'planned_date' => '2026-11-10', 'type' => 'tempo_run', 'title' => 'Alte Schwelle', 'intensity' => 'high', 'status' => 'missed', 'sort_order' => 1]);
+        $this->script = [
+            [['plan_change', ['mode' => 'apply', 'steps' => [['op' => 'move', 'session_id' => $missed->id, 'to_date' => '2026-11-25']]]]],
+            'Steht am Mittwoch.',
+        ];
+
+        $reply = $this->ask($user, 'Den Lauf vom Freitag hole ich am Mittwoch nach.');
+
+        $system = $this->requests[0]['messages'][0]['content'];
+        $this->assertStringContainsString('VERPASST', $system);
+        $this->assertStringContainsString("Freitag, 20.11. [ID:{$missed->id}] Lockerer Dauerlauf", $system);
+        $this->assertStringNotContainsString('Alte Schwelle', $system);
+
+        $missed->refresh();
+        $this->assertSame('planned', $missed->status);
+        $this->assertSame('2026-11-25', $missed->planned_date->toDateString());
+        $this->assertStringContainsString('Verschoben', $reply->actions[0]['label']);
+        $this->assertSame('missed', $old->fresh()->status);
+    }
 }

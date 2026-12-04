@@ -140,8 +140,9 @@ class RegeneratePlanJob implements ShouldQueue
 
         // Muss vor dem Löschen der alten Pläne feststehen.
         $oldPlanIds        = TrainingPlan::where('event_id', $event->id)->where('user_id', $user->id)->pluck('id');
+        // Auch „verpasst“: sonst hinge die Einheit an einem gelöschten Plan.
         $preservedSessions = TrainingSession::whereIn('training_plan_id', $oldPlanIds)
-            ->whereIn('status', ['skipped', 'completed'])
+            ->whereIn('status', TrainingSession::SETTLED)
             ->get();
 
         // Der Stand vor der Neuberechnung — Grundlage für den Änderungsverlauf.

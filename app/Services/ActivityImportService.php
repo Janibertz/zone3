@@ -287,7 +287,8 @@ class ActivityImportService
     {
         return TrainingSession::currentFor($userId)
             ->whereDate('planned_date', $date)
-            ->where('status', 'planned')
+            // Auch „verpasst“: die Uhr synchronisiert oft erst am nächsten Morgen.
+            ->whereIn('status', TrainingSession::OPEN)
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
@@ -503,7 +504,7 @@ class ActivityImportService
             if ($own->every(fn ($s) => (bool) $s->was_unplanned)) {
                 $target = $this->sessionFor($activity);
 
-                if ($target && $target->status === 'planned' && $target->type !== 'rest') {
+                if ($target && $target->isOpen() && $target->type !== 'rest') {
                     $this->reassign($activity, $target);
 
                     continue;

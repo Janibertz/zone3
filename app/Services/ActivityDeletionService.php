@@ -93,14 +93,15 @@ class ActivityDeletionService
      * Der Schnappschuss trägt, was der Coach vorgesehen hatte. Fehlt er —
      * bei Einheiten aus der Zeit vor seiner Einführung —, bleiben die
      * gelaufenen Zahlen stehen; sie zu erfinden wäre schlimmer als sie
-     * ungenau zu lassen. Der Status geht in jedem Fall auf „geplant".
+     * ungenau zu lassen. Der Status geht in jedem Fall auf „geplant" — an
+     * einem verstrichenen Tag auf „verpasst", denn gelaufen wurde sie nicht.
      */
     private function restore(TrainingSession $session): void
     {
         $snapshot = $session->planned_snapshot;
 
         $session->update([
-            'status'           => 'planned',
+            'status'           => TrainingSession::openStatusOn($session->planned_date, $snapshot['type'] ?? $session->type),
             'activity_id'      => null,
             'planned_snapshot' => null,
             'was_unplanned'    => false,

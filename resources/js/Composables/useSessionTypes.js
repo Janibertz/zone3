@@ -274,6 +274,13 @@ const NON_RUN_TYPES = ['strength', 'core', 'mobility', 'rest'];
 /** Ob Lauf, sagt der Server (`TrainingWeek`): ein Trail- oder Laufbandlauf ist einer. */
 export const isRunSession = (s) => s.run ?? (!s.sport_label && !NON_RUN_TYPES.includes(s.type));
 
+/**
+ * „Verpasst“ (TrainingSession::STATUS_MISSED): der Tag ist ohne Training
+ * verstrichen. Zählt weiter als geplant, lässt sich nachholen (auf heute oder
+ * später legen) und wird blass gezeigt wie „Ausgelassen“.
+ */
+export const isMissed = (s) => s?.status === 'missed';
+
 /** Geplante km einer Einheit: der Sollwert vom Server, nicht die gelaufene Strecke. */
 export const plannedKmOf = (s) => s.planned_km ?? s.distance_km ?? 0;
 
@@ -281,7 +288,8 @@ export const plannedKmOf = (s) => s.planned_km ?? s.distance_km ?? 0;
  * Geplante Laufkilometer einer Liste von Einheiten — die eine Summe für
  * Wochenkopf, „Diese Woche“ und Wochenbalken der Planseite. Ausgelassene
  * gehören nicht zur Woche, ein ungeplanter Zusatzlauf ist nicht geplant
- * (dessen `planned_km` ist 0).
+ * (dessen `planned_km` ist 0). Eine verpasste Einheit bleibt geplant: das
+ * Wochenziel schrumpft nicht, weil ein Tag verstrichen ist (Jan, 04.12.2026).
  */
 export function plannedRunKm(sessions) {
     return sessions

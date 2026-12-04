@@ -64,6 +64,7 @@ return [
         'ai:prune-logs'            => 1560,
         'coach:prune-memories'     => 1560,
         'paces:refresh'            => 1560,
+        'sessions:mark-missed'     => 1560,
         'garmin:sync-workouts'     => 150,
     ],
 

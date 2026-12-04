@@ -37,6 +37,10 @@ class TrainingSessionController extends Controller
             'fixed'        => $session->isFixedAppointment(),
             'can_change'   => \App\Services\SessionScheduleService::canChange($session)
                 && $session->planned_date->toDateString() >= today()->toDateString(),
+            // Eine verpasste Einheit lässt sich nachholen: auf heute oder später legen.
+            'can_move'     => \App\Services\SessionScheduleService::canMove($session)
+                && ($session->status === TrainingSession::STATUS_MISSED
+                    || $session->planned_date->toDateString() >= today()->toDateString()),
             // „Eingeplant · vor dem Planstart am 30.11.“
             'plan_starts_on' => $session->training_plan_id ? null : $this->laterPlanStart($user),
         ]]);
@@ -55,7 +59,8 @@ class TrainingSessionController extends Controller
     public function complete(TrainingSession $session)
     {
         abort_if($session->user_id !== Auth::id(), 403);
-        abort_if($session->status !== 'planned', 422);
+        // Auch eine verpasste: wer ohne Uhr gelaufen ist, hakt sie nachträglich ab.
+        abort_if(! $session->isOpen(), 422);
 
         $session->update(['status' => 'completed']);
         $this->afterCompletion($session);
@@ -195,16 +200,26 @@ class TrainingSessionController extends Controller
     public function skip(Request $request, TrainingSession $session)
     {
         abort_if($session->user_id !== Auth::id(), 403);
-        abort_if($session->status !== 'planned', 422);
+        // Auch eine verpasste: mit „Kein Training“ und einem Grund wird aus
+        // „verpasst“ die Entscheidung des Athleten („ausgelassen“).
+        abort_if(! $session->isOpen(), 422);
 
         $request->validate([
             'reason' => 'nullable|string|max:200',
         ]);
 
+        $wasMissed = $session->status === TrainingSession::STATUS_MISSED;
+
         $session->update([
             'status'      => 'skipped',
             'skip_reason' => $request->reason,
         ]);
+
+        // Ein verstrichener Tag, nachträglich als Entscheidung eingetragen:
+        // am Plan ab heute ändert das nichts, also auch keine Neuberechnung.
+        if ($wasMissed) {
+            return response()->json(['session' => $this->formatSession($session)]);
+        }
 
         // „Kein Training heute“ an einer Einheit ohne Plan: Heute bleibt leer.
         if (! $session->training_plan_id) {
@@ -653,8 +668,10 @@ class TrainingSessionController extends Controller
             'planned_date' => $s->planned_date->format('Y-m-d'),
             'type'         => $s->type,
             // Die Sportart, damit die Oberflaeche "Schwimmen" zeigen kann
-            // und nicht nur "Alternativtraining".
-            'sport_label'  => $s->isRun() ? null : $s->sportLabel(),
+            // und nicht nur "Alternativtraining". Nur wo eine Sportart
+            // gesetzt ist: ohne sagt sportLabel() "Lauf", und eine
+            // Krafteinheit stand in den Details als "Lauf".
+            'sport_label'  => $s->sport_type && ! $s->isRun() ? $s->sportLabel() : null,
             'title'        => $s->title,
             'description'  => $s->description,
             'distance_km'  => $s->distance_km,

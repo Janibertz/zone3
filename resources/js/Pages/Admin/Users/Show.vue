@@ -696,8 +696,8 @@ const zoneColors = [
                             <p class="text-sm font-medium text-success-ink tabular-nums">{{ diag.counts.completed }}</p>
                         </div>
                         <div>
-                            <p class="text-xs text-ink-3">Ausgelassen</p>
-                            <p class="text-sm font-medium text-ink-3 tabular-nums">{{ diag.counts.skipped }}</p>
+                            <p class="text-xs text-ink-3">Ausgelassen · verpasst</p>
+                            <p class="text-sm font-medium text-ink-3 tabular-nums">{{ diag.counts.skipped }} · {{ diag.counts.missed ?? 0 }}</p>
                         </div>
                     </div>
                 </div>

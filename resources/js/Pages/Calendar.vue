@@ -4,7 +4,7 @@ import SessionCard from '@/Components/UI/SessionCard.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import axios from 'axios';
-import { sessionType } from '@/Composables/useSessionTypes';
+import { isMissed, sessionType } from '@/Composables/useSessionTypes';
 import { activityType } from '@/Composables/useActivityTypes';
 import { clock, speedOf, distanceOf } from '@/Composables/useFormat';
 import SwipeRow from '@/Components/SwipeRow.vue';
@@ -171,6 +171,9 @@ const phaseLine = computed(() => {
 const dropDate = (c) => (c.inMonth && c.key >= todayKey ? c.key : null);
 
 const canChange = (s) => s.status === 'planned' && !['rest', 'race_prep'].includes(s.type) && s.planned_date >= todayKey;
+// Ziehen geht auch mit einer verpassten Einheit: nachholen heißt, sie auf
+// heute oder später zu legen (SessionScheduleService::canMove()). Löschen nicht.
+const canMove = (s) => canChange(s) || (isMissed(s) && !['rest', 'race_prep'].includes(s.type));
 const actionError = ref('');
 
 function reloadSessions() {
@@ -207,7 +210,8 @@ function confirmDelete(session) {
 // Eine Einheit ohne Plan hat keine Planseite: sie öffnet das Details-Sheet
 // (Mockup „Zone3 Details auf Heute“, Jan 28.11.2026). Vorher tat der Tipp nichts.
 const detailSessionId = ref(null);
-const opensSheet = (s) => s.planless && s.type !== 'rest' && ['planned', 'skipped'].includes(s.status);
+// Eine verpasste Einheit öffnet es immer: dort steht „Nachholen“.
+const opensSheet = (s) => s.type !== 'rest' && (isMissed(s) || (s.planless && ['planned', 'skipped'].includes(s.status)));
 
 function openSession(s) {
     const done = completedActivityHref(s, '/calendar');
@@ -291,10 +295,10 @@ const LEGEND = [
                                 class="hidden w-full px-1 text-[12px] font-medium leading-tight [overflow-wrap:anywhere] sm:line-clamp-2"
                                 :class="[
                                     c.event ? sessionType('race_prep').text : sessionType(c.main.type).text,
-                                    c.main && canChange(c.main) ? 'cursor-grab' : '',
+                                    c.main && canMove(c.main) ? 'cursor-grab' : '',
                                     c.main && drag.active && drag.item?.id === c.main.id ? 'opacity-40' : '',
                                 ]"
-                                @mousedown="!c.event && c.main && canChange(c.main) && startDrag($event, c.main, c.main.planned_date, c.main.title)">
+                                @mousedown="!c.event && c.main && canMove(c.main) && startDrag($event, c.main, c.main.planned_date, c.main.title)">
                                 {{ c.event ? c.event.name : c.main.title }}
                             </span>
                         </button>
@@ -351,14 +355,14 @@ const LEGEND = [
                                 </button>
                             </template>
                             <div class="relative select-none"
-                                :class="[drag.active && drag.item?.id === s.id ? 'opacity-40' : '', s.status === 'skipped' ? 'opacity-50' : '', s.event_id || opensSheet(s) ? 'cursor-pointer' : '']"
-                                :style="canChange(s) ? '-webkit-touch-callout: none' : null"
-                                @touchstart="canChange(s) && startDrag($event, s, s.planned_date, s.title)"
-                                @mousedown="canChange(s) && startDrag($event, s, s.planned_date, s.title)"
-                                @contextmenu="canChange(s) && $event.preventDefault()"
+                                :class="[drag.active && drag.item?.id === s.id ? 'opacity-40' : '', s.status === 'skipped' || isMissed(s) ? 'opacity-50' : '', s.event_id || opensSheet(s) ? 'cursor-pointer' : '']"
+                                :style="canMove(s) ? '-webkit-touch-callout: none' : null"
+                                @touchstart="canMove(s) && startDrag($event, s, s.planned_date, s.title)"
+                                @mousedown="canMove(s) && startDrag($event, s, s.planned_date, s.title)"
+                                @contextmenu="canMove(s) && $event.preventDefault()"
                                 @click="openSession(s)">
                                 <SessionCard :session="s"
-                                    :badge="s.status === 'completed' ? 'Erledigt' : s.status === 'skipped' ? 'Ausgelassen' : s.status === 'appointment' ? 'Fester Termin' : null"
+                                    :badge="s.status === 'completed' ? 'Erledigt' : s.status === 'skipped' ? 'Ausgelassen' : isMissed(s) ? 'Verpasst' : s.status === 'appointment' ? 'Fester Termin' : null"
                                     :badge-tone="s.status === 'completed' ? 'success' : 'neutral'" />
                                 <button v-if="finePointer && canChange(s)" type="button"
                                     :aria-label="`${s.title} löschen`" title="Löschen"

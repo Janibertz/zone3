@@ -23,7 +23,7 @@ import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import StrengthSession from '@/Components/Strength/StrengthSession.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
-import { paceValue, sessionType, stepAmount, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isMissed, paceValue, sessionType, stepAmount, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
 
 const props = defineProps({
@@ -63,7 +63,7 @@ watch(() => props.sessionId, async (id) => {
 
         // Ohne gespeicherten Ablauf baut der Katalog ihn beim Öffnen (kein Modell).
         const s = data.session;
-        if (!steps.value && s.status === 'planned' && !['rest', 'race_prep', ...STRENGTH].includes(s.type)) {
+        if (!steps.value && ['planned', 'missed'].includes(s.status) && !['rest', 'race_prep', ...STRENGTH].includes(s.type)) {
             try {
                 const res = await axios.get(route('training-sessions.steps', id));
                 if (props.sessionId !== id) return;
@@ -86,6 +86,8 @@ watch(() => props.sessionId, async (id) => {
 const meta = computed(() => sessionType(session.value?.type));
 const isStrength = computed(() => STRENGTH.includes(session.value?.type));
 const isOpen = computed(() => session.value?.status === 'planned');
+// Der Tag ist ohne Training verstrichen: keine Uhr mehr, dafür „Nachholen“.
+const missed = computed(() => isMissed(session.value));
 
 const dateLine = computed(() => {
     if (!session.value) return '';
@@ -102,6 +104,7 @@ const statusLine = computed(() => {
     const s = session.value;
     if (!s) return null;
     if (s.status === 'skipped') return { text: s.skip_reason ? `Ausgelassen · ${s.skip_reason}` : 'Ausgelassen', tone: 'bg-surface-2 text-ink-3' };
+    if (missed.value) return { text: 'Verpasst', tone: 'bg-surface-2 text-ink-3' };
     if (!isOpen.value) return null;
     const start = s.plan_starts_on
         ? new Date(s.plan_starts_on + 'T00:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })
@@ -205,7 +208,8 @@ const moveOpen = ref(false);
 const moveDate = ref('');
 function openMove() {
     actionError.value = '';
-    moveDate.value = session.value.planned_date;
+    // Nachholen: der alte Tag ist vorbei, vorgeschlagen wird heute.
+    moveDate.value = missed.value ? todayIso() : session.value.planned_date;
     moveOpen.value = true;
 }
 async function confirmMove() {
@@ -280,7 +284,7 @@ async function complete() {
 const strengthRef = ref(null);
 const strengthSets = computed(() => (session.value?.exercises ?? []).reduce((n, e) => n + (Number(e.sets) || 0), 0));
 function onStrengthUpdated(updated) {
-    const wasOpen = session.value?.status === 'planned';
+    const wasOpen = ['planned', 'missed'].includes(session.value?.status);
     session.value = updated;
     if (wasOpen && updated.status === 'completed') emit('changed');
 }
@@ -416,6 +420,26 @@ function onStrengthUpdated(updated) {
 
             </div>
 
+            <!-- Verpasst: zählt weiter zum Wochenziel, lässt sich nachholen (Jan, 04.12.2026). -->
+            <div v-if="missed" class="space-y-3">
+                <p class="text-[15px] leading-[22px] text-ink-3">
+                    Der Tag ist ohne dieses Training vergangen. Die Einheit zählt weiter zu deinem Wochenziel<template v-if="session.can_move">, und du kannst sie nachholen</template>.
+                </p>
+                <AppButton v-if="isStrength" block variant="secondary" :loading="completing" @click="complete">Als erledigt markieren</AppButton>
+                <div class="divide-y divide-line overflow-hidden rounded-card bg-surface-2">
+                    <button v-if="session.can_move" type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                        @click="openMove">
+                        Nachholen
+                        <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                    </button>
+                    <button type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                        @click="openSkip">
+                        Bewusst ausgelassen
+                        <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                    </button>
+                </div>
+            </div>
+
             <p v-if="actionError" class="text-[15px] text-danger">{{ actionError }}</p>
 
             <div v-if="isOpen && session.can_change" class="divide-y divide-line overflow-hidden rounded-card bg-surface-2">
@@ -438,16 +462,16 @@ function onStrengthUpdated(updated) {
 
     </AppSheet>
 
-    <AppSheet dialog :show="moveOpen" title="Anderer Tag" :subtitle="session?.title" @close="moveOpen = false">
+    <AppSheet dialog :show="moveOpen" :title="missed ? 'Nachholen' : 'Anderer Tag'" :subtitle="session?.title" @close="moveOpen = false">
         <label for="session-move-date" class="z-label">Neuer Tag</label>
         <input id="session-move-date" v-model="moveDate" type="date" :min="todayIso()" class="z-input" />
         <p v-if="actionError" class="mt-2 text-[13px] text-danger">{{ actionError }}</p>
         <template #footer>
-            <AppButton block :loading="busy" :disabled="!moveDate" @click="confirmMove">Verschieben</AppButton>
+            <AppButton block :loading="busy" :disabled="!moveDate" @click="confirmMove">{{ missed ? 'Auf diesen Tag legen' : 'Verschieben' }}</AppButton>
         </template>
     </AppSheet>
 
-    <AppSheet dialog :show="skipOpen" title="Kein Training" :subtitle="session?.title" @close="skipOpen = false">
+    <AppSheet dialog :show="skipOpen" :title="missed ? 'Bewusst ausgelassen' : 'Kein Training'" :subtitle="session?.title" @close="skipOpen = false">
         <p class="z-label">Grund (optional)</p>
         <div class="flex flex-wrap gap-2">
             <button v-for="r in SKIP_REASONS" :key="r" type="button" @click="skipReason = skipReason === r ? '' : r"
@@ -457,7 +481,7 @@ function onStrengthUpdated(updated) {
             </button>
         </div>
         <template #footer>
-            <AppButton block :loading="busy" @click="confirmSkip">Einheit auslassen</AppButton>
+            <AppButton block :loading="busy" @click="confirmSkip">{{ missed ? 'Als ausgelassen eintragen' : 'Einheit auslassen' }}</AppButton>
         </template>
     </AppSheet>
 

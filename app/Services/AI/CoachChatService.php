@@ -341,6 +341,9 @@ class CoachChatService
         if ($upcoming->isNotEmpty()) {
             $ctx[] = "NÄCHSTE 7 TAGE:\n".$upcoming->map(fn($s)=>'- '.$s->planned_date->format('d.m.').$this->halfLabel($s, $upcoming)." [ID:{$s->id}] ".$s->title.' ('.$s->type.($s->sport_type ? ", Sport {$s->sport_type}" : '').($s->distance_km?", {$s->distance_km}km":'').')')->implode("\n");
         }
+        if ($v2 && ($missedLine = $this->missedLine($user, $today))) {
+            $ctx[] = $missedLine;
+        }
         if ($events->isNotEmpty()) {
             $ctx[] = "EVENTS:\n".$events->map(function($e){
                 $days=(int)now()->startOfDay()->diffInDays($e->event_date->copy()->startOfDay(),false);
@@ -617,7 +620,7 @@ class CoachChatService
             . "Schritte: set (Einheit setzen/ersetzen; mit session_id genau diese, auch Sportwechsel wie Lauf → Rad), add (zusätzlich an einen Tag, z. B. Rad neben dem Lauf), move (session_id auf to_date), remove (session_id streichen). Ruhetag an einem Tag = set mit sport rest und date. Rad, Zwift und ROUVY sind sport bike, Schwimmen sport swim — beides nie ein Lauf. cancel (mit date) sagt einen festen Termin ohne ID (Laufclub vor dem Planstart, in get_plan als appointment) für diesen Tag ab. Spricht der Athlet von heute, gilt die Einheit oder der Termin von HEUTE, nicht der nächste gleichnamige. Sagt er, dass er etwas zusätzlich macht („heute würde ich 1000 m schwimmen“, „heute noch 20 min Rumpf“), kommt es mit add dazu und der Lauf bleibt — ersetzt wird nur, wenn er „statt“, „anstatt“ oder „lieber … als“ sagt. Frag dafür nicht nach. Lässt er dir die Wahl („Rad oder Tempoblock, plane das für mich ein“), entscheidest du und trägst eins davon ein — frag nicht zurück, welches. Nennt er keine Dauer, nimm eine übliche Länge im Rahmen seines Tagesfensters; frag nicht nach der Zeit. "
             . "Alles, was zu einer Bitte gehört, kommt in EIN Paket. Hat der Athlet die Änderung verlangt („streich das Rad“, „mach Sonntag 25 km“), nimm mode apply. Ist es deine eigene Idee (er gibt nur Rückmeldung wie „war zu leicht“ oder fragt um Rat wie „was mache ich heute drinnen?“, „soll ich lieber …?“), nimm mode propose — er entscheidet per Knopf; eine Frage beantwortest du, statt den Plan selbst umzubauen. Bist du unsicher, ob es passt, probiere mit dry_run. "
             . "Ist unklar, welche Einheit oder was gemeint ist, frag nach, statt zu raten. Verschieben oder Streichen aus eigener Idee: erst fragen.\n\n"
-            . "REGELN, die das System prüft: ein Lauf pro Tag (Ausnahme Doppel-Schwelle im norwegischen Modell, part am/pm), vergangene und erledigte Einheiten bleiben, Rennen ändert der Coach nicht, in einer Trainingspause kein Lauf. Lehnt plan_change ab, steht der Grund dabei und NICHTS ist geändert — bessere nach oder erkläre es dem Athleten. "
+            . "REGELN, die das System prüft: ein Lauf pro Tag (Ausnahme Doppel-Schwelle im norwegischen Modell, part am/pm), vergangene und erledigte Einheiten bleiben, Rennen ändert der Coach nicht, in einer Trainingspause kein Lauf. Einzige Ausnahme bei Vergangenem: eine verpasste Einheit (unter VERPASST im Kontext, status missed in get_plan: ihr Tag ist ohne Training verstrichen) holt der Athlet auf Wunsch nach — dann move mit ihrer session_id auf heute oder später, nicht neu anlegen. Lehnt plan_change ab, steht der Grund dabei und NICHTS ist geändert — bessere nach oder erkläre es dem Athleten. "
             . "Krank, verletzt, OP oder mehrere Tage Pause → set_pause bis zum letzten Pausentag. Nennt er keine Dauer („heute Fieber“), trag die Pause sofort bis einschließlich heute ein und frag danach, wie lange es dauert — verlängern geht mit einem zweiten set_pause. Will der Athlet eine Änderung zurück → undo_change.\n\n"
             . "BESTÄTIGEN: Was angewendet wurde, zeigt das System selbst unter deiner Antwort (Zeilen „Geändert …“ mit Rückgängig-Knopf). Schreib dazu kurz, was es für ihn bedeutet; sag nichts zu, was nicht im Ergebnis steht (Abschnitte, Lap-Taste, Uhr). Zeilen [Zone3-Protokoll: …] im Verlauf schreibt das System: sie sagen, was bei einer früheren Antwort wirklich eingetragen wurde und von welchem Tag eine ältere Nachricht ist („heute“ darin meint jenen Tag, nicht heute). Schreibe solche Zeilen nie selbst.\n\n"
             . $this->memoryInstructions()
@@ -934,6 +937,31 @@ class CoachChatService
      * stehen (Jan, 14.11.2026).
      */
     /**
+     * Was in den letzten sieben Tagen verpasst wurde, mit ID (04.12.2026).
+     *
+     * Eine verpasste Einheit lässt sich nachholen; dafür braucht der Coach
+     * ihre ID, ohne erst mit get_plan in die Vergangenheit zu sehen — sonst
+     * legte er sie neu an, und die Woche zählte sie doppelt als geplant.
+     */
+    private function missedLine(\App\Models\User $user, string $today): ?string
+    {
+        $missed = \App\Models\TrainingSession::currentFor($user)
+            ->where('status', \App\Models\TrainingSession::STATUS_MISSED)
+            ->whereDate('planned_date', '>=', now()->subDays(7)->toDateString())
+            ->whereDate('planned_date', '<', $today)
+            ->orderByDesc('planned_date')->orderBy('sort_order')
+            ->limit(5)->get();
+
+        if ($missed->isEmpty()) {
+            return null;
+        }
+
+        return "VERPASST (letzte 7 Tage: der Tag ist ohne dieses Training verstrichen; die Einheit zählt weiter zum Wochenziel. Sprich es nicht von dir aus an. Will der Athlet sie nachholen: plan_change move mit ihrer session_id auf heute oder später, NICHT neu anlegen):\n"
+            . $missed->map(fn ($s) => '- ' . $s->planned_date->locale('de')->isoFormat('dddd, DD.MM.') . " [ID:{$s->id}] " . $s->title
+                . ' (' . $s->type . ($s->sport_type ? ", Sport {$s->sport_type}" : '') . ($s->distance_km ? ", {$s->distance_km}km" : '') . ($s->duration_min ? ", {$s->duration_min} min" : '') . ')')->implode("\n");
+    }
+
+    /**
      * Eine Einheit von heute als Kontextzeile: ID, Status, Typ, Sport, Zahlen.
      *
      * Ist sie mit einer Aktivität erledigt, die nur Strava kennt, fehlen die
@@ -941,7 +969,7 @@ class CoachChatService
      */
     private function sessionLine(\App\Models\TrainingSession $s, \Illuminate\Support\Collection $todayRuns): string
     {
-        $status = match ($s->status) { 'completed' => 'erledigt', 'planned' => 'geplant', default => $s->status };
+        $status = match ($s->status) { 'completed' => 'erledigt', 'planned' => 'geplant', \App\Models\TrainingSession::STATUS_MISSED => 'verpasst', default => $s->status };
         if ($s->type === 'rest') {
             return "[ID:{$s->id}] Ruhetag ({$status})";
         }

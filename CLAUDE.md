@@ -198,7 +198,7 @@ User → RunnerProfile (threshold_speed, pace_zones JSON, heart_rate_zones JSON,
      → PlanRevisions · PushSubscriptions
 ```
 
-`TrainingSession.status`: `planned` → `completed` / `skipped`
+`TrainingSession.status`: `planned` → `completed` / `skipped` / `missed` (verpasst, siehe „Verpasst“)
 `TrainingSession.pinned_at`: set by the athlete via coach chat — survives regeneration (see below).
 
 Match sessions by date with `whereDate('planned_date', …)`, never `where(...)`. MySQL stores a bare `2026-08-27` for a `date` column, SQLite (the test connection) stores `2026-08-27 00:00:00` — an equality comparison silently matches nothing under the test suite while working in production.
@@ -918,7 +918,7 @@ Inertia.js — no API calls, all data passed as props from Laravel controllers.
 
 Jan nach den 21,6 km im Coach-Satz über einer Kachel mit 10,9 km: „Warum kommen immer wieder solche Fehler zum Vorschein?“ Heute-Kachel, Coach-Satz, Widget, Live Activity, Telegram und Planseite rechneten die Woche je selbst und kannten verschiedene Sonderfälle. Jetzt **`App\Services\Plan\TrainingWeek`** (`week()`, `day()`, `sessions()`, `appointments()`, `plannedKm()`); alle Ansichten lesen daraus, keine rechnet selbst. Jans Regeln vom 02.12.2026:
 
-- **Zur Woche gehören** Planeinheiten, eingeplante ohne Plan (Builder, Coach, angenommener Vorschlag) und der feste Termin vor dem Planstart (ohne km). **Ausgelassen gehört nicht dazu**, der Tag ist leer.
+- **Zur Woche gehören** Planeinheiten, eingeplante ohne Plan (Builder, Coach, angenommener Vorschlag) und der feste Termin vor dem Planstart (ohne km). **Ausgelassen gehört nicht dazu**, der Tag ist leer. **Verpasst gehört dazu** (seit 04.12.2026): das Wochenziel schrumpft nicht, weil ein Tag verstrichen ist; `open_runs` zählt nur, was noch kommt, `missed_runs` die verpassten.
 - **Geplant** ist der Sollwert (`planned_snapshot.distance_km` bei erledigten), ein ungeplanter Zusatzlauf (`was_unplanned`) ist nicht geplant.
 - **Gelaufen** sind alle Läufe Mo–So aus den Aktivitäten (auch Trail/Laufband), bei Planstart mitten in der Woche erst ab dem Planstart.
 - **Ein Lauf** ist `TrainingSession::isRun()` — ein erledigter Trail-Lauf fiel vorher auf Heute und im Coach-Satz aus der Woche.
@@ -962,6 +962,17 @@ Bis dahin schickte die Dashboard-Route drei lose Teile (`todayPlanSession`, `tod
 - Die Schreibwege des Coaches (`PlanChange`, v1-Werkzeuge) treffen Einheiten weiter über die ID bzw. alle Einheiten des Tages.
 
 **Wer Einheiten für eine Ansicht, einen Abgleich oder die Uhr abfragt, beginnt mit `currentFor()`.** `CurrentSessionsTest::test_the_condition_is_written_in_one_place` schlägt an, sobald jemand `whereNull('training_plan_id')` außerhalb der vier Stellen schreibt, die ausdrücklich nur Einheiten ohne Plan meinen. Verlauf (Statistik, Muster, Rückblick, Admin) fragt weiter alles ab.
+
+### „Verpasst“ — der Tag ist ohne Training verstrichen (seit 04.12.2026, Paket 4)
+
+Befund B10 der Plattform-Analyse: eine Einheit, die niemand lief und niemand ausließ, blieb für immer `planned`. Jede Abfrage „was ist geplant“ musste selbst wissen, ob sie Vergangenes meint, und der Coach-Satz sagte „noch drei Einheiten, dann steht die Woche“ mit dem Lauf vom Montag darin. Jetzt gibt es den Status **`missed`**. Jans Regeln (04.12.2026): „Ausgelassen ist deine Entscheidung, verpasst nicht“ — **verpasst zählt in „gelaufen von geplant“ weiter als geplant**, und **nachholen bleibt möglich**.
+
+- **Wann:** `sessions:mark-missed` um 00:15 (`TrainingSession::markMissed()`): offen, kein Ruhetag, ohne Aktivität, Tag vor heute. Ruhetage bleiben `planned`. Die Migration `2026_12_04_190000` hat den Bestand gesetzt. **Kein Push.**
+- **Drei Listen am Modell statt Statuswörtern im Code:** `TrainingSession::OPEN` (`planned`, `missed`: lässt sich erfüllen und verlegen, `isOpen()`), `DROPPED` (`skipped`, `missed`: nicht gelaufen — Rotation der Bausteine, härtere Vorschläge, Interview, Muster), `SETTLED` (`skipped`, `completed`, `missed`: zieht bei einem Plan-Neubau in den neuen Plan um, sonst hinge die Einheit am gelöschten Plan). **Wer `status = 'planned'` abfragt, meint „steht noch an“; wer „nicht ausgelassen“ meint (`!= 'skipped'`), bekommt verpasste mit** — so zählen Woche, Kalender, Kalender-Abo und `get_plan` sie weiter.
+- **Der Lauf kommt doch noch** (Uhr synchronisiert am Morgen danach): `openSessionsOn()`, „Mit Einheit verbinden“ und `matchWindow()` nehmen verpasste wie geplante. Wird die Aktivität einer erledigten Einheit gelöscht, entscheidet `TrainingSession::openStatusOn()`: an einem verstrichenen Tag `missed`, sonst `planned`.
+- **Nachholen = verlegen auf heute oder später**, dort ist die Einheit wieder `planned` und gepinnt: `SessionScheduleService::canMove()` / `move()` (Details-Sheet „Nachholen“, Ziehen im Kalender), im Coach `plan_change` mit `move` (von einem verstrichenen Tag nur für verpasste; Rückgängig legt sie als verpasst zurück). Der Coach-Kontext (v2) nennt unter `VERPASST` die verpassten Einheiten der letzten sieben Tage mit ID, damit er verlegt statt neu anzulegen (Eval 33). **Löschen und Ändern geht nicht** (`canChange()` bleibt bei `planned`); „Bewusst ausgelassen“ macht aus verpasst `skipped` mit Grund, **ohne** Neuberechnung; Kraft ohne Uhr lässt sich nachträglich abhaken (`complete`).
+- **Anzeige:** blass mit „Verpasst“ (Kalender, „Diese Woche“ auf der Planseite, `SessionDetailSheet` — eine verpasste Einheit öffnet überall dieses Sheet, auch eine Planeinheit). Der Tageszustand in `TrainingWeek` bleibt `open`; Widget und Live Activity zeigen ab heute und sehen verpasste nie. Coach-Satz mit verpasster Einheit: „Diese Woche 6,2 von 28 km. Noch eine Einheit.“ — ohne „dann steht die Woche“.
+- JS: `isMissed()` in `useSessionTypes.js`. Tests: `MissedSessionsTest`, Fälle in `TrainingWeekTest`, `PlanJobMatchingTest`, `HarderProposalTest`, `CoachStageTwoTest`.
 
 ### Tempo und Wochensumme im Frontend aus einer Stelle (seit 04.12.2026, Paket 2 Etappe 3)
 

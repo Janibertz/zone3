@@ -79,7 +79,7 @@ class CoachPatterns
             ->whereDate('planned_date', '>=', $from->toDateString())
             ->whereDate('planned_date', '<', $today->toDateString())
             ->whereNotIn('type', ['rest', 'race_prep'])
-            ->whereIn('status', ['completed', 'skipped', 'planned'])
+            ->whereIn('status', ['completed', 'skipped', 'planned', TrainingSession::STATUS_MISSED])
             ->get(['id', 'planned_date', 'status', 'skip_reason']);
 
         // Eine Woche ganz ohne Training ist Pause, Urlaub oder Krankheit —

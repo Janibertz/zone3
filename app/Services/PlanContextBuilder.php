@@ -216,7 +216,7 @@ class PlanContextBuilder
 
     /**
      * Baustein → letztes Datum, aus den drei Wochen vor dem Fenster. Was
-     * ausgelassen wurde, zählt nicht: es lief ja nicht.
+     * ausgelassen oder verpasst wurde, zählt nicht: es lief ja nicht.
      *
      * @return array<string,string>
      */
@@ -224,7 +224,7 @@ class PlanContextBuilder
     {
         return TrainingSession::where('user_id', $user->id)
             ->whereNotNull('workout_variant')
-            ->where('status', '!=', 'skipped')
+            ->whereNotIn('status', TrainingSession::DROPPED)
             ->whereDate('planned_date', '>=', $windowFrom->subDays(RunWorkouts::ROTATION_DAYS)->toDateString())
             ->whereDate('planned_date', '<', $windowFrom->toDateString())
             ->get(['workout_variant', 'planned_date'])

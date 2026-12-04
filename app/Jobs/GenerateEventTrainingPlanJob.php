@@ -68,8 +68,9 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
         PlanBuildProgress::mark($event->id, 'weeks', PlanBuildProgress::weekFacts($context));
 
         $existingPlanIds   = TrainingPlan::where('event_id', $event->id)->where('user_id', $user->id)->pluck('id');
+        // Auch „verpasst“: sonst hinge die Einheit an einem gelöschten Plan.
         $preservedSessions = TrainingSession::whereIn('training_plan_id', $existingPlanIds)
-            ->whereIn('status', ['skipped', 'completed'])
+            ->whereIn('status', TrainingSession::SETTLED)
             ->get();
 
         // Der Stand vor der Erstellung. Beim ersten Plan leer, bei einer vom

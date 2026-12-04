@@ -45,7 +45,7 @@ class SessionMove extends Model
     public static function record(TrainingSession $session): void
     {
         $from = $session->getOriginal('planned_date');
-        if (! $from || ! $session->planned_date || $session->getOriginal('status') !== 'planned') {
+        if (! $from || ! $session->planned_date || ! in_array($session->getOriginal('status'), TrainingSession::OPEN, true)) {
             return;
         }
         $from = \Carbon\CarbonImmutable::parse($from)->toDateString();

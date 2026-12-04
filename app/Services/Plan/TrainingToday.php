@@ -144,7 +144,9 @@ class TrainingToday
             in_array($type, ['strength', 'core', 'mobility'], true)      => 3,
             default                                                      => 2,
         };
-        $open = in_array($status, ['planned', 'suggested', 'appointment'], true);
+        // „Verpasst“ zählt hier wie offen: an einem verstrichenen Tag vertritt
+        // der verpasste Lauf den Tag, nicht die Kraft, die daneben erledigt wurde.
+        $open = in_array($status, ['planned', TrainingSession::STATUS_MISSED, 'suggested', 'appointment'], true);
 
         return ($open ? 0 : 10) + $sport;
     }

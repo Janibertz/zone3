@@ -127,6 +127,20 @@ class HarderProposalTest extends TestCase
         $this->assertSame(0, SessionRecommendation::where('training_session_id', $id)->count());
     }
 
+    public function test_a_hard_session_missed_yesterday_does_not_block_it(): void
+    {
+        // Gestern stand ein Intervall im Plan, gelaufen wurde es nicht
+        // („verpasst“): daneben darf heute etwas Härteres stehen.
+        [$user, $id, $plan] = $this->athlete();
+        $missed = $this->planned($user, $plan, '2026-12-03', 'interval');
+        DB::table('training_sessions')->where('id', $missed)->update(['status' => 'missed']);
+        Http::fake();
+
+        $this->actingAs($user)->postJson('/api/wellbeing', self::GREAT)->assertOk();
+
+        $this->assertSame(1, SessionRecommendation::where('training_session_id', $id)->count());
+    }
+
     public function test_the_model_cannot_make_it_harder_on_its_own(): void
     {
         [$user, $id] = $this->athlete();

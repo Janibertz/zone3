@@ -235,7 +235,7 @@ class ActivityController extends Controller
         $day = $activity->start_date->copy()->startOfDay();
 
         return TrainingSession::currentFor($activity->user_id)
-            ->where('status', 'planned')
+            ->whereIn('status', TrainingSession::OPEN)
             ->where('type', '!=', 'rest')
             ->whereDate('planned_date', '>=', $day->copy()->subDays(3)->toDateString())
             ->whereDate('planned_date', '<=', $day->copy()->addDays(3)->toDateString())

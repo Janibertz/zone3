@@ -180,7 +180,7 @@ class HarderProposal
     {
         return TrainingSession::where('user_id', $user->id)
             ->whereIn('type', [...WeeklyPatternService::HARD_TYPES, 'race_prep'])
-            ->where('status', '!=', 'skipped')
+            ->whereNotIn('status', TrainingSession::DROPPED)
             ->whereDate('planned_date', '>=', $day->subDay()->toDateString())
             ->whereDate('planned_date', '<=', $day->addDay()->toDateString())
             ->exists();
@@ -215,7 +215,7 @@ class HarderProposal
 
         $weekTempo = TrainingSession::where('user_id', $user->id)
             ->where('type', 'tempo_run')
-            ->where('status', '!=', 'skipped')
+            ->whereNotIn('status', TrainingSession::DROPPED)
             ->whereDate('planned_date', '>=', $day->startOfWeek()->toDateString())
             ->whereDate('planned_date', '<=', $day->endOfWeek()->toDateString())
             ->exists();
@@ -226,7 +226,7 @@ class HarderProposal
 
         $history = TrainingSession::where('user_id', $user->id)
             ->whereNotNull('workout_variant')
-            ->where('status', '!=', 'skipped')
+            ->whereNotIn('status', TrainingSession::DROPPED)
             ->whereDate('planned_date', '>=', $day->subDays(RunWorkouts::ROTATION_DAYS)->toDateString())
             ->whereDate('planned_date', '<', $day->toDateString())
             ->get(['workout_variant', 'planned_date'])

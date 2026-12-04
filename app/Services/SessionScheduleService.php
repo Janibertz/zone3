@@ -31,9 +31,22 @@ class SessionScheduleService
             && ! in_array($session->type, ['rest', 'race_prep'], true);
     }
 
+    /**
+     * Was sich auf einen anderen Tag legen lässt: wie {@see canChange()},
+     * dazu eine verpasste Einheit — nachholen bleibt möglich (Jan,
+     * 04.12.2026). Am neuen Tag ist sie wieder geplant.
+     */
+    public static function canMove(TrainingSession $session): bool
+    {
+        return $session->isOpen()
+            && ! in_array($session->type, ['rest', 'race_prep'], true);
+    }
+
     public function move(TrainingSession $session, string $date): void
     {
-        $this->guard($session);
+        if (! self::canMove($session)) {
+            throw new InvalidArgumentException('Diese Einheit lässt sich nicht mehr ändern.');
+        }
 
         $from = $session->planned_date->toDateString();
         if ($from === $date) {
@@ -56,6 +69,8 @@ class SessionScheduleService
         // anderen Tag. Hinter alles, was dort schon steht.
         $session->update([
             'planned_date' => $date,
+            // Eine verpasste Einheit ist am neuen Tag wieder geplant.
+            'status'       => 'planned',
             'sort_order'   => (int) TrainingSession::where('user_id', $user->id)
                 ->whereDate('planned_date', $date)->max('sort_order') + 1,
             'pinned_at'    => now(),

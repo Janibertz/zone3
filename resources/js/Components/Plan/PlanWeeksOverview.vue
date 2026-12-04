@@ -14,7 +14,7 @@
  * lange Lauf).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { isRunSession, plannedRunKm, sessionType } from '@/Composables/useSessionTypes';
+import { isMissed, isRunSession, plannedRunKm, sessionType } from '@/Composables/useSessionTypes';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import { fmtNum } from '@/Composables/useFormat';
 import { useFinePointer } from '@/Composables/useFinePointer';
@@ -98,6 +98,8 @@ const weekDays = computed(() => Array.from({ length: 7 }, (_, i) => {
     else if (main?.duration_min) { value = String(main.duration_min); unit = 'min'; }
     return {
         date, main, active, look: lk, done, value, unit, short,
+        // Der Tag ist ohne Training verstrichen: blass, Tipp öffnet „Nachholen“.
+        missed: isMissed(main),
         // Der Laufclub vor dem Planstart: sichtbar, aber ohne Details.
         appointment: main?.status === 'appointment',
         label: date === todayIso ? `${short} · heute` : short,
@@ -105,6 +107,8 @@ const weekDays = computed(() => Array.from({ length: 7 }, (_, i) => {
         extra: day.filter((s) => s !== main && s.type !== 'rest').length,
     };
 }));
+
+const hasMissed = computed(() => weekDays.value.some((d) => d.missed));
 
 const weekSummary = computed(() => {
     const list = props.sessions.filter((s) => mondayOf(s.planned_date) === thisMonday && s.type !== 'rest' && s.status !== 'skipped');
@@ -205,12 +209,13 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
             <div class="grid grid-cols-7 gap-1.5 lg:gap-3">
                 <component :is="d.active && !d.appointment ? 'button' : 'div'" v-for="d in weekDays" :key="d.date"
                     :type="d.active && !d.appointment ? 'button' : undefined" @click="d.active && !d.appointment && emit('open', d.main)"
-                    :aria-label="d.active ? `${d.label}: ${d.main.title}` : `${d.label}: Ruhetag`"
+                    :aria-label="d.active ? `${d.label}: ${d.main.title}${d.missed ? ' (verpasst)' : ''}` : `${d.label}: Ruhetag`"
                     class="relative flex h-[112px] min-w-0 flex-col justify-between overflow-hidden rounded-[14px] p-2 text-left transition lg:h-[190px] lg:rounded-[18px] lg:p-3.5"
                     :class="[
                         d.done && d.look ? [d.look.cls, d.look.dark ? 'text-black' : 'text-white'] : 'bg-surface text-ink',
                         d.active && !d.appointment ? 'active:scale-[0.97]' : '',
                         d.today ? 'ring-2 ring-accent ring-offset-2 ring-offset-canvas' : '',
+                        d.missed ? 'opacity-50' : '',
                     ]"
                     :style="d.done && d.look ? d.look.style : null">
                     <span v-if="d.active && !d.done" aria-hidden="true" class="absolute inset-x-0 top-0 h-1" :class="d.look.cls" :style="d.look.style" />
@@ -235,7 +240,7 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
                     </span>
                 </component>
             </div>
-            <p class="mx-1 mt-2.5 text-[13px] text-ink-3">Erledigt ist ganz in der Farbe, geplant hat eine Farbkante oben. Unten der Ablauf: Breite ist die Dauer, Höhe die Zone.</p>
+            <p class="mx-1 mt-2.5 text-[13px] text-ink-3">Erledigt ist ganz in der Farbe, geplant hat eine Farbkante oben<template v-if="hasMissed">, verpasst ist blass (antippen zum Nachholen)</template>. Unten der Ablauf: Breite ist die Dauer, Höhe die Zone.</p>
         </section>
 
         <!-- Die nächsten Wochen -->

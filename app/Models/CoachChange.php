@@ -44,6 +44,11 @@ class CoachChange extends Model
         }
 
         foreach ($this->before ?? [] as $row) {
+            // Eine nachgeholte Einheit kam von einem verstrichenen Tag — sie
+            // darf dorthin zurück und ist dann wieder „verpasst“.
+            if (($row['status'] ?? null) === TrainingSession::STATUS_MISSED) {
+                continue;
+            }
             if (substr((string) ($row['planned_date'] ?? ''), 0, 10) < today()->toDateString()) {
                 return 'Der Tag ist vorbei — das lässt sich nicht mehr zurücknehmen.';
             }

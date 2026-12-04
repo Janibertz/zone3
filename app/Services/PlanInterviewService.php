@@ -128,7 +128,9 @@ class PlanInterviewService
             ->pluck('n', 'status');
 
         $done    = (int) ($rows['completed'] ?? 0);
-        $skipped = (int) ($rows['skipped'] ?? 0);
+        // Verpasst (der Tag verstrich ohne Training) ist ausgefallen wie
+        // ausgelassen — nur ohne dass der Athlet es gesagt hätte.
+        $skipped = (int) ($rows['skipped'] ?? 0) + (int) ($rows[TrainingSession::STATUS_MISSED] ?? 0);
         $open    = (int) ($rows['planned'] ?? 0);
 
         return [

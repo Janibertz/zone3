@@ -99,6 +99,34 @@ class PlanJobMatchingTest extends TestCase
         app(ActivityImportService::class)->matchWindow($this->user, $this->plan, self::DAY, '2026-12-16');
     }
 
+    /** Ein Modell, das für jeden offenen Tag des Gerüsts genau dessen Slots liefert. */
+    private function fakeGenerator(): void
+    {
+        $this->mock(TrainingPlanGenerator::class, function ($m) {
+            $m->shouldReceive('withCoach')->andReturnSelf();
+            $m->shouldReceive('forUser')->andReturnSelf();
+            $m->shouldReceive('generateEventTrainingPlan')->andReturnUsing(function (PlanContext $c) {
+                $out = [];
+                foreach ($c->skeleton['days'] as $date => $day) {
+                    if ($day['finalized'] || ! empty($day['kept'])) {
+                        continue;
+                    }
+                    $types = ($day['available'] && empty($day['rest']) && ! empty($day['slots']))
+                        ? array_column($day['slots'], 'type') : ['rest'];
+                    foreach ($types as $type) {
+                        $out[] = [
+                            'date' => $date, 'type' => $type, 'title' => 'NEU', 'description' => '',
+                            'distance_km' => $type === 'rest' ? 0 : 6, 'duration_min' => $type === 'rest' ? 0 : 35,
+                            'intensity' => $type === 'rest' ? 'rest' : 'low',
+                        ];
+                    }
+                }
+
+                return $out;
+            });
+        });
+    }
+
     // ── B2: ein Abgleich ─────────────────────────────────────────────────
 
     public function test_a_run_in_the_window_completes_the_planned_session_with_a_snapshot(): void
@@ -235,29 +263,7 @@ class PlanJobMatchingTest extends TestCase
         $before = TrainingSession::where('user_id', $this->user->id)->orderBy('id')
             ->get(['id', 'training_plan_id', 'title', 'status'])->toArray();
 
-        $this->mock(TrainingPlanGenerator::class, function ($m) {
-            $m->shouldReceive('withCoach')->andReturnSelf();
-            $m->shouldReceive('forUser')->andReturnSelf();
-            $m->shouldReceive('generateEventTrainingPlan')->andReturnUsing(function (PlanContext $c) {
-                $out = [];
-                foreach ($c->skeleton['days'] as $date => $day) {
-                    if ($day['finalized'] || ! empty($day['kept'])) {
-                        continue;
-                    }
-                    $types = ($day['available'] && empty($day['rest']) && ! empty($day['slots']))
-                        ? array_column($day['slots'], 'type') : ['rest'];
-                    foreach ($types as $type) {
-                        $out[] = [
-                            'date' => $date, 'type' => $type, 'title' => 'NEU', 'description' => '',
-                            'distance_km' => $type === 'rest' ? 0 : 6, 'duration_min' => $type === 'rest' ? 0 : 35,
-                            'intensity' => $type === 'rest' ? 'rest' : 'low',
-                        ];
-                    }
-                }
-
-                return $out;
-            });
-        });
+        $this->fakeGenerator();
         $this->mock(WebPushService::class, fn ($m) => $m->shouldReceive('sendToUser')->andReturnNull());
         // Der Abbruch mitten im Schreiben: nach dem Löschen des alten Plans.
         $this->mock(PlanRevisionRecorder::class, fn ($m) => $m->shouldReceive('record')->andThrow(new \RuntimeException('Datenbank weg')));
@@ -275,5 +281,32 @@ class PlanJobMatchingTest extends TestCase
                 ->get(['id', 'training_plan_id', 'title', 'status'])->toArray(),
         );
         $this->assertSame($this->plan->id, $done->refresh()->training_plan_id);
+    }
+
+    public function test_a_missed_session_survives_the_rebuild_on_the_new_plan(): void
+    {
+        // „Verpasst“ (04.12.2026): die Jobs bewahrten nur erledigt/ausgelassen.
+        // Eine verpasste Einheit hinge sonst am gelöschten alten Plan.
+        $this->plan->forceFill(['needs_plan_update' => true])->save();
+        $missed = $this->unit(['planned_date' => '2026-12-01', 'status' => 'missed', 'title' => 'Gestern verpasst']);
+        $skeleton = app(PlanContextBuilder::class)->build($this->user->fresh(), $this->event)->skeleton;
+        foreach ($skeleton['days'] as $date => $day) {
+            $this->unit(['planned_date' => $date, 'type' => 'strength', 'title' => 'Alt', 'distance_km' => null]);
+        }
+
+        $this->fakeGenerator();
+        $this->mock(WebPushService::class, fn ($m) => $m->shouldReceive('sendToUser')->andReturnNull());
+
+        (new RegeneratePlanJob($this->user->id, RegeneratePlanJob::REASON_MANUAL))->handle(
+            app(TrainingPlanGenerator::class), app(WebPushService::class), app(PlanContextBuilder::class),
+        );
+
+        $active = TrainingPlan::where('user_id', $this->user->id)->where('is_active', true)->firstOrFail();
+        $this->assertNotSame($this->plan->id, $active->id, 'es gibt einen neuen Plan');
+        $missed = TrainingSession::find($missed->id);
+        $this->assertNotNull($missed, 'die verpasste Einheit ist noch da');
+        $this->assertSame($active->id, $missed->training_plan_id);
+        $this->assertSame('missed', $missed->status);
+        $this->assertSame('2026-12-01', $missed->planned_date->toDateString());
     }
 }

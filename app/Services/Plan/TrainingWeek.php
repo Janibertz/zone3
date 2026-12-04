@@ -26,6 +26,10 @@ use Illuminate\Support\Collection;
  *   ohne Plan (Builder, Coach, angenommener Vorschlag) und der feste Termin,
  *   den noch kein Plan trägt (vor dem Planstart, ohne Zahlen).
  * - **Ausgelassen** gehört nicht dazu: der Tag ist dann leer.
+ * - **Verpasst** gehört dazu (seit 04.12.2026): „ausgelassen“ ist die
+ *   Entscheidung des Athleten, „verpasst“ nicht — das Wochenziel schrumpft
+ *   nicht, weil ein Tag verstrichen ist. Der Tag bleibt `open` (blass), in
+ *   `open_runs` zählt die Einheit nicht mehr.
  * - **Geplant** ist der Sollwert: bei einer erledigten Einheit der aus dem
  *   Schnappschuss, nicht die gelaufene Strecke. Ein ungeplanter Lauf, den
  *   der Import als Einheit anlegt, ist nicht geplant.
@@ -129,7 +133,7 @@ class TrainingWeek
      * @return array{
      *   monday: string, sunday: string,
      *   days: list<array{date: string, items: list<array<string, mixed>>, main: ?array, state: string, planned_km: float, run_km: float}>,
-     *   planned_km: float, run_km: float, runs: int, open_runs: int, done_runs: int, plan_covers_week: bool, counts_from: string
+     *   planned_km: float, run_km: float, runs: int, open_runs: int, missed_runs: int, done_runs: int, plan_covers_week: bool, counts_from: string
      * }
      */
     public function week(User $user, CarbonImmutable $day): array
@@ -175,6 +179,9 @@ class TrainingWeek
             'run_km'           => round(array_sum($runKmByDay), 1),
             'runs'             => count($runs),
             'open_runs'        => count(array_filter($runs, fn ($r) => $r['status'] === 'planned')),
+            // Verpasst zählt weiter als geplant (Jan, 04.12.2026), ist aber
+            // nicht mehr offen: „noch zwei Einheiten“ meint die kommenden.
+            'missed_runs'      => count(array_filter($runs, fn ($r) => $r['status'] === TrainingSession::STATUS_MISSED)),
             'done_runs'        => count(array_filter($runs, fn ($r) => $r['status'] === 'completed')),
             // „Diese Woche steht“ nur, wenn der Plan die Woche bis Sonntag kennt.
             'plan_covers_week' => $sessions->contains(fn ($s) => $s->planned_date->toDateString() === $sunday->toDateString())

@@ -182,6 +182,75 @@ class TrainingSession extends Model
                 ->when($planId, fn ($q) => $q->orWhere($query->qualifyColumn('training_plan_id'), $planId)));
     }
 
+    /**
+     * „Verpasst“ (seit 04.12.2026, Befund B10 der Plattform-Analyse).
+     *
+     * Bis dahin blieb eine Einheit, deren Tag ohne Lauf verstrich, für immer
+     * `planned` — und jede Stelle, die „geplant“ abfragte, musste selbst
+     * wissen, ob sie die Vergangenheit meint. `sessions:mark-missed` setzt
+     * sie in der Nacht auf `missed` (Ruhetage nicht).
+     *
+     * Jans Regeln: **„Ausgelassen“ ist die Entscheidung des Athleten,
+     * „verpasst“ nicht.** Eine verpasste Einheit zählt in „gelaufen von
+     * geplant“ weiter als geplant (das Wochenziel schrumpft nicht, weil ein
+     * Tag verstrichen ist), lässt sich auf einen späteren Tag legen (dann
+     * ist sie wieder geplant) und wird erledigt, wenn der Lauf doch noch
+     * ankommt oder von Hand verbunden wird.
+     */
+    public const STATUS_MISSED = 'missed';
+
+    /** Noch erfüllbar: eine Aktivität darf sie erledigen, der Athlet darf sie verlegen. */
+    public const OPEN = ['planned', self::STATUS_MISSED];
+
+    /** Ausgefallen: lief nicht — für Rotation, Muster, Rückblick. */
+    public const DROPPED = ['skipped', self::STATUS_MISSED];
+
+    /**
+     * Abgeschlossen: der Tag ist entschieden. Eine Neuberechnung des Plans
+     * schreibt solche Einheiten nicht neu, sie ziehen in den neuen Plan um.
+     */
+    public const SETTLED = ['skipped', 'completed', self::STATUS_MISSED];
+
+    /** Geplant oder verpasst, also noch nicht erledigt und nicht abgesagt. */
+    public function scopeOpen($query)
+    {
+        return $query->whereIn($query->qualifyColumn('status'), self::OPEN);
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, self::OPEN, true);
+    }
+
+    /**
+     * Der Status, mit dem eine Einheit an diesem Tag wieder offen ist:
+     * `planned` ab heute, `missed` für einen verstrichenen Tag (Ruhetage
+     * bleiben `planned`).
+     */
+    public static function openStatusOn(\DateTimeInterface|string $date, ?string $type = null): string
+    {
+        $day = $date instanceof \DateTimeInterface ? $date->format('Y-m-d') : substr($date, 0, 10);
+
+        return $day < now()->toDateString() && $type !== 'rest' ? self::STATUS_MISSED : 'planned';
+    }
+
+    /**
+     * Verstrichene offene Einheiten auf „verpasst“ setzen. Ohne Beobachter:
+     * an der Einheit ändert sich nichts, was eine Uhr wissen müsste.
+     *
+     * @return int  Zahl der Einheiten
+     */
+    public static function markMissed(?int $userId = null): int
+    {
+        return static::query()
+            ->when($userId, fn ($q) => $q->where('user_id', $userId))
+            ->where('status', 'planned')
+            ->where('type', '!=', 'rest')
+            ->whereNull('activity_id')
+            ->whereDate('planned_date', '<', now()->toDateString())
+            ->update(['status' => self::STATUS_MISSED]);
+    }
+
     /** Nur Laufeinheiten. */
     public function scopeRunsOnly($query)
     {

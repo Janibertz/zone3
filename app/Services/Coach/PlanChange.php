@@ -259,11 +259,14 @@ class PlanChange
     {
         $session = $this->find($user, $step['session_id'] ?? null);
         if (is_string($session)) return $session;
-        if ($session->status !== 'planned') return "Einheit {$session->id} ist {$this->statusWord($session)} und bleibt, wo sie ist.";
+        // Eine verpasste Einheit lässt sich nachholen (Jan, 04.12.2026): von
+        // ihrem verstrichenen Tag auf heute oder später, dort ist sie wieder
+        // geplant. Sonst legte der Coach sie neu an, und die Woche zählte
+        // sie doppelt als geplant.
+        if (! $session->isOpen()) return "Einheit {$session->id} ist {$this->statusWord($session)} und bleibt, wo sie ist.";
         if (in_array($session->type, ['rest', 'race_prep'], true)) return 'Ruhetage und Rennen verschiebt der Coach nicht.';
 
         $from = $session->planned_date->toDateString();
-        if ($from < today()->toDateString()) return self::pastDay($from);
         $to = $this->date($step['to_date'] ?? null);
         if (is_null($to)) return 'to_date fehlt oder liegt in der Vergangenheit.';
         if ($to === $from) return 'Die Einheit steht schon an dem Tag.';
@@ -277,6 +280,7 @@ class PlanChange
         $before = $this->label($session);
         $this->remember($session);
         $session->planned_date = $to;
+        $session->status       = 'planned';
         $session->sort_order   = (int) TrainingSession::where('user_id', $user->id)->whereDate('planned_date', $to)->max('sort_order') + 1;
         $session->pinned_at    = now();
         \App\Models\SessionMove::as('coach', fn () => $session->save());
@@ -657,7 +661,7 @@ class PlanChange
 
     private function statusWord(TrainingSession $s): string
     {
-        return match ($s->status) { 'completed' => 'schon erledigt', 'skipped' => 'ausgelassen', default => $s->status };
+        return match ($s->status) { 'completed' => 'schon erledigt', 'skipped' => 'ausgelassen', TrainingSession::STATUS_MISSED => 'verpasst (der Tag ist vorbei; nachholen geht mit move auf heute oder später)', default => $s->status };
     }
 
     /** „Lockerer Lauf 45 min“, „Rad locker 56 min“ — für Bestätigung und Listen. */

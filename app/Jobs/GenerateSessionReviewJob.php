@@ -685,6 +685,7 @@ class GenerateSessionReviewJob implements ShouldQueue
         $planned   = $past->where('was_unplanned', false)->count();
         $done      = $past->where('was_unplanned', false)->where('status', 'completed')->count();
         $skipped   = $past->where('status', 'skipped')->count();
+        $missed    = $past->where('status', TrainingSession::STATUS_MISSED)->count();
         $unplanned = $past->where('was_unplanned', true)->count();
 
         // Fremdsport getrennt zaehlen. Als "zusaetzlich ungeplant gelaufen"
@@ -703,6 +704,7 @@ class GenerateSessionReviewJob implements ShouldQueue
             $quote = (int) round(($done / $planned) * 100);
             $line  = "Umsetzung der letzten 4 Wochen: {$done} von {$planned} geplanten Laufeinheiten absolviert ({$quote} %)";
             if ($skipped > 0)   $line .= ", {$skipped} ausgelassen";
+            if ($missed > 0)    $line .= ", {$missed} verpasst";
             if ($unplanned > 0) $line .= ", {$unplanned} zusätzlich ungeplant gelaufen";
             $lines[] = $line;
         }
