@@ -5,7 +5,6 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Models\Coach;
 use App\Models\Event;
-use App\Models\Goal;
 use App\Models\TrainingSession;
 use App\Models\StravaAccount;
 use App\Services\Health\HealthSources;
@@ -265,11 +264,6 @@ class User extends Authenticatable
     {
         // Ein frisch angelegtes Modell kennt den Datenbank-Standard (an) noch nicht.
         return ($this->garmin_workout_sync ?? true) && $this->sendsWorkoutsViaGarminApi();
-    }
-
-    public function goals()
-    {
-        return $this->hasMany(Goal::class);
     }
 
     public function events()

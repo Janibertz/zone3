@@ -90,7 +90,16 @@ class PlatformCleanupTest extends TestCase
         // `chatWithCoach()` hatte keinen Aufrufer, las Strava-Läufe ohne den
         // Filter des neuen Coaches und benutzte eine Variable, die es nicht gab.
         $this->assertFalse(method_exists(\App\Services\AI\CoachChatService::class, 'chatWithCoach'));
-        $this->assertFalse(method_exists(\App\Services\ProgressService::class, 'generateTrainingSuggestions'));
+    }
+
+    public function test_the_old_goal_model_is_gone(): void
+    {
+        // Ziele hatten seit Monaten keine Oberfläche; gelesen hat sie nur
+        // noch der Tagesvorschlag, für die Zeile „Kein aktives Ziel." (Jan,
+        // 04.12.2026: weg damit). Ein Ziel ist heute ein Event.
+        $this->assertFalse(class_exists(\App\Models\Goal::class));
+        $this->assertFalse(class_exists(\App\Services\ProgressService::class));
+        $this->assertFalse(method_exists(User::class, 'goals'));
     }
 
     public function test_the_daily_message_columns_are_gone(): void

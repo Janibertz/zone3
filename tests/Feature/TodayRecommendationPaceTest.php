@@ -102,6 +102,19 @@ class TodayRecommendationPaceTest extends TestCase
         Http::assertSent(fn (Request $r) => str_contains(json_encode($r->data(), JSON_UNESCAPED_UNICODE), 'Trainingstempi (aus dem VDOT, verbindlich): locker'));
     }
 
+    public function test_the_prompt_no_longer_claims_there_is_no_goal(): void
+    {
+        // Bis 04.12.2026 las der Vorschlag das alte Ziele-Modell, das keine
+        // Oberfläche mehr hatte — jeder Prompt sagte „Kein aktives Ziel.",
+        // auch bei einem Athleten mit eingetragenem Rennen.
+        $user = $this->athlete();
+        $this->fakeModel(self::WALKING);
+
+        $this->actingAs($user)->postJson('/api/ai/recommendation/today')->assertOk();
+
+        Http::assertSent(fn (Request $r) => ! str_contains(json_encode($r->data(), JSON_UNESCAPED_UNICODE), 'Kein aktives Ziel'));
+    }
+
     public function test_a_cached_suggestion_is_corrected_without_a_model_call(): void
     {
         $user    = $this->athlete();

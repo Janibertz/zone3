@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Services\AI\CoachingTextService;
-use App\Services\ProgressService;
 use App\Services\ReturnToRunService;
 use App\Services\Run\SessionStructure;
 use App\Services\WeatherService;
@@ -18,7 +17,6 @@ class AIController extends Controller
 {
     public function __construct(
         protected CoachingTextService $text,
-        protected ProgressService $progress,
         protected WeatherService $weather,
         protected ReturnToRunService $returnToRun,
         protected SessionStructure $structure,
@@ -92,29 +90,6 @@ class AIController extends Controller
             ->first();
 
         $wellbeingExists = (bool) $todayWellbeing;
-
-        // Only consider goals that haven't already ended (exclude past events)
-        $activeGoal = $user->goals()
-            ->where('active', true)
-            ->where('end_date', '>=', $today)
-            ->orderBy('end_date')
-            ->first();
-
-        $goalData = $activeGoal ? [
-            'name' => $activeGoal->name,
-            'target_value' => $activeGoal->target_value,
-            'unit' => $activeGoal->unit,
-            'start_date' => $activeGoal->start_date->toDateString(),
-            'end_date' => $activeGoal->end_date->toDateString(),
-        ] : null;
-
-        $progressData = $activeGoal ? $this->progress->calculateProgress($activeGoal) : [
-            'completed_distance_km' => 0,
-            'target_distance_km' => 0,
-            'progress_percentage' => 0,
-            'status' => 'none',
-            'days_remaining' => 0,
-        ];
 
         // Upcoming events/races (today onwards, nearest first)
         $upcomingEvents = $user->events()->races()
@@ -224,8 +199,6 @@ class AIController extends Controller
                     ] : null,
                     $yesterdayActivity ? $yesterdayActivity->toArray() : null,
                     $todayWellbeing ? $todayWellbeing->toArray() : null,
-                    $goalData,
-                    $progressData,
                     $upcomingEvents,
                     $todayAvailability,
                     $this->weather->forUser($user),

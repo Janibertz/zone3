@@ -42,7 +42,7 @@ class CoachingTextService
         return "Wetter heute am Trainingsort: {$line}.{$hint}\n";
     }
 
-    public function generateTodayRecommendation(?array $runnerProfile, ?array $yesterdayActivity, ?array $wellbeingEntry, ?array $goal, array $progress, array $upcomingEvents = [], ?array $todayAvailability = null, ?array $weather = null, ?array $returnToRun = null, ?array $planStart = null, ?array $health = null, ?array $readiness = null, ?string $memory = null): ?array
+    public function generateTodayRecommendation(?array $runnerProfile, ?array $yesterdayActivity, ?array $wellbeingEntry, array $upcomingEvents = [], ?array $todayAvailability = null, ?array $weather = null, ?array $returnToRun = null, ?array $planStart = null, ?array $health = null, ?array $readiness = null, ?string $memory = null): ?array
     {
         $profileText = $runnerProfile ? "Runner Profile:\n- LTHR: {$runnerProfile['threshold_heart_rate']} bpm\n- Max HR: {$runnerProfile['max_heart_rate']} bpm\n" : "Kein Runner Profile vorhanden.\n";
         // Die Tempi aus dem VDOT, wie im Plan. Vorher stand hier nur die
@@ -73,7 +73,6 @@ class CoachingTextService
         if ($readiness) {
             $wellbeingText .= \App\Services\Readiness\ReadinessService::promptLine($readiness) . "\n";
         }
-        $goalText = $goal ? "Ziel: {$goal['name']} (bis {$goal['end_date']})\n" : "Kein aktives Ziel.\n";
 
         // Upcoming events / taper logic
         $eventsText = '';
@@ -161,7 +160,6 @@ Du bist ein präziser Lauf-Coach. Erstelle eine Trainingsempfehlung für heute a
 {$profileText}
 {$activityText}
 {$wellbeingText}
-{$goalText}
 {$eventsText}
 {$taperWarning}
 {$availabilityText}
