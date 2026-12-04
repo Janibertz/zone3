@@ -54,6 +54,11 @@ final class ThresholdComparison
                 'vdot'          => round((float) Vdot::fromThresholdPace($profile->threshold_speed * 60), 1),
                 'calculated_at' => $profile->threshold_pace_calculated_at?->toDateString(),
                 'confidence'    => $last['confidence'] ?? null,
+                // Wie oft das Modell einen Wert durchgesetzt hat. 0 heißt: die
+                // Zahl stammt aus dem Onboarding oder von Hand, jede
+                // Berechnung seither wurde verworfen.
+                'accepted'      => count($history),
+                'last_accepted' => $last['date'] ?? null,
             ] : null,
             'applies'     => $info ? self::entry($info['value']) + ['source' => $info['source']] : null,
             'best_effort' => $candidate('best_effort'),

@@ -128,7 +128,7 @@ class ThresholdEstimateTest extends TestCase
         $result   = app(ThresholdEstimate::class)->forUser($user);
         $expected = Vdot::fromHeartRate(1000 / 330 * 60, 150 / 190);
 
-        $this->assertSame(['value' => 190, 'source' => 'profile'], $result['hr_max']);
+        $this->assertSame(['value' => 190, 'source' => 'profile', 'profile' => 190, 'measured' => 172], $result['hr_max']);
         $this->assertSame(3, $result['heart_rate']['runs']);
         $this->assertEqualsWithDelta($expected, $result['heart_rate']['vdot'], 0.01);
         $this->assertEqualsWithDelta(0.74, Vdot::fractionAtHeartRate(0.79), 0.0001);
@@ -163,7 +163,7 @@ class ThresholdEstimateTest extends TestCase
         $this->lauf($user, 20, 5000, 1500, null, hr: 170, maxHr: 196);
         $this->lauf($user, 30, 5000, 1500, null, hr: 170, maxHr: 192);
 
-        $this->assertSame(['value' => 192, 'source' => 'measured'], app(ThresholdEstimate::class)->forUser($user)['hr_max']);
+        $this->assertSame(['value' => 192, 'source' => 'measured', 'profile' => 180, 'measured' => 192], app(ThresholdEstimate::class)->forUser($user)['hr_max']);
     }
 
     public function test_trail_runs_and_old_runs_do_not_count(): void
@@ -218,6 +218,7 @@ class ThresholdEstimateTest extends TestCase
         $this->assertSame('Erika', $row['first_name']);
         $this->assertSame('4:24', $row['model']['pace']);
         $this->assertSame('medium', $row['model']['confidence']);
+        $this->assertSame(1, $row['model']['accepted']);
         $this->assertSame(3, $row['computed']['heart_rate']['runs']);
         $this->assertMatchesRegularExpression('/^\d:\d{2}$/', $row['computed']['combined']['pace']);
         $this->assertSame('42:00', $row['races'][0]['time']);

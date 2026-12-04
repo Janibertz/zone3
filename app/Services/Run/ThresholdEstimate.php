@@ -66,7 +66,7 @@ final class ThresholdEstimate
      *     runs: int,
      *     performance: array{vdot: float, pace: float, activity_id: int, date: string, meters: int, seconds: int}|null,
      *     heart_rate: array{vdot: float, pace: float, runs: int, minutes: int, low: float, high: float}|null,
-     *     hr_max: array{value: int, source: string}|null,
+     *     hr_max: array{value: int, source: string, profile: int|null, measured: int|null}|null,
      *     combined: array{vdot: float, pace: float, source: string}|null
      * }
      */
@@ -150,7 +150,7 @@ final class ThresholdEstimate
      * mehr gemessen. Der zweithöchste Wert, damit ein einzelner Ausreißer
      * des Sensors nichts verschiebt.
      *
-     * @return array{value: int, source: string}|null
+     * @return array{value: int, source: string, profile: int|null, measured: int|null}|null
      */
     private function maxHeartRate(User $user, CarbonImmutable $today): ?array
     {
@@ -166,11 +166,13 @@ final class ThresholdEstimate
 
         $measured = $peaks->count() === 2 ? (int) round($peaks->last()) : 0;
 
+        $both = ['profile' => $profile ?: null, 'measured' => $measured ?: null];
+
         if ($measured > $profile) {
-            return ['value' => $measured, 'source' => 'measured'];
+            return ['value' => $measured, 'source' => 'measured'] + $both;
         }
 
-        return $profile >= 120 ? ['value' => $profile, 'source' => 'profile'] : null;
+        return $profile >= 120 ? ['value' => $profile, 'source' => 'profile'] + $both : null;
     }
 
     /**
