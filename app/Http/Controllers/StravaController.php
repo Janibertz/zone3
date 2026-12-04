@@ -17,9 +17,14 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class StravaController extends Controller
 {
+    /** Cache-Schlüssel für den OAuth-`state` (siehe connect()). */
+    private const STATE_KEY = 'strava-oauth-state';
+
     public function __construct(
         private readonly StravaImportService $importer,
         private readonly ActivityImportService $activities,
@@ -36,11 +41,38 @@ class StravaController extends Controller
 
         OnboardingController::rememberConnectStep($request);
 
-        return redirect()->away($strava->getAuthorizationUrl());
+        // Der `state` bindet den Rückweg an den Athleten, der gestartet hat.
+        // Ohne ihn konnte ein fremder Link mit einem fremden `code` ein
+        // anderes Strava-Konto an den angemeldeten Athleten hängen. Im Cache
+        // statt in der Sitzung: aus der Homescreen-App landet der Rückweg
+        // manchmal in Safari, mit eigener Sitzung (wie bei Garmin).
+        $state = Str::random(40);
+        Cache::put(self::STATE_KEY . ':' . $state, $request->user()->id, now()->addMinutes(10));
+
+        return redirect()->away($strava->getAuthorizationUrl($state));
     }
 
     public function callback(Request $request, StravaService $strava): RedirectResponse
     {
+        $back = $request->user()->onboarding_completed_at
+            ? redirect()->route('profile.edit', ['section' => 'connections'])
+            : redirect()->route('onboarding');
+
+        // Einmal benutzbar: der Eintrag ist nach dem ersten Rückweg weg.
+        $state     = (string) $request->query('state', '');
+        $startedBy = $state !== '' ? Cache::pull(self::STATE_KEY . ':' . $state) : null;
+
+        // Bei Strava abgelehnt („Abbrechen"): kein Fehler, nur zurück.
+        if ($request->filled('error')) {
+            return $back->with('error', 'Strava wurde nicht verbunden.');
+        }
+
+        if ((int) $startedBy !== (int) $request->user()->id) {
+            Log::warning('Strava-Rückweg ohne passenden state', ['user_id' => $request->user()->id]);
+
+            return $back->with('error', 'Die Verbindung zu Strava ließ sich nicht zuordnen. Bitte starte sie noch einmal.');
+        }
+
         $request->validate(['code' => 'required|string']);
         abort_unless($request->user()->canUseStrava(), 403);
 
@@ -336,11 +368,18 @@ class StravaController extends Controller
      * Der Grabstein ist hier streng genommen ueberfluessig — was bei Strava
      * geloescht ist, liefert auch der Abgleich nicht mehr. Er kostet nichts
      * und macht den Weg identisch zu dem, den der Athlet selbst ausloest.
+     *
+     * **Geloescht wird erst, wenn Strava es bestaetigt** (seit 04.12.2026).
+     * Strava signiert seine Webhooks nicht: wer die Adresse und eine
+     * Aktivitaets-ID kennt oder raet, konnte mit einem gefaelschten Aufruf
+     * den Lauf eines Athleten loeschen. Jetzt fragt Zone3 nach — nur ein
+     * 404 von Strava loescht. Ist Strava nicht erreichbar, bleibt der Lauf.
      */
     private function webhookDelete(
         StravaWebhookEvent $event,
         ?StravaAccount $account,
         int $stravaId,
+        StravaService $strava,
     ): Response {
         if (! $account || ! $stravaId) {
             $event->update(['outcome' => StravaWebhookEvent::OUTCOME_UNKNOWN_OWNER]);
@@ -356,6 +395,21 @@ class StravaController extends Controller
             $event->update([
                 'user_id' => $account->user_id,
                 'outcome' => StravaWebhookEvent::OUTCOME_DELETE_UNKNOWN,
+            ]);
+
+            return response('OK');
+        }
+
+        if ($strava->activityIsGone($account, $stravaId) !== true) {
+            Log::warning('Strava-Webhook: Loeschung nicht bestaetigt, Aktivitaet bleibt', [
+                'user_id'   => $account->user_id,
+                'strava_id' => $stravaId,
+            ]);
+
+            $event->update([
+                'user_id' => $account->user_id,
+                'outcome' => StravaWebhookEvent::OUTCOME_DELETE_UNCONFIRMED,
+                'note'    => $activity->name,
             ]);
 
             return response('OK');
@@ -466,7 +520,7 @@ class StravaController extends Controller
         // Aktivitaet zaehlte weiter in Wochenumfang, Belastung und
         // Schwellenpace — fuer einen Lauf, den es nicht mehr gibt.
         if (($data['aspect_type'] ?? '') === 'delete') {
-            return $this->webhookDelete($event, $account, (int) ($data['object_id'] ?? 0));
+            return $this->webhookDelete($event, $account, (int) ($data['object_id'] ?? 0), $strava);
         }
 
         // Strava fuehrt. Wer dort den Titel korrigiert oder die Sportart

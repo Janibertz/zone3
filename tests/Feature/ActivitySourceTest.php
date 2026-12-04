@@ -271,6 +271,9 @@ class ActivitySourceTest extends TestCase
     {
         $garmin = $this->garminRun(['strava_id' => 998877]);
 
+        // Gelöscht wird erst, wenn Strava es bestätigt (404).
+        Http::fake(['www.strava.com/api/v3/activities/998877' => Http::response(['message' => 'Record Not Found'], 404)]);
+
         $this->postJson('/strava/webhook', [
             'object_type' => 'activity', 'aspect_type' => 'delete',
             'owner_id' => 4711, 'object_id' => 998877,

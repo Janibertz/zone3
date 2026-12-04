@@ -246,7 +246,7 @@ class StravaWebhookTest extends TestCase
     public function test_a_delete_event_removes_the_activity(): void
     {
         Queue::fake();
-        Http::preventStrayRequests();
+        $this->stravaSaysGone();
 
         Activity::create([
             'user_id' => $this->user->id, 'strava_id' => 998877, 'name' => 'Morning Walk',
@@ -268,7 +268,7 @@ class StravaWebhookTest extends TestCase
     public function test_the_planned_session_goes_back_to_planned(): void
     {
         Queue::fake();
-        Http::preventStrayRequests();
+        $this->stravaSaysGone();
 
         $activity = Activity::create([
             'user_id' => $this->user->id, 'strava_id' => 998877, 'name' => 'Abendlauf',
@@ -319,23 +319,54 @@ class StravaWebhookTest extends TestCase
     }
 
     /**
-     * Und eine Löschung holt nichts bei Strava ab — die Aktivität ist dort
-     * ja gerade verschwunden.
+     * Strava signiert seine Webhooks nicht. Ein gefälschter Aufruf mit einer
+     * geratenen ID darf deshalb nichts löschen: gelöscht wird erst, wenn
+     * Strava selbst sagt, dass es die Aktivität nicht mehr gibt.
      */
-    public function test_a_delete_does_not_call_strava(): void
+    public function test_a_delete_is_ignored_while_strava_still_has_the_activity(): void
     {
         Queue::fake();
         Http::preventStrayRequests();
+        Http::fake(['www.strava.com/api/v3/activities/998877' => Http::response(['id' => 998877])]);
 
         Activity::create([
-            'user_id' => $this->user->id, 'strava_id' => 998877, 'name' => 'Weg damit',
+            'user_id' => $this->user->id, 'strava_id' => 998877, 'name' => 'Bleibt',
             'type' => 'Run', 'start_date' => now(), 'distance' => 12000,
             'moving_time' => 3300, 'elapsed_time' => 3300, 'average_speed' => 12000 / 3300,
         ]);
 
         $this->postJson('/strava/webhook', $this->event(['aspect_type' => 'delete']))->assertOk();
 
-        Http::assertNothingSent();
+        $this->assertDatabaseHas('activities', ['strava_id' => 998877]);
+        $this->assertSame(
+            \App\Models\StravaWebhookEvent::OUTCOME_DELETE_UNCONFIRMED,
+            \App\Models\StravaWebhookEvent::latest('id')->first()->outcome,
+        );
+    }
+
+    /** Ist Strava nicht erreichbar, bleibt der Lauf — lieber einer zu viel. */
+    public function test_a_delete_is_ignored_when_strava_cannot_be_asked(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        Http::fake(['www.strava.com/api/v3/activities/998877' => Http::response('', 503)]);
+
+        Activity::create([
+            'user_id' => $this->user->id, 'strava_id' => 998877, 'name' => 'Bleibt',
+            'type' => 'Run', 'start_date' => now(), 'distance' => 12000,
+            'moving_time' => 3300, 'elapsed_time' => 3300, 'average_speed' => 12000 / 3300,
+        ]);
+
+        $this->postJson('/strava/webhook', $this->event(['aspect_type' => 'delete']))->assertOk();
+
+        $this->assertDatabaseHas('activities', ['strava_id' => 998877]);
+    }
+
+    /** Strava bestätigt: die Aktivität 998877 gibt es dort nicht mehr. */
+    private function stravaSaysGone(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['www.strava.com/api/v3/activities/998877' => Http::response(['message' => 'Record Not Found'], 404)]);
     }
 
     // ── Aendern bei Strava schlaegt hierher durch ────────────────────────

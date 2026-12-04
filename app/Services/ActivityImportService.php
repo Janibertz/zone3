@@ -356,6 +356,21 @@ class ActivityImportService
             return;
         }
 
+        $this->reassign($activity, $session);
+
+        Log::info('Aktivität von Hand mit Einheit verbunden', [
+            'user_id' => $activity->user_id, 'activity_id' => $activity->id, 'session_id' => $session->id,
+        ]);
+    }
+
+    /**
+     * Eine Aktivität an eine andere Einheit hängen: alte Zuordnung lösen,
+     * Bewertung und Review mitnehmen, die Einheit mit Schnappschuss erledigen.
+     * Der gemeinsame Kern für das Verbinden von Hand und den Abgleich nach
+     * einem Planbau ({@see matchWindow()}).
+     */
+    private function reassign(Activity $activity, TrainingSession $session): void
+    {
         \Illuminate\Support\Facades\DB::transaction(function () use ($activity, $session) {
             $carry = [];
             $old   = TrainingSession::where('activity_id', $activity->id)->get();
@@ -381,17 +396,85 @@ class ActivityImportService
                 app(SessionScheduleService::class)->sealVacatedDay($session->user, $from, 'an einem anderen Tag gelaufen');
             }
         });
+    }
 
-        Log::info('Aktivität von Hand mit Einheit verbunden', [
-            'user_id' => $activity->user_id, 'activity_id' => $activity->id, 'session_id' => $session->id,
-        ]);
+    /**
+     * Nach einem Planbau: die Aktivitäten im Planfenster mit den Einheiten
+     * abgleichen — nach derselben Regel wie beim Import.
+     *
+     * Bis 04.12.2026 hatten beide Plan-Jobs dafür je einen eigenen Block
+     * („Retroactive run matching"), der an drei Stellen von der Regel des
+     * Imports abwich:
+     *
+     *   · er schrieb KEINEN Schnappschuss — eine so erledigte Einheit ließ
+     *     sich nicht mehr auf „geplant" zurückdrehen (Aktivität gelöscht,
+     *     Sportart geändert) und hatte kein Soll für die Woche;
+     *   · er LÖSCHTE jede andere Einheit, an der die Aktivität hing — auch
+     *     ein eingeplantes Builder-Workout oder einen angenommenen
+     *     Tagesvorschlag samt Bewertung und Coach-Nachricht;
+     *   · an einem Ruhetag legte er eine zweite Einheit für denselben Lauf
+     *     an, wenn der Import schon eine angelegt hatte.
+     *
+     * Jetzt gilt für jede Aktivität im Fenster:
+     *
+     *   1. Hängt sie an keiner Einheit, läuft der normale Abgleich
+     *      ({@see matchActivityToSession()}), als wäre sie eben importiert.
+     *   2. Hängt sie an einer GEPLANTEN Einheit, bleibt das so. Eine Einheit
+     *      eines früheren Plans zieht in den neuen Plan um, eine Einheit ohne
+     *      Plan bleibt ohne Plan.
+     *   3. Hängt sie nur an einer Zusatzeinheit des Imports und steht im
+     *      neuen Plan jetzt eine passende offene Einheit, erfüllt sie diese —
+     *      mit Schnappschuss; Bewertung und Review ziehen mit um.
+     *
+     * Gelöscht wird nur, was der Import selbst angelegt hat, und ein offener
+     * Ruhetag, an dem tatsächlich gelaufen wurde.
+     */
+    public function matchWindow(User $user, TrainingPlan $plan, string $from, string $to): void
+    {
+        $activities = Activity::where('user_id', $user->id)
+            ->whereDate('start_date', '>=', $from)
+            ->whereDate('start_date', '<=', $to)
+            ->orderBy('start_date')
+            ->orderBy('id')
+            ->get(Activity::SUMMARY_COLUMNS);
+
+        foreach ($activities as $activity) {
+            $own = TrainingSession::where('user_id', $user->id)->where('activity_id', $activity->id)->get();
+
+            if ($own->isEmpty()) {
+                $this->matchActivityToSession($user->id, $activity, flagPlan: false);
+
+                continue;
+            }
+
+            if ($own->every(fn ($s) => (bool) $s->was_unplanned)) {
+                $target = $this->sessionFor($activity);
+
+                if ($target && $target->status === 'planned' && $target->type !== 'rest') {
+                    $this->reassign($activity, $target);
+
+                    continue;
+                }
+
+                // Gelaufen an einem Tag, den der neue Plan als Ruhetag führt.
+                if ($target && $target->type === 'rest') {
+                    $target->delete();
+                }
+            }
+
+            foreach ($own as $session) {
+                if ($session->training_plan_id !== null && $session->training_plan_id !== $plan->id) {
+                    $session->update(['training_plan_id' => $plan->id, 'event_id' => $plan->event_id]);
+                }
+            }
+        }
     }
 
     /**
      * Match an activity to a planned training session,
      * or create an unplanned completed entry for any activity type.
      */
-    public function matchActivityToSession(int $userId, Activity $activity): void
+    public function matchActivityToSession(int $userId, Activity $activity, bool $flagPlan = true): void
     {
         // Schon zugeordnet (Import läuft doppelt, Strava und Garmin): nichts tun.
         if (TrainingSession::where('user_id', $userId)->where('activity_id', $activity->id)->exists()) {
@@ -499,9 +582,13 @@ class ActivityImportService
         ]);
 
         // Ein ungeplanter Lauf ist echte Zusatzbelastung und bleibt damit ein
-        // Anlass (siehe RegeneratePlanJob::FREEZE_DAYS).
-        $activePlan->needs_plan_update = true;
-        $activePlan->save();
+        // Anlass (siehe RegeneratePlanJob::FREEZE_DAYS) — außer der Plan ist
+        // gerade eben mit diesem Lauf im Kontext geschrieben worden
+        // ({@see matchWindow()}).
+        if ($flagPlan) {
+            $activePlan->needs_plan_update = true;
+            $activePlan->save();
+        }
     }
 
     /** Convert Strava average_speed (m/s) to "M:SS" pace string, or null. */

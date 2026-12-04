@@ -841,6 +841,19 @@ Ergebnis lokal: `{"vorher":68,"angehaengt":63,"geloescht":5,"bleibt_offen":0}` �
 
 `OrphanedSessionCleanupTest` hält die Grenze fest, an der das Aufräumen aufhört. Der wichtigste Test ist `test_a_rated_orphan_is_never_deleted`: **was Inhalt hat, wird nicht gelöscht, sondern sichtbar stehengelassen.** Die Tests bauen die Regeln nach statt die Migration aufzurufen — unter `RefreshDatabase` läuft sie schon beim Aufbau der Datenbank und ist danach nicht wiederholbar.
 
+## Paket 1 der Plattform-Analyse: Sicherheit und Datenkonsistenz (04.12.2026)
+
+Analyse im Dokument „Zone3: Plattform-Analyse Dezember 2026“ (Befunde B1–B22, fünf Pakete, Jans Go am 04.12.2026). Paket 1:
+
+- **Coach-Chat ohne fremdes HTML** (B1): `CoachSlideOver.vue` gab die Nachricht des Athleten und Fehlertexte roh an `v-html`. Jetzt läuft nur die Antwort des Coaches durch `renderMarkdown()` (das selbst escapet), alles andere durch `escapeHtml()`. `SecurityHardeningTest` hält die Zeile fest — **wer dort ein `v-html` ergänzt, escapet**.
+- **Plan-Neubau ist alles oder nichts** (B3): die Schreibphase beider Plan-Jobs läuft in einer Transaktion (`DB::beginTransaction()` … `DB::commit()`, im `catch` `DB::rollBack()`). Vorher blieb nach einem Abbruch zwischen „alten Plan löschen“ und „Einheiten umhängen“ ein Athlet ohne Plan zurück. In der Schreibphase steht **kein `return`** — wer eines ergänzt, lässt die Transaktion offen.
+- **Ein Abgleich Aktivität ↔ Einheit** (B2): siehe „Aktivität ↔ Einheit zuordnen“.
+- **Strava:** `state` beim Verbinden (im Cache mit der User-ID, 10 min, einmal benutzbar — nicht in der Session, weil der Rückweg aus der Homescreen-App in Safari landen kann), Löschen per Webhook erst nach Rückfrage (siehe „Strava Webhook“), Tokens verschlüsselt (`App\Casts\EncryptedToken` an `StravaAccount`, liest alten Klartext weiter; Migration `2026_12_04_120000` hat den Bestand verschlüsselt und die Spalten auf `text` gesetzt). **Wer `strava_accounts` roh abfragt (`DB::table`), bekommt Chiffretext.** Ein Zurückrollen auf einen Stand vor dem 04.12.2026 braucht vorher `migrate:rollback` für diese Migration, sonst liest der alte Code Chiffretext als Token.
+- **Push-Endpunkt** nur echte Push-Dienste (siehe „Push Notifications“).
+- **`is_active = false` sperrt wirklich** (`EnsureAccountActive` in der `web`-Gruppe): angemeldete Sitzungen eines deaktivierten Kontos werden beendet, JSON bekommt 403. Vorher prüften das nur Kalender-Abo und Widget. Eine Admin-Übernahme („Als … ansehen“) geht weiter.
+
+Pakete 2–5 (eine Quelle fürs Frontend, KI, Zustände/Importe, Aufräumen) folgen in Etappen. **Strava-Daten gehen weiter an die KI**, bis Jan es ändert (Entscheidung vom 04.12.2026) — der in der Analyse vorgeschlagene Filter wird nicht gebaut.
+
 ## Frontend (`resources/js/Pages/`)
 
 Inertia.js — no API calls, all data passed as props from Laravel controllers.
@@ -901,6 +914,7 @@ Gemeldet von Jan: „Lockerer Formhaltelauf“ 5,5 km geplant, 5,5 km gelaufen, 
 - **„Heute“ vor dem Planstart** zeigt eine eingeplante Einheit ohne Plan (`todayRecommendationSession`) in derselben Form wie die Planeinheit (`$sessionSlide`): erledigt mit gemessenen Zahlen, „Erledigt“ statt „Eingeplant“ und „Details“ zur Aktivität. Vorher kannte diese Karte nur offene Einheiten, weil der Abgleich sie nie erledigte.
 - **Details einer Einheit ohne Plan** (29.11.2026, Mockup „Zone3 Details auf Heute“, Jan): Heute (Aufmacher und weitere Folien), „Als Nächstes“ (Kachel mit `sheet` statt `href`) und der Kalender (`planless`) öffnen `Components/Plan/SessionDetailSheet.vue`, das die Einheit über `GET /training-sessions/{id}` (`training-sessions.show`, mit `can_change`, `plan_starts_on`, `watch_url`) lädt: Typ · Zone, Titel, „Eingeplant · vor dem Planstart am …“, drei Zahlen, Zweck, Ablauf, Uhr wie auf der Planseite, dann „Auf einen anderen Tag legen“, „Kein Training (heute)“, „Aus dem Kalender löschen“. Erledigte führen weiter zur Aktivität. **Löschen, Auslassen oder Wegschieben der letzten offenen Einheit ohne Plan von heute lässt Heute leer** (Jan: „Leer, Vorschlag nur auf Wunsch“): `runner_profiles.today_cleared_on` (`SessionScheduleService::clearTodayIfLeft()`), `AIController::todayFor()` gibt dann ohne Modell nichts zurück (auch für Widget und Live Activity), Heute zeigt „Heute steht nichts an“ mit „Doch einen Vorschlag holen“ (`POST ai.recommendation.restore`). Ausgelassene Einheiten ohne Plan stehen nicht mehr im Aufmacher. Tests: `PlanlessSessionSheetTest`.
 - Die Migration `2026_11_28_190000` hat ungeplante Einheiten der letzten 60 Tage nach derselben Regel nachträglich verbunden. Tests: `ActivitySessionMatchingTest`.
+- **Auch die Plan-Jobs gleichen so ab** (seit 04.12.2026, Paket 1 der Plattform-Analyse). `RegeneratePlanJob` und `GenerateEventTrainingPlanJob` hatten je einen eigenen Block („Retroactive run matching“), der ohne Schnappschuss erledigte, jede andere Einheit der Aktivität **löschte** (auch ein eingeplantes Builder-Workout samt Bewertung und Review) und an einem Ruhetag eine zweite Einheit für denselben Lauf anlegte. Jetzt `ActivityImportService::matchWindow()`: ohne Einheit → `matchActivityToSession()` (ohne `needs_plan_update` zu setzen); hängt die Aktivität an einer geplanten Einheit, bleibt das so (eine Einheit eines früheren Plans zieht in den neuen um, eine ohne Plan bleibt ohne Plan); hängt sie nur an einer Zusatzeinheit des Imports und steht jetzt eine passende offene Einheit im Plan, erfüllt sie diese mit Schnappschuss, Bewertung und Review ziehen mit (`reassign()`, derselbe Kern wie „Mit Einheit verbinden“). Gilt für alle Sportarten, nicht mehr nur Läufe. **Wer eine Aktivität einer Einheit zuordnet, geht über `ActivityImportService`** — nie wieder ein eigener Block. Tests: `PlanJobMatchingTest`.
 
 ### Deleting an activity
 
@@ -930,7 +944,7 @@ The route carries **no throttle and no token check**. Both arrived with the rewo
 
 **Strava leads; Zone3 follows.** All three aspect types are handled, because an athlete who edits something over there does it on purpose.
 
-- **`delete`** runs `ActivityDeletionService` — a planned session goes back to `planned` from its snapshot, an unplanned one disappears with it. Otherwise a run removed on Strava kept counting towards weekly volume, load and threshold pace.
+- **`delete`** runs `ActivityDeletionService` — a planned session goes back to `planned` from its snapshot, an unplanned one disappears with it. Otherwise a run removed on Strava kept counting towards weekly volume, load and threshold pace. **Erst nach Rückfrage bei Strava** (seit 04.12.2026): der Webhook ist nicht signiert, also hätte jeder mit einer erratenen Athleten- und Aktivitäts-ID Läufe löschen können. `StravaService::activityIsGone()` fragt die Aktivität mit dem Token des Athleten ab; nur ein 404 löscht. Gibt es sie noch oder lässt sich Strava nicht fragen (Token weg, 5xx), bleibt sie (`delete_unconfirmed` im Webhook-Protokoll).
 - **`update`** re-fetches the activity (the `updates` payload carries only what changed; the importer wants the whole record) and then splits on one question: **did the sport change?**
   - *Yes* → the match is no longer valid. `ActivityDeletionService::unlink()` undoes it and `matchActivityToSession()` runs again, so a "run" that turns out to be a ride releases the planned run session and lands as cross-training instead. A fresh review is dispatched, because the old one described something else.
   - *No* → the match stands and only the numbers follow. The title of an **unplanned** session tracks the activity name; a **planned** session keeps the coach's title ("Schwelle mit Kontrolle" must not become "Morning Run"), and `planned_snapshot` is never touched — it records what was *planned*, which a Strava edit does not change.
@@ -1436,6 +1450,8 @@ Profil → Verbindungen → Kalender erzeugt eine geheime Abo-URL `/calendar/{to
 ## Push Notifications
 
 VAPID-based Web Push (no Firebase). Subscriptions in `push_subscriptions`. Scheduler command `SendWellbeingReminders` runs every minute via polling loop. Expired subscriptions (HTTP 410) are auto-deleted.
+
+**Der Endpunkt muss ein echter Push-Dienst sein** (seit 04.12.2026): `App\Rules\PushEndpoint` lässt bei `push.subscribe` nur https auf Google (FCM), Mozilla, Apple und Windows zu (`HOSTS`). Vorher nahm die Route jede Adresse an, und der Server rief sie bei jedem Push auf — auch eine interne (SSRF). Ein abgelehnter Endpunkt steht als Warnung im Log („Push-Anmeldung abgelehnt“); meldet sich ein Browser mit einem Dienst, der fehlt, kommt sein Host in die Liste.
 
 ## Environment Variables
 

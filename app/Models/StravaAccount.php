@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\EncryptedToken;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -22,7 +23,13 @@ class StravaAccount extends Model
         'sync_error_at',
     ];
 
+    /** Tokens gehen nie in eine Antwort oder ein Log. */
+    protected $hidden = ['access_token', 'refresh_token'];
+
     protected $casts = [
+        // Verschlüsselt seit 04.12.2026 (vorher Klartext), siehe EncryptedToken.
+        'access_token' => EncryptedToken::class,
+        'refresh_token' => EncryptedToken::class,
         'scope' => 'array',
         'token_expires_at' => 'datetime',
         'last_synced_at' => 'datetime',

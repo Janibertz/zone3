@@ -14,7 +14,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use App\Services\PaceFormat;
 
 /**
  * User-triggered training plan generation for a specific event.
@@ -116,6 +115,10 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
 
         PlanBuildProgress::mark($event->id, 'save', ['sessions' => count($aiSessions)]);
 
+        // Alles oder nichts (seit 04.12.2026): bricht das Speichern ab, steht
+        // der alte Plan unverändert da — vorher blieb ein halber Zustand
+        // zurück (alter Plan gelöscht, Einheiten ohne Plan-ID).
+        DB::beginTransaction();
         try {
             // Ein laufendes Ziel ohne Rennen uebergibt an das Rennen: die
             // laufende Woche bleibt, ab Montag gilt dieser Plan.
@@ -251,97 +254,23 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
                 triggeredBy: $sessionsBefore->isEmpty() ? 'initial' : 'manual',
             );
 
-            // ── Retroactively match Strava runs in plan window ───────────────
-            $planDates = collect($aiSessions)->pluck('date');
-            $planStart = $planDates->min();
-            $planEnd   = $planDates->max();
+            // ── Aktivitäten im Planfenster abgleichen ────────────────────────
+            // Dieselbe Regel wie beim Import (ActivityImportService::matchWindow()):
+            // mit Schnappschuss, und ohne Einheiten zu löschen, die der
+            // Athlet eingeplant hat.
+            $planDates = collect($aiSessions)->pluck('date')->filter();
 
-            if ($planStart && $planEnd) {
-                $recentRuns = $user->activities()
-                    ->runs()
-                    ->whereDate('start_date', '>=', $planStart)
-                    ->whereDate('start_date', '<=', $planEnd)
-                    ->get(\App\Models\Activity::SUMMARY_COLUMNS);
-
-                foreach ($recentRuns as $run) {
-                    $date         = $run->start_date->toDateString();
-                    $plannedOnDate = TrainingSession::where('training_plan_id', $plan->id)
-                        ->whereDate('planned_date', $date)
-                        ->where('status', 'planned')
-                        ->orderBy('sort_order')
-                        ->get();
-                    // A day can hold two sessions (e.g. run + strength). Match the imported
-                    // run to the RUNNING session, never a strength/core/mobility block. If the
-                    // day is only strength (no run planned), leave it null so the run is added
-                    // as a separate completed session below instead of overwriting the strength.
-                    // Eine geplante Radeinheit ist kein Lauf — ein Lauf an dem Tag erfüllt sie nicht.
-                    $sessionOnDate = $plannedOnDate->first(fn ($s) => ! in_array($s->type, ['rest', 'strength', 'core', 'mobility', 'cross_training']))
-                        ?? $plannedOnDate->first(fn ($s) => $s->type === 'rest');
-
-                    $distKm = $run->distance > 0 ? round($run->distance / 1000, 2) : null;
-                    $durMin = $run->moving_time > 0 ? (int) round($run->moving_time / 60) : null;
-                    $pace   = $this->paceFromSpeed($run->average_speed);
-
-                    if ($sessionOnDate && $sessionOnDate->type !== 'rest') {
-                        $sessionOnDate->update([
-                            'status'       => 'completed',
-                            'activity_id'  => $run->id,
-                            'distance_km'  => $distKm ?? $sessionOnDate->distance_km,
-                            'duration_min' => $durMin ?? $sessionOnDate->duration_min,
-                            'pace_target'  => $pace ?? $sessionOnDate->pace_target,
-                        ]);
-                        TrainingSession::where('user_id', $user->id)
-                            ->where('activity_id', $run->id)
-                            ->where('id', '!=', $sessionOnDate->id)
-                            ->delete();
-                    } elseif ($sessionOnDate && $sessionOnDate->type === 'rest') {
-                        $sessionOnDate->delete();
-                        TrainingSession::create([
-                            'user_id'          => $user->id,
-                            'training_plan_id' => $plan->id,
-                            'event_id'         => $plan->event_id,
-                            'activity_id'      => $run->id,
-                            'planned_date'     => $date,
-                            'type'             => 'easy_run',
-                            'title'            => $run->name,
-                            'distance_km'      => $distKm,
-                            'duration_min'     => $durMin,
-                            'pace_target'      => $pace,
-                            'zone'             => null,
-                            'intensity'        => 'medium',
-                            'status'           => 'completed',
-                            'sort_order'       => 0,
-                        ]);
-                    } else {
-                        $existingSession = TrainingSession::where('user_id', $user->id)
-                            ->where('activity_id', $run->id)
-                            ->first();
-
-                        if ($existingSession) {
-                            $existingSession->update(['training_plan_id' => $plan->id, 'event_id' => $plan->event_id]);
-                        } else {
-                            TrainingSession::create([
-                                'user_id'          => $user->id,
-                                'training_plan_id' => $plan->id,
-                                'event_id'         => $plan->event_id,
-                                'activity_id'      => $run->id,
-                                'planned_date'     => $date,
-                                'type'             => 'easy_run',
-                                'title'            => $run->name,
-                                'distance_km'      => $distKm,
-                                'duration_min'     => $durMin,
-                                'pace_target'      => $pace,
-                                'zone'             => null,
-                                'intensity'        => 'medium',
-                                'status'           => 'completed',
-                                'sort_order'       => 999,
-                            ]);
-                        }
-                    }
-                }
+            if ($planDates->isNotEmpty()) {
+                app(\App\Services\ActivityImportService::class)
+                    ->matchWindow($user, $plan, $planDates->min(), $planDates->max());
             }
+
+            DB::commit();
         } catch (\Throwable $e) {
+            DB::rollBack();
             Log::error('GenerateEventTrainingPlanJob: database error', ['error' => $e->getMessage(), 'event_id' => $event->id]);
+            // Was im Speichern am Event geändert wurde, ist zurückgerollt.
+            $event->refresh();
             $event->update(['plan_generating' => false, 'plan_generating_at' => null, 'plan_error' => 'Plan konnte nicht gespeichert werden. Bitte versuche es erneut.']);
             return;
         }
@@ -383,17 +312,5 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
             'plan_generating_at' => null,
             'plan_error'         => 'Plan-Erstellung fehlgeschlagen. Bitte versuche es erneut.',
         ]);
-    }
-
-    private function formatPace(float $mps): string
-    {
-        return PaceFormat::fromSpeed($mps);
-    }
-
-    private function paceFromSpeed(float $mps): ?string
-    {
-        $pace = PaceFormat::fromSpeed($mps);
-
-        return $pace === PaceFormat::NONE ? null : $pace;
     }
 }

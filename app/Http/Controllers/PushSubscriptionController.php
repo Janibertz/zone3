@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\PushSubscription;
+use App\Rules\PushEndpoint;
 use App\Services\WebPushService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,9 +16,9 @@ class PushSubscriptionController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'endpoint'   => 'required|string',
-            'public_key' => 'required|string',
-            'auth_token' => 'required|string',
+            'endpoint'   => ['required', 'string', new PushEndpoint],
+            'public_key' => 'required|string|max:255',
+            'auth_token' => 'required|string|max:255',
         ]);
 
         $user = Auth::user();

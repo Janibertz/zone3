@@ -120,6 +120,33 @@ class StravaService
     }
 
     /**
+     * Gibt es die Aktivität bei Strava nicht mehr?
+     *
+     * true = Strava antwortet 404 (gelöscht), false = sie ist noch da,
+     * null = unklar (Netz, 401, 429, 5xx). Nur `true` darf etwas löschen.
+     */
+    public function activityIsGone(StravaAccount $account, int $activityId): ?bool
+    {
+        try {
+            if ($account->token_expires_at && $account->token_expires_at->isPast()) {
+                $account = $this->refreshToken($account);
+            }
+
+            $response = Http::withToken($account->access_token)
+                ->timeout(10)
+                ->get("https://www.strava.com/api/v3/activities/{$activityId}");
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return match (true) {
+            $response->status() === 404 => true,
+            $response->successful()     => false,
+            default                     => null,
+        };
+    }
+
+    /**
      * Fetch lap data for a single activity.
      * Returns array of lap objects, each with distance, elapsed_time, moving_time,
      * average_speed, average_heartrate, lap_index, pace_zone.

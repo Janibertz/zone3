@@ -93,8 +93,10 @@ class OnboardingConnectTest extends TestCase
 
         $user = $this->newcomer();
 
+        $state = $this->stravaState($user);
+
         $this->actingAs($user)
-            ->get('/strava/callback?code=the-code')
+            ->get('/strava/callback?code=the-code&state=' . $state)
             ->assertRedirect(route('onboarding'));
 
         $this->assertNotNull($user->fresh()->stravaAccount);
@@ -110,9 +112,55 @@ class OnboardingConnectTest extends TestCase
             'athlete'       => ['id' => 4711],
         ])]);
 
-        $this->actingAs(User::factory()->onboarded()->create(['strava_allowed' => true]))
-            ->get('/strava/callback?code=the-code')
+        $user = User::factory()->onboarded()->create(['strava_allowed' => true]);
+
+        $state = $this->stravaState($user);
+
+        $this->actingAs($user)
+            ->get('/strava/callback?code=the-code&state=' . $state)
             ->assertRedirect(route('dashboard'));
+    }
+
+    /**
+     * Der Rückweg gilt nur für den Athleten, der die Verbindung gestartet
+     * hat. Ohne `state` konnte ein fremder Link mit fremdem `code` ein
+     * anderes Strava-Konto an den angemeldeten Athleten hängen.
+     */
+    public function test_the_strava_callback_needs_the_state_of_this_athlete(): void
+    {
+        Http::fake();
+
+        $user     = User::factory()->onboarded()->create(['strava_allowed' => true]);
+        $stranger = User::factory()->onboarded()->create(['strava_allowed' => true]);
+
+        // Ganz ohne state.
+        $this->actingAs($user)->get('/strava/callback?code=the-code')
+            ->assertRedirect(route('profile.edit', ['section' => 'connections']))
+            ->assertSessionHas('error');
+
+        // Mit dem state eines anderen Athleten.
+        $foreign = $this->stravaState($stranger);
+        $this->actingAs($user)->get('/strava/callback?code=the-code&state=' . $foreign)
+            ->assertSessionHas('error');
+
+        // Ein state gilt nur einmal.
+        $state = $this->stravaState($user);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->actingAs($user)->get('/strava/callback?code=the-code&state=' . $state)
+            ->assertSessionHas('error');
+
+        $this->assertNull($user->fresh()->stravaAccount);
+        Http::assertNothingSent();
+    }
+
+    /** Startet die Verbindung und liefert den `state` aus der Weiterleitung. */
+    private function stravaState(User $user): string
+    {
+        $location = $this->actingAs($user)->get(route('strava.connect'))->headers->get('Location');
+
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        return $query['state'];
     }
 
     public function test_garmin_can_be_connected_before_onboarding_is_complete(): void

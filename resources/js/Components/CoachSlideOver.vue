@@ -536,6 +536,17 @@ watch(isOpen, async (val) => {
     if (finePointer.value) inputEl.value?.focus();
 }, { immediate: true });
 
+/**
+ * Text des Athleten und Fehlermeldungen: nie als HTML. Die Blase läuft über
+ * v-html (wegen des Markdowns der Coach-Antworten) — ohne das hier würde
+ * „<img onerror=…>“ in der eigenen Nachricht ausgeführt.
+ */
+function escapeHtml(text) {
+    return String(text ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 /** Schlichtes Markdown: fett, Listen, Code, Absätze. */
 function renderMarkdown(text) {
     if (!text) return '';
@@ -682,7 +693,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                                             r.role === 'user' ? 'me mr-1 whitespace-pre-wrap' : (r.msg.isError ? 'err ml-1 whitespace-pre-wrap' : 'them ml-1'),
                                             r.tail ? 'tail' : '',
                                         ]"
-                                        v-html="r.role === 'assistant' && !r.msg.isError ? renderMarkdown(r.msg.content) : r.msg.content"
+                                        v-html="r.role === 'assistant' && !r.msg.isError ? renderMarkdown(r.msg.content) : escapeHtml(r.msg.content)"
                                     />
                                     <!-- Uhrzeit beim Darüberfahren (Desktop) -->
                                     <span v-if="r.time" class="mb-1 hidden shrink-0 text-[11px] text-ink-3 group-hover:inline">{{ r.time }}</span>

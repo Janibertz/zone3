@@ -53,7 +53,7 @@ class OnboardingCoachTextTest extends TestCase
         $user = User::factory()->create(['onboarding_completed_at' => null]);
 
         $this->actingAs($user)->postJson(route('push.subscribe'), [
-            'endpoint' => 'https://push.example/abc', 'public_key' => 'k', 'auth_token' => 'a',
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/abc', 'public_key' => 'k', 'auth_token' => 'a',
         ])->assertSuccessful();
 
         $this->assertDatabaseHas('push_subscriptions', ['user_id' => $user->id]);
