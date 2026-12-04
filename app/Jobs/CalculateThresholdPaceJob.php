@@ -144,6 +144,18 @@ class CalculateThresholdPaceJob implements ShouldQueue
             }
         }
 
+        // ── Die geplanten Läufe folgen ───────────────────────────────────
+        //
+        // Die Neuberechnung oben lässt jeden Tag stehen, der zum Gerüst
+        // passt, samt seinen Tempi. Was sich an der geltenden Schwelle um
+        // 1,5 % bewegt hat, zieht PaceRefresh ohne Modell nach (Jan,
+        // 04.12.2026). Ein Fehler dort darf die neue Schwelle nicht kosten.
+        try {
+            app(\App\Services\Run\PaceRefresh::class)->forUser($user);
+        } catch (\Throwable $e) {
+            Log::warning('Tempi nachziehen fehlgeschlagen', ['user_id' => $this->userId, 'error' => $e->getMessage()]);
+        }
+
         // ── Push: die Zahl, die gilt ─────────────────────────────────────
         //
         // Gemeldet von Jan (17.11.2026): Push „neue Schwellenpace 4:21",

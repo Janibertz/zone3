@@ -66,6 +66,11 @@ Schedule::command('garmin:prune-webhook-payloads')->dailyAt('04:40');
 Schedule::command('ai:prune-logs')->dailyAt('04:45');
 Schedule::command('coach:prune-memories')->dailyAt('04:50');
 
+// Geplante Läufe folgen einer neuen Schwelle (ab 1,5 %, ohne KI): das
+// nächtliche Netz für jeden Weg, auf dem sich der VDOT ändert — vor
+// plan:auto-update, damit ein Neubau um 05:00 denselben Stand sieht.
+Schedule::command('paces:refresh')->dailyAt('04:55');
+
 // Coach Stufe 4 (Lernen): Einstellungsvorschläge aus Mustern montags, umgesetzt
 // Sonntag vor plan:write-week (19:00) und nachts als Netz.
 Schedule::command('coach:setting-proposals')->weeklyOn(1, '09:00');

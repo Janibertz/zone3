@@ -81,11 +81,17 @@ class SessionStructure
             $session->planned_date?->format('Y-m-d'),
         );
 
-        $paces = self::withPaceWish($this->pacesFor($session), $easyPace, $hardPace);
+        $paces = self::withPaceWish($this->paces($session), $easyPace, $hardPace);
+        // Ein Wunsch-Tempo des Athleten folgt später keiner neuen Schwelle.
+        $fixed = array_merge(
+            self::normalizePace($easyPace) ? ['easy', 'long'] : [],
+            self::normalizePace($hardPace) ? self::HARD_PACES : [],
+        );
         $built = $this->catalog->build($session->type, $variant, [
             'minutes' => (int) $session->duration_min,
             'km'      => (float) $session->distance_km,
             'paces'   => $paces,
+            'fixed'   => $fixed,
         ]);
 
         if ($built === null) {
@@ -93,7 +99,7 @@ class SessionStructure
         }
 
         if ($openWarmup || $openCooldown) {
-            $built['steps']        = self::withOpenEnds($built['steps'], $openWarmup, $openCooldown, $paces['easy'] ?? null);
+            $built['steps']        = self::withOpenEnds($built['steps'], $openWarmup, $openCooldown, $paces['easy'] ?? null, ! in_array('easy', $fixed, true));
             // Gezählt wird nur, was feststeht — die offenen Abschnitte
             // kommen erst mit dem gelaufenen Training dazu (Jan).
             $built['duration_min'] = (int) round($this->catalog->totalMinutes($built['steps']));
@@ -137,7 +143,11 @@ class SessionStructure
      * COROS und die Apple Watch machen daraus einen Abschnitt, den der
      * Athlet per Rundentaste beendet.
      */
-    public static function withOpenEnds(array $steps, bool $warmup, bool $cooldown, ?string $easyPace): array
+    /**
+     * @param  bool  $fromTable  ob `$easyPace` das lockere Tempo der Tabelle ist
+     *   (dann folgt es einer neuen Schwelle) oder ein Wunsch des Athleten
+     */
+    public static function withOpenEnds(array $steps, bool $warmup, bool $cooldown, ?string $easyPace, bool $fromTable = true): array
     {
         $steps = array_values($steps);
         $open  = fn (string $type, string $label) => [
@@ -149,7 +159,7 @@ class SessionStructure
             'zone'         => 1,
             'repetitions'  => null,
             'open'         => true,
-        ];
+        ] + ($easyPace !== null && $fromTable ? ['pace_key' => 'easy'] : []);
 
         if ($warmup) {
             while ($steps && ($steps[0]['type'] ?? null) === 'warmup') {
@@ -214,14 +224,25 @@ class SessionStructure
         return $paces;
     }
 
-    /** Die Paces des Athleten, mit dem Zielrenntempo seines Rennens. */
-    private function pacesFor(TrainingSession $session): array
+    /**
+     * Die Paces des Athleten, mit dem Zielrenntempo seines Rennens.
+     *
+     * @param  float|null  $vdot  statt des heutigen VDOT — nur für die Frage,
+     *   mit welchem Stand eine ältere Einheit gebaut wurde ({@see PaceRefresh})
+     */
+    public function paces(TrainingSession $session, ?float $vdot = null): array
     {
-        $vdot = $session->user?->runnerProfile?->vdotInfo();
-        if (! $vdot) {
+        $info = $session->user?->runnerProfile?->vdotInfo();
+        if (! $info) {
             return [];
         }
 
+        return $this->paces->forEvent($this->event($session), $vdot ?? $info['value'], $info['label'] ?? null) ?? [];
+    }
+
+    /** Das Rennen, dessen Zielpace für diese Einheit gilt. */
+    public function event(TrainingSession $session): Event
+    {
         $event = $session->event_id ? Event::find($session->event_id) : null;
         $event ??= Event::where('user_id', $session->user_id)
             ->whereDate('event_date', '>=', now()->toDateString())
@@ -231,8 +252,6 @@ class SessionStructure
         // Ohne Rennen gibt es kein Renntempo, die Trainingstempi gelten
         // trotzdem — sonst behielt ein Tagesvorschlag ohne Ziel die Pace,
         // die das Modell geschrieben hatte.
-        $event ??= new Event();
-
-        return $this->paces->forEvent($event, $vdot['value'], $vdot['label'] ?? null) ?? [];
+        return $event ?? new Event();
     }
 }

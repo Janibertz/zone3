@@ -380,8 +380,12 @@ class RunWorkouts
 
         // Das Renntempo dieser Woche (PlanContextBuilder::rampRacePace()) —
         // auf dem Weg von der Form zum Ziel, nicht ab Tag 1 das Ziel.
+        $fixed = [];
         if (! empty($slot['race_pace']) && $paces !== null) {
             $paces['target_pace'] = $slot['race_pace'];
+            // Die Rampe gehört zur Woche, nicht zur Tabelle: sie folgt
+            // keiner neuen Schwelle, erst der nächsten Neuberechnung.
+            $fixed = ['target_pace'];
         }
 
         return $this->build($type, $variant, [
@@ -391,6 +395,7 @@ class RunWorkouts
             'race_km'  => (float) ($slot['race_km'] ?? 0),
             'role'     => ! empty($slot['fast']) ? 'fast' : (! empty($slot['controlled']) ? ($slot['double'] ?? 'single') : null),
             'paces'    => $paces ?? [],
+            'fixed'    => $fixed,
         ]);
     }
 
@@ -399,8 +404,9 @@ class RunWorkouts
      *
      * @param  array{
      *     minutes?: int|null, km?: float|null, hard_min?: int|null, race_km?: float|null,
-     *     paces?: array|null, role?: string|null
-     * }  $o  `role` ist die norwegische Rolle (am/pm/single/fast)
+     *     paces?: array|null, role?: string|null, fixed?: list<string>
+     * }  $o  `role` ist die norwegische Rolle (am/pm/single/fast); `fixed` nennt
+     *        Tempi der Tabelle, die überschrieben wurden ({@see PaceKeys::strip()})
      * @return array{workout: string, steps: list<array>, duration_min: int, distance_km: ?float,
      *               pace_target: ?string, zone: int, intensity: string, summary: string}|null
      */
@@ -464,9 +470,10 @@ class RunWorkouts
         }
 
         [$steps, $summary] = $built;
-        // Beim langen Lauf steht oben das Tempo des langen Blocks, nicht das
-        // der letzten Kilometer.
-        $main = str_starts_with($variant, 'lang_') ? $steps[0] : $this->mainStep($steps);
+        // Ein überschriebenes Tempo (Wunsch des Athleten, Renntempo der
+        // Woche) folgt keiner neuen Schwelle — siehe PaceKeys.
+        $steps = PaceKeys::strip($steps, $o['fixed'] ?? []);
+        $main  = $this->headline($variant, $steps);
 
         return [
             'workout'      => $variant,
@@ -498,15 +505,15 @@ class RunWorkouts
     private function easy(int $minutes, array $p, bool $strides, string $pace = 'easy'): array
     {
         if (! $strides) {
-            return [[$this->step('work', $pace === 'long' ? 'Locker' : 'Lockerer Lauf', $minutes, $p[$pace] ?? null, 2)], "{$minutes} min locker"];
+            return [[$this->step('work', $pace === 'long' ? 'Locker' : 'Lockerer Lauf', $minutes, $this->at($p, $pace), 2)], "{$minutes} min locker"];
         }
 
         // 5 × (20 s Steigerung + 1 min Traben) = 6:40 am Ende.
         $steady = max(10, (int) round($minutes - 5 * (20 / 60 + 1)));
 
         return [[
-            $this->step('work', 'Lockerer Lauf', $steady, $p['easy'] ?? null, 2),
-            $this->step('work', 'Steigerung', 20 / 60, $p['repetition'] ?? null, 5, 5),
+            $this->step('work', 'Lockerer Lauf', $steady, $this->at($p, 'easy'), 2),
+            $this->step('work', 'Steigerung', 20 / 60, $this->at($p, 'repetition'), 5, 5),
             $this->step('rest', 'Traben', 1, null, 1, 5),
         ], "{$steady} min locker + 5×20 s Steigerungen"];
     }
@@ -535,9 +542,9 @@ class RunWorkouts
         }
 
         return [array_merge(
-            [$this->step('warmup', 'Einlaufen', $warm, $p['easy'] ?? null, 1)],
+            [$this->step('warmup', 'Einlaufen', $warm, $this->at($p, 'easy'), 1)],
             $mainSteps,
-            [$this->step('cooldown', 'Auslaufen', $cool, $p['easy'] ?? null, 1)],
+            [$this->step('cooldown', 'Auslaufen', $cool, $this->at($p, 'easy'), 1)],
         ), $summary];
     }
 
@@ -561,7 +568,7 @@ class RunWorkouts
         $rest = $len >= 12 ? 3 : 2;
 
         return [[
-            $this->step('work', "{$len} min Schwelle", $len, $p['threshold'] ?? null, 4, $reps),
+            $this->step('work', "{$len} min Schwelle", $len, $this->at($p, 'threshold'), 4, $reps),
             $this->step('rest', 'Traben', $rest, null, 1, $reps),
         ], "{$reps}×{$len} min Schwelle"];
     }
@@ -570,7 +577,7 @@ class RunWorkouts
     {
         $len = max(10, min(30, $hard));
 
-        return [[$this->step('work', "{$len} min Schwelle", $len, $p['threshold'] ?? null, 4)], "{$len} min Schwelle am Stück"];
+        return [[$this->step('work', "{$len} min Schwelle", $len, $this->at($p, 'threshold'), 4)], "{$len} min Schwelle am Stück"];
     }
 
     private function cruise(int $hard, array $p): array
@@ -598,7 +605,7 @@ class RunWorkouts
         $reps = $this->clamp((int) round($hard / 3), 4, 7);
 
         return [[
-            $this->step('work', '3 min Intervall', 3, $p['interval'] ?? null, 5, $reps),
+            $this->step('work', '3 min Intervall', 3, $this->at($p, 'interval'), 5, $reps),
             $this->step('rest', 'Traben', 2, null, 1, $reps),
         ], "{$reps}×3 min"];
     }
@@ -611,21 +618,19 @@ class RunWorkouts
         $mp     = $before - $easy;
 
         return [[
-            $this->step('warmup', 'Locker', $easy, $p['easy'] ?? null, 2),
-            $this->step('work', 'Marathontempo', $mp, $p['marathon'] ?? null, 3),
-            $this->step('work', 'Schwelle', $hard, $p['threshold'] ?? null, 4),
+            $this->step('warmup', 'Locker', $easy, $this->at($p, 'easy'), 2),
+            $this->step('work', 'Marathontempo', $mp, $this->at($p, 'marathon'), 3),
+            $this->step('work', 'Schwelle', $hard, $this->at($p, 'threshold'), 4),
         ], "{$easy} min locker, {$mp} min Marathontempo, {$hard} min Schwelle"];
     }
 
     /** 5-km-Pace ist die langsame Grenze des I-Bereichs (rund 97,5 % VO2max). */
     private function test5k(array $p): array
     {
-        $pace = isset($p['interval']) ? PaceFormat::fromSeconds($this->slowest($p['interval'])) : null;
-
         return [[
-            $this->step('work', 'Steigerung', 20 / 60, $p['repetition'] ?? null, 5, 4),
+            $this->step('work', 'Steigerung', 20 / 60, $this->at($p, 'repetition'), 5, 4),
             $this->step('rest', 'Traben', 1, null, 1, 4),
-            $this->distanceStep('work', '5 km Zeitversuch', 5000, ['test' => $pace], 'test', 5),
+            $this->distanceStep('work', '5 km Zeitversuch', 5000, $p, 'interval.slow', 5),
         ], '5-km-Zeitversuch'];
     }
 
@@ -655,7 +660,7 @@ class RunWorkouts
         $reps = $this->clamp((int) round($hard / $len), $min, $max);
 
         return [[
-            $this->step('work', "{$len} min Sub-Schwelle", $len, $p['sub_threshold'] ?? null, 4, $reps),
+            $this->step('work', "{$len} min Sub-Schwelle", $len, $this->at($p, 'sub_threshold'), 4, $reps),
             $this->step('rest', 'Pause', $rest, null, 1, $reps),
         ], "{$reps}×{$len} min Sub-Schwelle"];
     }
@@ -689,7 +694,7 @@ class RunWorkouts
         $steady = max(10, (int) round($minutes - 6 * (10 / 60 + 1.5)));
 
         return [[
-            $this->step('work', 'Lockerer Lauf', $steady, $p['easy'] ?? null, 2),
+            $this->step('work', 'Lockerer Lauf', $steady, $this->at($p, 'easy'), 2),
             $this->step('work', 'Bergsprint', 10 / 60, null, 5, 6),
             $this->step('rest', 'Zurückgehen', 1.5, null, 1, 6),
         ], "{$steady} min locker + 6×10 s Bergsprint"];
@@ -700,9 +705,9 @@ class RunWorkouts
         $rest = max(10, $minutes - 20);
 
         return [[
-            $this->step('warmup', 'Locker', 10, $p['easy'] ?? null, 2),
+            $this->step('warmup', 'Locker', 10, $this->at($p, 'easy'), 2),
             $this->step('work', 'Lauf-ABC (Skippings, Anfersen, Hopserlauf)', 10, null, 2),
-            $this->step('work', 'Lockerer Lauf', $rest, $p['easy'] ?? null, 2),
+            $this->step('work', 'Lockerer Lauf', $rest, $this->at($p, 'easy'), 2),
         ], "{$minutes} min locker mit Lauf-ABC"];
     }
 
@@ -719,7 +724,7 @@ class RunWorkouts
 
         $steps = [];
         foreach ($shape as $i => $len) {
-            $steps[] = $this->step('work', "{$len} min Schwelle", $len, $p['threshold'] ?? null, 4);
+            $steps[] = $this->step('work', "{$len} min Schwelle", $len, $this->at($p, 'threshold'), 4);
             if ($i < count($shape) - 1) {
                 $steps[] = $this->step('rest', 'Traben', 2, null, 1);
             }
@@ -732,11 +737,10 @@ class RunWorkouts
     private function overUnder(int $hard, array $p): array
     {
         $reps = $this->clamp((int) round($hard / 3), 4, 10);
-        $t    = $this->sec($p, 'threshold');
 
         return [[
-            $this->step('work', 'Knapp unter der Schwelle', 2, isset($p['threshold']) ? PaceFormat::fromSeconds($t + 10) : null, 4, $reps),
-            $this->step('work', 'Knapp über der Schwelle', 1, isset($p['threshold']) ? PaceFormat::target($t - 8) : null, 4, $reps),
+            $this->step('work', 'Knapp unter der Schwelle', 2, $this->at($p, 'threshold+10'), 4, $reps),
+            $this->step('work', 'Knapp über der Schwelle', 1, $this->at($p, 'threshold-8'), 4, $reps),
         ], "{$reps}× (2 min unter / 1 min über der Schwelle)"];
     }
 
@@ -746,8 +750,8 @@ class RunWorkouts
         $reps = $this->clamp((int) round($hard / 5), 3, 6);
 
         return [[
-            $this->step('work', '3 min Schwelle', 3, $p['threshold'] ?? null, 4, $reps),
-            $this->step('work', '2 min Marathontempo', 2, $p['marathon'] ?? null, 3, $reps),
+            $this->step('work', '3 min Schwelle', 3, $this->at($p, 'threshold'), 4, $reps),
+            $this->step('work', '2 min Marathontempo', 2, $this->at($p, 'marathon'), 3, $reps),
         ], "{$reps}× (3 min Schwelle / 2 min Marathontempo)"];
     }
 
@@ -755,10 +759,10 @@ class RunWorkouts
     {
         $len  = $hard >= 30 ? 10 : 8;
         $reps = $this->clamp((int) round($hard / $len), 2, 4);
-        $pace = $p['target_pace'] ?? $p['marathon'] ?? null;
+        $key  = isset($p['target_pace']) ? 'target_pace' : 'marathon';
 
         return [[
-            $this->step('work', "{$len} min Zielrenntempo", $len, $pace, 4, $reps),
+            $this->step('work', "{$len} min Zielrenntempo", $len, $this->at($p, $key), 4, $reps),
             $this->step('rest', 'Traben', 2, null, 1, $reps),
         ], "{$reps}×{$len} min Zielrenntempo"];
     }
@@ -793,7 +797,7 @@ class RunWorkouts
         $reps = $this->clamp($hard, 12, 24);
 
         return [[
-            $this->step('work', '30 s schnell', 0.5, $p['interval'] ?? null, 5, $reps),
+            $this->step('work', '30 s schnell', 0.5, $this->at($p, 'interval'), 5, $reps),
             $this->step('rest', '30 s Traben', 0.5, null, 1, $reps),
         ], "{$reps}× 30/30"];
     }
@@ -803,7 +807,7 @@ class RunWorkouts
         $reps = $this->clamp((int) round($hard / 5), 3, 5);
 
         return [[
-            $this->step('work', '4 min Intervall', 4, $p['interval'] ?? null, 5, $reps),
+            $this->step('work', '4 min Intervall', 4, $this->at($p, 'interval'), 5, $reps),
             $this->step('rest', 'Traben', 3, null, 1, $reps),
         ], "{$reps}×4 min"];
     }
@@ -820,8 +824,8 @@ class RunWorkouts
         $steps = [];
         foreach ($shape as $i => $len) {
             $steps[] = $len >= 3
-                ? $this->step('work', "{$len} min zügig", $len, $p['threshold'] ?? null, 4)
-                : $this->step('work', "{$len} min schnell", $len, $p['interval'] ?? null, 5);
+                ? $this->step('work', "{$len} min zügig", $len, $this->at($p, 'threshold'), 4)
+                : $this->step('work', "{$len} min schnell", $len, $this->at($p, 'interval'), 5);
             if ($i < count($shape) - 1) {
                 $steps[] = $this->step('rest', 'Traben', $len / 2, null, 1);
             }
@@ -835,7 +839,7 @@ class RunWorkouts
         $reps = $this->clamp((int) round($hard / 2), 8, 12);
 
         return [[
-            $this->step('work', '1 min zügig', 1, $p['interval'] ?? null, 5, $reps),
+            $this->step('work', '1 min zügig', 1, $this->at($p, 'interval'), 5, $reps),
             $this->step('rest', '1 min locker', 1, null, 1, $reps),
         ], "Fahrtspiel {$reps}× 1/1 min"];
     }
@@ -862,11 +866,10 @@ class RunWorkouts
         for ($i = 0; $i < $n; $i++) {
             $sec     = $from + ($to - $from) * $i / ($n - 1);
             $zone    = $i < $n / 3 ? 2 : ($i < 2 * $n / 3 ? 3 : 4);
-            $pace    = isset($p['easy'], $p['threshold']) ? PaceFormat::fromSeconds($sec) : null;
-            $steps[] = $this->distanceStep('work', 'Kilometer ' . ($i + 1), 1000, ['k' => $pace ?? PaceFormat::fromSeconds($sec)], 'k', $zone);
-            if ($pace === null) {
-                $steps[$i]['pace_target'] = null;
-            }
+            // Ohne Tempi bleibt die Dauer eine Schätzung aus den Richtwerten.
+            $steps[] = isset($p['easy'], $p['threshold'])
+                ? $this->distanceStep('work', 'Kilometer ' . ($i + 1), 1000, $p, "easy>threshold:{$i}:{$n}", $zone)
+                : $this->distanceStep('work', 'Kilometer ' . ($i + 1), 1000, ['k' => PaceFormat::fromSeconds($sec)], 'k', $zone, 1, false);
         }
 
         return [$steps, "{$n} km, jeder etwas schneller"];
@@ -879,18 +882,18 @@ class RunWorkouts
         $easy   = max(15, $minutes - $finish);
 
         return [[
-            $this->step('warmup', 'Locker', $easy, $p['easy'] ?? null, 2),
-            $this->step('work', 'Marathontempo', $mp, $p['marathon'] ?? null, 3),
-            $this->step('work', 'Schwelle', $finish - $mp, $p['threshold'] ?? null, 4),
+            $this->step('warmup', 'Locker', $easy, $this->at($p, 'easy'), 2),
+            $this->step('work', 'Marathontempo', $mp, $this->at($p, 'marathon'), 3),
+            $this->step('work', 'Schwelle', $finish - $mp, $this->at($p, 'threshold'), 4),
         ], "{$easy} min locker, {$finish} min Endbeschleunigung"];
     }
 
     private function test30(array $p): array
     {
         return [[
-            $this->step('work', 'Steigerung', 20 / 60, $p['repetition'] ?? null, 5, 4),
+            $this->step('work', 'Steigerung', 20 / 60, $this->at($p, 'repetition'), 5, 4),
             $this->step('rest', 'Traben', 1, null, 1, 4),
-            $this->step('work', '30 min Test', 30, $p['threshold'] ?? null, 4),
+            $this->step('work', '30 min Test', 30, $this->at($p, 'threshold'), 4),
         ], '30-min-Schwellentest'];
     }
 
@@ -911,7 +914,7 @@ class RunWorkouts
 
         return [[
             $this->distanceStep('warmup', 'Locker', (int) round($first * 1000), $p, 'long', 2),
-            $this->step('work', 'Steigerung', 20 / 60, $p['repetition'] ?? null, 5, 6),
+            $this->step('work', 'Steigerung', 20 / 60, $this->at($p, 'repetition'), 5, 6),
             $this->step('rest', 'Traben', 1, null, 1, 6),
             $this->distanceStep('cooldown', 'Locker', (int) round(($km - $extra - $first) * 1000), $p, 'long', 2),
         ], $this->km($km) . ' km locker mit Steigerungen'];
@@ -946,30 +949,47 @@ class RunWorkouts
         $km     = $this->longKm($km, $minutes, $p);
         $finish = max(2.0, min($raceKm ?: $km / 3, $km - 3));
         $half   = (int) round($finish / 2 * 1000);
-        $mid    = isset($p['long'], $p['marathon'])
-            ? PaceFormat::fromSeconds(($this->sec($p, 'long') + $this->sec($p, 'marathon')) / 2)
-            : null;
 
         return [[
             $this->distanceStep('work', 'Locker', (int) round(($km - $finish) * 1000), $p, 'long', 2),
-            $this->distanceStep('work', 'Zügiger', $half, ['m' => $mid], 'm', 3, 1, $mid !== null),
+            $this->distanceStep('work', 'Zügiger', $half, $p, 'long~marathon', 3),
             $this->distanceStep('work', 'Marathontempo', (int) round($finish * 1000) - $half, $p, 'marathon', 3),
         ], $this->km($km) . ' km, am Ende bis Marathontempo'];
     }
 
     // ── Hilfen ───────────────────────────────────────────────────────────
 
-    private function step(string $type, string $label, float $minutes, ?string $pace, int $zone, int $reps = 1): array
+    /**
+     * @param  array{0: string, 1: string}|null  $pace  Schlüssel und Tempo aus {@see at()}
+     */
+    private function step(string $type, string $label, float $minutes, ?array $pace, int $zone, int $reps = 1): array
     {
+        if ($type === 'rest') {
+            $pace = null;
+        }
+
         return [
             'type'         => $type,
             'label'        => $label,
             'duration_min' => round($minutes, 3),
             'distance_m'   => null,
-            'pace_target'  => $type === 'rest' ? null : $pace,
+            'pace_target'  => $pace[1] ?? null,
             'zone'         => $zone,
             'repetitions'  => $reps > 1 ? $reps : null,
-        ];
+        ] + ($pace ? ['pace_key' => $pace[0]] : []);
+    }
+
+    /**
+     * Ein Tempo aus der Tabelle samt seinem Schlüssel ({@see PaceKeys}) —
+     * damit der Abschnitt später einer neuen Schwelle folgen kann.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private function at(array $p, string $key): ?array
+    {
+        $pace = PaceKeys::resolve($key, $p);
+
+        return $pace === null ? null : [$key, $pace];
     }
 
     /**
@@ -978,17 +998,37 @@ class RunWorkouts
      */
     private function distanceStep(string $type, string $label, int $meters, array $p, string $paceKey, int $zone, int $reps = 1, bool $withPace = true): array
     {
-        $minutes = $meters / 1000 * $this->sec($p, $paceKey) / 60;
+        $pace    = PaceKeys::resolve($paceKey, $p);
+        $minutes = $meters / 1000 * (PaceKeys::mid($pace) ?? self::FALLBACK_SEC[$paceKey] ?? 330) / 60;
+        $shown   = $withPace && $type !== 'rest' ? $pace : null;
 
         return [
             'type'         => $type,
             'label'        => $label,
             'duration_min' => round($minutes, 2),
             'distance_m'   => $meters,
-            'pace_target'  => $withPace && $type !== 'rest' ? ($p[$paceKey] ?? null) : null,
+            'pace_target'  => $shown,
             'zone'         => $zone,
             'repetitions'  => $reps > 1 ? $reps : null,
-        ];
+        ] + ($shown !== null ? ['pace_key' => $paceKey] : []);
+    }
+
+    /**
+     * Der Abschnitt, dessen Tempo an der Einheit steht. Beim langen Lauf
+     * das Tempo des langen Blocks, nicht das der letzten Kilometer; ein
+     * offenes Einlaufen davor zählt nicht.
+     */
+    public function headline(?string $variant, array $steps): ?array
+    {
+        if ($variant !== null && str_starts_with($variant, 'lang_')) {
+            foreach ($steps as $step) {
+                if (empty($step['open'])) {
+                    return $step;
+                }
+            }
+        }
+
+        return $this->mainStep($steps);
     }
 
     /** Der Abschnitt, der oben groß steht: die längste Belastung. */
@@ -1023,13 +1063,6 @@ class RunWorkouts
         }
 
         return self::FALLBACK_SEC[$key] ?? 330;
-    }
-
-    private function slowest(string $range): float
-    {
-        preg_match_all('/(\d+):(\d{2})/', $range, $mm, PREG_SET_ORDER);
-
-        return max(array_map(fn ($m) => (int) $m[1] * 60 + (int) $m[2], $mm));
     }
 
     private function clamp(int $v, int $min, int $max): int

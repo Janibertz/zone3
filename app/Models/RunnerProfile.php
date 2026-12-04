@@ -17,7 +17,7 @@ class RunnerProfile extends Model
      * nicht über `user.runner_profile` auf der Admin-Seite (Stufe 3: Admin
      * und Diagnose sehen nur die Anzahl).
      */
-    protected $hidden = ['coach_notes'];
+    protected $hidden = ['coach_notes', 'paces_vdot'];
 
     protected $fillable = [
         'user_id',
@@ -81,6 +81,7 @@ class RunnerProfile extends Model
         'has_completed_setup' => 'boolean',
         'threshold_pace_calculated_at' => 'datetime',
         'threshold_pace_calculating' => 'boolean',
+        'paces_vdot'                 => 'float',
         'weekly_availability'        => 'array',
         'strength_enabled'           => 'boolean',
         'strength_days_per_week'     => 'integer',

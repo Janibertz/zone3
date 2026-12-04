@@ -134,6 +134,8 @@ class DiagnoseController extends Controller
             'profile' => $profile ? [
                 'vdot'                  => $profile->vdotInfo(),
                 'threshold_speed'       => $profile->threshold_speed,
+                // Der VDOT, auf dem die geplanten Läufe stehen (PaceRefresh).
+                'paces_vdot'            => $profile->paces_vdot,
                 'training_model'        => $profile->trainingModelOn($day),
                 'weekly_availability'   => $profile->weekly_availability,
                 'training_paused_until' => $profile->training_paused_until,
