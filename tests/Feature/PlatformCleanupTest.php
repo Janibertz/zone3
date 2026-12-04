@@ -100,6 +100,7 @@ class PlatformCleanupTest extends TestCase
         $this->assertFalse(class_exists(\App\Models\Goal::class));
         $this->assertFalse(class_exists(\App\Services\ProgressService::class));
         $this->assertFalse(method_exists(User::class, 'goals'));
+        $this->assertFalse(Schema::hasTable('goals'));
     }
 
     public function test_the_daily_message_columns_are_gone(): void
