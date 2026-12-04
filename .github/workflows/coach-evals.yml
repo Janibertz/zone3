@@ -1,25 +1,23 @@
 name: Coach-Evals
 
 # Der Coach gegen das ECHTE Modell (tests/CoachEval, Konzept „Coach-Chat
-# neu“, 22.11.2026). Jans Entscheidung: vor jeder Änderung am Coach und
-# einmal pro Woche — die Woche fängt ab, wenn OpenAI das Modell still ändert.
+# neu“, 22.11.2026).
 #
-# Kostet Geld: ca. 1 Cent je Szenario und Durchlauf, bei 12 Szenarien × 3
-# also rund 0,40 €. Braucht das Secret COACH_EVAL_OPENAI_KEY (am besten ein
-# eigenes OpenAI-Projekt mit kleinem Limit); ohne Secret wird nichts
-# ausgeführt. Rot heißt Warnung per Benachrichtigung, kein Deploy-Stopp.
+# Läuft NUR montags und per Hand (Jan, 04.12.2026) — nicht mehr bei jedem
+# Push. Seit das Secret am 01.12.2026 eingetragen war, lief der Workflow
+# bei jedem Push, der den Coach berührte: 9 Läufe in vier Tagen, je 29
+# Szenarien × 3 = 87 echte Gespräche, zusammen rund 4 €. Wer am Coach etwas
+# ändert, startet den Lauf danach von Hand (Actions → Coach-Evals → Run
+# workflow, mit „only“ für einzelne Szenarien und „repeat“ 1 für einen
+# billigen Durchgang). Der Montag fängt ab, wenn OpenAI das Modell still
+# ändert.
+#
+# Kostet Geld: rund 0,5 Cent je Szenario und Durchlauf, ein voller Lauf
+# (29 Szenarien × 3) rund 0,50 €. Braucht das Secret COACH_EVAL_OPENAI_KEY
+# (am besten ein eigenes OpenAI-Projekt mit kleinem Limit); ohne Secret wird
+# nichts ausgeführt. Rot heißt Warnung per Benachrichtigung, kein
+# Deploy-Stopp.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'app/Services/AI/**'
-      - 'app/Services/Coach/**'
-      - 'app/Models/WeeklyReview.php'
-      - 'app/Jobs/CoachReplyJob.php'
-      - 'app/Models/CoachMessage.php'
-      - 'app/Services/Run/**'
-      - 'tests/CoachEval/**'
-      - 'config/services.php'
   schedule:
     - cron: '0 5 * * 1'   # montags 06:00 Berliner Zeit (Winter)
   workflow_dispatch:
