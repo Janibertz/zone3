@@ -96,8 +96,8 @@ class CoachRestDayTest extends TestCase
 
         // „Heute“: der Aufmacher ist der Ruhetag.
         $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page
-            ->where('todayPlanSession.type', 'rest')
-            ->where('todayPlanSession.is_today', true));
+            ->where('today.hero.slides.0.type', 'rest')
+            ->where('today.hero.slides.0.is_today', true));
 
         // Der Tagesvorschlag selbst ist ein Ruhetag (Verfügbarkeit heute aus).
         [$rec] = app(\App\Http\Controllers\AIController::class)->todayFor($user, requireWellbeing: false);

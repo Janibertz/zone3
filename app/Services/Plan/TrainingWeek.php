@@ -7,6 +7,7 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\PeriodizationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -37,6 +38,39 @@ use Illuminate\Support\Collection;
 class TrainingWeek
 {
     /**
+     * Welche Einheiten für diesen Athleten zählen: die des aktiven Plans und
+     * die eingeplanten ohne Plan. Einheiten alter, abgeschalteter Pläne nie.
+     * Wer Einheiten für eine Ansicht abfragt, beginnt hier.
+     *
+     * @return Builder<TrainingSession>
+     */
+    public function query(User $user): Builder
+    {
+        $plan = $user->activeTrainingPlan;
+
+        return TrainingSession::query()
+            ->where('user_id', $user->id)
+            ->where(fn ($q) => $q
+                ->when($plan, fn ($q) => $q->where('training_plan_id', $plan->id))
+                ->orWhereNull('training_plan_id'));
+    }
+
+    /**
+     * Die nächste geplante Einheit nach einem Tag (ohne Ruhetage), oder null.
+     */
+    public function nextAfter(User $user, CarbonImmutable $day): ?TrainingSession
+    {
+        return $this->query($user)
+            ->with('activity')
+            ->whereDate('planned_date', '>', $day->toDateString())
+            ->where('status', 'planned')
+            ->where('type', '!=', 'rest')
+            ->orderBy('planned_date')
+            ->orderBy('sort_order')
+            ->first();
+    }
+
+    /**
      * Die Einheiten eines Zeitraums (von, bis einschließlich), ohne
      * ausgelassene, nach Tag und Reihenfolge.
      *
@@ -44,13 +78,8 @@ class TrainingWeek
      */
     public function sessions(User $user, CarbonImmutable $from, CarbonImmutable $until): Collection
     {
-        $plan = $user->activeTrainingPlan;
-
-        return TrainingSession::with('activity')
-            ->where('user_id', $user->id)
-            ->where(fn ($q) => $q
-                ->when($plan, fn ($q) => $q->where('training_plan_id', $plan->id))
-                ->orWhereNull('training_plan_id'))
+        return $this->query($user)
+            ->with('activity')
             ->whereDate('planned_date', '>=', $from->toDateString())
             ->whereDate('planned_date', '<=', $until->toDateString())
             ->where('status', '!=', 'skipped')

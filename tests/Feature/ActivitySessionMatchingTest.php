@@ -200,12 +200,14 @@ class ActivitySessionMatchingTest extends TestCase
         app(ActivityImportService::class)->matchActivityToSession($user->id, $activity);
 
         $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
-            ->where('todayRecommendationSession.id', $session->id)
-            ->where('todayRecommendationSession.status', 'completed')
-            ->where('todayRecommendationSession.activity_id', $activity->id)
-            ->where('todayRecommendationSession.measured', true)
-            ->where('todayRecommendationSession.distance_km', fn ($km) => abs((float) $km - 5.7) < 0.01)
-            ->where('todayMore', fn ($more) => collect($more)->where('activity_id', $activity->id)->isEmpty()));
+            ->where('today.hero.slides.0.id', $session->id)
+            ->where('today.hero.slides.0.status', 'completed')
+            ->where('today.hero.slides.0.badge', 'Erledigt')
+            ->where('today.hero.slides.0.activity_id', $activity->id)
+            ->where('today.hero.slides.0.measured', true)
+            ->where('today.hero.slides.0.distance_km', fn ($km) => abs((float) $km - 5.7) < 0.01)
+            // Der Lauf steht einmal da, nicht noch einmal als eigene Folie.
+            ->has('today.hero.slides', 1));
     }
 
     public function test_today_shows_an_open_planless_session_as_planned(): void
@@ -214,9 +216,9 @@ class ActivitySessionMatchingTest extends TestCase
         $session = $this->plannedSession($user, null);
 
         $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
-            ->where('todayRecommendationSession.id', $session->id)
-            ->where('todayRecommendationSession.status', 'planned')
-            ->where('todayRecommendationSession.activity_id', null)
-            ->missing('todayRecommendationSession.measured'));
+            ->where('today.hero.slides.0.id', $session->id)
+            ->where('today.hero.slides.0.status', 'planned')
+            ->where('today.hero.slides.0.activity_id', null)
+            ->missing('today.hero.slides.0.measured'));
     }
 }

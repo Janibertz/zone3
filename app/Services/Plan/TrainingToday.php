@@ -5,6 +5,7 @@ namespace App\Services\Plan;
 use App\Models\TrainingSession;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * Die eine Stelle, die sagt, was heute ansteht (02.12.2026, Jan:
@@ -25,6 +26,10 @@ use Carbon\CarbonImmutable;
  */
 class TrainingToday
 {
+    public const PLAN         = 'plan';
+    public const BEFORE_START = 'before_start';
+    public const NO_PLAN      = 'no_plan';
+
     public function __construct(private TrainingWeek $week) {}
 
     /**
@@ -112,9 +117,42 @@ class TrainingToday
     {
         $day ??= CarbonImmutable::today();
 
-        return $this->week->sessions($user, $day, $day)
+        return self::leadOf($this->week->sessions($user, $day, $day));
+    }
+
+    /**
+     * Die Einheit, die unter den Einheiten eines Tages vorn steht.
+     *
+     * @param  Collection<int, TrainingSession>  $sessions
+     */
+    public static function leadOf(Collection $sessions): ?TrainingSession
+    {
+        return $sessions
             ->sortBy(fn (TrainingSession $s) => self::rankOf($s), SORT_NUMERIC)
             ->first();
+    }
+
+    /**
+     * Wo der Athlet heute steht: `plan` (ein Plan läuft), `before_start`
+     * (der Plan beginnt später und trägt heute nichts — bis dahin
+     * überbrückt der Tagesvorschlag) oder `no_plan`.
+     */
+    public function state(User $user, ?CarbonImmutable $day = null): string
+    {
+        $day ??= CarbonImmutable::today();
+        $plan  = $user->activeTrainingPlan;
+        if (! $plan) {
+            return self::NO_PLAN;
+        }
+        if (! $user->planStartsLater()) {
+            return self::PLAN;
+        }
+        // Eine Planeinheit heute (etwa vom Coach) geht vor, auch ausgelassen.
+        $carries = TrainingSession::where('training_plan_id', $plan->id)
+            ->whereDate('planned_date', $day->toDateString())
+            ->exists();
+
+        return $carries ? self::PLAN : self::BEFORE_START;
     }
 
     /**

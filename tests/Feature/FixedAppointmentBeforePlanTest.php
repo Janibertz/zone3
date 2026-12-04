@@ -159,7 +159,7 @@ class FixedAppointmentBeforePlanTest extends TestCase
         ]);
 
         $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page
-            ->where('upcomingSessions', fn ($list) => collect($list)->pluck('id')->contains('fixed-2026-11-17')));
+            ->where('today.next', fn ($list) => collect($list)->pluck('id')->contains('fixed-2026-11-17')));
 
         $this->actingAs($user)->get("/events/{$plan->event_id}/plan")->assertInertia(fn ($page) => $page
             ->where('sessions', fn ($list) => collect($list)->where('planned_date', '2026-11-17')->pluck('status')->sort()->values()->all() === ['appointment', 'planned']));
@@ -178,6 +178,6 @@ class FixedAppointmentBeforePlanTest extends TestCase
         ]);
 
         $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page
-            ->where('upcomingSessions', fn ($list) => collect($list)->pluck('date')->values()->all() === ['2026-11-24', '2026-12-01']));
+            ->where('today.next', fn ($list) => collect($list)->pluck('date')->values()->all() === ['2026-11-24', '2026-12-01']));
     }
 }

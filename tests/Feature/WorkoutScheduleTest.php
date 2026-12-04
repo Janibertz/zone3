@@ -186,15 +186,15 @@ class WorkoutScheduleTest extends TestCase
         $this->actingAs($this->user)->postJson(route('workouts.schedule', $this->intervals()), ['date' => '2026-10-29'])->assertOk();
         $this->actingAs($this->user)->get('/dashboard')->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('todayPlanSession.title', '10×30 s')
-                ->where('todayPlanSession.is_today', false));
+                ->where('today.hero.slides.0.title', '10×30 s')
+                ->where('today.hero.slides.0.is_today', false));
 
         // Heute: dann steht es als heutige Einheit da.
         TrainingSession::where('title', '10×30 s')->update(['planned_date' => '2026-10-28']);
         $this->actingAs($this->user)->get('/dashboard')->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('todayPlanSession.title', '10×30 s')
-                ->where('todayPlanSession.is_today', true));
+                ->where('today.hero.slides.0.title', '10×30 s')
+                ->where('today.hero.slides.0.is_today', true));
     }
 
     public function test_another_athletes_scheduled_workout_never_shows_up(): void
@@ -212,7 +212,7 @@ class WorkoutScheduleTest extends TestCase
         ]);
 
         $this->actingAs($this->user)->get('/dashboard')->assertOk()
-            ->assertInertia(fn ($page) => $page->where('todayPlanSession', null));
+            ->assertInertia(fn ($page) => $page->where('today.hero', null));
     }
 
     // ── Garmin folgt ─────────────────────────────────────────────────────

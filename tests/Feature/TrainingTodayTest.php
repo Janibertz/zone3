@@ -77,8 +77,8 @@ class TrainingTodayTest extends TestCase
         $widgetToday = collect(app(WidgetPayload::class)->build($user)['days'])->firstWhere('date', self::TODAY);
 
         return [
-            'hero'      => $props['todayPlanSession'],
-            'upcoming'  => $props['upcomingSessions'],
+            'hero'      => collect($props['today']['hero']['slides'] ?? [])->firstWhere('main', true),
+            'upcoming'  => $props['today']['next'],
             'widget'    => collect($widgetToday['items'] ?? [])->firstWhere('lead', true),
             'live'      => app(LiveActivityService::class)->state($user, CarbonImmutable::today()),
             'telegram'  => app(TelegramBriefing::class)->today($user),

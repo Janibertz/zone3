@@ -95,7 +95,7 @@ class TrainingWeekTest extends TestCase
         $widget = app(WidgetPayload::class)->build($user);
 
         return [
-            'dashboard' => $props['week'],
+            'dashboard' => $props['today']['week'],
             'coach'     => $props['coachLine'],
             'widget'    => $widget['week'],
             'widgetDays' => $widget['days'],

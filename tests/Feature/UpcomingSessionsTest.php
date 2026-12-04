@@ -55,8 +55,8 @@ class UpcomingSessionsTest extends TestCase
 
         $this->actingAs($user)->get('/dashboard')
             ->assertInertia(fn ($page) => $page
-                ->where('todayPlanSession.id', $today->id)
-                ->where('upcomingSessions', fn ($list) => collect($list)->pluck('title')->all() === ['Schwelle', 'Lang'])
-                ->where('upcomingSessions.0.href', "/events/{$event->id}/plan?open=".TrainingSession::where('title', 'Schwelle')->value('id')));
+                ->where('today.hero.slides.0.id', $today->id)
+                ->where('today.next', fn ($list) => collect($list)->pluck('title')->all() === ['Schwelle', 'Lang'])
+                ->where('today.next.0.href', "/events/{$event->id}/plan?open=".TrainingSession::where('title', 'Schwelle')->value('id')));
     }
 }

@@ -100,8 +100,12 @@ class PlanlessSessionSheetTest extends TestCase
 
         $this->actingAs($user)->get('/dashboard')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('todayRecommendationSession.id', $session->id)
-                ->where('todayRecommendationSession.planless', true));
+                ->where('today.hero.kind', 'scheduled')
+                ->where('today.hero.slides.0.id', $session->id)
+                ->where('today.hero.slides.0.planless', true)
+                // Offen und ohne Plan: „Details“ öffnet das Sheet, kein Link.
+                ->where('today.hero.slides.0.sheet', true)
+                ->where('today.hero.slides.0.details_href', null));
     }
 
     public function test_a_planless_upcoming_tile_opens_the_sheet_instead_of_the_calendar(): void
@@ -116,7 +120,7 @@ class PlanlessSessionSheetTest extends TestCase
 
         $this->actingAs($user)->get('/dashboard')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('upcomingSessions', function ($list) use ($builder, $planned, $event) {
+                ->where('today.next', function ($list) use ($builder, $planned, $event) {
                     $tiles = collect($list)->keyBy('id');
 
                     return $tiles[$builder->id]['href'] === null
@@ -184,7 +188,7 @@ class PlanlessSessionSheetTest extends TestCase
         $this->actingAs($user)->patchJson(route('training-sessions.skip', $session), ['reason' => 'Keine Zeit'])->assertOk();
 
         $this->assertTrue($user->runnerProfile->fresh()->clearedToday());
-        $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('todayRecommendationSession', null));
+        $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('today.hero', null));
     }
 
     public function test_deleting_tomorrows_session_does_not_touch_today(): void

@@ -75,16 +75,20 @@ class TodaySlidesTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 // Vorn steht die offene Einheit (TrainingToday, 02.12.2026) —
                 // so sortierte der Aufmacher die Folien auch vorher schon.
-                ->where('todayPlanSession.id', $strength->id)
-                ->where('todayMore', fn ($more) => collect($more)->pluck('title')->all() === ['Rad locker', 'Hannover Laufen'])
-                ->where('todayMore.0.id', $bike->id)
-                ->where('todayMore.0.measured', true)
-                ->where('todayMore.0.distance_km', 22.7)
-                ->where('todayMore.1.activity_id', $run->id)
-                ->where('todayMore.1.status', 'completed')
-                ->where('todayMore.1.type', 'easy_run')
-                ->where('todayMore.1.distance_km', 8.4)
-                ->where('todayMore.1.duration_min', 45));
+                ->where('today.hero.slides.0.id', $strength->id)
+                ->where('today.hero.slides.0.main', true)
+                // Die Folien kommen fertig sortiert: offen, dann Erledigtes.
+                ->where('today.hero.slides', fn ($slides) => collect($slides)->pluck('title')->all() === ['Kraft', 'Rad locker', 'Hannover Laufen'])
+                ->where('today.hero.slides.1.id', $bike->id)
+                ->where('today.hero.slides.1.main', false)
+                ->where('today.hero.slides.1.badge', 'Erledigt')
+                ->where('today.hero.slides.1.measured', true)
+                ->where('today.hero.slides.1.distance_km', 22.7)
+                ->where('today.hero.slides.2.activity_id', $run->id)
+                ->where('today.hero.slides.2.status', 'completed')
+                ->where('today.hero.slides.2.type', 'easy_run')
+                ->where('today.hero.slides.2.distance_km', 8.4)
+                ->where('today.hero.slides.2.duration_min', 45));
     }
 
     public function test_without_a_plan_today_activities_still_join_the_hero(): void
@@ -94,10 +98,13 @@ class TodaySlidesTest extends TestCase
 
         $this->actingAs($user)->get('/dashboard')
             ->assertInertia(fn ($page) => $page
-                ->where('todayMore.0.title', 'Schwimmbad')
-                ->where('todayMore.0.type', 'cross_training')
-                ->where('todayMore.0.sport_type', 'Swim')
-                ->where('todayMore.0.distance_km', null));
+                // Ohne Einheit kein Aufmacher vom Server: die Aktivität steht
+                // hinter dem Tagesvorschlag, sobald der geladen ist.
+                ->where('today.hero', null)
+                ->where('today.more.0.title', 'Schwimmbad')
+                ->where('today.more.0.type', 'cross_training')
+                ->where('today.more.0.sport_type', 'Swim')
+                ->where('today.more.0.distance_km', null));
     }
 
     public function test_the_last_five_activities_regardless_of_age(): void

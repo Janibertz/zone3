@@ -6,12 +6,12 @@ import UserAvatar from '@/Components/UserAvatar.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
-import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
 import GarminRecovery from '@/Components/GarminRecovery.vue';
 import StarterChecklistCard from '@/Components/StarterChecklistCard.vue';
 import NotificationChoice from '@/Components/Settings/NotificationChoice.vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { activityType, isRunType, matchesSport } from '@/Composables/useActivityTypes';
+import { activityType } from '@/Composables/useActivityTypes';
+import { speedOf } from '@/Composables/useFormat';
 import { useCoachChat } from '@/Composables/useCoachChat';
 import { Inertia } from '@inertiajs/inertia';
 import { router } from '@inertiajs/vue3';
@@ -19,7 +19,6 @@ import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import { isIosApp, nativePlugin } from '@/Composables/useNativeApp';
 import { reloadWidget } from '@/Composables/useWidget';
-import SessionCard from '@/Components/UI/SessionCard.vue';
 import UpcomingSessions from '@/Components/Plan/UpcomingSessions.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import TodayHero from '@/Components/Today/TodayHero.vue';
@@ -30,7 +29,7 @@ import LastActivityCard from '@/Components/Today/LastActivityCard.vue';
 import PersonalRecordMoment from '@/Components/Moments/PersonalRecordMoment.vue';
 import WeekDoneMoment from '@/Components/Moments/WeekDoneMoment.vue';
 import RaceDoneMoment from '@/Components/Moments/RaceDoneMoment.vue';
-import { activityHref, completedActivityHref } from '@/Composables/useActivityLink';
+import { activityHref } from '@/Composables/useActivityLink';
 import AppCard from '@/Components/UI/AppCard.vue';
 import EmptyState from '@/Components/UI/EmptyState.vue';
 import StatChip from '@/Components/UI/StatChip.vue';
@@ -89,38 +88,24 @@ const props = defineProps({
         type: String,
         default: null,
     },
-    todayPlanSession: {
-        type: Object,
-        default: null,
-    },
+    /**
+     * „Heute“ als ein Objekt aus `App\Services\Today\TodayView`: Zustand
+     * (`state`), der Aufmacher als fertige Folien (`hero`), „Als Nächstes“
+     * (`next`) und die Woche (`week`, dieselbe Rechnung wie Coach-Satz,
+     * Widget und Telegram). Hier wird nichts entschieden oder nachgerechnet,
+     * nur gezeichnet.
+     */
+    today: { type: Object, required: true },
     coachRecommendation: {
         type: Object,
         default: null,
     },
     // Einstellungsvorschlag aus einem Muster (Stufe 4): {id, question, reason}
     settingProposal: { type: Object, default: null },
-    // Plan beginnt später: bis dahin der Tagesvorschlag ({race, date, days}).
-    bridgeToPlan: { type: Object, default: null },
-    hasActivePlan: {
-        type: Boolean,
-        default: false,
-    },
-    upcomingSessions: { type: Array, default: () => [] },
     raceCard: { type: Object, default: null },
     coachLine: { type: String, default: null },
     /** Die letzten fünf Einheiten für den Slider unter „Zuletzt“. */
     lastActivities: { type: Array, default: () => [] },
-    /** Weitere Einheiten und Aktivitäten von heute für den Aufmacher-Slider. */
-    todayMore: { type: Array, default: () => [] },
-    /**
-     * Die Woche Mo–So aus `App\Services\Plan\TrainingWeek` — dieselbe
-     * Rechnung wie Coach-Satz, Widget und Telegram. Hier wird nichts
-     * nachgerechnet, nur gezeichnet.
-     */
-    week: {
-        type: Object,
-        default: null,
-    },
     hasWellbeingToday: {
         type: Boolean,
         default: false,
@@ -130,10 +115,6 @@ const props = defineProps({
         default: () => [],
     },
     weeklyReview: {
-        type: Object,
-        default: null,
-    },
-    todayRecommendationSession: {
         type: Object,
         default: null,
     },
@@ -324,8 +305,8 @@ async function reportWorkout(workout) {
 }
 
 function applyWorkout(workout) {
-    const session = props.todayPlanSession;
-    if (!session || swapBusy.value) return;
+    const session = mainSlide.value;
+    if (!session?.swap || swapBusy.value) return;
 
     swapBusy.value = workout.id;
     router.post(route('workouts.apply-to-session', [session.id, workout.id]), {}, {
@@ -409,21 +390,6 @@ const recommendationChanges = computed(() => {
 });
 
 /** Die Kennzahlen aus `recommendationChanges` — Art und Titel stehen schon in der Zeile darüber. */
-/**
- * Wohin „Details" an der Trainingskarte führt: ist die Einheit erledigt und
- * hängt eine Aktivität daran, auf deren Seite (dieselbe wie unter
- * Aktivitäten), sonst auf die Einheit in der Planseite.
- */
-const todaySessionHref = computed(() => {
-    const s = props.todayPlanSession;
-    if (!s) return null;
-
-    const done = completedActivityHref(s, '/dashboard');
-    if (done) return done;
-
-    return s.event_id ? `/events/${s.event_id}/plan?open=${s.id}` : route('calendar');
-});
-
 // Vorher/neu als Höhenprofil auf demselben Maßstab (Mockup 25.11.2026):
 // die kürzere Einheit endet früher, man sieht, was wegfällt.
 const recommendationProfiles = computed(() => {
@@ -581,7 +547,6 @@ const recommendationLoading = ref(false);
 const recommendationError = ref(null);
 const showRecommendation = ref(false);
 const recommendationHint = ref(null);
-const recommendationAccepted = ref(false);
 // Heute bewusst leer: die eingeplante Einheit ohne Plan wurde gelöscht oder
 // ausgelassen. Ein Vorschlag kommt nur auf Wunsch (Jan, 28.11.2026).
 const recommendationCleared = ref(false);
@@ -598,34 +563,6 @@ async function restoreRecommendation() {
 }
 const adjustingDirection = ref(null); // 'harder' | 'softer' | null
 const acceptingRecommendation = ref(false);
-
-// Garmin send for recommendation session
-const garminModal    = ref(false);
-const garminSending  = ref(false);
-const garminSuccess  = ref(false);
-const garminError    = ref('');
-const garminConnected  = computed(() => !!usePage().props.auth?.garminConnected);
-
-function openGarminModal() {
-    garminModal.value    = true;
-    garminError.value    = '';
-    garminSuccess.value  = false;
-}
-
-async function sendToGarminConnect() {
-    garminSending.value = true;
-    garminError.value   = '';
-    garminSuccess.value = false;
-    try {
-        await axios.post(route('training-sessions.send-to-garmin', props.todayRecommendationSession.id));
-        garminSuccess.value = true;
-        setTimeout(() => { garminModal.value = false; garminSuccess.value = false; }, 2500);
-    } catch (err) {
-        garminError.value = err.response?.data?.error || 'Verbindung fehlgeschlagen';
-    } finally {
-        garminSending.value = false;
-    }
-}
 
 // ── Begrüßung ────────────────────────────────────────────────────────────────
 const firstName = computed(() => (page.props.auth?.user?.name ?? '').split(' ')[0] || 'Athlet');
@@ -761,16 +698,11 @@ async function goalDiscuss() {
     }
 }
 
-const sportFilter  = ref('all');
-const sportedActivities = computed(
-    () => props.recentActivities.filter(a => matchesSport(a, sportFilter.value)),
-);
-
 /** Eine Zahl auf deutsch: 10,5 statt 10.5, 1.160 statt 1160. */
 const fmtNum = (v, digits = 1) => Number(v || 0).toLocaleString('de-DE', { maximumFractionDigits: digits });
 
 /** Die Einheiten der Woche (ohne ausgelassene — die lässt der Server schon weg). */
-const weekItems = computed(() => (props.week?.days ?? []).flatMap((d) => d.items));
+const weekItems = computed(() => (props.today.week?.days ?? []).flatMap((d) => d.items));
 
 /**
  * Je Tag Farbe und Zustand, wie der Server sie festlegt (`TrainingWeek`):
@@ -781,7 +713,7 @@ const weekDots = computed(() => {
     const labels = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
     const todayIso = new Date().toLocaleDateString('sv-SE');
 
-    return (props.week?.days ?? []).map((d, i) => {
+    return (props.today.week?.days ?? []).map((d, i) => {
         const p = d.main;
         const isRest = p?.type === 'rest';
         const plannedKm = p && !isRest ? (p.planned_km || p.distance_km) : null;
@@ -801,84 +733,42 @@ const weekDots = computed(() => {
 });
 
 // ── „Mehr Leben“ (Mockup vom 10.11.2026) ─────────────────────────────────
-/** Der Aufmacher zeigt die Planeinheit; ohne Plan bleibt es bei der Empfehlung. */
 /**
- * Was oben im Foto steht (Mockup „mehr Leben“): die Planeinheit von heute,
- * sonst die eingeplante Empfehlung, sonst der Vorschlag des Coaches — so
- * bekommt auch die Zeit vor einem späteren Planstart den Aufmacher.
+ * Was oben im Foto steht, entscheidet der Server (`TodayView`): die
+ * Trainingspause, die Einheit von heute, sonst die nächste — als fertige
+ * Folien in Anzeige-Reihenfolge, mit Abzeichen und Ziel für „Details“.
+ *
+ * Nur der Tagesvorschlag kommt aus dem Browser (eigener Abruf, damit der
+ * Seitenaufbau nie auf ein Modell wartet). Er steht oben, solange der Server
+ * keinen Aufmacher hat; dahinter, was heute sonst schon gelaufen ist.
  */
-const heroKind = computed(() => {
-    // Eine Trainingspause steht immer oben, auch vor dem Planstart (02.12.2026).
-    if (props.todayPlanSession?.pause) return 'plan';
-    if (props.hasActivePlan && !props.bridgeToPlan && props.todayPlanSession) return 'plan';
-    if (props.todayRecommendationSession) return 'scheduled';
-    if (showRecommendation.value && trainingRecommendation.value) return 'proposal';
-    return null;
-});
-const heroSession = computed(() => ({
-    plan: props.todayPlanSession,
-    scheduled: props.todayRecommendationSession,
-    proposal: trainingRecommendation.value,
-})[heroKind.value] ?? null);
-const heroBadge = computed(() => {
-    const s = heroSession.value;
-    if (!s) return null;
-    if (heroKind.value === 'proposal') return coach.value ? `Vorschlag von ${coach.value.name}` : 'Vorschlag';
-    if (heroKind.value === 'scheduled') return s.status === 'completed' ? 'Erledigt' : 'Eingeplant';
-    if (s.status === 'completed') return 'Erledigt';
-    if (s.is_today) return null;
-    return new Date(s.session_date + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
-});
-/**
- * Folien im Aufmacher (Jan, 17.11.2026: „alle Einheiten egal ob Plan oder
- * nicht“). Vorn steht die bisherige Einheit mit ihren Knöpfen, dahinter die
- * übrigen von heute und Aktivitäten ohne Planeinheit. Offene zuerst, dann
- * Erledigtes; eine Einheit, die nicht von heute ist (die nächste
- * Planeinheit), ganz hinten. Ein Ruhetag fällt weg, sobald heute etwas
- * anderes da ist. Bei einer Folie bleibt alles wie vorher.
- */
+const proposal = computed(() => (!props.today.hero && showRecommendation.value && trainingRecommendation.value) || null);
 const heroSlides = computed(() => {
-    const main = heroSession.value;
-    if (!main) return [];
-    const slides = [
-        { ...main, _main: true, _key: 'main', _today: heroKind.value !== 'plan' || main.is_today !== false },
-        ...(props.todayMore ?? []).map(m => ({ ...m, _main: false, _key: m.slide_id ?? `session-${m.id}`, _today: true })),
-    ];
-    // Ein Ruhetag fällt weg, sobald heute anderes da ist — eine Trainingspause nicht.
-    const shown = slides.length > 1 ? slides.filter(s => s.type !== 'rest' || s.pause) : slides;
-    const rank = (s) => (!s._today ? 2 : s.status === 'completed' ? 1 : 0);
+    if (props.today.hero) return props.today.hero.slides;
+    if (!proposal.value) return [];
+    const done = props.today.more ?? [];
+    // Ein Ruhetag als Vorschlag fällt weg, sobald heute schon etwas gelaufen ist.
+    if (proposal.value.type === 'rest' && done.length) return done;
 
-    return (shown.length ? shown : slides)
-        .map((s, i) => ({ s, i }))
-        .sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i)
-        .map(({ s }) => s);
+    return [{
+        ...proposal.value,
+        key: 'proposal', main: true, proposal: true,
+        badge: coach.value ? `Vorschlag von ${coach.value.name}` : 'Vorschlag',
+    }, ...done];
 });
-/**
- * „Details“ im Aufmacher: die Planeinheit wie bisher; eine eingeplante
- * Einheit ohne Plan erst, wenn sie erledigt ist — dann die Aktivität.
- */
-const heroDetailsHref = computed(() => {
-    if (heroKind.value === 'plan') return todaySessionHref.value;
-    if (heroKind.value === 'scheduled') return completedActivityHref(heroSession.value, '/dashboard');
-    return null;
-});
+const hasHero = computed(() => heroSlides.value.length > 0);
+/** Die Folie mit den Knöpfen (vom Server), oder null. */
+const mainSlide = computed(() => props.today.hero?.slides.find((s) => s.main) ?? null);
 /**
  * Eine offene Einheit ohne Plan hat keine Planseite: „Details“ öffnet das
  * eigene Sheet (Mockup „Zone3 Details auf Heute“, Jan 28.11.2026).
  */
 const detailSessionId = ref(null);
-const opensSheet = (s) => !!s?.id && s.planless && s.status === 'planned';
-const heroOpensSheet = computed(() => heroKind.value === 'scheduled' && !heroDetailsHref.value && opensSheet(heroSession.value));
 function sessionChanged() {
     // Nach Löschen oder Auslassen weiß erst der Server, ob Heute leer bleibt.
     router.reload({ preserveScroll: true, onFinish: () => getTodayRecommendation() });
     reloadWidget();
 }
-const slideBadge = (s) => (s._main ? heroBadge.value : s.status === 'completed' ? 'Erledigt' : null);
-/** Details einer weiteren Folie: die Aktivität, sonst die Einheit im Plan. */
-const slideHref = (s) => opensSheet(s) ? null : completedActivityHref(s, '/dashboard')
-    ?? (s.activity_id ? activityHref(s.activity_id, '/dashboard') : null)
-    ?? (s.id && s.event_id ? `/events/${s.event_id}/plan?open=${s.id}` : s.id ? route('calendar') : null);
 /** Kurze Datumszeile im Foto: „Di, 10. Nov · 8°“. */
 const heroDateLine = computed(() => {
     const d = new Date().toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\.(?=,)/, '').replace(/\.$/, '');
@@ -914,8 +804,8 @@ const weekColumns = computed(() => {
         const km = d.runKm ?? 0;
         // Vor dem Planstart: heute steht der Vorschlag des Coaches als
         // blasse Säule da, sonst wäre die Woche leer, obwohl etwas ansteht.
-        if (d.isToday && !minutes.has(d.date) && km <= 0 && heroKind.value === 'proposal' && heroSession.value?.type !== 'rest') {
-            const s = heroSession.value;
+        if (d.isToday && !minutes.has(d.date) && km <= 0 && proposal.value && proposal.value.type !== 'rest') {
+            const s = proposal.value;
             return { ...d, dot: sessionType(s.type).dot, state: 'today', size: s.duration_min || (s.distance_km ? s.distance_km * 6 : 0) };
         }
         return { ...d, size: minutes.get(d.date) ?? (km > 0 ? km * 6 : 0) };
@@ -935,92 +825,20 @@ const weekLegend = computed(() => {
     return [...seen.values()];
 });
 
-/** Ring für „heute" in derselben Farbe — ausgeschrieben, damit Tailwind die Klassen findet. */
-const RING = {
-    'bg-success': 'border-success', 'bg-warn': 'border-warn', 'bg-danger': 'border-danger',
-    'bg-info': 'border-info', 'bg-accent': 'border-accent', 'bg-ink-3': 'border-ink-3',
-};
-
-/** Dasselbe als Ring um die Säule von heute. */
+/** Ring um die Säule von heute in derselben Farbe — ausgeschrieben, damit Tailwind die Klassen findet. */
 const TODAY_RING = {
     'bg-success': 'ring-success', 'bg-warn': 'ring-warn', 'bg-danger': 'ring-danger',
     'bg-info': 'ring-info', 'bg-accent': 'ring-accent', 'bg-ink-3': 'ring-ink-3',
 };
 
-/** Gelaufen gegen geplant, vom Server (`TrainingWeek`), wie Coach-Satz und Widget. */
-const weekRunKm = computed(() => props.week?.run_km ?? 0);
-const weekPlannedKm = computed(() => props.week?.planned_km ?? 0);
-
-const weekProgressPct = computed(() => {
-    if (!weekPlannedKm.value) return 0;
-
-    return Math.min(100, Math.round(weekRunKm.value / weekPlannedKm.value * 100));
-});
-
-// ── Vergleich zur Vorwoche ───────────────────────────────────────────────────
 /**
- * Bis zum selben Wochentag gerechnet.
- *
- * Vorher stand die laufende Woche gegen die komplette Vorwoche — am Montag
- * und Dienstag kam damit zwangsläufig „−100 %" heraus, egal wie das
- * Training lief. Verglichen wird jetzt derselbe Ausschnitt: Montag bis
- * heute gegen Montag bis zum selben Wochentag der Vorwoche.
+ * Gelaufen gegen geplant, vom Server (`TrainingWeek`), wie Coach-Satz und
+ * Widget — in jedem Zustand. Vor dem Planstart und ohne Plan rechnete hier
+ * bis 04.12.2026 der Browser alle Sportarten der letzten Aktivitäten
+ * zusammen: Rad und Schwimmen standen als Laufkilometer da.
  */
-const lastWeekKm = computed(() => {
-    const now = new Date();
-    const dow = (now.getDay() + 6) % 7;
-
-    const thisWeekStart = new Date(now);
-    thisWeekStart.setDate(now.getDate() - dow);
-    thisWeekStart.setHours(0, 0, 0, 0);
-
-    const lastWeekStart = new Date(thisWeekStart);
-    lastWeekStart.setDate(thisWeekStart.getDate() - 7);
-
-    // Ende des Vergleichsfensters: gleich viele Tage wie in dieser Woche.
-    const lastWeekCutoff = new Date(lastWeekStart);
-    lastWeekCutoff.setDate(lastWeekStart.getDate() + dow + 1);
-
-    const meters = sportedActivities.value
-        .filter(a => {
-            if (!a.start_date) return false;
-            const d = new Date(a.start_date);
-            return d >= lastWeekStart && d < lastWeekCutoff;
-        })
-        .reduce((s, a) => s + (a.distance || 0), 0);
-
-    return meters / 1000;
-});
-
-/** Prozentuale Veränderung zur Vorwoche — null, wenn es keine Basis gibt. */
-const weekTrend = computed(() => {
-    const last = lastWeekKm.value;
-    if (last < 0.5) return null;
-    const diff = ((parseFloat(weekStats.value.km) - last) / last) * 100;
-    return Math.round(diff);
-});
-
-// Helper: date key YYYY-M-D
-function dayKey(d) { return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
-
-// This week stats (Mon–today)
-const weekStats = computed(() => {
-    const now = new Date();
-    const startOfWeek = new Date(now);
-    const dow = (now.getDay() + 6) % 7; // Mon=0
-    startOfWeek.setDate(now.getDate() - dow);
-    startOfWeek.setHours(0, 0, 0, 0);
-
-    const weekActs = sportedActivities.value.filter(a => a.start_date && new Date(a.start_date) >= startOfWeek);
-    const km = (weekActs.reduce((s, a) => s + (a.distance || 0), 0) / 1000).toFixed(1);
-    const runs = weekActs.length;
-    const runSpeeds = weekActs.filter(a => isRunType(a.type) && a.average_speed > 0).map(a => a.average_speed);
-    const avgPace = runSpeeds.length
-        ? formatPaceFromSpeed(runSpeeds.reduce((s, v) => s + v, 0) / runSpeeds.length)
-        : '—';
-    return { km, runs, avgPace };
-});
-
+const weekRunKm = computed(() => props.today.week?.run_km ?? 0);
+const weekPlannedKm = computed(() => props.today.week?.planned_km ?? 0);
 
 function openActivityDetail(activity) {
     router.visit(activityHref(activity.id, '/dashboard'));
@@ -1042,75 +860,6 @@ function formatTime(seconds) {
     return `${minutes}:${pad(secs)}`;
 }
 
-// ── Workout-Struktur für angenommene Empfehlung ──────────────────────────────
-const recSteps        = ref(null);
-const recStepsLoading = ref(false);
-const recStepsError   = ref('');
-
-const stepBarColor = {
-    warmup:   'bg-success',
-    work:     'bg-danger',
-    rest:     'bg-ink-3',
-    cooldown: 'bg-info',
-};
-const stepHeightPct = { warmup: 60, work: 100, rest: 28, cooldown: 60 };
-
-const recStepsWithReps = computed(() => {
-    if (!recSteps.value) return [];
-    const expanded = [];
-    let i = 0;
-    while (i < recSteps.value.length) {
-        const s = recSteps.value[i];
-        const reps = s.repetitions && s.repetitions > 1 ? s.repetitions : 1;
-        if (s.type === 'work' && reps > 1) {
-            const rest = recSteps.value[i + 1]?.type === 'rest' ? recSteps.value[i + 1] : null;
-            for (let r = 0; r < reps; r++) { expanded.push(s); if (rest) expanded.push(rest); }
-            i += rest ? 2 : 1;
-        } else if (s.type === 'rest' && (s.repetitions || 1) > 1) {
-            i++;
-        } else {
-            for (let r = 0; r < reps; r++) expanded.push(s);
-            i++;
-        }
-    }
-    return expanded;
-});
-
-const recTotalStepDuration = computed(() =>
-    recStepsWithReps.value.reduce((sum, s) => sum + (s.duration_min || 0), 0)
-);
-
-/**
- * Balkenbreite in Prozent. Ein Workout, das nur nach Strecke vorgibt, hat
- * ohne Schwellenpace keine geschaetzte Dauer — die Summe waere 0 und jede
- * Breite NaN. Dann teilen sich die Abschnitte die Leiste gleichmaessig.
- */
-function recStepWidthPct(step) {
-    if (!recTotalStepDuration.value) {
-        return (100 / recStepsWithReps.value.length).toFixed(1);
-    }
-
-    return ((step.duration_min || 0) / recTotalStepDuration.value * 100).toFixed(1);
-}
-
-const recGroupedSteps = computed(() => {
-    if (!recSteps.value) return [];
-    const result = [];
-    let i = 0;
-    while (i < recSteps.value.length) {
-        const s = recSteps.value[i];
-        if (s.type === 'work' && s.repetitions && s.repetitions > 1) {
-            const rest = recSteps.value[i + 1]?.type === 'rest' ? recSteps.value[i + 1] : null;
-            result.push({ ...s, pairedRest: rest, isGroup: true });
-            if (rest) i += 2; else i++;
-        } else {
-            result.push({ ...s, isGroup: false });
-            i++;
-        }
-    }
-    return result;
-});
-
 const weather = ref(null);
 
 onMounted(() => {
@@ -1118,17 +867,6 @@ onMounted(() => {
     axios.get(route('weather.today'))
         .then(({ data }) => { weather.value = data.weather; })
         .catch(() => {});
-
-    const rec = props.todayRecommendationSession;
-    if (rec && rec.type !== 'rest') {
-        if (rec.type !== 'race_prep') {
-            recStepsLoading.value = true;
-            axios.get(route('training-sessions.steps', rec.id))
-                .then(({ data }) => { recSteps.value = data.steps ?? null; })
-                .catch(() => { recStepsError.value = 'Struktur konnte nicht geladen werden.'; })
-                .finally(() => { recStepsLoading.value = false; });
-        }
-    }
 });
 
 /*
@@ -1151,27 +889,10 @@ function eventRingProps(daysUntil) {
 }
 
 
-function formatPaceFromSpeed(metersPerSecond) {
-    if (!metersPerSecond || metersPerSecond <= 0) return '—';
-    const secondsPerKm = 1000 / metersPerSecond;
-    const minutes = Math.floor(secondsPerKm / 60);
-    const seconds = Math.round(secondsPerKm % 60);
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-}
-
-function formatSwimPace(metersPerSecond) {
-    if (!metersPerSecond || metersPerSecond <= 0) return '—';
-    const secondsPer100m = 100 / metersPerSecond;
-    const minutes = Math.floor(secondsPer100m / 60);
-    const seconds = Math.round(secondsPer100m % 60);
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-}
-
+/** Tempo einer Aktivität je Sport, aus `useFormat` (dort wird einmal gerundet — kein „5:60“). */
 function activityPaceLabel(activity) {
-    if (!activity.average_speed || activity.average_speed <= 0) return null;
-    if (activity.type === 'Swim') return `${formatSwimPace(activity.average_speed)} /100 m`;
-    if (['Ride', 'VirtualRide'].includes(activity.type)) return `${fmtNum(activity.average_speed * 3.6)} km/h`;
-    return `${formatPaceFromSpeed(activity.average_speed)} /km`;
+    const v = speedOf(activity);
+    return v ? `${v.value} ${v.unit}` : null;
 }
 
 // Relative date: "Heute", "Gestern", "vor 3 Tagen", etc.
@@ -1212,7 +933,6 @@ async function getTodayRecommendation() {
     recommendationError.value = null;
     showRecommendation.value = false;
     recommendationHint.value = null;
-    recommendationAccepted.value = false;
     try {
         const response = await axios.get(route('ai.recommendation.today'));
         const data = response.data;
@@ -1256,7 +976,11 @@ async function acceptRecommendation() {
     acceptingRecommendation.value = true;
     try {
         await axios.post(route('ai.recommendation.accept'), trainingRecommendation.value);
-        recommendationAccepted.value = true;
+        // Die Einheit steht jetzt im Kalender: der Server liefert sie als
+        // Aufmacher („Eingeplant“, mit Details). Vorher blieb der Vorschlag
+        // mit „Einplanen“ stehen, bis man die Seite neu lud.
+        await new Promise((resolve) => router.reload({ preserveScroll: true, onFinish: resolve }));
+        reloadWidget();
     } catch (error) {
         recommendationError.value = 'Fehler beim Speichern: ' + (error.response?.data?.message || error.message);
     } finally {
@@ -1428,7 +1152,7 @@ const layoutError  = ref('');
 
 // Ein Modul ohne Daten bleibt weg, statt eine leere Zelle ins Raster zu legen.
 const moduleHasData = computed(() => ({
-    naechste:    (props.upcomingSessions || []).length > 0,
+    naechste:    (props.today.next || []).length > 0,
     zuletzt:     props.lastActivities.length > 0,
     form:        !!props.trainingLoad,
     intensitaet: !!props.intensityDistribution,
@@ -1515,7 +1239,7 @@ async function resetLayout() {
 <template>
     <Head title="Übersicht" />
 
-    <AuthenticatedLayout :immersive="!!heroSession">
+    <AuthenticatedLayout :immersive="hasHero">
 
         <!--
             Grosser Titel mit dem Datum darueber, wie „Übersicht" in Health.
@@ -1523,7 +1247,7 @@ async function resetLayout() {
             noch dort, wo sie etwas bedeutet.
         -->
         <div class="min-h-screen">
-            <PageHeader v-if="!heroSession" :eyebrow="headerLine" title="Heute" class="lg:hidden" />
+            <PageHeader v-if="!hasHero" :eyebrow="headerLine" title="Heute" class="lg:hidden" />
             <PageHeader :eyebrow="headerLine" :title="greeting" class="hidden lg:block">
                 <template #action>
                     <button type="button" @click="openChat()"
@@ -1534,18 +1258,18 @@ async function resetLayout() {
                 </template>
             </PageHeader>
 
-            <div class="space-y-7 px-4 pb-8 pt-2 lg:space-y-6 lg:px-8" :class="heroSession ? 'max-lg:!pt-0 max-lg:!space-y-[22px]' : ''">
+            <div class="space-y-7 px-4 pb-8 pt-2 lg:space-y-6 lg:px-8" :class="hasHero ? 'max-lg:!pt-0 max-lg:!space-y-[22px]' : ''">
                 <!-- ══════════════════════════════════════════════════
                      REIHE 1: HEUTE MIT FOTO + RENNEN (Mockup „Zone3 mit mehr
                      Leben", 10.11.2026). Am Telefon randlos bis unter die
                      Statusleiste, mit Datum, „Heute" und Avatar im Foto.
                      ══════════════════════════════════════════════════ -->
-                <div v-if="heroSession" class="grid gap-5 lg:grid-cols-3">
+                <div v-if="hasHero" class="grid gap-5 lg:grid-cols-3">
                     <!-- Mehrere Einheiten heute: wischbar mit Punkten (Jan, 17.11.2026). -->
-                    <SnapSlider :items="heroSlides" :item-key="(s) => s._key" label="Heute" overlay class="max-lg:-mx-4"
+                    <SnapSlider :items="heroSlides" :item-key="(s) => s.key" label="Heute" overlay class="max-lg:-mx-4"
                         :class="props.raceCard ? 'lg:col-span-2' : 'lg:col-span-3'">
                     <template #default="{ item }">
-                    <TodayHero :session="item" :badge="slideBadge(item)" :context="heroContext" immersive flush>
+                    <TodayHero :session="item" :badge="item.badge" :context="heroContext" immersive flush>
                         <template #top>
                             <div class="flex items-center justify-between">
                                 <div>
@@ -1561,71 +1285,62 @@ async function resetLayout() {
                             </div>
                         </template>
 
-                        <div v-if="!item._main" class="flex flex-wrap items-center gap-2.5">
-                            <Link v-if="slideHref(item)" :href="slideHref(item)"
-                                class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
-                                Details
-                            </Link>
-                            <button v-else-if="opensSheet(item)" type="button" @click="detailSessionId = item.id"
-                                class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
-                                Details
-                            </button>
-                        </div>
                         <!-- Readiness unter 25: Ruhetag empfohlen, der Athlet darf ablehnen (Jan, 18.11.2026) -->
-                        <div v-else-if="heroKind === 'proposal' && heroSession.readiness_rest" class="flex flex-wrap items-center gap-2.5">
+                        <div v-if="item.proposal && item.readiness_rest" class="flex flex-wrap items-center gap-2.5">
                             <button type="button" @click="adjustRecommendation('harder')" :disabled="adjustingDirection !== null"
                                 class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
                                 <span v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
                                 Trotzdem trainieren
                             </button>
                         </div>
-                        <div v-else-if="heroSession.type !== 'rest'" class="flex flex-wrap items-center gap-2.5">
-                            <!-- Vorschlag des Coaches: Einplanen ist die Entscheidung -->
-                            <template v-if="heroKind === 'proposal'">
-                                <button type="button" @click="acceptRecommendation()" :disabled="acceptingRecommendation || adjustingDirection !== null"
-                                    class="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95 disabled:opacity-50">
-                                    <span v-if="acceptingRecommendation" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                    Einplanen
-                                </button>
-                                <button type="button" @click="adjustRecommendation('softer')" :disabled="adjustingDirection !== null || acceptingRecommendation"
-                                    class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
-                                    <span v-if="adjustingDirection === 'softer'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                    Leichter
-                                </button>
-                                <button type="button" @click="adjustRecommendation('harder')" :disabled="adjustingDirection !== null || acceptingRecommendation"
-                                    class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
-                                    <span v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                    Schwerer
-                                </button>
-                            </template>
-                            <template v-else>
-                                <Link v-if="heroDetailsHref" :href="heroDetailsHref"
-                                    class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
-                                    Details
-                                </Link>
-                                <button v-else-if="heroOpensSheet" type="button" @click="detailSessionId = heroSession.id"
-                                    class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
-                                    Details
-                                </button>
-                                <button v-if="heroKind === 'plan' && heroSession.status === 'planned'" type="button" @click="openSwap"
+                        <!-- Vorschlag des Coaches: Einplanen ist die Entscheidung -->
+                        <div v-else-if="item.proposal && item.type !== 'rest'" class="flex flex-wrap items-center gap-2.5">
+                            <button type="button" @click="acceptRecommendation()" :disabled="acceptingRecommendation || adjustingDirection !== null"
+                                class="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95 disabled:opacity-50">
+                                <span v-if="acceptingRecommendation" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                Einplanen
+                            </button>
+                            <button type="button" @click="adjustRecommendation('softer')" :disabled="adjustingDirection !== null || acceptingRecommendation"
+                                class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
+                                <span v-if="adjustingDirection === 'softer'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                Leichter
+                            </button>
+                            <button type="button" @click="adjustRecommendation('harder')" :disabled="adjustingDirection !== null || acceptingRecommendation"
+                                class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
+                                <span v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                Schwerer
+                            </button>
+                        </div>
+                        <!-- Eine Einheit oder Aktivität: wohin „Details“ führt und ob „Tauschen“ geht, sagt der Server. -->
+                        <div v-else-if="!item.proposal && (item.details_href || item.sheet || item.main) && item.type !== 'rest'" class="flex flex-wrap items-center gap-2.5">
+                            <Link v-if="item.details_href" :href="item.details_href"
+                                class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
+                                Details
+                            </Link>
+                            <button v-else-if="item.sheet" type="button" @click="detailSessionId = item.id"
+                                class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
+                                Details
+                            </button>
+                            <template v-if="item.main">
+                                <button v-if="item.swap" type="button" @click="openSwap"
                                     class="inline-flex h-11 items-center rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95">
                                     Tauschen
                                 </button>
-                                <span v-if="heroSession.zwo_url && heroSession.status === 'planned' && $page.props.auth.zwiftSync"
+                                <span v-if="item.zwo_url && item.status === 'planned' && $page.props.auth.zwiftSync"
                                     class="inline-flex h-11 items-center rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md">
                                     Kommt in deine Rad-App
                                 </span>
-                                <a v-else-if="heroSession.zwo_url && heroSession.status === 'planned'" :href="heroSession.zwo_url" download
+                                <a v-else-if="item.zwo_url && item.status === 'planned'" :href="item.zwo_url" download
                                     class="inline-flex h-11 items-center rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95">
                                     Für Zwift
                                 </a>
-                                <span v-else-if="$page.props.auth.garminSync && heroSession.status === 'planned'"
+                                <span v-else-if="$page.props.auth.garminSync && item.status === 'planned'"
                                     class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md">
                                     <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3" /><path d="M9 6l.6-3h4.8L15 6M9 18l.6 3h4.8l.6-3" /></svg>
                                     Steht auf deiner Garmin
                                 </span>
-                                <WatchButton v-else-if="heroSession.watch_url && heroSession.status === 'planned'"
-                                    :session-id="heroSession.id" :href="heroSession.watch_url" variant="secondary"
+                                <WatchButton v-else-if="item.watch_url && item.status === 'planned'"
+                                    :session-id="item.id" :href="item.watch_url" variant="secondary"
                                     class="!h-11 !rounded-full !border-0 !bg-white/20 !px-4 !text-white backdrop-blur-md" v-slot="{ done }">
                                     <span class="inline-flex items-center gap-2 text-[15px] font-semibold">
                                         <svg v-if="done" class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -1859,11 +1574,10 @@ async function resetLayout() {
                 <!-- ══════════════════════════════════════════════════
                      HEUTIGES TRAINING (ohne Plan oder ohne Einheit)
                      ══════════════════════════════════════════════════ -->
-                <section v-if="!heroSession">
+                <section v-if="!hasHero">
                     <SectionHeader title="Training">
                         <template #action>
-                            <AppButton v-if="props.hasActivePlan" variant="plain"
-                                :href="props.todayPlanSession?.event_id ? `/events/${props.todayPlanSession.event_id}/plan` : '/events'">
+                            <AppButton v-if="props.today.state !== 'no_plan'" variant="plain" :href="props.today.plan_href">
                                 Plan
                             </AppButton>
                             <span v-else-if="props.aiUsage.limit - props.aiUsage.used <= 5" class="text-[13px] text-ink-3"
@@ -1873,7 +1587,7 @@ async function resetLayout() {
                         </template>
                     </SectionHeader>
 
-                    <template v-if="props.hasActivePlan && !props.bridgeToPlan">
+                    <template v-if="props.today.state === 'plan'">
                         <AppCard>
                             <EmptyState title="Heute steht nichts an" description="Erholung gehört zum Training. Genieß den freien Tag.">
                                 <AppButton href="/events" variant="secondary">Zum Plan</AppButton>
@@ -1883,158 +1597,45 @@ async function resetLayout() {
 
                     <!-- ── Ohne Plan: Empfehlung ────────────────────── -->
                     <template v-else>
-                        <p v-if="props.bridgeToPlan" class="mb-3 px-1 text-[15px] leading-snug text-ink-2">
-                            Dein Plan startet am {{ props.bridgeToPlan.date }}. Bis dahin schlägt dir der Coach jeden Tag etwas vor, das die Form hält.
+                        <p v-if="props.today.bridge" class="mb-3 px-1 text-[15px] leading-snug text-ink-2">
+                            Dein Plan startet am {{ props.today.bridge.date }}. Bis dahin schlägt dir der Coach jeden Tag etwas vor, das die Form hält.
                         </p>
-                        <div v-if="props.todayRecommendationSession" class="space-y-3">
-                            <SessionCard :session="props.todayRecommendationSession" :badge="props.todayRecommendationSession.status === 'completed' ? 'Erledigt' : 'Geplant'" badge-tone="success" />
-
-                            <!-- Trainingsstruktur als Zonenbalken -->
-                            <AppCard
-                                v-if="props.todayRecommendationSession.type !== 'rest' && props.todayRecommendationSession.type !== 'race_prep'"
-                                title="Trainingsstruktur"
-                            >
-                                <div v-if="recStepsLoading" class="flex items-center gap-2 py-2 text-[13px] text-ink-3">
-                                    <svg class="h-4 w-4 shrink-0 animate-spin text-accent" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
-                                    Struktur wird geladen…
-                                </div>
-                                <p v-else-if="recStepsError" class="text-[13px] text-danger">{{ recStepsError }}</p>
-                                <div v-else-if="recSteps && recSteps.length">
-                                    <div class="mb-4 flex h-14 items-end gap-1">
-                                        <div
-                                            v-for="(s, i) in recStepsWithReps"
-                                            :key="i"
-                                            :style="{
-                                                width:  recStepWidthPct(s) + '%',
-                                                height: (stepHeightPct[s.type] ?? 60) + '%',
-                                            }"
-                                            :class="[stepBarColor[s.type] ?? 'bg-accent', 'rounded-md']"
-                                            :title="`${s.label}: ${stepAmount(s) ?? ''}`"
-                                        />
-                                    </div>
-                                    <div class="space-y-1">
-                                        <div v-for="(step, idx) in recGroupedSteps" :key="idx"
-                                            class="flex items-center gap-3 rounded-field bg-surface-2 px-3.5 py-3">
-                                            <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="stepBarColor[step.type]" />
-                                            <div class="min-w-0 flex-1">
-                                                <!--
-                                                    Ohne truncate: neben Dauer und Pace
-                                                    blieben auf dem Telefon knapp 180
-                                                    Pixel fuer den Text, und genau der
-                                                    sagt, was zu tun ist. Lieber zwei
-                                                    Zeilen als abgeschnitten.
-                                                -->
-                                                <p class="text-[15px] font-medium leading-snug text-ink">
-                                                    <template v-if="step.isGroup">{{ step.repetitions }}× </template>{{ step.label }}
-                                                </p>
-                                                <p v-if="step.isGroup && step.pairedRest" class="text-[13px] text-ink-3">
-                                                    dazwischen {{ step.pairedRest.label }} · {{ stepAmount(step.pairedRest) }}
-                                                </p>
-                                            </div>
-                                            <span class="shrink-0 text-[13px] tabular-nums text-ink-3">{{ stepAmount(step) }}</span>
-                                            <span v-if="step.pace_target" class="shrink-0 text-[13px] font-semibold tabular-nums text-ink">{{ step.pace_target }}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </AppCard>
-
-                            <AppButton v-if="props.todayRecommendationSession.type !== 'rest'" block @click="openGarminModal">
-                                Zu Garmin senden
-                            </AppButton>
-                        </div>
-
-                        <template v-else>
-                            <AppCard v-if="recommendationLoading">
-                                <div class="flex items-center gap-3 py-3 text-[15px] text-ink-3">
-                                    <svg class="h-5 w-5 animate-spin text-accent" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
-                                    {{ coach ? coach.name + ' überlegt…' : 'Empfehlung wird geladen…' }}
-                                </div>
-                            </AppCard>
-
-                            <AppCard v-else-if="recommendationError">
-                                <p class="text-[15px] text-danger-ink">{{ recommendationError }}</p>
-                            </AppCard>
-
-                            <AppCard v-else-if="recommendationAccepted">
-                                <div class="flex items-center gap-3">
-                                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-success text-white" aria-hidden="true"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg></div>
-                                    <div>
-                                        <p class="text-[15px] font-bold text-ink">Eingeplant</p>
-                                        <p class="mt-0.5 text-[13px] text-ink-3">{{ trainingRecommendation?.title }} steht in deinem Kalender.</p>
-                                    </div>
-                                </div>
-                            </AppCard>
-
-                            <div v-else-if="showRecommendation && trainingRecommendation" class="space-y-3">
-                                <SessionCard :session="trainingRecommendation" :badge="coach ? coach.name : 'Coach'" badge-tone="accent" />
-
-                                <!--
-                                    Drei Alternativen sind keine drei gleichen
-                                    Knoepfe. Hier standen „🧘 Lockerer / ✓
-                                    Einplanen / 🔥 Intensiver" nebeneinander im
-                                    Drittelraster — gleich gross, gleich
-                                    wichtig, mit Emoji als Ikonografie. Das
-                                    liest sich wie eine Umfrage, nicht wie eine
-                                    Entscheidung.
-
-                                    „Einplanen" IST die Entscheidung und
-                                    bekommt den gefuellten Knopf ueber die
-                                    volle Breite. Leichter und schwerer sind
-                                    Nebenwege und stehen als Textaktionen
-                                    darunter.
-                                -->
-                                <!-- Ein Ruhetag (krank, Pause) wird nicht eingeplant und nicht „schwerer" gemacht. -->
-                                <div v-if="trainingRecommendation.type !== 'rest'" class="space-y-1">
-                                    <button @click="acceptRecommendation()"
-                                        :disabled="acceptingRecommendation || adjustingDirection !== null"
-                                        class="flex h-[50px] w-full items-center justify-center gap-2 rounded-field bg-accent text-[17px] font-semibold tracking-[-0.2px] text-white transition-transform duration-150 ease-out-strong active:scale-[0.97] disabled:opacity-40">
-                                        <span v-if="acceptingRecommendation" class="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                        Einplanen
-                                    </button>
-
-                                    <div class="flex items-center justify-center gap-2.5 pt-0.5">
-                                        <button @click="adjustRecommendation('softer')"
-                                            :disabled="adjustingDirection !== null || acceptingRecommendation"
-                                            class="inline-flex items-center gap-1.5 px-1 py-1.5 text-[15px] font-medium text-accent transition-transform duration-150 ease-out-strong active:scale-[0.97] disabled:opacity-40">
-                                            <span v-if="adjustingDirection === 'softer'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                            Leichter
-                                        </button>
-                                        <span aria-hidden="true" class="text-ink-3">·</span>
-                                        <button @click="adjustRecommendation('harder')"
-                                            :disabled="adjustingDirection !== null || acceptingRecommendation"
-                                            class="inline-flex items-center gap-1.5 px-1 py-1.5 text-[15px] font-medium text-accent transition-transform duration-150 ease-out-strong active:scale-[0.97] disabled:opacity-40">
-                                            <span v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                            Schwerer
-                                        </button>
-                                    </div>
-                                </div>
+                        <!-- Eine eingeplante Einheit oder ein Vorschlag stehen oben im Foto; hier nur, was davor kommt. -->
+                        <AppCard v-if="recommendationLoading">
+                            <div class="flex items-center gap-3 py-3 text-[15px] text-ink-3">
+                                <svg class="h-5 w-5 animate-spin text-accent" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                                {{ coach ? coach.name + ' überlegt…' : 'Empfehlung wird geladen…' }}
                             </div>
+                        </AppCard>
 
-                            <!-- Heute bewusst leer (Jan, 28.11.2026): Vorschlag nur auf Wunsch. -->
-                            <AppCard v-else-if="recommendationCleared">
-                                <p class="text-[17px] font-bold text-ink">Heute steht nichts an</p>
-                                <p class="mt-1 text-[15px] text-ink-3">Du hast die Einheit von heute gestrichen. Willst du doch laufen, schlägt dir dein Coach etwas vor.</p>
-                                <AppButton size="sm" class="mt-4" :loading="restoringRecommendation" @click="restoreRecommendation">Doch einen Vorschlag holen</AppButton>
-                            </AppCard>
+                        <AppCard v-else-if="recommendationError">
+                            <p class="text-[15px] text-danger-ink">{{ recommendationError }}</p>
+                        </AppCard>
 
-                            <!-- Fehlt nur die Tagesform, fragt die Karte oben danach. -->
-                            <AppCard v-else-if="recommendationHint && checkinDone">
-                                <p class="text-[15px] font-bold text-ink">Fast geschafft</p>
-                                <p class="mt-1 text-[15px] text-ink-3">{{ recommendationHint }}</p>
-                                <AppButton size="sm" class="mt-4" @click="showWellbeingModal = true">Tagesform eintragen</AppButton>
-                            </AppCard>
+                        <!-- Heute bewusst leer (Jan, 28.11.2026): Vorschlag nur auf Wunsch. -->
+                        <AppCard v-else-if="recommendationCleared">
+                            <p class="text-[17px] font-bold text-ink">Heute steht nichts an</p>
+                            <p class="mt-1 text-[15px] text-ink-3">Du hast die Einheit von heute gestrichen. Willst du doch laufen, schlägt dir dein Coach etwas vor.</p>
+                            <AppButton size="sm" class="mt-4" :loading="restoringRecommendation" @click="restoreRecommendation">Doch einen Vorschlag holen</AppButton>
+                        </AppCard>
 
-                            <AppCard v-else-if="checkinDone">
-                                <EmptyState title="Noch keine Empfehlung" description="Dein Coach schlägt dir eine Einheit passend zu deiner Tagesform vor.">
-                                    <AppButton @click="getTodayRecommendation">Empfehlung holen</AppButton>
-                                </EmptyState>
-                            </AppCard>
-                        </template>
+                        <!-- Fehlt nur die Tagesform, fragt die Karte oben danach. -->
+                        <AppCard v-else-if="recommendationHint && checkinDone">
+                            <p class="text-[15px] font-bold text-ink">Fast geschafft</p>
+                            <p class="mt-1 text-[15px] text-ink-3">{{ recommendationHint }}</p>
+                            <AppButton size="sm" class="mt-4" @click="showWellbeingModal = true">Tagesform eintragen</AppButton>
+                        </AppCard>
+
+                        <AppCard v-else-if="checkinDone">
+                            <EmptyState title="Noch keine Empfehlung" description="Dein Coach schlägt dir eine Einheit passend zu deiner Tagesform vor.">
+                                <AppButton @click="getTodayRecommendation">Empfehlung holen</AppButton>
+                            </EmptyState>
+                        </AppCard>
                     </template>
                 </section>
 
                 <!-- Ohne Aufmacher: das Rennen am Desktop als eigene Reihe -->
-                <RaceCard v-if="!heroSession && props.raceCard" :race="props.raceCard" class="max-lg:hidden lg:!h-auto" />
+                <RaceCard v-if="!hasHero && props.raceCard" :race="props.raceCard" class="max-lg:hidden lg:!h-auto" />
 
                 <!-- ══════════════════════════════════════════════════
                      REIHE 2: WOCHE + COACH. Am Telefon: Coach, Woche, Rennen.
@@ -2048,8 +1649,8 @@ async function resetLayout() {
                                 <span class="lg:hidden">Woche</span><span class="hidden lg:inline">Deine Woche</span>
                             </Link>
                             <p class="whitespace-nowrap text-[13px] tabular-nums text-ink-3 lg:text-[15px]">
-                                <span class="text-[22px] font-extrabold tracking-[-0.03em] text-ink lg:text-[28px]">{{ fmtNum(weekPlannedKm && !props.bridgeToPlan ? weekRunKm : weekStats.km) }}</span>
-                                <template v-if="weekPlannedKm && !props.bridgeToPlan"> von {{ fmtNum(weekPlannedKm) }} km</template><template v-else> km</template>
+                                <span class="text-[22px] font-extrabold tracking-[-0.03em] text-ink lg:text-[28px]">{{ fmtNum(weekRunKm) }}</span>
+                                <template v-if="weekPlannedKm"> von {{ fmtNum(weekPlannedKm) }} km</template><template v-else> km</template>
                             </p>
                         </div>
                         <!-- Säulen: Höhe = geplante Minuten, voll = erledigt, blass = geplant, Ring = heute -->
@@ -2082,17 +1683,17 @@ async function resetLayout() {
                 <!-- ══════════════════════════════════════════════════
                      REIHE 3: ALS NÄCHSTES + ZULETZT
                      ══════════════════════════════════════════════════ -->
-                <div v-if="(shows('naechste') && props.upcomingSessions.length) || (shows('zuletzt') && props.lastActivities.length)" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
-                    <section v-if="shows('naechste') && props.upcomingSessions.length" aria-label="Als Nächstes" class="min-w-0"
+                <div v-if="(shows('naechste') && props.today.next.length) || (shows('zuletzt') && props.lastActivities.length)" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
+                    <section v-if="shows('naechste') && props.today.next.length" aria-label="Als Nächstes" class="min-w-0"
                         :class="shows('zuletzt') && props.lastActivities.length ? 'lg:col-span-2' : 'lg:col-span-3'">
                         <div class="mx-1 mb-2.5 flex items-baseline justify-between lg:mx-0 lg:mb-3">
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">Als Nächstes</h2>
-                            <Link :href="props.todayPlanSession?.event_id ? `/events/${props.todayPlanSession.event_id}/plan` : '/events'" class="text-[15px] font-semibold text-accent">Plan</Link>
+                            <Link :href="props.today.plan_href" class="text-[15px] font-semibold text-accent">Plan</Link>
                         </div>
-                        <UpcomingSessions :sessions="props.upcomingSessions" @open="detailSessionId = $event" />
+                        <UpcomingSessions :sessions="props.today.next" @open="detailSessionId = $event" />
                     </section>
                     <section v-if="shows('zuletzt') && props.lastActivities.length" aria-label="Zuletzt" class="min-w-0"
-                        :class="shows('naechste') && props.upcomingSessions.length ? '' : 'lg:col-span-3'">
+                        :class="shows('naechste') && props.today.next.length ? '' : 'lg:col-span-3'">
                         <div class="mx-1 mb-2.5 flex items-baseline justify-between lg:mx-0 lg:mb-3">
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">Zuletzt</h2>
                             <Link href="/activities" class="text-[15px] font-semibold text-accent">Alle</Link>
@@ -2122,7 +1723,7 @@ async function resetLayout() {
                 </AppCard>
 
                 <!-- Kein Plan -->
-                <AppCard v-if="!props.hasActivePlan" tappable href="/events">
+                <AppCard v-if="props.today.state === 'no_plan'" tappable href="/events">
                     <div class="flex items-center gap-4">
                         <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-3"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10.5v6m3-3H9m3.75-9.75H6.75A2.25 2.25 0 0 0 4.5 6v13.5A2.25 2.25 0 0 0 6.75 21h10.5A2.25 2.25 0 0 0 19.5 19.5V6a2.25 2.25 0 0 0-2.25-2.25H12.75Z" /></svg></div>
                         <div class="min-w-0 flex-1">
@@ -2673,16 +2274,6 @@ async function resetLayout() {
             @saved="onWellbeingSaved"
         />
 
-        <!-- Zu Garmin senden -->
-        <GarminSendSheet
-            :show="garminModal"
-            :connected="garminConnected"
-            :sending="garminSending"
-            :error="garminError"
-            :success="garminSuccess"
-            @send="sendToGarminConnect"
-            @close="garminModal = false"
-        />
         <!-- ══════════════════════════════════════════════════
              ÜBERSICHT ANPASSEN
              ══════════════════════════════════════════════════
@@ -2880,7 +2471,7 @@ async function resetLayout() {
                     </div>
 
                     <p class="text-[12px] text-ink-3">
-                        Ersetzt deine heutige Einheit „{{ props.todayPlanSession?.title }}“ und bleibt dann stehen —
+                        Ersetzt deine heutige Einheit „{{ mainSlide?.title }}“ und bleibt dann stehen —
                         auch wenn der Plan neu berechnet wird.
                     </p>
 

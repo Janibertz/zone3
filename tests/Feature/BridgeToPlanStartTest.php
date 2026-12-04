@@ -53,9 +53,12 @@ class BridgeToPlanStartTest extends TestCase
             'intensity' => 'low', 'title' => 'Locker', 'description' => 'x', 'status' => 'planned']);
 
         $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
-            ->where('bridgeToPlan.days', 21)
-            ->where('bridgeToPlan.race', 'HM Hannover')
-            ->where('todayRecommendationSession.title', 'Locker'));
+            ->where('today.state', 'before_start')
+            ->where('today.bridge.days', 21)
+            ->where('today.bridge.race', 'HM Hannover')
+            ->where('today.hero.kind', 'scheduled')
+            ->where('today.hero.slides.0.title', 'Locker')
+            ->where('today.hero.slides.0.badge', 'Eingeplant'));
     }
 
     public function test_a_running_plan_does_not_bridge(): void
@@ -63,7 +66,8 @@ class BridgeToPlanStartTest extends TestCase
         [$user] = $this->athlete(null);
 
         $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
-            ->where('bridgeToPlan', null));
+            ->where('today.state', 'plan')
+            ->where('today.bridge', null));
     }
 
     public function test_a_plan_session_today_wins_over_the_suggestion(): void
@@ -73,8 +77,10 @@ class BridgeToPlanStartTest extends TestCase
             'type' => 'easy_run', 'intensity' => 'low', 'title' => 'Vom Coach', 'description' => 'x', 'status' => 'planned']);
 
         $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
-            ->where('bridgeToPlan', null)
-            ->where('todayPlanSession.title', 'Vom Coach'));
+            ->where('today.state', 'plan')
+            ->where('today.bridge', null)
+            ->where('today.hero.kind', 'plan')
+            ->where('today.hero.slides.0.title', 'Vom Coach'));
     }
 
     public function test_the_suggestion_knows_when_the_plan_starts(): void
