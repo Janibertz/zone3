@@ -25,7 +25,7 @@ import FormRow from '@/Components/UI/FormRow.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
-import { clockInput } from '@/Composables/useFormat';
+import { clockInput, paceFromMinutes } from '@/Composables/useFormat';
 
 const props = defineProps({
     mustVerifyEmail:       Boolean,
@@ -342,12 +342,7 @@ const updatePassword = () => {
 };
 
 // ── Athlete / Runner profile form ────────────────────────────────────────────
-function formatPace(minutes) {
-    if (!minutes) return '';
-    const m = Math.floor(minutes);
-    const s = Math.round((minutes - m) * 60);
-    return `${m}:${s.toString().padStart(2, '0')}`;
-}
+const formatPace = (minutes) => paceFromMinutes(minutes) ?? '';
 
 const athleteForm = useForm({
     threshold_heart_rate: props.runnerProfile?.threshold_heart_rate ? String(props.runnerProfile.threshold_heart_rate) : '',

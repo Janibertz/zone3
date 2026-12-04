@@ -94,7 +94,17 @@ class TrainingWeekTest extends TestCase
             });
         $widget = app(WidgetPayload::class)->build($user);
 
+        // Die Planseite: Wochenkopf und „Diese Woche“ lesen dieselben Summen
+        // (04.12.2026, vorher zählte die Seite selbst).
+        $plan = null;
+        $this->actingAs($user)->get(route('events.plan.show', $user->activeTrainingPlan->event_id))
+            ->assertOk()
+            ->assertInertia(function ($page) use (&$plan) {
+                $plan = $page->toArray()['props'];
+            });
+
         return [
+            'plan'      => $plan,
             'dashboard' => $props['today']['week'],
             'coach'     => $props['coachLine'],
             'widget'    => $widget['week'],
@@ -107,6 +117,16 @@ class TrainingWeekTest extends TestCase
         $v = $this->views($user);
         $this->assertEquals($week['planned_km'], $v['dashboard']['planned_km']);
         $this->assertEquals($week['run_km'], $v['dashboard']['run_km']);
+        $this->assertEquals($week['planned_km'], $v['plan']['week']['planned_km'], 'Planseite: geplant');
+        $this->assertEquals($week['run_km'], $v['plan']['week']['run_km'], 'Planseite: gelaufen');
+        $this->assertSame($week['monday'], $v['plan']['week']['monday']);
+        // Und die Einheiten der Seite ergeben mit der Regel der Wochenbalken
+        // (Lauf, nicht ausgelassen, Sollwert) dieselbe geplante Zahl.
+        $bars = collect($v['plan']['sessions'])->concat($v['plan']['planlessSessions'])
+            ->filter(fn ($s) => $s['planned_date'] >= $week['monday'] && $s['planned_date'] <= $week['sunday'])
+            ->filter(fn ($s) => $s['status'] !== 'skipped' && ($s['run'] ?? false))
+            ->sum('planned_km');
+        $this->assertEquals($week['planned_km'], round($bars, 1), 'Planseite: Wochenbalken');
         $this->assertSame(array_column($week['days'], 'state'), array_column($v['dashboard']['days'], 'state'));
         $this->assertSame($week['planned_km'] > 0 ? $week['planned_km'] : null, $v['widget']['planned_km']);
         $this->assertSame($week['run_km'], $v['widget']['run_km']);

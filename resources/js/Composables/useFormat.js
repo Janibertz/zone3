@@ -31,10 +31,37 @@ export function hours(seconds) {
     return { value: `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`, unit: 'h' };
 }
 
-/** Sekunden je Strecke als M:SS — einmal auf ganze Sekunden runden, dann teilen. */
+/**
+ * Sekunden je Strecke als M:SS — einmal auf ganze Sekunden runden, dann teilen.
+ *
+ * Fünf Seiten hatten dafür je einen eigenen Formatierer, und alle schnitten
+ * die Minute ab und rundeten die Sekunde für sich: 359,6 s wurden „5:60“
+ * statt „6:00“ (04.12.2026, Plattform-Analyse B8). Im Profil stand der Wert
+ * so vorbelegt im Schwellenfeld. Wer ein Tempo anzeigt, nimmt `pace()`,
+ * `paceFromMinutes()` oder `paceFromSpeed()` — nie wieder `Math.floor` und
+ * `Math.round` nebeneinander (`FormatTest` hält das fest).
+ */
 function mss(sec) {
     const s = Math.round(sec);
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Sekunden je km → „4:35“. Ohne Wert `null`. */
+export function pace(secPerKm) {
+    return secPerKm > 0 ? mss(secPerKm) : null;
+}
+
+/** Dezimalminuten je km (`threshold_speed`, 5.5 = 5:30) → „5:30“. */
+export function paceFromMinutes(minutes) {
+    return minutes > 0 ? mss(minutes * 60) : null;
+}
+
+/** Dezimalstunden (Schlaf, 7.99) → „8:00“ — auf ganze Minuten gerundet, dann geteilt. */
+export function hoursFromDecimal(h) {
+    if (h == null) return null;
+    const min = Math.round(h * 60);
+
+    return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
 }
 
 /** m/s → Pace je km. */

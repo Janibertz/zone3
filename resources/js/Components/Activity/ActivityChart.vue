@@ -12,7 +12,7 @@
  */
 import { computed, ref } from 'vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
-import { clock } from '@/Composables/useFormat';
+import { clock, pace as paceOf } from '@/Composables/useFormat';
 
 const props = defineProps({
     chart:      { type: Object, required: true },
@@ -33,7 +33,7 @@ const METRICS = [
 const options = computed(() => METRICS.filter((m) => props.chart[m.value]?.some((v) => v != null)));
 const metric = ref(options.value[0]?.value ?? 'hr');
 
-const pace = (s) => (s == null ? '–' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
+const pace = (s) => paceOf(s) ?? '–';
 const fmt = (m, v) => (v == null ? '–' : m === 'pace' ? `${pace(v)} /km` : m === 'hr' ? `${v} bpm` : `${Math.round(v)} m`);
 
 const duration = computed(() => props.chart.duration || props.chart.t.at(-1) || 1);

@@ -267,3 +267,24 @@ export function stepProfile(steps) {
         return { ...seg, zone, height: ZONE_HEIGHT[zone] ?? ZONE_HEIGHT[2] };
     });
 }
+
+// ── Wochensummen ─────────────────────────────────────────────────────────────
+const NON_RUN_TYPES = ['strength', 'core', 'mobility', 'rest'];
+
+/** Ob Lauf, sagt der Server (`TrainingWeek`): ein Trail- oder Laufbandlauf ist einer. */
+export const isRunSession = (s) => s.run ?? (!s.sport_label && !NON_RUN_TYPES.includes(s.type));
+
+/** Geplante km einer Einheit: der Sollwert vom Server, nicht die gelaufene Strecke. */
+export const plannedKmOf = (s) => s.planned_km ?? s.distance_km ?? 0;
+
+/**
+ * Geplante Laufkilometer einer Liste von Einheiten — die eine Summe für
+ * Wochenkopf, „Diese Woche“ und Wochenbalken der Planseite. Ausgelassene
+ * gehören nicht zur Woche, ein ungeplanter Zusatzlauf ist nicht geplant
+ * (dessen `planned_km` ist 0).
+ */
+export function plannedRunKm(sessions) {
+    return sessions
+        .filter((s) => s.status !== 'skipped' && isRunSession(s))
+        .reduce((t, s) => t + plannedKmOf(s), 0);
+}

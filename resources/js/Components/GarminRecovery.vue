@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import AppCard from '@/Components/UI/AppCard.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import RecoveryChart from '@/Components/RecoveryChart.vue';
+import { hoursFromDecimal } from '@/Composables/useFormat';
 import { SLEEP_SCORE_ZONES, TONE_COLOR, zoneOf } from '@/Composables/useRecoveryGauges.js';
 
 const props = defineProps({
@@ -103,7 +104,7 @@ const avgLabel = (key) => {
     const n = chartDays.value.filter(d => d[key] !== null).length;
     return `Ø ${n} ${n === 1 ? 'Tag' : 'Tage'}`;
 };
-const hm = (h) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')} h`;
+const hm = (h) => `${hoursFromDecimal(h)} h`;
 
 function line(key) {
     const points = chartDays.value.map(d => ({ date: d.date, label: dayLabel(d.date), value: d[key] }));

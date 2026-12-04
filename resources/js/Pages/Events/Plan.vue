@@ -4,7 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
-import { paceValue, paceWithUnit, sessionType, stepAmount, stepRows, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
@@ -24,6 +24,7 @@ import { useDragToDay } from '@/Composables/useDragToDay';
 import { completedActivityHref } from '@/Composables/useActivityLink';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ref, computed, onMounted } from 'vue';
+import { clock, fmtNum, pace as paceOf } from '@/Composables/useFormat';
 
 import axios from 'axios';
 
@@ -41,6 +42,8 @@ const props = defineProps({
     sessions:     Array,    // TrainingSession records from DB
     /** Eingeplante Einheiten ohne Plan, nur für die Wochenübersicht (`TrainingWeek`). */
     planlessSessions: { type: Array, default: () => [] },
+    /** Summen der laufenden Woche aus `TrainingWeek` (nur beim aktiven Plan). */
+    week:         { type: Object, default: null },
     backyard:     { type: Object, default: null }, // { readiness, rhythm } for Backyard Ultra events
     planIsRolling: { type: Boolean, default: false }, // race beyond the rolling window → plan extends over time
     isPastEvent:  { type: Boolean, default: false },
@@ -330,7 +333,6 @@ function cardMetrics(s) {
 const PHASE_LABELS = { base: 'Grundlage', build: 'Aufbau', peak: 'Spitze', taper: 'Taper', race_week: 'Rennwoche', past: 'Vorbei' };
 const PHASE_COLORS = { base: 'bg-success', build: 'bg-accent', peak: 'bg-warn', taper: 'bg-info', race_week: 'bg-danger' };
 
-const fmtNum = (v, digits = 1) => Number(v || 0).toLocaleString('de-DE', { maximumFractionDigits: digits });
 const dayShort = (d) => new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
 const dayNum   = (d) => new Date(d + 'T00:00:00').getDate();
 
@@ -371,9 +373,13 @@ const sessionWeeks = computed(() => {
     });
 
     return [...weeks.entries()].map(([key, sessions]) => {
-        const all = currentSessions.value.filter((s) => mondayOf(s.planned_date) === key && s.type !== 'rest' && s.status !== 'skipped' && !s.sport_label);
-        const planned = all.reduce((t, s) => t + (s.distance_km || 0), 0);
-        const done = all.filter((s) => s.status === 'completed').reduce((t, s) => t + (s.distance_km || 0), 0);
+        // Geplant ist der Sollwert, über dieselben Einheiten wie die
+        // Wochenbalken (Plan und eingeplante ohne Plan). Die laufende Woche
+        // kommt fertig vom Server — dieselben Zahlen wie auf Heute.
+        const all = overviewSessions.value.filter((s) => mondayOf(s.planned_date) === key && s.status !== 'skipped' && isRunSession(s));
+        const current = props.week?.monday === key ? props.week : null;
+        const planned = current ? current.planned_km : plannedRunKm(all);
+        const done = current ? current.run_km : all.filter((s) => s.status === 'completed').reduce((t, s) => t + (s.distance_km || 0), 0);
         const title = props.isPastEvent
             ? `Woche ab ${new Date(key + 'T00:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}`
             : key === thisMonday ? 'Diese Woche'
@@ -881,11 +887,7 @@ const predictionDeltaText = computed(() => {
         : { label: `Prognose ${fmt} langsamer`, positive: false };
 });
 
-function secToPaceStr(sec) {
-    const m = Math.floor(sec / 60);
-    const s = Math.round(sec % 60);
-    return `${m}:${String(s).padStart(2, '0')}`;
-}
+const secToPaceStr = (sec) => paceOf(sec) ?? '–';
 
 // Abschnittsfarben wie auf der Karte: Ein- und Auslaufen grün, Pause grau,
 // die Belastung in der Farbe ihrer Zone (wie bei den Runden einer Aktivität),
@@ -983,11 +985,7 @@ function lapPace(lap) {
 function lapDist(lap) {
     return ((lap.distance || 0) / 1000).toFixed(2);
 }
-function lapTime(sec) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m}:${String(s).padStart(2, '0')}`;
-}
+const lapTime = (sec) => clock(sec || 0);
 
 // Lap bar height as % of container: faster lap = taller bar (40%–100%).
 const lapHeightPct = computed(() => {
@@ -1138,7 +1136,7 @@ const lapHeightPct = computed(() => {
                         darunter nicht ankam (29.10.2026).
                     -->
                     <!-- Am Desktop: Fotoband, diese Woche, nächste Wochen (Mockup „mehr Leben“, 10.11.2026). -->
-                    <PlanDesktopOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions"
+                    <PlanDesktopOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week"
                         :prediction="backyard ? null : prediction" :is-open-goal="isOpenGoal" :sharing="sharingPlan"
                         class="mb-8" @open="openDetail" @share="sharePlan" />
                     <h2 v-if="!isPastEvent" class="mb-3 hidden text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:block">Alle Einheiten</h2>
@@ -1213,7 +1211,7 @@ const lapHeightPct = computed(() => {
                     </section>
 
                     <!-- Woche und Wochenbalken auch am Telefon (Jan, 12.11.2026); am Desktop stehen sie in PlanDesktopOverview. -->
-                    <PlanWeeksOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" class="lg:hidden" @open="openDetail" />
+                    <PlanWeeksOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week" class="lg:hidden" @open="openDetail" />
 
 
                         <!-- ── Einheiten ───────────────────────────── -->

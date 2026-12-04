@@ -15,6 +15,7 @@ import PlanWeeksOverview from '@/Components/Plan/PlanWeeksOverview.vue';
 const props = defineProps({
     event:      { type: Object, required: true },
     sessions:   { type: Array, default: () => [] },
+    week:       { type: Object, default: null },
     prediction: { type: Object, default: null },
     isOpenGoal: { type: Boolean, default: false },
     sharing:    { type: Boolean, default: false },
@@ -113,6 +114,6 @@ const segments = computed(() => (props.event.phase_segments || []).map((s, i) =>
             </div>
         </section>
 
-        <PlanWeeksOverview :event="event" :sessions="sessions" @open="emit('open', $event)" />
+        <PlanWeeksOverview :event="event" :sessions="sessions" :week="week" @open="emit('open', $event)" />
     </div>
 </template>

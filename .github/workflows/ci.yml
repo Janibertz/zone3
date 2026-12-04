@@ -72,5 +72,9 @@ jobs:
         # Vue meldet das nicht beim Bauen, der Fehler kommt erst im Browser.
         run: node scripts/check-bindings.mjs
 
+      - name: Formatierer prüfen
+        # Tempo und Zeit aus useFormat.js: nie „5:60“.
+        run: node scripts/check-format.mjs
+
       - name: Tests
         run: php artisan test

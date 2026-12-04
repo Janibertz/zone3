@@ -211,6 +211,17 @@ class TrainingPlanController extends Controller
                     ->values()
                     ->all()
                 : [],
+            // Die Summen der laufenden Woche aus derselben Stelle wie Heute,
+            // Widget und Coach-Satz. Der Wochenkopf der Liste zählte selbst
+            // (bei erledigten Einheiten die gelaufene Strecke als „geplant“,
+            // ohne die Einheiten ohne Plan) und stand mit einer anderen Zahl
+            // über den Wochenbalken (04.12.2026, Plattform-Analyse B7).
+            'week' => $plan && $plan->is_active && ! $isPastEvent
+                ? \Illuminate\Support\Arr::only(
+                    app(\App\Services\Plan\TrainingWeek::class)->week(Auth::user(), CarbonImmutable::today()),
+                    ['monday', 'planned_km', 'run_km'],
+                )
+                : null,
             'isPastEvent' => $isPastEvent,
 
             // Gesetzt, wenn die Zeit gerade aus Strava uebernommen wurde —

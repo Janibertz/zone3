@@ -7,6 +7,7 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
+import { paceFromMinutes, paceFromSpeed } from '@/Composables/useFormat';
 
 const props = defineProps({
     user:             Object,
@@ -176,17 +177,12 @@ function formatDuration(seconds) {
         : `${m}:${s.toString().padStart(2, '0')}`;
 }
 function formatPaceFromSpeed(speedMps) {
-    if (!speedMps) return '—';
-    const secPerKm = 1000 / speedMps;
-    const m = Math.floor(secPerKm / 60);
-    const s = Math.round(secPerKm % 60);
-    return `${m}:${s.toString().padStart(2, '0')} /km`;
+    const p = paceFromSpeed(speedMps);
+    return p ? `${p} /km` : '—';
 }
 function formatPaceFloat(minutes) {
-    if (!minutes) return '—';
-    const m = Math.floor(minutes);
-    const s = Math.round((minutes - m) * 60);
-    return `${m}:${s.toString().padStart(2, '0')} /km`;
+    const p = paceFromMinutes(minutes);
+    return p ? `${p} /km` : '—';
 }
 function formatCost(eur) {
     const val = parseFloat(eur);
