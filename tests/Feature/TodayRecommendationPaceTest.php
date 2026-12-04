@@ -71,7 +71,7 @@ class TodayRecommendationPaceTest extends TestCase
         $user = $this->athlete();
         $this->fakeModel(self::WALKING);
 
-        $rec = $this->actingAs($user)->getJson('/api/ai/recommendation/today')
+        $rec = $this->actingAs($user)->postJson('/api/ai/recommendation/today')
             ->assertOk()->json('recommendation');
 
         $this->assertNotSame('9:00-10:00', $rec['pace_target']);
@@ -84,7 +84,7 @@ class TodayRecommendationPaceTest extends TestCase
         $user = $this->athlete();
         $this->fakeModel(self::WALKING);
 
-        $rec = $this->actingAs($user)->getJson('/api/ai/recommendation/today')->json('recommendation');
+        $rec = $this->actingAs($user)->postJson('/api/ai/recommendation/today')->json('recommendation');
 
         $this->assertSame(30, $rec['duration_min']);
         // 30 min locker bei rund 5:30 sind gut 5 km, nicht 3.
@@ -97,7 +97,7 @@ class TodayRecommendationPaceTest extends TestCase
         $user = $this->athlete();
         $this->fakeModel(self::WALKING);
 
-        $this->actingAs($user)->getJson('/api/ai/recommendation/today');
+        $this->actingAs($user)->postJson('/api/ai/recommendation/today');
 
         Http::assertSent(fn (Request $r) => str_contains(json_encode($r->data(), JSON_UNESCAPED_UNICODE), 'Trainingstempi (aus dem VDOT, verbindlich): locker'));
     }
@@ -124,7 +124,7 @@ class TodayRecommendationPaceTest extends TestCase
         $user = $this->athlete();
         $this->fakeModel('{"type":"rest","title":"Ruhetag","description":"Pause.","distance_km":0,"duration_min":0,"pace_target":null,"zone":null,"intensity":"low"}');
 
-        $rec = $this->actingAs($user)->getJson('/api/ai/recommendation/today')->json('recommendation');
+        $rec = $this->actingAs($user)->postJson('/api/ai/recommendation/today')->json('recommendation');
 
         $this->assertSame('rest', $rec['type']);
         $this->assertArrayNotHasKey('steps', $rec);
@@ -157,7 +157,7 @@ class TodayRecommendationPaceTest extends TestCase
         $user->runnerProfile->update(['weekly_availability' => $this->weekly(['available' => true, 'duration_min' => 25])]);
         $this->fakeModel('{"type":"easy_run","title":"Locker","description":"x","distance_km":10,"duration_min":55,"pace_target":"5:30","zone":2,"intensity":"low"}');
 
-        $rec = $this->actingAs($user)->getJson('/api/ai/recommendation/today')->json('recommendation');
+        $rec = $this->actingAs($user)->postJson('/api/ai/recommendation/today')->json('recommendation');
 
         $this->assertLessThanOrEqual(25, $rec['duration_min']);
         $this->assertLessThan(5.5, $rec['distance_km']);
@@ -172,7 +172,7 @@ class TodayRecommendationPaceTest extends TestCase
         ])]);
         $this->fakeModel('{"type":"interval","title":"Laufclub","description":"x","distance_km":10,"duration_min":60,"pace_target":"4:00","zone":4,"intensity":"high"}');
 
-        $rec = $this->actingAs($user)->getJson('/api/ai/recommendation/today')->json('recommendation');
+        $rec = $this->actingAs($user)->postJson('/api/ai/recommendation/today')->json('recommendation');
 
         $this->assertSame('Laufclub', $rec['title']);
         $this->assertNull($rec['steps']);

@@ -27,12 +27,17 @@ class AIController extends Controller
 
     public function recommendToday(Request $request)
     {
-        [$recommendation, $message, $wellbeingExists] = $this->todayFor($request->user());
+        // GET liest nur: was gespeichert ist oder ohne Modell feststeht.
+        // Braucht der Vorschlag ein Modell, sagt die Antwort `pending`, und
+        // die Seite holt ihn per POST (04.12.2026 — „eine Route, die Geld
+        // ausgibt, gehört nie hinter GET“: ein Prefetch genügte sonst).
+        [$recommendation, $message, $wellbeingExists, $pending] = $this->todayFor($request->user(), generate: $request->isMethod('POST'));
 
         return response()->json([
             'recommendation'         => $recommendation,
             'recommendation_message' => $message,
             'wellbeing_exists'       => $wellbeingExists,
+            'pending'                => $pending,
             // Heute bewusst leer: kein Vorschlag, nur auf Wunsch (Jan, 28.11.2026).
             'cleared'                => (bool) $request->user()->runnerProfile?->clearedToday(),
         ]);
@@ -59,16 +64,20 @@ class AIController extends Controller
      * der Cache nicht mehr (andere Wellbeing-ID), und der Vorschlag wird
      * mit ihr neu geschrieben.
      *
-     * @return array{0: ?array, 1: ?string, 2: bool}
+     * Mit `$generate = false` ruft die Methode nie ein Modell: fehlt der
+     * Vorschlag und müsste er geschrieben werden, ist das vierte Element
+     * `true` („steht noch aus“).
+     *
+     * @return array{0: ?array, 1: ?string, 2: bool, 3: bool}
      */
-    public function todayFor(\App\Models\User $user, bool $requireWellbeing = true): array
+    public function todayFor(\App\Models\User $user, bool $requireWellbeing = true, bool $generate = true): array
     {
         $runnerProfile = $user->runnerProfile;
 
         // Heute bewusst leer (Einheit ohne Plan gelöscht oder ausgelassen):
         // kein neuer Vorschlag, auch nicht für Widget und Live Activity.
         if ($runnerProfile?->clearedToday()) {
-            return [null, null, $user->wellbeingEntries()->whereDate('date', Carbon::today()->toDateString())->exists()];
+            return [null, null, $user->wellbeingEntries()->whereDate('date', Carbon::today()->toDateString())->exists(), false];
         }
 
         $yesterday = Carbon::yesterday()->toDateString();
@@ -131,7 +140,7 @@ class AIController extends Controller
         // sehen und schrieb — vom Wiedereinstieg-Hinweis gedrängt — einen
         // lockeren Lauf für jemanden, der am Morgen operiert worden war.
         if ($rest = $this->restRecommendation($runnerProfile, $todayWellbeing, $todayAvailability)) {
-            return [$rest, null, $wellbeingExists];
+            return [$rest, null, $wellbeingExists, false];
         }
 
         // Erholung nach einem Rennen: das Gerüst entscheidet, nicht das
@@ -139,7 +148,7 @@ class AIController extends Controller
         if ($recovery = $this->raceRecovery->on($user, \Carbon\CarbonImmutable::today())) {
             $rec = $this->recoveryRecommendation($recovery, $todayAvailability);
 
-            return [$rec['type'] === 'rest' ? $rec : $this->withStructure($rec, $user), null, $wellbeingExists];
+            return [$rec['type'] === 'rest' ? $rec : $this->withStructure($rec, $user), null, $wellbeingExists, false];
         }
 
         // Was ohne Modell feststeht (Pause, krank, keine Zeit, Erholung nach
@@ -149,7 +158,7 @@ class AIController extends Controller
         // ohne den Plan zu kennen, und schrieb Jan 6 × 800 m neben einen
         // lockeren Lauf (unsichtbar, aber im KI-Log).
         if ($this->planLeadsToday($user)) {
-            return [null, null, $wellbeingExists];
+            return [null, null, $wellbeingExists, false];
         }
 
         // Readiness und die Werte der Uhr (seit 18.11.2026). Bis dahin sah
@@ -185,7 +194,7 @@ class AIController extends Controller
                 $runnerProfile->save();
             }
 
-            return [$rest, null, $wellbeingExists];
+            return [$rest, null, $wellbeingExists, false];
         }
 
         if ($wellbeingExists || ! $requireWellbeing) {
@@ -197,6 +206,11 @@ class AIController extends Controller
                 (($cached['readiness_declined'] ?? false) || ($cached['readiness_level'] ?? null) === ($readiness['level'] ?? null)))
             {
                 $recommendation = $cached;
+            }
+
+            // Ab hier kostet es ein Modell — nur auf ausdrücklichen Abruf (POST).
+            if (! $recommendation && ! $generate) {
+                return [null, null, $wellbeingExists, true];
             }
 
             if (! $recommendation) {
@@ -243,7 +257,7 @@ class AIController extends Controller
             $recommendation = $this->withStructure($recommendation, $user);
         }
 
-        return [$recommendation, $recommendationMessage, $wellbeingExists];
+        return [$recommendation, $recommendationMessage, $wellbeingExists, false];
     }
 
     /**
@@ -425,58 +439,6 @@ class AIController extends Controller
         }
 
         return response()->json(['recommendation' => $adjusted ? $this->withStructure($adjusted, $user) : null]);
-    }
-
-    /**
-     * Return (or generate + cache) today's daily motivational message from the coach.
-     */
-    public function dailyMessage(Request $request): JsonResponse
-    {
-        $user          = $request->user();
-        $runnerProfile = $user->runnerProfile;
-        $today         = Carbon::today()->toDateString();
-
-        // Return cached message if still fresh
-        if ($runnerProfile &&
-            $runnerProfile->daily_message_date == $today &&
-            !empty($runnerProfile->daily_message))
-        {
-            return response()->json(['message' => $runnerProfile->daily_message]);
-        }
-
-        // Gather context for the message
-        $todaySession = TrainingSession::where('user_id', $user->id)
-            ->whereDate('planned_date', $today)
-            ->where('status', 'planned')
-            ->first();
-
-        $upcomingEvents = $user->events()->races()
-            ->where('event_date', '>=', $today)
-            ->orderBy('event_date')
-            ->limit(3)
-            ->get()
-            ->map(fn ($e) => [
-                'name'       => $e->name,
-                'event_date' => $e->event_date->toDateString(),
-                'days_until' => (int) Carbon::today()->diffInDays($e->event_date, false),
-            ])
-            ->toArray();
-
-        $this->text->withCoach($user->coach?->personality_prompt)->forUser($user->id);
-        $message = $this->text->generateDailyMessage(
-            $todaySession?->type,
-            $todaySession?->title,
-            $upcomingEvents,
-            $this->weather->forUser($user)
-        );
-
-        if ($runnerProfile && $message) {
-            $runnerProfile->daily_message      = $message;
-            $runnerProfile->daily_message_date = $today;
-            $runnerProfile->save();
-        }
-
-        return response()->json(['message' => $message]);
     }
 
     /**

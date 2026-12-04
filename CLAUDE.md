@@ -684,8 +684,8 @@ Daran hängt alles, was ein Tempo nennt: `RacePredictionService::forVdot()` (Das
 | `TrainingPlanGenerator` | `event_plan` — the big prompt, standard and backyard variants |
 | `CoachChatService` | chat + the tools the coach may use on the plan |
 | `SessionContentService` | session review, wellbeing adjustment, backyard steps (run steps come from `Run\RunWorkouts`) |
-| `CoachingTextService` | daily message, reviews, race texts |
-| `AthleteProfileService` | threshold pace, pace zones, profile estimation |
+| `CoachingTextService` | reviews, race texts |
+| `AthleteProfileService` | threshold pace |
 | `TalksToOpenAI` | trait that injects the client |
 
 **Three-model setup (seit 28.10.2026):**
@@ -729,6 +729,15 @@ reasoning_effort to 'none'.
 Das Modell bringt ein Standard-Reasoning mit, und der Tool-Pfad vertraegt das nicht. `OpenAIClient::chatWithTools()` sendet deshalb `reasoning_effort => 'none'`; `chat()` ohne Tools bleibt unveraendert und darf denken. Der saubere Weg waere `/v1/responses`, wo beides zusammen geht — anderes Request- und Antwortformat, also ein eigener Umbau.
 
 Aufgefallen ist das **nur, weil der Modellwechsel von Hand nachgeprueft wurde**. Der Fehler betrifft ausschliesslich den einen Pfad mit Tools: ein einfacher Testaufruf lief durch, und ohne den Klick in den Coach-Chat waere es nachts um 05:00 im Plan-Job passiert. `OpenAIClientRequestTest` haelt die Zeile jetzt fest.
+
+### Kein Modell hinter GET, jeder Aufruf unter einem Konto (seit 04.12.2026, Paket 3 Etappe 1)
+
+Befund B13 der Plattform-Analyse: Tagesvorschlag, Rennstrategie und Rennanalyse riefen das Modell aus einer **GET**-Route — ein Prefetch oder ein Abrufer genügte, um Geld auszugeben. Und die Schwellenberechnung lief ohne `forUser()`: sie stand in den KI-Logs ohne Athlet und zählte in kein Tagesbudget.
+
+- **GET liest, POST erzeugt.** `GET ai.recommendation.today`, `events.plan.strategy` und `events.plan.analysis` liefern nur, was gespeichert ist oder ohne Modell feststeht (Pause, krank, keine Zeit, Renn-Erholung, Readiness-Ruhetag, die Splits der Strategie), und melden sonst `pending: true`. Die Seite schickt dann **einen** POST auf dieselbe Adresse (`ai.recommendation.generate`, `events.plan.strategy.generate`, `events.plan.analysis.generate`), der schreibt. `AIController::todayFor(generate: false)` ist der lesende Weg; Live Activity (`ensureSuggestion()`) und alles andere im Server rufen weiter mit `generate = true`. Eine noch offene Seite mit altem JS bekommt so kein 405, nur bis zum Neuladen keinen neuen Text.
+- **Wer eine Route baut, die ein Modell rufen kann, baut sie als POST** und legt in `NoModelBehindGetTest` einen Fall an (`Http::assertNothingSent()` auf dem GET).
+- **Schwelle unter dem Konto:** `CalculateThresholdPaceJob` ruft `forUser($this->userId)`; der Aufruf steht beim Athleten und respektiert sein Budget (ist es voll, bleibt die alte Schwelle). Wer `chat()` aufruft, setzt vorher `forUser()`.
+- **Weg:** `GET /api/ai/daily-message` samt `CoachingTextService::generateDailyMessage()` (der tägliche KI-Spruch ist seit 28.10.2026 nicht mehr auf Heute), `AthleteProfileService::calculatePaceZonesWithAI()` und `estimateProfileFromRaceData()` (ohne Aufrufer; die Zonen kommen aus dem VDOT). Die Spalten `daily_message`/`daily_message_date` bleiben bis Paket 5.
 
 ### Der neue Coach, Stufe 0 und 1 (seit 22.11.2026)
 
@@ -860,7 +869,7 @@ Analyse im Dokument „Zone3: Plattform-Analyse Dezember 2026“ (Befunde B1–B
 - **Push-Endpunkt** nur echte Push-Dienste (siehe „Push Notifications“).
 - **`is_active = false` sperrt wirklich** (`EnsureAccountActive` in der `web`-Gruppe): angemeldete Sitzungen eines deaktivierten Kontos werden beendet, JSON bekommt 403. Vorher prüften das nur Kalender-Abo und Widget. Eine Admin-Übernahme („Als … ansehen“) geht weiter.
 
-Pakete 2–5 (eine Quelle fürs Frontend, KI, Zustände/Importe, Aufräumen) folgen in Etappen; Paket 2 Etappe 1 siehe „‚Heute‘ entscheidet der Server“. **Strava-Daten gehen weiter an die KI**, bis Jan es ändert (Entscheidung vom 04.12.2026) — der in der Analyse vorgeschlagene Filter wird nicht gebaut.
+Pakete 2–5 (eine Quelle fürs Frontend, KI, Zustände/Importe, Aufräumen) folgen in Etappen; Paket 2 Etappe 1 siehe „‚Heute‘ entscheidet der Server“, Paket 3 Etappe 1 siehe „Kein Modell hinter GET, jeder Aufruf unter einem Konto“. **Strava-Daten gehen weiter an die KI**, bis Jan es ändert (Entscheidung vom 04.12.2026) — der in der Analyse vorgeschlagene Filter wird nicht gebaut.
 
 ## Frontend (`resources/js/Pages/`)
 
@@ -916,7 +925,7 @@ Bis dahin schickte die Dashboard-Route drei lose Teile (`todayPlanSession`, `tod
 - `state`: `plan` · `before_start` · `no_plan` (`TrainingToday::state()`; eine Planeinheit heute vor dem eingetragenen Start zählt als `plan`). `bridge` = wann der Plan startet, `plan_href` = Planseite bei aktivem Plan.
 - `hero`: `kind` `pause` · `plan` · `scheduled` und `slides` **fertig sortiert** (offen, dann erledigt, eine Einheit von einem anderen Tag hinten; ein Ruhetag fällt weg, sobald anderes da ist, eine Pause nicht). Jede Folie trägt `key`, `main`, `badge`, `details_href` oder `sheet`, `swap`. Die Rangfolge ist in allen drei Zuständen `TrainingToday::leadOf()`.
 - `more`: was heute schon gelaufen ist, nur ohne `hero` — für die Folien hinter dem Tagesvorschlag. `next`: „Als Nächstes“ (ohne die oben gezeigte Einheit). `week`: `TrainingWeek`.
-- **Der Tagesvorschlag bleibt ein Abruf aus dem Browser** (`ai.recommendation.today`), damit der Seitenaufbau nie ein Modell ruft. Die Seite zeigt ihn nur, wenn `today.hero` null ist; nach „Einplanen“ lädt sie neu und bekommt die Einheit als `scheduled`.
+- **Der Tagesvorschlag bleibt ein Abruf aus dem Browser** (`ai.recommendation.today` liest, `ai.recommendation.generate` erzeugt per POST), damit der Seitenaufbau nie ein Modell ruft. Die Seite zeigt ihn nur, wenn `today.hero` null ist; nach „Einplanen“ lädt sie neu und bekommt die Einheit als `scheduled`.
 - `TrainingWeek::query()` ist die Abfrage „Einheiten des aktiven Plans oder ohne Plan“ (`TrainingSession::currentFor()`, siehe unten); `nextAfter()` die nächste geplante.
 
 **Wer an „Heute“ eine Regel ändert, ändert `TodayView` und legt in `TodayViewTest` einen Fall an** — nie wieder ein `computed` in `Dashboard.vue`, das Zustände unterscheidet (`TodayViewTest::test_the_page_no_longer_decides_the_hero` hält die alten Namen draußen). Widget, Live Activity, Telegram und Coach-Kontext lesen `TrainingToday`/`TrainingWeek` direkt.

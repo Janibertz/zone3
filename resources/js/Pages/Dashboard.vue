@@ -934,8 +934,11 @@ async function getTodayRecommendation() {
     showRecommendation.value = false;
     recommendationHint.value = null;
     try {
-        const response = await axios.get(route('ai.recommendation.today'));
-        const data = response.data;
+        // GET liest nur, was gespeichert ist oder ohne Modell feststeht. Steht
+        // der Vorschlag noch aus, lässt ihn erst der POST schreiben — ein
+        // Abruf, der Geld kostet, hängt nie an GET (04.12.2026).
+        let { data } = await axios.get(route('ai.recommendation.today'));
+        if (data.pending) ({ data } = await axios.post(route('ai.recommendation.generate')));
         recommendationCleared.value = !!data.cleared;
         if (data.cleared) {
             showRecommendation.value = false;

@@ -52,7 +52,9 @@ class CalculateThresholdPaceJob implements ShouldQueue
             ['has_completed_setup' => false]
         );
 
-        $result = $profiles->calculateThresholdPaceWithAI($last20, $profile->threshold_heart_rate);
+        // Mit Konto: der Aufruf steht in den KI-Logs des Athleten und zählt
+        // in sein Tagesbudget (bis 04.12.2026 lief er ohne Konto).
+        $result = $profiles->forUser($this->userId)->calculateThresholdPaceWithAI($last20, $profile->threshold_heart_rate);
 
         if ($result === null) {
             $profile->threshold_pace_calculating = false;

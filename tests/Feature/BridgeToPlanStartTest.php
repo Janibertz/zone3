@@ -94,7 +94,7 @@ class BridgeToPlanStartTest extends TestCase
             'usage'   => ['prompt_tokens' => 10, 'completion_tokens' => 2, 'total_tokens' => 12],
         ], 200)]);
 
-        $this->actingAs($user)->getJson('/api/ai/recommendation/today')->assertOk();
+        $this->actingAs($user)->postJson('/api/ai/recommendation/today')->assertOk();
 
         Http::assertSent(fn (Request $r) => str_contains(json_encode($r->data(), JSON_UNESCAPED_UNICODE), 'PLANSTART: Der Trainingsplan für HM Hannover beginnt am Mo, 30. November'));
     }

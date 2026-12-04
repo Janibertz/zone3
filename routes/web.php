@@ -531,11 +531,12 @@ Route::get('/dashboard', function (ProgressService $progressService, TrainingLoa
     ]);
 })->middleware(['auth', 'verified', 'onboarding'])->name('dashboard');
 
+// GET liest den gespeicherten Vorschlag (nie ein Modell), POST schreibt ihn bei Bedarf.
 Route::get('/api/ai/recommendation/today', [AIController::class, 'recommendToday'])->middleware(['auth', 'verified'])->name('ai.recommendation.today');
+Route::post('/api/ai/recommendation/today', [AIController::class, 'recommendToday'])->middleware(['auth', 'verified'])->name('ai.recommendation.generate');
 Route::post('/api/ai/recommendation/restore', [AIController::class, 'restoreRecommendation'])->middleware(['auth', 'verified'])->name('ai.recommendation.restore');
 Route::post('/api/ai/recommendation/accept', [AIController::class, 'acceptRecommendation'])->middleware(['auth', 'verified'])->name('ai.recommendation.accept');
 Route::post('/api/ai/recommendation/adjust', [AIController::class, 'adjustRecommendation'])->middleware(['auth', 'verified'])->name('ai.recommendation.adjust');
-Route::get('/api/ai/daily-message', [AIController::class, 'dailyMessage'])->middleware(['auth', 'verified'])->name('ai.daily-message');
 Route::get('/api/weather/today', [\App\Http\Controllers\WeatherController::class, 'today'])->middleware(['auth', 'verified'])->name('weather.today');
 Route::post('/api/return-to-run/dismiss', [\App\Http\Controllers\ReturnToRunController::class, 'dismiss'])->middleware(['auth', 'verified'])->name('return-to-run.dismiss');
 
@@ -719,8 +720,11 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::patch('/events/{event}', [EventController::class, 'update'])->name('events.update');
     Route::delete('/events/{event}', [EventController::class, 'destroy'])->name('events.destroy');
     Route::get('/events/{event}/plan', [TrainingPlanController::class, 'show'])->name('events.plan.show');
+    // GET liest (Pacing, gespeicherter Text), POST lässt den fehlenden Text schreiben.
     Route::get('/events/{event}/race-strategy', [TrainingPlanController::class, 'raceStrategy'])->name('events.plan.strategy');
+    Route::post('/events/{event}/race-strategy', [TrainingPlanController::class, 'raceStrategy'])->name('events.plan.strategy.generate');
     Route::get('/events/{event}/race-analysis', [TrainingPlanController::class, 'raceAnalysis'])->name('events.plan.analysis');
+    Route::post('/events/{event}/race-analysis', [TrainingPlanController::class, 'raceAnalysis'])->name('events.plan.analysis.generate');
     Route::post('/events/{event}/plan/generate', [TrainingPlanController::class, 'generate'])->name('events.plan.generate');
     Route::get('/events/{event}/plan/generate-status', [TrainingPlanController::class, 'generateStatus'])->name('events.plan.generate-status');
     Route::post('/events/{event}/plan/cancel', [TrainingPlanController::class, 'cancel'])->name('events.plan.cancel');

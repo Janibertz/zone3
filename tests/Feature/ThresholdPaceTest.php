@@ -138,6 +138,7 @@ class ThresholdPaceTest extends TestCase
     private function mockResult(?array $result): void
     {
         $this->mock(AthleteProfileService::class, function ($m) use ($result) {
+            $m->shouldReceive('forUser')->andReturnSelf();
             $m->shouldReceive('calculateThresholdPaceWithAI')->andReturn($result);
         });
         $this->mock(WebPushService::class, fn ($m) => $m->shouldReceive('sendToUser')->andReturnNull());
@@ -178,7 +179,10 @@ class ThresholdPaceTest extends TestCase
     {
         $user->forceFill(['push_notifications_enabled' => true, 'notify_threshold_pace' => true])->save();
         $sent = [];
-        $this->mock(AthleteProfileService::class, fn ($m) => $m->shouldReceive('calculateThresholdPaceWithAI')->andReturn($result));
+        $this->mock(AthleteProfileService::class, function ($m) use ($result) {
+            $m->shouldReceive('forUser')->andReturnSelf();
+            $m->shouldReceive('calculateThresholdPaceWithAI')->andReturn($result);
+        });
         $this->mock(WebPushService::class, function ($m) use (&$sent) {
             $m->shouldReceive('sendToUser')->andReturnUsing(function ($u, $title, $body) use (&$sent) {
                 $sent[] = $body;

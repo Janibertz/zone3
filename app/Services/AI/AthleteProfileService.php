@@ -6,8 +6,9 @@ use Illuminate\Support\Facades\Log;
 use App\Services\PaceFormat;
 
 /**
- * Werte, die den Athleten beschreiben: Schwellenpace, Pace-Zonen und die
- * Erstschaetzung des Profils aus einer genannten Wettkampfzeit.
+ * Die Schwellenpace aus den letzten Läufen. Pace-Zonen rechnet der VDOT
+ * (`RunnerProfile`), die frühere Zonen- und Profilschätzung per Modell hatte
+ * keinen Aufrufer mehr und ist am 04.12.2026 entfernt worden.
  */
 class AthleteProfileService
 {
@@ -265,118 +266,5 @@ PROMPT;
             return null;
         }
         return (int)$m[1] + (int)$m[2] / 60;
-    }
-
-    /**
-     * Calculate pace zones via ChatGPT prompt
-     */
-    public function calculatePaceZonesWithAI(string $thresholdSpeed): array
-    {
-        try {
-            $prompt = <<<PROMPT
-Du bist ein erfahrener Lauf-Coach und sollst genaue Laufzonen für eine Schwellen-Pace berechnen.
-Gib ausschließlich ein gültiges JSON-Objekt (ohne zusätzlichen Text) mit diesem Format:
-{
-  "pace_zones": {
-    "z1": {"name":"...", "min_pace":"m:ss", "max_pace":"m:ss"},
-    "z2": {...},
-    "z3": {...},
-    "z4": {...},
-    "z5": {...}
-  }
-}
-
-Eingabe:
-- Schwellen-Pace: {$thresholdSpeed} (min:sek/km)
-
-Nutze diese Regeln (nach Screenshot):
-- Zone 1 (Recovery): > Schwellenpace + 1:21
-- Zone 2 (Easy): Schwellenpace + 0:46 bis +1:21
-- Zone 3 (Tempo): Schwellenpace + 0:21 bis +0:46
-- Zone 4 (Threshold): Schwellenpace bis +0:21
-- Zone 5 (VO2Max): unter Schwellenpace - 0:04
-PROMPT;
-
-            $text = $this->ai->chat('pace_zones', [
-                ['role' => 'system', 'content' => 'Du bist ein präziser Lauf-Coach. Antworte nur mit JSON.'],
-                ['role' => 'user',   'content' => $prompt],
-            ], 0.2, 1000, 30, $this->ai->mini());
-
-            $json = $this->ai->jsonObject($text);
-            if (isset($json['pace_zones'])) {
-                return $json['pace_zones'];
-            }
-
-            Log::warning('OpenAI Zone Calculation parse failed', ['text' => $text]);
-            return [];
-
-        } catch (\Exception $e) {
-            Log::error('OpenAI Zone Calculation Exception', ['error' => $e->getMessage()]);
-            return [];
-        }
-    }
-
-    /**
-     * Generate a structured training recommendation for today.
-     * Returns an associative array with keys: type, title, description,
-     * distance_km, duration_min, pace_target, zone, intensity.
-     * Returns null on failure.
-     */
-
-    /**
-     * Estimate runner profile (LTHR, Max HR, threshold pace) from simple user inputs.
-     * Used in onboarding when the user doesn't know their exact training values.
-     *
-     * @param int    $age           Age in years
-     * @param string $raceDistance  One of: 5km, 10km, half_marathon, marathon
-     * @param string $raceTime      Best recent race time in H:MM:SS or MM:SS format
-     * @param int    $weeklyRuns    Approximate runs per week (1-7)
-     * @return array{threshold_heart_rate:int, max_heart_rate:int, threshold_speed:string}|null
-     */
-    public function estimateProfileFromRaceData(int $age, string $raceDistance, string $raceTime, int $weeklyRuns): ?array
-    {
-        $distanceLabels = [
-            '5km'           => '5 km',
-            '10km'          => '10 km',
-            'half_marathon' => 'Halbmarathon (21,1 km)',
-            'marathon'      => 'Marathon (42,2 km)',
-        ];
-        $distanceLabel = $distanceLabels[$raceDistance] ?? $raceDistance;
-
-        $prompt = <<<PROMPT
-Du bist Sportwissenschaftler und Lauf-Coach spezialisiert auf Leistungsdiagnostik.
-
-Schätze basierend auf folgenden Angaben die Trainingskennwerte:
-- Alter: {$age} Jahre
-- Beste Wettkampfzeit über {$distanceLabel}: {$raceTime}
-- Trainingsläufe pro Woche: {$weeklyRuns}
-
-Berechne:
-1. **Maximale Herzfrequenz (Max HR)**: Nutze die Formel 208 - (0.7 × Alter) als Basis, passe für Fitnessniveau an.
-2. **Schwellenherzfrequenz (LTHR)**: Ca. 85-92% der Max HR abhängig von Erfahrung und Trainingsumfang.
-3. **Schwellenpace (Threshold Pace)**: Die Pace, die ~60 min maximal gehalten werden kann. Leite sie aus der Wettkampfzeit via Jack-Daniels-VDOT-Äquivalent ab. 5km-Pace × 1.06 ≈ 10km, × 1.13 ≈ Halbmarathon-Renntempo. Schwellenpace liegt ca. 3-6% schneller als Halbmarathon-Renntempo.
-
-Gib ausschließlich dieses JSON zurück (kein anderer Text):
-{"threshold_heart_rate": <integer bpm>, "max_heart_rate": <integer bpm>, "threshold_speed": "<M:SS>"}
-PROMPT;
-
-        $text = $this->ai->chat('profile_estimation', [
-            ['role' => 'system', 'content' => 'Du bist ein präziser Sportwissenschaftler. Antworte ausschließlich mit validem JSON.'],
-            ['role' => 'user',   'content' => $prompt],
-        ], 0.2, 1000, 60, $this->ai->mini());
-
-        $json = $this->ai->jsonObject($text);
-        if ($json !== null) {
-            if (isset($json['threshold_heart_rate'], $json['max_heart_rate'], $json['threshold_speed'])) {
-                return [
-                    'threshold_heart_rate' => (int) $json['threshold_heart_rate'],
-                    'max_heart_rate'        => (int) $json['max_heart_rate'],
-                    'threshold_speed'       => (string) $json['threshold_speed'],
-                ];
-            }
-        }
-
-        Log::warning('OpenAI Profile Estimation parse failed', ['text' => $text]);
-        return null;
     }
 }

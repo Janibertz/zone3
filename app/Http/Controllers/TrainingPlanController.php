@@ -411,8 +411,11 @@ class TrainingPlanController extends Controller
             ->latest()
             ->first();
 
+        // GET liest nur; den fehlenden Text schreibt ein POST (kein Modell
+        // hinter einem bloßen Abruf, 04.12.2026).
         $strategyText = $plan?->race_strategy_text;
-        if ($plan && ! $strategyText) {
+        $pending      = $plan && ! $strategyText && ! request()->isMethod('POST');
+        if ($plan && ! $strategyText && ! $pending) {
             $user        = Auth::user();
             $weatherData = ($event->days_until >= 0 && $event->days_until <= 7) ? $weather->forUser($user) : null;
 
@@ -434,6 +437,7 @@ class TrainingPlanController extends Controller
             'pace'          => $pacing['pace'],
             'splits'        => $pacing['splits'],
             'strategy_text' => $strategyText,
+            'pending'       => $pending,
         ]);
     }
 
@@ -465,7 +469,14 @@ class TrainingPlanController extends Controller
         $analysisText = $plan->race_analysis_text;
 
         // Regenerate when not yet generated or the matched activity changed.
-        if (! $analysisText || $plan->race_analysis_activity_id !== $activity->id) {
+        // GET liest nur; geschrieben wird per POST (04.12.2026).
+        $stale   = ! $analysisText || $plan->race_analysis_activity_id !== $activity->id;
+        $pending = $stale && ! request()->isMethod('POST');
+        if ($pending) {
+            // Ein Text zu einer anderen Aktivität gilt nicht mehr.
+            $analysisText = null;
+        }
+        if ($stale && ! $pending) {
             $user = Auth::user();
             $text->withCoach($user->coach?->personality_prompt)->forUser($user->id);
             $analysisText = $text->generateRaceAnalysis([
@@ -489,6 +500,7 @@ class TrainingPlanController extends Controller
         return response()->json([
             'found'            => true,
             'analysis_text'    => $analysisText,
+            'pending'          => $pending,
             'actual_time'      => $this->secToClock((int) $activity->moving_time),
             'race_activity_id' => $activity->id,
             'source'           => $activity->sourceLabel(),

@@ -239,38 +239,6 @@ PROMPT;
     }
 
     /**
-     * Generate a short daily motivational message from the coach.
-     * Considers today's session type, upcoming events, and coach personality.
-     * Returns a plain string (1–2 sentences) or null on failure.
-     */
-    public function generateDailyMessage(?string $sessionType, ?string $sessionTitle, ?array $upcomingEvents, ?array $weather = null): ?string
-    {
-        $sessionText = $sessionType
-            ? "Heutige geplante Einheit: {$sessionTitle} (Typ: {$sessionType}).\n"
-            : "Heute kein spezifisches Training geplant.\n";
-
-        $eventsText = '';
-        if (!empty($upcomingEvents)) {
-            $nearest = $upcomingEvents[0];
-            $eventsText = "Nächster Wettkampf: {$nearest['name']} in {$nearest['days_until']} Tagen.\n";
-        }
-
-        $weatherText = $this->weatherContext($weather, false);
-
-        $prompt = <<<PROMPT
-{$sessionText}{$eventsText}{$weatherText}
-Schreib eine kurze, motivierende Botschaft (1–2 Sätze) für den Läufer für heute. Sprich ihn direkt an (du). Beziehe das Wetter nur ein, wenn es bemerkenswert ist (sehr warm, kalt, Regen, Sturm). Kein Emoji, keine Anführungszeichen. Nur den reinen Text.
-PROMPT;
-
-        $content = $this->ai->chat('daily_message', [
-            ['role' => 'system', 'content' => $this->ai->systemPrompt('Du bist ein ermutigender Lauf-Coach. Antworte nur mit dem reinen Motivationstext.')],
-            ['role' => 'user',   'content' => $prompt],
-        ], 0.8, 700, 30, $this->ai->mini());
-
-        return $content ? trim($content) : null;
-    }
-
-    /**
      * Der Wochenrückblick (Stufe 4 „Lernen“, seit 01.12.2026): Sonntagnacht,
      * kleines Modell. Er steht Montag auf Heute, und der Coach liest die
      * letzten vier im Chat — eine Quelle für beides.

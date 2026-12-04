@@ -563,8 +563,10 @@ onMounted(() => {
     // Race-day strategy: auto-loaded in the race week (next ~10 days).
     if (!props.isPastEvent && props.event.days_until >= 0 && props.event.days_until <= 10) {
         raceStrategyLoading.value = true;
+        // GET liest (Pacing, gespeicherter Text); fehlt der Text, schreibt ihn der POST.
         axios.get(route('events.plan.strategy', props.event.id))
-            .then(({ data }) => { if (data.available) raceStrategy.value = data; })
+            .then(({ data }) => data.pending ? axios.post(route('events.plan.strategy.generate', props.event.id)).then((r) => r.data) : data)
+            .then((data) => { if (data.available) raceStrategy.value = data; })
             .catch(() => {})
             .finally(() => { raceStrategyLoading.value = false; });
     }
@@ -572,7 +574,8 @@ onMounted(() => {
     if (props.isPastEvent && props.plan) {
         raceAnalysisLoading.value = true;
         axios.get(route('events.plan.analysis', props.event.id))
-            .then(({ data }) => { raceAnalysis.value = data; })
+            .then(({ data }) => data.pending ? axios.post(route('events.plan.analysis.generate', props.event.id)).then((r) => r.data) : data)
+            .then((data) => { raceAnalysis.value = data; })
             .catch(() => {})
             .finally(() => { raceAnalysisLoading.value = false; });
     }

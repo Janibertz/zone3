@@ -122,7 +122,7 @@ class TodayCheckWithPlanTest extends TestCase
         WellbeingEntry::create(['user_id' => $user->id, 'date' => '2026-12-04'] + $this->checkin($user));
         $this->fakeModel('{"type":"easy_run","title":"Locker","description":"Ruhig.","distance_km":6,"duration_min":35,"pace_target":"5:30","zone":2,"intensity":"low"}');
 
-        $this->actingAs($user)->getJson('/api/ai/recommendation/today')
+        $this->actingAs($user)->postJson('/api/ai/recommendation/today')
             ->assertOk()->assertJsonPath('recommendation.type', 'easy_run');
     }
 
