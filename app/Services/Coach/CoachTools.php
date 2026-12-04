@@ -477,14 +477,14 @@ class CoachTools
         ]);
 
         // Der Tagesvorschlag, den „Heute“ zeigt, wenn heute nichts steht.
+        // Der gespeicherte liegt an einer Stelle (`TrainingToday`) — sie
+        // liefert nichts, wenn der Athlet den Tag bewusst geleert hat.
         $today = today()->toDateString();
-        $profile = $user->runnerProfile;
         if ($from->toDateString() <= $today && $today <= $to->toDateString()
             && ! $sessions->contains(fn ($s) => $s->planned_date->toDateString() === $today)
-            && ! $extra->contains('date', $today)
-            && $profile && (string) $profile->recommendation_date === $today && $profile->today_recommendation) {
-            $rec = json_decode($profile->today_recommendation, true);
-            if (is_array($rec) && ($rec['type'] ?? 'rest') !== 'rest') {
+            && ! $extra->contains('date', $today)) {
+            $rec = app(\App\Services\Plan\TrainingToday::class)->storedSuggestion($user);
+            if ($rec) {
                 $extra->push([
                     'kind'    => 'suggestion',
                     'date'    => $today,

@@ -201,6 +201,9 @@ class TodayDecisionTest extends TestCase
         $this->assertStringNotContainsString('Lockerer Erhalt-Lauf', $v['telegram']);
         $this->assertStringNotContainsString('Lockerer Erhalt-Lauf', $v['coach']);
         $this->assertStringContainsString('HEUTIGES TRAINING: Kein Training geplant.', $v['coach']);
+        // Auch das Werkzeug des Coaches nennt ihn nicht (Eval 31 fiel daran durch).
+        $plan = app(\App\Services\Coach\CoachTools::class)->execute($user->fresh(), 'get_plan', ['from' => self::TODAY, 'to' => self::TODAY]);
+        $this->assertStringNotContainsString('Erhalt-Lauf', $plan['message']);
 
         // „Doch einen Vorschlag holen“ bringt ihn überall zurück.
         $user->runnerProfile->update(['today_cleared_on' => null]);
@@ -208,6 +211,8 @@ class TodayDecisionTest extends TestCase
         $this->assertSame('Lockerer Erhalt-Lauf', $v['widget_suggestion']['title']);
         $this->assertSame('Lockerer Erhalt-Lauf', $v['live']['title']);
         $this->assertStringContainsString('Lockerer Erhalt-Lauf', $v['coach']);
+        $plan = app(\App\Services\Coach\CoachTools::class)->execute($user->fresh(), 'get_plan', ['from' => self::TODAY, 'to' => self::TODAY]);
+        $this->assertStringContainsString('Erhalt-Lauf', $plan['message']);
     }
 
     public function test_yesterdays_emptied_day_does_not_hide_todays_suggestion(): void
@@ -237,9 +242,16 @@ class TodayDecisionTest extends TestCase
         $this->assertStringContainsString('->decide(', $read('Services/LiveActivity/LiveActivityService.php'));
         $this->assertStringContainsString('->decide(', $read('Services/TelegramBriefing.php'));
         $this->assertStringContainsString('->decide(', $read('Services/Today/TodayView.php'));
-        // Den gespeicherten Vorschlag liest nur noch TrainingToday.
-        foreach (['Services/AI/CoachChatService.php', 'Services/TelegramBriefing.php', 'Services/LiveActivity/LiveActivityService.php', 'Services/Widget/WidgetPayload.php'] as $path) {
-            $this->assertStringNotContainsString('json_decode($profile->today_recommendation', $read($path), $path);
+        // Den gespeicherten Vorschlag liest nur noch TrainingToday — und
+        // AIController, der ihn schreibt (die Diagnose zeigt ihn roh).
+        $owners = ['app/Services/Plan/TrainingToday.php', 'app/Http/Controllers/AIController.php', 'app/Http/Controllers/Diagnose/DiagnoseController.php'];
+        $found  = [];
+        foreach ((new \Symfony\Component\Finder\Finder)->files()->in(app_path())->name('*.php') as $file) {
+            $path = \Illuminate\Support\Str::after($file->getRealPath(), base_path() . '/');
+            if (! in_array($path, $owners, true) && preg_match('/json_decode\([^)]*today_recommendation/', $file->getContents())) {
+                $found[] = $path;
+            }
         }
+        $this->assertSame([], $found, 'Diese Dateien lesen den Tagesvorschlag selbst — TrainingToday::storedSuggestion() benutzen.');
     }
 }
