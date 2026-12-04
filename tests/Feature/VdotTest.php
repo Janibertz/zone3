@@ -46,9 +46,11 @@ class VdotTest extends TestCase
 
     private function effort(RunnerProfile $p, string $key, int $seconds, int $daysAgo): void
     {
+        // Der Lauf ist mindestens so lang wie sein Abschnitt (5:00/km im Schnitt).
+        $meters   = max(10000, \App\Services\BestEffortService::DISTANCES[$key]);
         $activity = Activity::create([
             'user_id' => $p->user_id, 'strava_id' => $this->seq++, 'name' => 'Lauf', 'type' => 'Run',
-            'distance' => 10000, 'moving_time' => 3000, 'elapsed_time' => 3000, 'start_date' => now()->subDays($daysAgo),
+            'distance' => $meters, 'moving_time' => (int) ($meters * 0.3), 'elapsed_time' => (int) ($meters * 0.3), 'start_date' => now()->subDays($daysAgo),
         ]);
 
         BestEffort::create([

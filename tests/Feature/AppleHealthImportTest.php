@@ -284,9 +284,11 @@ class AppleHealthImportTest extends TestCase
         }
         $profile->forceFill(['pending_pr_activity_id' => $apple->id])->save();
 
-        $this->assertSame('best_effort', $profile->fresh()->vdotInfo()['source']);
+        // Seit 04.12.2026 zählt die erfundene 18:35 schon vor der Reparatur
+        // nicht mehr (BestEffortService::implausible()): es gelten die 5 km in 30:00.
+        $this->assertLessThan(35, $profile->fresh()->vdotInfo()['value']);
 
-        // Zwei geplante Läufe mit den Paces aus VDOT 54: einer vom Plan, einer vom Coach (gepinnt).
+        // Zwei geplante Läufe: einer vom Plan, einer vom Coach (gepinnt).
         $structure = app(\App\Services\Run\SessionStructure::class);
         $sessions  = [];
         foreach ([null, now()] as $i => $pinned) {
@@ -314,10 +316,10 @@ class AppleHealthImportTest extends TestCase
         // Jetzt zählt die 5 km in 30:00, nicht mehr die erfundene 18:35.
         $this->assertLessThan(35, $profile->vdotInfo()['value']);
 
-        // Dieselben 45 min, jetzt im richtigen Tempo — also weniger Kilometer.
+        // Dieselben 45 min im richtigen Tempo — nie mehr Kilometer als vorher.
         foreach ($sessions as $session) {
             $this->assertSame(45, (int) $session->fresh()->duration_min);
-            $this->assertLessThan($fastKm, $session->fresh()->distance_km);
+            $this->assertLessThanOrEqual($fastKm, $session->fresh()->distance_km);
         }
     }
 

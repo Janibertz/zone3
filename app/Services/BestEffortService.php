@@ -84,6 +84,21 @@ class BestEffortService
                 continue;
             }
 
+            // Eine Bestzeit, die nicht stimmen kann, wird nicht gespeichert:
+            // sie stünde auf der Bestzeiten-Seite, löste den Jubel aus und
+            // höbe über den VDOT jedes Tempo im Plan.
+            if ($reason = self::implausible($activity, $distanceM, $elapsed)) {
+                Log::warning('Bestzeit verworfen', [
+                    'activity_id' => $activity->id,
+                    'user_id'     => $activity->user_id,
+                    'distance'    => $key,
+                    'elapsed'     => $elapsed,
+                    'reason'      => $reason,
+                ]);
+
+                continue;
+            }
+
             // Is this the first time we store this distance for this activity?
             $existing = BestEffort::where('activity_id', $activity->id)
                 ->where('distance_key', $key)

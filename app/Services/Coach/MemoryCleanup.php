@@ -71,7 +71,7 @@ PROMPT;
             return null; // Budget, Notbremse oder Fehler: nächste Woche wieder.
         }
 
-        $data = json_decode(trim(preg_replace('/^```(?:json)?|```$/m', '', $raw)), true);
+        $data = $this->ai->jsonObject($raw);
         $ids  = $entries->keyBy('id');
         $done = 0;
         $gone = [];

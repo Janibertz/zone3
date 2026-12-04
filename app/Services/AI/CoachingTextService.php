@@ -186,13 +186,7 @@ PROMPT;
             ['role' => 'user',   'content' => $prompt],
         ], 0.4, 1000, 30, $this->ai->mini());
 
-        if (!$content) return null;
-
-        $content = preg_replace('/^```(?:json)?\s*/i', '', trim($content));
-        $content = preg_replace('/\s*```$/', '', $content);
-        $parsed  = json_decode(trim($content), true);
-
-        return is_array($parsed) ? $parsed : null;
+        return $this->ai->jsonObject($content);
     }
 
     /**
@@ -229,13 +223,7 @@ PROMPT;
             ['role' => 'user',   'content' => $prompt],
         ], 0.3, 1000, 30, $this->ai->mini());
 
-        if (!$content) return null;
-
-        $content = preg_replace('/^```(?:json)?\s*/i', '', trim($content));
-        $content = preg_replace('/\s*```$/', '', $content);
-        $parsed  = json_decode(trim($content), true);
-
-        return is_array($parsed) ? $parsed : null;
+        return $this->ai->jsonObject($content);
     }
 
     /**

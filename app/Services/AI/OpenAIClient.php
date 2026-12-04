@@ -47,6 +47,12 @@ class OpenAIClient
     /** Cache-Schluessel der Notbremse. */
     public const BLOCK_KEY = 'openai:blocked';
 
+    /** Steht im KI-Log an einem Aufruf, dessen Antwort kein lesbares JSON war. */
+    public const UNREADABLE = 'Antwort war kein lesbares JSON.';
+
+    /** Die `ai_logs`-Zeile des letzten `chat()` — für {@see noteUnreadable()}. */
+    private ?int $lastLogId = null;
+
     /** Wie lange die Notbremse nach einem Quota-Fehler haelt. */
     private const BLOCK_MINUTES = 60;
 
@@ -296,6 +302,8 @@ class OpenAIClient
     ): ?string {
         $model = $model ?? $this->model;
 
+        $this->lastLogId = null;
+
         $userContent = '';
         foreach (array_reverse($messages) as $m) {
             if ($m['role'] === 'user') { $userContent = self::textOf($m['content']); break; }
@@ -328,7 +336,7 @@ class OpenAIClient
             $failed          = $response->failed();
             $emptyCompletion = ! $failed && trim((string) $content) === '';
 
-            AiLog::create([
+            $this->lastLogId = AiLog::create([
                 'user_id'          => $this->userId,
                 'call_type'        => $callType,
                 'model'            => $model,
@@ -344,7 +352,7 @@ class OpenAIClient
                     $emptyCompletion => "Leere Antwort (finish_reason: " . ($finishReason ?? 'unbekannt') . ", completion_tokens: " . (data_get($body, 'usage.completion_tokens', 0)) . ") – Token-Budget vermutlich durch Reasoning erschöpft, max_completion_tokens erhöhen.",
                     default          => null,
                 },
-            ]);
+            ])->id;
 
             if ($failed) {
                 $this->tripIfQuotaExhausted($response);
@@ -967,27 +975,61 @@ class OpenAIClient
      * Reasoning-Modelle stellen der Antwort gern einen Satz voran, obwohl der
      * Prompt reines JSON verlangt. Diese beiden Helfer standen deshalb als
      * `preg_match('/\{.*\}/s', ...)` zwanzigmal im alten Dienst.
+     *
+     * **Die eine Lesestelle** (seit 04.12.2026): wer eine Modellantwort als
+     * JSON liest, liest sie hier. Lässt sich eine Antwort nicht lesen, steht
+     * das am Aufruf im KI-Log ({@see noteUnreadable()}) — vorher nur als
+     * Warnung in einer Logdatei, die jeder Deploy leert.
+     *
+     * Bewusst keine „Structured Outputs" (`response_format`): in den
+     * gespeicherten Antworten der letzten 30 Tage waren 72 von 72 sauberes
+     * JSON (Plan 43, Review 25, Vorschläge 4). Ein neues Antwortformat ließe
+     * sich ohne echten Aufruf nicht prüfen und träfe zuerst den Plan.
      */
     public function jsonObject(?string $text): ?array
     {
-        if (! $text || ! preg_match('/\{.*\}/s', $text, $m)) {
-            return null;
-        }
-
-        $data = json_decode($m[0], true);
-
-        return json_last_error() === JSON_ERROR_NONE && is_array($data) ? $data : null;
+        return $this->decoded($text, '/\{.*\}/s');
     }
 
     /** Dasselbe fuer ein JSON-Array. */
     public function jsonArray(?string $text): ?array
     {
-        if (! $text || ! preg_match('/\[.*\]/s', $text, $m)) {
+        return $this->decoded($text, '/\[.*\]/s');
+    }
+
+    private function decoded(?string $text, string $pattern): ?array
+    {
+        if (! $text) {
             return null;
         }
 
-        $data = json_decode($m[0], true);
+        $data = preg_match($pattern, $text, $m) ? json_decode($m[0], true) : null;
 
-        return json_last_error() === JSON_ERROR_NONE && is_array($data) ? $data : null;
+        if (is_array($data)) {
+            return $data;
+        }
+
+        $this->noteUnreadable();
+
+        return null;
+    }
+
+    /**
+     * Die letzte Antwort dieses Clients ließ sich nicht lesen: der Aufruf
+     * steht dann als Fehler im KI-Log statt als Erfolg. Kosten und Token
+     * bleiben — bezahlt ist er trotzdem.
+     */
+    private function noteUnreadable(): void
+    {
+        if ($this->lastLogId === null) {
+            return;
+        }
+
+        AiLog::whereKey($this->lastLogId)->where('status', 'success')->update([
+            'status'        => 'error',
+            'error_message' => self::UNREADABLE,
+        ]);
+
+        $this->lastLogId = null;
     }
 }

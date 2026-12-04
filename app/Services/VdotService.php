@@ -28,6 +28,9 @@ use App\Services\PaceFormat;
  *
  * Die 1-km-Bestzeit zählt nicht: Daniels' Formel gilt ab etwa 1,5 km, und
  * ein Kilometer aus einem Training ist oft ein Steigerungslauf.
+ *
+ * Eine Bestzeit, die nicht stimmen kann, zählt nicht
+ * ({@see BestEffortService::implausible()}).
  */
 class VdotService
 {
@@ -142,10 +145,21 @@ class VdotService
         $efforts = BestEffort::where('user_id', $userId)
             ->whereIn('distance_key', self::EFFORT_KEYS)
             ->where('achieved_at', '>=', now()->subDays(self::EFFORT_WINDOW_DAYS))
+            ->with('activity:id,distance,moving_time,elapsed_time')
             ->get();
 
         foreach ($efforts as $e) {
-            $vdot = Vdot::fromPerformance($e->distance_m ?: BestEffortService::DISTANCES[$e->distance_key], $e->elapsed_time);
+            $meters = $e->distance_m ?: BestEffortService::DISTANCES[$e->distance_key];
+
+            // Seit 04.12.2026 speichert der Import keine Bestzeit mehr, die
+            // nicht stimmen kann. Was davor gespeichert wurde, zählt hier
+            // nach derselben Regel nicht: der höchste Wert gewinnt, und ein
+            // Messfehler ist immer der höchste.
+            if (BestEffortService::implausible($e->activity, $meters, (int) $e->elapsed_time) !== null) {
+                continue;
+            }
+
+            $vdot = Vdot::fromPerformance($meters, $e->elapsed_time);
 
             if ($vdot !== null && ($best === null || $vdot > $best['vdot'])) {
                 $best = [
