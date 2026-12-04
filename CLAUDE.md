@@ -917,9 +917,19 @@ Bis dahin schickte die Dashboard-Route drei lose Teile (`todayPlanSession`, `tod
 - `hero`: `kind` `pause` · `plan` · `scheduled` und `slides` **fertig sortiert** (offen, dann erledigt, eine Einheit von einem anderen Tag hinten; ein Ruhetag fällt weg, sobald anderes da ist, eine Pause nicht). Jede Folie trägt `key`, `main`, `badge`, `details_href` oder `sheet`, `swap`. Die Rangfolge ist in allen drei Zuständen `TrainingToday::leadOf()`.
 - `more`: was heute schon gelaufen ist, nur ohne `hero` — für die Folien hinter dem Tagesvorschlag. `next`: „Als Nächstes“ (ohne die oben gezeigte Einheit). `week`: `TrainingWeek`.
 - **Der Tagesvorschlag bleibt ein Abruf aus dem Browser** (`ai.recommendation.today`), damit der Seitenaufbau nie ein Modell ruft. Die Seite zeigt ihn nur, wenn `today.hero` null ist; nach „Einplanen“ lädt sie neu und bekommt die Einheit als `scheduled`.
-- `TrainingWeek::query()` ist die eine Abfrage „Einheiten des aktiven Plans oder ohne Plan“; `nextAfter()` die nächste geplante.
+- `TrainingWeek::query()` ist die Abfrage „Einheiten des aktiven Plans oder ohne Plan“ (`TrainingSession::currentFor()`, siehe unten); `nextAfter()` die nächste geplante.
 
 **Wer an „Heute“ eine Regel ändert, ändert `TodayView` und legt in `TodayViewTest` einen Fall an** — nie wieder ein `computed` in `Dashboard.vue`, das Zustände unterscheidet (`TodayViewTest::test_the_page_no_longer_decides_the_hero` hält die alten Namen draußen). Widget, Live Activity, Telegram und Coach-Kontext lesen weiter `TrainingToday`/`TrainingWeek` direkt; sie auf `TodayView` zu heben ist die nächste Etappe.
+
+### Welche Einheiten gelten: `TrainingSession::currentFor()` (seit 04.12.2026, Paket 2 Etappe 2)
+
+„Die Einheiten des aktiven Plans und die eingeplanten ohne Plan, nie die eines alten, abgeschalteten Plans“ stand zwölfmal von Hand im Code (Kalender, sechs Uhr-Abgleiche, WorkoutKit, Import, Readiness, Aktivitätsseite, `TrainingWeek`), und drei Ansichten hatten eine andere Regel. Jetzt der Scope **`TrainingSession::currentFor($user)`** (nimmt auch eine Konto-ID); `TrainingWeek::query()` ruft ihn auf. Was sich dadurch geändert hat:
+
+- **Kalender-Abo** (`CalendarFeed`): zeigt auch Einheiten ohne Plan (Builder, Coach, angenommener Vorschlag), also auch alles vor dem Planstart und ohne Plan. Vorher nur der aktive Plan, ohne Plan war das Abo leer.
+- **Coach-Kontext:** `HEUTE` und `NÄCHSTE 7 TAGE` nur noch, was gilt; die nächsten Tage nur `planned` (vorher standen ausgelassene Einheiten dort, in einer Pause als geplant, dazu Überbleibsel alter Pläne). `get_plan` ab heute ebenso; **vergangene Tage bleiben Verlauf**, auch aus einem früheren Plan. Die Wochenkilometer des Coaches bleiben ohne Strava-only-Läufe (Jan, 04.12.2026: „lass es erstmal so“). Eval 30.
+- Die Schreibwege des Coaches (`PlanChange`, v1-Werkzeuge) treffen Einheiten weiter über die ID bzw. alle Einheiten des Tages.
+
+**Wer Einheiten für eine Ansicht, einen Abgleich oder die Uhr abfragt, beginnt mit `currentFor()`.** `CurrentSessionsTest::test_the_condition_is_written_in_one_place` schlägt an, sobald jemand `whereNull('training_plan_id')` außerhalb der vier Stellen schreibt, die ausdrücklich nur Einheiten ohne Plan meinen. Verlauf (Statistik, Muster, Rückblick, Admin) fragt weiter alles ab.
 
 ### Startzeit in Berliner Zeit (seit 22.11.2026)
 
@@ -1463,7 +1473,7 @@ Regeln, alle getestet in `TelegramCoachTest`:
 Profil → Verbindungen → Kalender erzeugt eine geheime Abo-URL `/calendar/{token}.ics` (`CalendarFeedController`, `CalendarFeed`). Entscheidung von Jan, 25.10.2026: **geplante Einheiten und Rennen, ganztägig, Token statt Login** — Kalender-Apps können sich beim Abonnieren nicht anmelden.
 
 - **Ganztägig**, weil das Wochenraster nur Minuten pro Tag kennt. Eine erfundene Uhrzeit wäre schlechter als keine. `TRANSP:TRANSPARENT`: ein Training blockiert keine Besprechung.
-- **Nur der aktive Plan**, ohne Ruhetage (Rauschen) und ohne ausgelassene Einheiten. Erledigte bleiben mit ✓ stehen, sonst bekäme der Kalender rückwirkend Löcher. Echte Werte aus Strava stehen bewusst nicht drin.
+- **Der aktive Plan und Einheiten ohne Plan** (`TrainingSession::currentFor()`, seit 04.12.2026 — vorher fehlten Builder-Workouts und alles vor dem Planstart), ohne Ruhetage (Rauschen) und ohne ausgelassene Einheiten. Erledigte bleiben mit ✓ stehen, sonst bekäme der Kalender rückwirkend Löcher. Echte Werte aus Strava stehen bewusst nicht drin.
 - **UID = Datenbank-ID** (`session-{id}@zone3`, `race-{id}@zone3`): verschiebt der Coach eine Einheit, wandert der Termin. Eine Neuberechnung legt neue Einheiten an, die alten fallen beim nächsten Abruf weg.
 - **Neu erzeugen macht die alte URL tot**, Abschalten setzt `users.calendar_token` auf NULL. Der Token ist `Hidden` — er darf nicht mit `auth.user` ans Frontend.
 - Zeilen werden nach RFC 5545 auf 75 Oktette gefaltet, mit `mb_strcut`, damit kein Umlaut zerbricht.

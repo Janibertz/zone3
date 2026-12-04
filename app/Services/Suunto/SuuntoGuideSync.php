@@ -141,13 +141,7 @@ class SuuntoGuideSync
         $weekly    = $user->runnerProfile?->weekly_availability ?? [];
         $overrides = $plan?->availability_overrides ?? [];
 
-        return TrainingSession::where('user_id', $user->id)
-            ->where(function ($q) use ($plan) {
-                $q->whereNull('training_plan_id');
-                if ($plan) {
-                    $q->orWhere('training_plan_id', $plan->id);
-                }
-            })
+        return TrainingSession::currentFor($user)
             ->where('status', 'planned')
             ->whereDate('planned_date', '>=', today()->toDateString())
             ->whereDate('planned_date', '<=', today()->addDays(self::DAYS_AHEAD - 1)->toDateString())

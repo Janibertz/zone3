@@ -234,13 +234,11 @@ class ActivityController extends Controller
     {
         $day = $activity->start_date->copy()->startOfDay();
 
-        return TrainingSession::where('user_id', $activity->user_id)
+        return TrainingSession::currentFor($activity->user_id)
             ->where('status', 'planned')
             ->where('type', '!=', 'rest')
             ->whereDate('planned_date', '>=', $day->copy()->subDays(3)->toDateString())
             ->whereDate('planned_date', '<=', $day->copy()->addDays(3)->toDateString())
-            ->where(fn ($q) => $q->whereNull('training_plan_id')
-                ->orWhereHas('trainingPlan', fn ($p) => $p->where('is_active', true)))
             ->orderBy('planned_date')
             ->orderBy('sort_order')
             ->get()

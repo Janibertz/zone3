@@ -40,12 +40,10 @@ class ReadinessProposal
             return null;
         }
 
-        $session = TrainingSession::where('user_id', $user->id)
+        $session = TrainingSession::currentFor($user)
             ->whereDate('planned_date', $day->toDateString())
             ->where('status', 'planned')
             ->whereNotIn('type', ['rest', 'race_prep', 'strength', 'core', 'mobility'])
-            ->where(fn ($q) => $q->whereNull('training_plan_id')
-                ->orWhereHas('trainingPlan', fn ($p) => $p->where('is_active', true)))
             ->orderBy('sort_order')
             ->first();
 

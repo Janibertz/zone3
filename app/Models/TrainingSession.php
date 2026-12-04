@@ -153,6 +153,35 @@ class TrainingSession extends Model
         return $this->type === 'cross_training';
     }
 
+    /**
+     * Die Einheiten, die für diesen Athleten gelten: die des aktiven Plans und
+     * die eingeplanten ohne Plan (Builder, Coach, angenommener Vorschlag).
+     * Einheiten alter, abgeschalteter Pläne nie — das sind Überbleibsel.
+     *
+     * Bis 04.12.2026 (Paket 2 der Plattform-Analyse) stand diese Bedingung
+     * in zwölf Abfragen einzeln, und drei Ansichten hatten sie nicht:
+     * Kalender-Abo (nur aktiver Plan), Coach-Kontext und `get_plan` (alles,
+     * auch alte Pläne). **Wer Einheiten für eine Ansicht, einen Abgleich
+     * oder die Uhr abfragt, beginnt mit `TrainingSession::currentFor($user)`.**
+     * Der Verlauf (Statistik, Rückblick, Muster) fragt weiter alles ab.
+     *
+     * Mit einer ID statt eines Kontos wird der aktive Plan so bestimmt wie
+     * in `User::activeTrainingPlan()`.
+     */
+    public function scopeCurrentFor($query, User|int $user)
+    {
+        $userId = $user instanceof User ? $user->id : $user;
+        $planId = $user instanceof User
+            ? $user->activeTrainingPlan?->id
+            : TrainingPlan::where('user_id', $userId)->where('is_active', true)->latest()->value('id');
+
+        return $query
+            ->where($query->qualifyColumn('user_id'), $userId)
+            ->where(fn ($q) => $q
+                ->whereNull($query->qualifyColumn('training_plan_id'))
+                ->when($planId, fn ($q) => $q->orWhere($query->qualifyColumn('training_plan_id'), $planId)));
+    }
+
     /** Nur Laufeinheiten. */
     public function scopeRunsOnly($query)
     {

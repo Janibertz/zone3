@@ -230,11 +230,9 @@ class ActivityImportService
      */
     public function openSessionsOn(int $userId, string $date): \Illuminate\Support\Collection
     {
-        return TrainingSession::where('user_id', $userId)
+        return TrainingSession::currentFor($userId)
             ->whereDate('planned_date', $date)
             ->where('status', 'planned')
-            ->where(fn ($q) => $q->whereNull('training_plan_id')
-                ->orWhereHas('trainingPlan', fn ($p) => $p->where('is_active', true)))
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();

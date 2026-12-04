@@ -618,15 +618,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
 
         // Active plan sessions for calendar
         $activePlan = $user->activeTrainingPlan;
-        $sessionQuery = TrainingSession::where('user_id', $user->id)
-            ->where(function ($q) use ($activePlan) {
-                // Active plan sessions
-                if ($activePlan) {
-                    $q->where('training_plan_id', $activePlan->id);
-                }
-                // Standalone recommendation sessions (no plan)
-                $q->orWhereNull('training_plan_id');
-            })
+        $sessionQuery = TrainingSession::currentFor($user)
             // Erledigte Einheiten kommen mit: sie geben dem Tag im Raster
             // seine Farbe. Doppelt erscheinen sie nicht — an einem Tag mit
             // Aktivität zeigt die Tagesansicht die Aktivität.

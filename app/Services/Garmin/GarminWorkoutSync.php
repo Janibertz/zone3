@@ -186,13 +186,7 @@ class GarminWorkoutSync
 
         // Der aktive Plan und Einheiten ohne Plan — eingeplante Workouts aus
         // dem Builder haengen an keinem (WorkoutController::schedule()).
-        $window = TrainingSession::where('user_id', $user->id)
-            ->where(function ($q) use ($plan) {
-                $q->whereNull('training_plan_id');
-                if ($plan) {
-                    $q->orWhere('training_plan_id', $plan->id);
-                }
-            })
+        $window = TrainingSession::currentFor($user)
             ->where('status', 'planned')
             ->whereDate('planned_date', '>=', $today)
             ->whereDate('planned_date', '<=', today()->addDays(self::DAYS_AHEAD - 1)->toDateString())

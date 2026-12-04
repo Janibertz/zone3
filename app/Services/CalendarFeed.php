@@ -15,9 +15,12 @@ use Illuminate\Support\Collection;
  * ganztägig. Eine Uhrzeit gibt es nicht — das Wochenraster kennt nur
  * Minuten pro Tag, und eine erfundene Uhrzeit wäre schlechter als keine.
  *
- * - Einheiten des aktiven Plans, ohne Ruhetage (ein Termin „Ruhetag" an
- *   jedem dritten Tag ist Rauschen) und ohne ausgelassene. Erledigte bleiben
- *   mit ✓ stehen, sonst bekäme der Kalender rückwirkend Löcher.
+ * - Einheiten des aktiven Plans und eingeplante ohne Plan (Builder, Coach,
+ *   angenommener Vorschlag — seit 04.12.2026, vorher fehlten sie, also alles
+ *   vor dem Planstart und ohne Plan; `TrainingSession::currentFor()`), ohne
+ *   Ruhetage (ein Termin „Ruhetag" an jedem dritten Tag ist Rauschen) und
+ *   ohne ausgelassene. Erledigte bleiben mit ✓ stehen, sonst bekäme der
+ *   Kalender rückwirkend Löcher.
  * - Alle Rennen des Athleten.
  * - Die UID hängt an der Datenbank-ID: verschiebt der Coach eine Einheit,
  *   wandert der Termin, statt doppelt zu stehen. Eine Neuberechnung legt neue
@@ -63,14 +66,7 @@ class CalendarFeed
     /** @return Collection<int, TrainingSession> */
     public function sessions(User $user): Collection
     {
-        $plan = $user->activeTrainingPlan;
-
-        if (! $plan) {
-            return collect();
-        }
-
-        return TrainingSession::where('user_id', $user->id)
-            ->where('training_plan_id', $plan->id)
+        return TrainingSession::currentFor($user)
             ->where('type', '!=', 'rest')
             ->where('status', '!=', 'skipped')
             ->whereDate('planned_date', '>=', now()->subDays(self::PAST_DAYS)->toDateString())

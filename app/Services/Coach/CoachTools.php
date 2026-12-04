@@ -457,6 +457,11 @@ class CoachTools
             ->orderBy('planned_date')->orderBy('sort_order')->orderBy('id')
             ->get();
 
+        // Ab heute nur, was gilt (aktiver Plan oder ohne Plan, wie Heute und
+        // Kalender); davor ist es Verlauf, auch aus einem früheren Plan.
+        $current  = TrainingSession::currentFor($user)->whereDate('planned_date', '>=', today()->toDateString())->pluck('id')->flip();
+        $sessions = $sessions->filter(fn ($s) => $s->planned_date->lt(today()) || $current->has($s->id))->values();
+
         $pending = SessionRecommendation::where('user_id', $user->id)->where('status', SessionRecommendation::STATUS_PENDING)->pluck('training_session_id')->all();
 
         // Feste Termine, die noch kein Plan trägt (vor dem Planstart oder

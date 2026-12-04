@@ -46,13 +46,7 @@ class TrainingWeek
      */
     public function query(User $user): Builder
     {
-        $plan = $user->activeTrainingPlan;
-
-        return TrainingSession::query()
-            ->where('user_id', $user->id)
-            ->where(fn ($q) => $q
-                ->when($plan, fn ($q) => $q->where('training_plan_id', $plan->id))
-                ->orWhereNull('training_plan_id'));
+        return TrainingSession::currentFor($user);
     }
 
     /**

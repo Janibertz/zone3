@@ -294,11 +294,15 @@ class CoachChatService
         // Alle Einheiten von heute, nicht nur die erste. Am 22.11.2026 stand
         // hier nur der erledigte Longrun; die zusätzliche Radeinheit kannte
         // der Coach nicht und erklärte sie für „schon absolviert“.
-        $todaySessions = \App\Models\TrainingSession::with('activity')->where('user_id',$user->id)->whereDate('planned_date',$today)->where('status','!=','skipped')->orderBy('sort_order')->orderBy('id')->get();
+        // Nur was gilt (`currentFor`): aktiver Plan oder ohne Plan — wie Heute,
+        // Widget und Kalender (04.12.2026).
+        $todaySessions = \App\Models\TrainingSession::currentFor($user)->with('activity')->whereDate('planned_date',$today)->where('status','!=','skipped')->orderBy('sort_order')->orderBy('id')->get();
         $todayRuns     = $this->plannedRunsOn($user, $today, withCompleted: true);
 
         // Upcoming
-        $upcoming = \App\Models\TrainingSession::where('user_id',$user->id)->whereDate('planned_date','>',$today)->whereDate('planned_date','<=',now()->addDays(7)->toDateString())->where('type','!=','rest')->orderBy('planned_date')->orderBy('sort_order')->limit(8)->get();
+        // Nur geplante: bis 04.12.2026 standen hier auch ausgelassene (in
+        // einer Pause sah der Coach sie als geplant) und Einheiten alter Pläne.
+        $upcoming = \App\Models\TrainingSession::currentFor($user)->whereDate('planned_date','>',$today)->whereDate('planned_date','<=',now()->addDays(7)->toDateString())->where('status','planned')->where('type','!=','rest')->orderBy('planned_date')->orderBy('sort_order')->limit(8)->get();
 
         // Events (include ID for tool use)
         $events = $user->events()->races()->where('event_date','>=',$today)->orderBy('event_date')->limit(4)->get();

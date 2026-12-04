@@ -169,13 +169,7 @@ class CorosWorkoutSync
         $plan  = $user->activeTrainingPlan;
         $today = today()->toDateString();
 
-        $sessions = TrainingSession::where('user_id', $user->id)
-            ->where(function ($q) use ($plan) {
-                $q->whereNull('training_plan_id');
-                if ($plan) {
-                    $q->orWhere('training_plan_id', $plan->id);
-                }
-            })
+        $sessions = TrainingSession::currentFor($user)
             ->where('status', 'planned')
             ->whereDate('planned_date', '>=', $today)
             ->whereDate('planned_date', '<=', today()->addDays(self::DAYS_AHEAD - 1)->toDateString())

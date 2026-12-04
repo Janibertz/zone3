@@ -119,6 +119,21 @@ class CalendarFeedTest extends TestCase
         $this->assertStringNotContainsString('Alter Plan', $this->feed($user));
     }
 
+    public function test_a_session_scheduled_without_a_plan_is_in_the_feed(): void
+    {
+        // Seit 04.12.2026: Builder-Workouts, Einheiten vom Coach und
+        // angenommene Vorschläge hängen an keinem Plan und fehlten im Abo.
+        [$user] = $this->athlete();
+        TrainingSession::create([
+            'user_id' => $user->id, 'planned_date' => '2026-10-28', 'type' => 'interval', 'title' => '10×30 s',
+            'intensity' => 'high', 'status' => 'planned', 'pinned_at' => now(),
+        ]);
+
+        $ics = $this->feed($user);
+        $this->assertStringContainsString('SUMMARY:10×30 s', $ics);
+        $this->assertStringContainsString('DTSTART;VALUE=DATE:20261028', $ics);
+    }
+
     public function test_text_is_escaped_and_long_lines_are_folded_without_breaking_characters(): void
     {
         [$user, $plan] = $this->athlete();
