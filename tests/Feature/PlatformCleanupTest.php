@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -90,5 +91,19 @@ class PlatformCleanupTest extends TestCase
         // Filter des neuen Coaches und benutzte eine Variable, die es nicht gab.
         $this->assertFalse(method_exists(\App\Services\AI\CoachChatService::class, 'chatWithCoach'));
         $this->assertFalse(method_exists(\App\Services\ProgressService::class, 'generateTrainingSuggestions'));
+    }
+
+    public function test_the_daily_message_columns_are_gone(): void
+    {
+        // Der tägliche KI-Spruch steht seit dem 28.10.2026 nicht mehr auf
+        // Heute; die Spalten blieben, bis niemand mehr hineinschrieb.
+        $this->assertFalse(Schema::hasColumn('runner_profiles', 'daily_message'));
+        $this->assertFalse(Schema::hasColumn('runner_profiles', 'daily_message_date'));
+
+        // Und ein Profil lässt sich weiter anlegen und speichern.
+        $user = User::factory()->create();
+        $profile = \App\Models\RunnerProfile::create(['user_id' => $user->id, 'threshold_speed' => 4.75]);
+        $profile->update(['today_recommendation' => null]);
+        $this->assertSame(4.75, (float) $profile->fresh()->threshold_speed);
     }
 }
