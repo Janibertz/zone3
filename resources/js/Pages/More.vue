@@ -43,7 +43,7 @@ const formLine = computed(() => {
 
 const monthLine = computed(() => {
     const n = s.value.month.runs;
-    return `${s.value.month.label} · ${n === 0 ? 'noch kein Lauf' : n === 1 ? '1 Lauf' : `${n} Läufe`}`;
+    return `${s.value.month.label} · ${n === 1 ? '1 Lauf' : `${n} Läufe`}`;
 });
 
 /** Namen wie auf den Kacheln unter „Geräte & Apps“. */
@@ -119,11 +119,11 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
                                 <template v-if="s.goal.days === 0">Heute</template>
                                 <template v-else>{{ fmtNum(s.goal.days) }} <span class="text-[14px] font-normal text-ink-3">{{ s.goal.days === 1 ? 'Tag' : 'Tage' }}</span></template>
                             </span>
-                            <span class="block truncate text-[13px] text-ink-3">{{ s.goal.line }}</span>
+                            <span class="block text-[13px] leading-[18px] text-ink-3">{{ s.goal.line }}</span>
                         </template>
                         <template v-else>
                             <span class="mt-1 block text-[20px] font-extrabold leading-8 text-ink">Kein Ziel</span>
-                            <span class="block truncate text-[13px] text-ink-3">Rennen oder Ziel wählen</span>
+                            <span class="block text-[13px] leading-[18px] text-ink-3">Ziel eintragen</span>
                         </template>
                     </Link>
                     <Link :href="route('statistics.index')" class="rounded-card bg-surface p-3.5 transition-colors active:bg-surface-2">
@@ -131,7 +131,7 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
                         <span class="mt-1 block font-rounded text-[26px] font-extrabold leading-8 text-ink">
                             {{ fmtNum(s.month.km) }} <span class="text-[14px] font-normal text-ink-3">km</span>
                         </span>
-                        <span class="block truncate text-[13px] text-ink-3">{{ monthLine }}</span>
+                        <span class="block text-[13px] leading-[18px] text-ink-3">{{ monthLine }}</span>
                     </Link>
                 </div>
 
