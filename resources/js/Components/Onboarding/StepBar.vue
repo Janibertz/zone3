@@ -1,0 +1,36 @@
+<script setup>
+/**
+ * Der Kopf des Onboardings: Zurück, vier Abschnitte, „2/4“.
+ *
+ * Jan, 05.12.2026: der Balken ist das Wichtigste am Onboarding — vier kurze
+ * Fragen, dann geht es los. Derselbe Kopf steht über „Dein Plan steht“, dort
+ * voll. Maße nach dem Mockup: Knopf 32 px, Abschnitte 4 px hoch, 5 px Abstand.
+ */
+defineProps({
+    /** Wie viele Abschnitte gefüllt sind (0 = Willkommen). */
+    step:  { type: Number, default: 0 },
+    total: { type: Number, default: 4 },
+    /** Zurück-Knopf anzeigen; ohne bleibt der Platz frei, damit nichts springt. */
+    back:  { type: Boolean, default: false },
+    /** Auf dem Foto: helle Abschnitte statt grauer. */
+    onPhoto: { type: Boolean, default: false },
+});
+
+defineEmits(['back']);
+</script>
+
+<template>
+    <div class="flex items-center gap-2.5" role="group" :aria-label="step ? `Schritt ${step} von ${total}` : `${total} Schritte`">
+        <button v-if="back" type="button" aria-label="Zurück"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:opacity-60"
+            :class="onPhoto ? 'bg-white/20 text-white' : 'bg-surface-2 text-ink-2'"
+            @click="$emit('back')">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7" /></svg>
+        </button>
+        <div class="flex flex-1 gap-[5px]" aria-hidden="true">
+            <i v-for="n in total" :key="n" class="block h-1 flex-1 rounded-full transition-colors duration-300"
+                :class="n <= step ? (onPhoto ? 'bg-white' : 'bg-accent') : (onPhoto ? 'bg-white/30' : 'bg-surface-3')" />
+        </div>
+        <span v-if="step" class="shrink-0 text-[13px] tabular-nums" :class="onPhoto ? 'text-white/80' : 'text-ink-3'">{{ step }}/{{ total }}</span>
+    </div>
+</template>

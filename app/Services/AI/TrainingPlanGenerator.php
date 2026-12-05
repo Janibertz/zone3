@@ -62,6 +62,9 @@ class TrainingPlanGenerator
         $daysFromStart = (int) $c->windowFrom->diffInDays(\Carbon\CarbonImmutable::parse($eventDate), false);
         $targetH      = $event->target_time_hours;
         $targetM      = $event->target_time_minutes;
+        // Die Zielzeit ist freiwillig (Onboarding seit 05.12.2026). Ohne sie
+        // stand hier „Zielzeit 0 Min“ im Prompt.
+        $raceHasTarget = (int) $targetH > 0 || (int) $targetM > 0;
         $targetTime   = $targetH > 0 ? sprintf('%d:%02d Std', $targetH, $targetM) : "{$targetM} Min";
         $distLabel    = $event->distance_label;
         $priority     = $event->priority;
@@ -626,8 +629,11 @@ PROMPT;
         $goalLine = $this->goalLine($c->paces, $targetTime);
         $goalBlock = $event->isOpen()
             ? $this->openGoalBlock($event, $c->paces)
-            : "**Rennen:** {$event->name}, {$eventDate} (noch {$daysUntil} Tage), {$distLabel}, Zielzeit {$targetTime}.\n"
-                . "Es gilt diese Zielzeit — auch wenn eine Notiz unten eine andere nennt.{$goalLine}";
+            : ($raceHasTarget
+                ? "**Rennen:** {$event->name}, {$eventDate} (noch {$daysUntil} Tage), {$distLabel}, Zielzeit {$targetTime}.\n"
+                    . "Es gilt diese Zielzeit — auch wenn eine Notiz unten eine andere nennt.{$goalLine}"
+                : "**Rennen:** {$event->name}, {$eventDate} (noch {$daysUntil} Tage), {$distLabel}, ohne Zielzeit.\n"
+                    . "Das Ziel ist, gut vorbereitet anzukommen. Nenne in Titeln und Beschreibungen keine Zielzeit.");
         $notesBlock = $this->recentNotes($c->coachNotes, $c->windowFrom);
         $easyHint = $this->easyHint($c->intensity);
         // Ohne Kraftwunsch sagte der Prompt „plane KEINE Mobility", während

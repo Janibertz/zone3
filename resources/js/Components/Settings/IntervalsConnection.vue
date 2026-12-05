@@ -17,6 +17,10 @@ const props = defineProps({
     connection:     { type: Object, default: null },
     status:         { type: Object, default: null },
     allowDisconnect:{ type: Boolean, default: false },
+    // Im Onboarding steht jede Uhr als eine Zeile; Einwilligung und Knopf
+    // klappen erst beim Antippen auf (05.12.2026) — sieben offene Blöcke
+    // untereinander waren ein Bildschirm voller Kleingedrucktem.
+    collapsible:    { type: Boolean, default: false },
 });
 
 const consent  = ref(false);
@@ -24,6 +28,8 @@ const busy     = ref(false);
 const error    = ref('');
 const showHelp = ref(false);
 const linked   = computed(() => !!props.connection);
+const open     = ref(false);
+const showForm = computed(() => !linked.value && (!props.collapsible || open.value));
 
 function connect() {
     if (!consent.value) return;
@@ -59,9 +65,12 @@ function disconnect() {
                 {{ busy ? 'Trenne …' : 'Trennen' }}
             </button>
             <svg v-else-if="linked" class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+            <button v-else-if="collapsible" type="button" :aria-expanded="open" class="shrink-0 text-[17px] text-accent active:opacity-60" @click="open = !open">
+                {{ open ? 'Schließen' : 'Verbinden' }}
+            </button>
         </div>
 
-        <div v-if="!linked" class="space-y-3 px-4 pb-3">
+        <div v-if="showForm" class="space-y-3 px-4 pb-3">
             <button type="button" class="text-[15px] text-accent active:opacity-60" @click="showHelp = !showHelp">
                 {{ showHelp ? 'Anleitung ausblenden' : 'So kommen deine Radeinheiten in Zwift, ROUVY oder MyWhoosh' }}
             </button>

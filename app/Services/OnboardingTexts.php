@@ -5,14 +5,21 @@ namespace App\Services;
 use App\Models\AppSetting;
 
 /**
- * Was der Coach im Onboarding sagt — eine Sprechblase je Schritt.
+ * Was im Onboarding über jeder Frage steht — eine Sprechblase je Schritt.
  *
  * Feste Texte statt KI: das Onboarding soll nichts kosten und in jeder
  * Sekunde gleich antworten. Gepflegt unter /admin/onboarding-texts (Jan,
  * 07.11.2026); gespeichert wird nur, was vom Standard abweicht, damit ein
  * neuer Schritt bei allen sofort seinen Text hat.
  *
- * Platzhalter: {name} = Vorname des Athleten, {coach} = Name des Coaches.
+ * Seit 05.12.2026 hat das Onboarding vier Schritte (Ziel, Zeit, Uhr, Coach).
+ * In den ersten drei spricht Zone3 selbst (`voice = zone3`, das Zeichen statt
+ * der Initialen) — der Coach ist dort noch nicht gewählt. Erst im vierten
+ * stellt sich der Coach vor. Was früher unter `profile`, `model`, `strength`,
+ * `bike`, `notify` und `history` gespeichert wurde, liest niemand mehr.
+ *
+ * Platzhalter: {name} = Vorname des Athleten, {coach} = Name des Coaches
+ * (nur im Schritt „Coach“).
  */
 class OnboardingTexts
 {
@@ -22,16 +29,10 @@ class OnboardingTexts
 
     /** Schlüssel = Schritt im Onboarding, Reihenfolge = Admin-Seite. */
     public const DEFAULTS = [
-        'coach'        => ['label' => 'Coach wählen',      'text' => 'Hi {name}, ich bin {coach}. Ich begleite dich durch jedes Training und passe deinen Plan an, wenn das Leben dazwischenkommt.'],
-        'profile'      => ['label' => 'Deine Werte',       'text' => 'Schön, dich kennenzulernen! Aus deinem Puls und deiner Schwellenpace rechne ich deine Zonen. Keine Werte zur Hand? Eine aktuelle Laufzeit reicht – nicht die Bestzeit von vor drei Jahren.'],
-        'model'        => ['label' => 'Trainingsmodell',   'text' => 'Wie viel darf hart sein? Bei 80/20 läufst du fast alles locker. Norwegisch heißt zwei Schwellentage pro Woche – stark, aber nur mit Erfahrung.'],
-        'availability' => ['label' => 'Verfügbarkeit',     'text' => 'Wann hast du Zeit? Ich plane nur an diesen Tagen und nie länger als hier angegeben.'],
-        'strength'     => ['label' => 'Kraft & Rumpf',     'text' => 'Zwei kurze Krafteinheiten pro Woche machen dich robuster und schneller. Sag mir, was du zu Hause hast.'],
-        'bike'         => ['label' => 'Rad / Zwift',       'text' => 'Fährst du Rad? Dann tausche ich im Winter gern mal einen lockeren Lauf gegen eine Fahrt – das schont die Beine.'],
-        'goal'         => ['label' => 'Ziel',              'text' => 'Worauf trainieren wir hin? Mit Rennen und Zielzeit baue ich den Plan rückwärts vom Renntag. Ohne Rennen trainieren wir in Blöcken zu zwölf Wochen.'],
-        'notify'       => ['label' => 'Benachrichtigungen', 'text' => 'Fast geschafft! Wo soll ich dich erreichen? Morgens deine Einheit, nach dem Lauf mein Feedback – sonst nichts.'],
-        'connect'      => ['label' => 'Verbindungen',      'text' => 'Zum Schluss deine Uhr. Dann sehe ich jeden Lauf und gleiche ihn mit dem Plan ab.'],
-        'history'      => ['label' => 'Verlauf',           'text' => 'Zeig mir deine letzten Läufe als FIT-Dateien. Daraus lese ich Schwelle, Wochenumfang und Bestzeiten ab, statt bei null anzufangen.'],
+        'goal'         => ['label' => '1 · Ziel',  'voice' => 'zone3', 'text' => 'Sag uns dein Ziel, den Rest bauen wir drumherum.'],
+        'availability' => ['label' => '2 · Zeit',  'voice' => 'zone3', 'text' => 'Zone3 plant nur an diesen Tagen. Ändern geht jede Woche.'],
+        'connect'      => ['label' => '3 · Uhr',   'voice' => 'zone3', 'text' => 'Mit Uhr sieht Zone3 jeden Lauf und gleicht ihn mit dem Plan ab. Ohne Uhr geht es auch.'],
+        'coach'        => ['label' => '4 · Coach', 'voice' => 'coach', 'text' => 'Hi {name}, ich bin {coach}. Ich begleite dich durch jedes Training und passe deinen Plan an, wenn das Leben dazwischenkommt.'],
     ];
 
     /** @return array<string, string> Schritt → Text (mit Platzhaltern). */
@@ -67,7 +68,7 @@ class OnboardingTexts
         AppSetting::set(self::SETTING_KEY, json_encode($custom, JSON_UNESCAPED_UNICODE));
     }
 
-    /** @return list<array{key: string, label: string, default: string, text: string, custom: bool}> */
+    /** @return list<array{key: string, label: string, voice: string, default: string, text: string, custom: bool}> */
     public static function forAdmin(): array
     {
         $saved = json_decode((string) AppSetting::get(self::SETTING_KEY, '{}'), true) ?: [];
@@ -76,6 +77,7 @@ class OnboardingTexts
         return array_map(fn ($key) => [
             'key'     => $key,
             'label'   => self::DEFAULTS[$key]['label'],
+            'voice'   => self::DEFAULTS[$key]['voice'],
             'default' => self::DEFAULTS[$key]['text'],
             'text'    => $texts[$key],
             'custom'  => isset($saved[$key]),

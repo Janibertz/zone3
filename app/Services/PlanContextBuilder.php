@@ -63,10 +63,22 @@ class PlanContextBuilder
         return $this->longRuns->forEvent(
             $event,
             $volume,
-            $paces['long_sec'] ?? null,
+            $this->planningPace($volume, $paces),
             $this->longestDayBudget($availability),
             $from,
         );
+    }
+
+    /**
+     * Das Tempo, mit dem Leiter und Gerüst Kilometer in Minuten umrechnen:
+     * die Pace des langen Laufs aus dem VDOT. Ohne VDOT gibt es keins — außer
+     * für ein neues Konto mit angegebenem Startumfang, sonst ließe sich
+     * dessen Deckel nicht anwenden ({@see WeeklyVolumeService::STATED_PACE_SEC}).
+     */
+    private function planningPace(array $volume, ?array $paces): ?int
+    {
+        return $paces['long_sec']
+            ?? (! empty($volume['stated']) ? WeeklyVolumeService::STATED_PACE_SEC : null);
     }
 
     /**
@@ -226,7 +238,7 @@ class PlanContextBuilder
             // Prompt: sonst belegt das Geruest die Tage nach
             // Verfuegbarkeit und der Deckel daneben ist unerfuellbar.
             $volume,
-            $paces['long_sec'] ?? null,
+            $this->planningPace($volume, $paces),
             // Rennen im Fenster gehören INS Gerüst, nicht nur in den
             // Prompt. Standen sie nur dort, lieferte das Modell den
             // verlangten Ruhetag — und der Validator ersetzte ihn durch

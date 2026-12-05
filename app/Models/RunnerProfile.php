@@ -66,6 +66,20 @@ class RunnerProfile extends Model
     ];
 
     /** Polarisiert nach Seiler/Daniels oder norwegisch mit Sub-Schwelle. */
+    /**
+     * „Wie viel läufst du zurzeit pro Woche?“ im Onboarding: Antwort →
+     * Kilometer, mit denen der erste Plan rechnet (`starting_weekly_km`).
+     * Die Mitte der Spanne, bei „mehr“ ein vorsichtiger Wert — sobald eigene
+     * Läufe da sind, zählen die ({@see \App\Services\WeeklyVolumeService::stated()}).
+     */
+    public const STARTING_VOLUMES = [
+        'none'    => 0,
+        'upto10'  => 8,
+        '10to25'  => 18,
+        '25to40'  => 32,
+        'more'    => 45,
+    ];
+
     public const TRAINING_MODELS = ['polarized', 'norwegian'];
 
     /** Rad nur im Winter (November bis März) oder das ganze Jahr. */
@@ -100,6 +114,8 @@ class RunnerProfile extends Model
         'bike_max_per_week'          => 'integer',
         'bike_preferred_days'        => 'array',
         'running_experience_years'   => 'integer',
+        'starting_weekly_km'         => 'integer',
+        'starting_weekly_km_on'      => 'date',
         'ftp'                        => 'integer',
     ];
 

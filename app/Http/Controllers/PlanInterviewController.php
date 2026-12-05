@@ -35,6 +35,9 @@ class PlanInterviewController extends Controller
      * wenn das letzte erst ein paar Wochen her ist: vorher wurde durchgewunken,
      * wer in den letzten acht Wochen geantwortet hatte, und damit fehlte genau
      * dann die Frage nach dem Startdatum. Jede Frage bleibt optional.
+     *
+     * Ausnahme seit 05.12.2026: der allererste Plan eines Kontos
+     * ({@see \App\Services\Plan\FirstPlan}).
      */
     public function show(Request $request, PlanInterviewService $service): Response|RedirectResponse
     {
@@ -42,6 +45,13 @@ class PlanInterviewController extends Controller
 
         if ($request->filled('event')) {
             $event = Auth::user()->events()->find($request->integer('event'));
+        }
+
+        // Der erste Plan eines Kontos entsteht ohne Interview (Jan,
+        // 04.12.2026): Ziel und Zeit hat das Onboarding gerade gefragt, und
+        // einen Rückblick gibt es noch nicht. Ab dem zweiten Plan wie bisher.
+        if ($event && \App\Services\Plan\FirstPlan::pending(Auth::user()) && $event->days_until >= 0) {
+            return redirect()->route('plan.first', $event);
         }
 
         // Löst das Rennen einen laufenden Plan ohne Rennen ab, beginnt es

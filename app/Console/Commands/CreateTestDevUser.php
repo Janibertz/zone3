@@ -20,11 +20,20 @@ use Illuminate\Support\Facades\Artisan;
  * Aktivitätsseite und Chat nicht leer sind.
  *
  *   php artisan testdev:create                   # testdev@zone3.test / testdev-passwort
+ *
+ * Dazu ein zweites, leeres Konto (seit 05.12.2026): frisch angemeldet, das
+ * Onboarding noch vor sich. Der Browser-Test geht damit die vier Schritte
+ * durch, ohne sie abzuschließen — so sieht es beim nächsten Lauf wieder aus
+ * wie neu.
  */
 class CreateTestDevUser extends Command
 {
     public const EMAIL    = 'testdev@zone3.test';
     public const PASSWORD = 'testdev-passwort';
+
+    /** Das leere Konto für das Onboarding. */
+    public const NEW_EMAIL    = 'testneu@zone3.test';
+    public const NEW_PASSWORD = 'testneu-passwort';
 
     protected $signature = 'testdev:create {--force : Auch in der Produktion}';
 
@@ -118,8 +127,33 @@ class CreateTestDevUser extends Command
             'actions' => [['type' => 'memory', 'memory_id' => $early->id, 'label' => 'Gemerkt: Läuft ungern vor 7 Uhr']],
         ]);
 
-        $this->info('Testkonto bereit: '.self::EMAIL);
+        $this->newAccount();
+
+        $this->info('Testkonto bereit: '.self::EMAIL.' · neues Konto: '.self::NEW_EMAIL);
 
         return self::SUCCESS;
+    }
+
+    /** Ein Konto direkt nach der Anmeldung: kein Ziel, kein Coach, kein Plan. */
+    private function newAccount(): void
+    {
+        $user = User::firstOrNew(['email' => self::NEW_EMAIL]);
+        $user->forceFill([
+            'name'                    => 'Lena Neu',
+            'password'                => self::NEW_PASSWORD,
+            'email_verified_at'       => now(),
+            'waitlisted_at'           => null,
+            'onboarding_completed_at' => null,
+            'first_plan_at'           => null,
+            'ai_coach_consent_at'     => null,
+            'coach_id'                => null,
+        ])->save();
+
+        // Ein zweiter Lauf setzt es zurück, statt das Konto zu löschen (eine
+        // Löschung stünde in `account_deletions`).
+        \App\Models\TrainingSession::where('user_id', $user->id)->delete();
+        \App\Models\TrainingPlan::where('user_id', $user->id)->delete();
+        Event::where('user_id', $user->id)->delete();
+        \App\Models\RunnerProfile::where('user_id', $user->id)->delete();
     }
 }

@@ -591,6 +591,9 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::patch('/training-sessions/{session}/review-feedback', [TrainingSessionController::class, 'reviewFeedback'])->name('training-sessions.review-feedback');
     // Das kurze Gespraech vor dem naechsten Block. Fragt nur, was die Daten
     // nicht hergeben — alles andere steht schon in den Aktivitaeten.
+    // Der erste Plan eines Kontos: ohne Interview, die Seite stößt den Bau
+    // per POST an und zeigt danach die erste Woche.
+    Route::get('/plan/erster/{event}', [\App\Http\Controllers\FirstPlanController::class, 'show'])->name('plan.first');
     Route::get('/plan-interview',  [PlanInterviewController::class, 'show']) ->name('plan-interview.show');
     Route::post('/plan-interview', [PlanInterviewController::class, 'store'])->name('plan-interview.store');
 

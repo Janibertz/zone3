@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Activity;
 use App\Models\Event;
+use App\Models\RunnerProfile;
 use App\Models\TrainingSession;
 use Carbon\CarbonImmutable;
 
@@ -40,6 +41,29 @@ class WeeklyVolumeService
     private const LEVEL_WEEKS     = 12;
     private const LEVEL_WINDOW    = 4;
     public const LEVEL_START_SHARE = 0.6;
+
+    /**
+     * „Wie viel läufst du zurzeit pro Woche?“ aus dem Onboarding (Jan,
+     * 05.12.2026): der Startumfang eines Kontos ohne Läufe. Die Angabe gilt
+     * so viele Wochen als Deckel; danach zählen die gelaufenen Wochen allein.
+     */
+    private const STATED_WEEKS = 4;
+
+    /** „Noch gar nicht“ heißt nicht null: Platz für ein paar kurze Läufe. */
+    private const STATED_MIN_KM = 6.0;
+
+    /**
+     * Bis zu diesem Umfang gilt jemand als Einsteiger: das Gerüst plant in
+     * den Wochen der Angabe keine harte Einheit ({@see WeeklyPatternService::build()}).
+     */
+    public const STARTER_MAX_KM = 10;
+
+    /**
+     * Ohne VDOT kennt der Plan kein Tempo, und ohne Tempo lässt sich kein
+     * Kilometer-Deckel in Minuten umrechnen. Für ein Konto mit angegebenem
+     * Startumfang rechnet er mit 6:30 je Kilometer, bis ein VDOT da ist.
+     */
+    public const STATED_PACE_SEC = 390;
 
     /**
      * @return array{
@@ -102,18 +126,26 @@ class WeeklyVolumeService
         $complete = array_values(array_filter($weeks, fn ($w) => ! $w['current']));
         $withRuns = array_values(array_filter($complete, fn ($w) => $w['runs'] > 0));
 
+        // Die Angabe aus dem Onboarding, solange sie gilt (sonst null).
+        $stated = $this->stated($userId, $today);
+
         if (! $withRuns) {
             // Sechs Wochen ohne Lauf, aber davor gelaufen: ohne Deckel füllte
             // das Gerüst die Woche nach Verfügbarkeit. Es gilt der Abschlag
             // vom Niveau davor.
             $level = $this->level($userId, $today);
 
+            // Noch nie gelaufen, aber im Onboarding gesagt, wie viel: das ist
+            // der Deckel. `has_data` bleibt aus — gemessen ist nichts, und
+            // Zielprüfung, Interview und Prompt sollen das weiter so lesen.
+            $start = $level > 0 ? round($level * self::LEVEL_START_SHARE, 1) : (float) ($stated['km'] ?? 0.0);
+
             return [
                 'has_data' => $level > 0, 'weeks' => array_values($weeks),
                 'avg_km' => 0.0, 'median_km' => 0.0, 'last_km' => 0.0, 'trend_pct' => null,
                 'longest_run' => 0.0, 'level_km' => $level,
-                'next_week_max' => round($level * self::LEVEL_START_SHARE, 1),
-            ];
+                'next_week_max' => $start,
+            ] + ($stated && $level <= 0 ? ['stated' => true, 'starter' => $stated['starter']] : []);
         }
 
         $recent  = array_slice($withRuns, -4);
@@ -141,6 +173,10 @@ class WeeklyVolumeService
         $level = $this->level($userId, $today);
         $next  = round(max($avg, $last) * (1 + self::MAX_PROGRESSION_PCT / 100), 1);
 
+        // Die ersten Wochen eines neuen Kontos sind angeschnitten (Start am
+        // Donnerstag, zwei Läufe): gemessen wäre der Deckel der zweiten Woche
+        // kleiner als der der ersten. Solange die Angabe gilt, ist sie die
+        // Untergrenze.
         return [
             'has_data'      => true,
             'weeks'         => array_values($weeks),
@@ -150,7 +186,45 @@ class WeeklyVolumeService
             'trend_pct'     => $avg > 0 ? round(($last - $avg) / $avg * 100) : null,
             'longest_run'   => $longest,
             'level_km'      => $level,
-            'next_week_max' => max($next, round($level * self::LEVEL_START_SHARE, 1)),
+            'next_week_max' => max($next, round($level * self::LEVEL_START_SHARE, 1), (float) ($stated['km'] ?? 0.0)),
+        ] + ($stated ? ['stated' => true, 'starter' => $stated['starter']] : []);
+    }
+
+    /**
+     * Der Startumfang aus dem Onboarding, solange er gilt.
+     *
+     * Er gilt nur für ein Konto ohne Vorgeschichte: gibt es einen Lauf vor
+     * dem Tag der Angabe (Strava, FIT-Verlauf, Apple Health), zählen die
+     * gelaufenen Wochen, nicht die Selbsteinschätzung. Und er gilt
+     * {@see STATED_WEEKS} Wochen — danach hat das Konto eigene volle Wochen.
+     *
+     * @return array{km: float, starter: bool}|null
+     */
+    private function stated(int $userId, CarbonImmutable $today): ?array
+    {
+        $profile = RunnerProfile::where('user_id', $userId)->first(['id', 'starting_weekly_km', 'starting_weekly_km_on']);
+        if (! $profile || $profile->starting_weekly_km === null || ! $profile->starting_weekly_km_on) {
+            return null;
+        }
+
+        $on = CarbonImmutable::parse($profile->starting_weekly_km_on)->startOfDay();
+        if ($today->gte($on->addWeeks(self::STATED_WEEKS))) {
+            return null;
+        }
+
+        $before = Activity::where('user_id', $userId)
+            ->runs()
+            ->where('distance', '>=', 1000)
+            ->where('start_date', '>=', $today->startOfWeek()->subWeeks(self::LEVEL_WEEKS)->toDateTimeString())
+            ->where('start_date', '<', $on->toDateTimeString())
+            ->exists();
+        if ($before) {
+            return null;
+        }
+
+        return [
+            'km'      => max(self::STATED_MIN_KM, (float) $profile->starting_weekly_km),
+            'starter' => $profile->starting_weekly_km <= self::STARTER_MAX_KM,
         ];
     }
 

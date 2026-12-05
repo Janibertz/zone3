@@ -36,8 +36,9 @@ function save() {
             </div>
 
             <p class="text-sm text-ink-3">
-                Was der Coach im Onboarding über jeder Frage sagt. <code>{name}</code> wird zum Vornamen des Athleten,
-                <code>{coach}</code> zum Namen des gewählten Coaches. Ein leeres Feld nimmt den Standardtext.
+                Was im Onboarding über jeder Frage steht. In den ersten drei Schritten spricht Zone3, im vierten stellt
+                sich der Coach vor. <code>{name}</code> wird zum Vornamen des Athleten, <code>{coach}</code> zum Namen
+                des gewählten Coaches. Ein leeres Feld nimmt den Standardtext.
             </p>
 
             <form class="space-y-4" @submit.prevent="save">
@@ -53,7 +54,7 @@ function save() {
                         class="w-full rounded-field border-line bg-canvas text-base text-ink placeholder:text-ink-3 sm:text-sm" />
                     <p v-if="form.errors[`texts.${t.key}`]" class="text-xs text-danger">{{ form.errors[`texts.${t.key}`] }}</p>
                     <div class="rounded-card bg-canvas p-3">
-                        <CoachBubble :coach="preview" name="Jan" :text="form.texts[t.key] || t.default" />
+                        <CoachBubble :coach="t.voice === 'coach' ? preview : null" name="Jan" :text="form.texts[t.key] || t.default" />
                     </div>
                 </div>
 

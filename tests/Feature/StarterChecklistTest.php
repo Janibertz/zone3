@@ -86,9 +86,48 @@ class StarterChecklistTest extends TestCase
         $this->finish($user);
 
         $done = $this->done($user);
-        unset($done['watch']);
+        unset($done['watch'], $done['strength'], $done['bike']);
 
         $this->assertSame(array_fill_keys(array_keys($done), true), $done);
+    }
+
+    /**
+     * Das Onboarding fragt seit 05.12.2026 nicht mehr nach Kraft und Rad.
+     * Beide stehen als freiwillige Punkte in der Liste und führen an die
+     * Stelle im Profil, an der man sie einschaltet.
+     */
+    public function test_strength_and_bike_are_optional_and_read_from_the_profile(): void
+    {
+        $user = $this->runner();
+        $this->finish($user);
+
+        $card  = app(StarterChecklist::class)->forUser($user->fresh());
+        $items = collect($card['items'])->keyBy('key');
+
+        $this->assertTrue($card['complete'], 'Ohne Kraft und Rad ist die Liste trotzdem fertig');
+        foreach (['strength', 'bike'] as $key) {
+            $this->assertTrue($items[$key]['optional']);
+            $this->assertFalse($items[$key]['done']);
+        }
+        $this->assertStringEndsWith('?section=athlete#profil-kraft', $items['strength']['target']['href']);
+        $this->assertStringEndsWith('?section=connections#profil-rad', $items['bike']['target']['href']);
+
+        $profile = $user->runnerProfile ?? new \App\Models\RunnerProfile(['user_id' => $user->id]);
+        $profile->forceFill(['user_id' => $user->id, 'strength_enabled' => true, 'bike_enabled' => true])->save();
+
+        $done = $this->done($user);
+        $this->assertTrue($done['strength']);
+        $this->assertTrue($done['bike']);
+    }
+
+    /** Bis 05.12.2026 zählten nur Strava, Garmin und COROS als Uhr. */
+    public function test_every_watch_counts_as_a_watch(): void
+    {
+        $user = $this->runner();
+        $this->assertFalse($this->done($user)['watch']);
+
+        $user->forceFill(['apple_health_consent_at' => now()])->save();
+        $this->assertTrue($this->done($user)['watch']);
     }
 
     public function test_the_first_week_needs_a_completed_session_not_just_time(): void

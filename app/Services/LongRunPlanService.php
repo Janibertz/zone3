@@ -80,6 +80,15 @@ class LongRunPlanService
     public const MAX_SHARE_OF_WEEK = 0.30;
 
     /**
+     * Mit angegebenem Startumfang (neues Konto, noch kein Lauf) ist der lange
+     * Lauf höchstens die halbe Woche, aber nie unter einer halben Stunde —
+     * die Stunde auf den Beinen, bei der die Leiter sonst beginnt, hat ein
+     * Einsteiger nicht sicher.
+     */
+    private const STATED_MAX_SHARE = 0.5;
+    private const STATED_MIN_MINUTES = 30;
+
+    /**
      * Welcher Anteil des langen Laufs je Phase im Renntempo laufen darf.
      * In der Grundlage keiner — dort gibt es auch sonst keine Rennschärfe,
      * und vorher stand der Abschnitt schon in Woche 1 (6 km in 4:01).
@@ -143,7 +152,19 @@ class LongRunPlanService
         // derselben Rate wie im Gerüst (WeeklyPatternService::applyVolumeBudget),
         // gerechnet ab der ersten Woche der Leiter. Unter einer Stunde auf
         // den Beinen geht er nie — sonst wäre der lange Lauf keiner.
-        $ceilings = $this->volumeCeilings($volume, count($weeks['build']), round(60 * 60 / $longSec, 1), PeriodizationService::progressionPct($event));
+        //
+        // Ein neues Konto mit angegebenem Startumfang (Onboarding) hat diese
+        // Stunde nicht sicher: wer „bis 10 km die Woche“ sagt, bekäme sonst
+        // einen langen Lauf, der länger ist als seine ganze Woche. Dort ist
+        // der lange Lauf höchstens die halbe Woche.
+        $floorKm = round(60 * 60 / $longSec, 1);
+        if (! empty($volume['stated'])) {
+            $floorKm = min($floorKm, max(
+                round(self::STATED_MIN_MINUTES * 60 / $longSec, 1),
+                round((float) ($volume['next_week_max'] ?? 0) * self::STATED_MAX_SHARE, 1),
+            ));
+        }
+        $ceilings = $this->volumeCeilings($volume, count($weeks['build']), $floorKm, PeriodizationService::progressionPct($event));
         if ($ceilings !== null) {
             $current = min($current, $ceilings[0]);
         }

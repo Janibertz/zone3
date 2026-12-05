@@ -81,12 +81,26 @@ class OnboardingGoalTest extends TestCase
 
         $this->actingAs($user)->postJson(route('onboarding.goal'), $this->goal(['race_date' => null]))
             ->assertStatus(422)
-            ->assertJsonPath('errors.race_date.0', 'Datum fehlt.');
+            ->assertJsonPath('errors.race_date.0', 'Wann ist dein Rennen? Bitte wähle das Datum.');
     }
 
-    public function test_finishing_the_onboarding_leads_to_the_plan_interview(): void
+    /** Der erste Plan entsteht ohne Interview, direkt nach dem Onboarding. */
+    public function test_finishing_the_onboarding_leads_to_the_first_plan(): void
     {
         $user = User::factory()->create(['onboarding_completed_at' => null]);
+
+        $this->actingAs($user)->postJson(route('onboarding.goal'), $this->goal())->assertOk();
+        $event = Event::where('user_id', $user->id)->first();
+
+        $this->actingAs($user)->post(route('onboarding.complete'))
+            ->assertRedirect(route('plan.first', ['event' => $event->id, 'neu' => 1]));
+    }
+
+    /** Wer schon einmal einen Plan hatte und das Onboarding neu durchläuft, kommt über das Interview. */
+    public function test_a_later_onboarding_run_leads_to_the_plan_interview(): void
+    {
+        $user = User::factory()->create(['onboarding_completed_at' => null]);
+        $user->forceFill(['first_plan_at' => now()->subMonths(2)])->save();
 
         $this->actingAs($user)->postJson(route('onboarding.goal'), $this->goal())->assertOk();
         $event = Event::where('user_id', $user->id)->first();

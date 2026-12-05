@@ -1,20 +1,32 @@
 <script setup>
+/**
+ * Onboarding in vier Schritten: Ziel, Zeit, Uhr, Coach (seit 05.12.2026,
+ * Design-Prüfung, Mockups „Onboarding 1 Ziel“, „2 Zeit“, „4 Plan“).
+ *
+ * Vorher elf Schritte. Jans Vorgabe: der Fortschrittsbalken ist das
+ * Wichtigste, niemand soll erschlagen werden, und es soll sich anfühlen wie
+ * „gleich geht es los“. Darum fragt die Seite nur, was der erste Plan
+ * braucht; Kraft und Rad stehen danach in der Checkliste auf Heute,
+ * Trainingsmodell und Pulswerte im Profil.
+ *
+ * In den ersten drei Schritten spricht Zone3 (das Zeichen in der Blase), im
+ * vierten stellt sich der gewählte Coach vor. Jeder Schritt speichert beim
+ * „Weiter“; wer zurückgeht oder von der Uhr-Anmeldung zurückkommt, findet
+ * seine Angaben wieder (`prefill`).
+ */
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { Head, Link, usePage, router } from '@inertiajs/vue3';
 import axios from 'axios';
-import TrainingModelFields from '@/Components/Settings/TrainingModelFields.vue';
-import BikeFields from '@/Components/Settings/BikeFields.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import FormGroup from '@/Components/UI/FormGroup.vue';
 import FormRow from '@/Components/UI/FormRow.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
-import OpenGoalFields from '@/Components/Goal/OpenGoalFields.vue';
 import Wordmark from '@/Components/Brand/Wordmark.vue';
 import CoachBubble from '@/Components/Onboarding/CoachBubble.vue';
+import StepBar from '@/Components/Onboarding/StepBar.vue';
 import { availabilityFeedback, goalFeedback, openGoalFeedback } from '@/Composables/useOnboardingFeedback';
-import NotificationChoice from '@/Components/Settings/NotificationChoice.vue';
 import AppleHealthCard from '@/Components/Settings/AppleHealthCard.vue';
 import PolarConnection from '@/Components/Settings/PolarConnection.vue';
 import WhoopConnection from '@/Components/Settings/WhoopConnection.vue';
@@ -23,161 +35,163 @@ import IntervalsConnection from '@/Components/Settings/IntervalsConnection.vue';
 import RouvyConnection from '@/Components/Settings/RouvyConnection.vue';
 import { isIosApp } from '@/Composables/useNativeApp';
 import { clockInput } from '@/Composables/useFormat';
+import { coachAvatarStyle, coachInitials } from '@/Composables/useCoachAvatar';
 import AiConsentText from '@/Components/Consent/AiConsentText.vue';
 
 const props = defineProps({
     coaches:     Array,
     resumeStep:  { type: String, default: null },
     connections: { type: Object, default: () => ({ strava: null, garmin: null, garminAvailable: false, garminStatus: null, source: { current: 'strava', usable: [] } }) },
-    // Was der Coach über jeder Frage sagt — gepflegt unter /admin/onboarding-texts.
+    // Was über jeder Frage steht — gepflegt unter /admin/onboarding-texts.
     coachTexts:  { type: Object, default: () => ({}) },
-    vapidPublicKey: { type: String, default: '' },
-    telegram:    { type: Object, default: () => ({ available: false, linked: false }) },
+    // Was schon gespeichert ist: Ziel dieses Durchgangs, Wochenraster, Startumfang.
+    prefill:     { type: Object, default: () => ({}) },
 });
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
-
-// ── Steps ─────────────────────────────────────────────────────────────────
-// Schritte über Schlüssel statt Nummern: mit Trainingsmodell und Rad kamen
-// zwei Schritte in die Mitte, und jede feste Nummer im Template hätte sich
-// verschoben.
-const steps = [
-    { key: 'welcome',      label: 'Willkommen'    },
-    { key: 'coach',        label: 'Dein Coach'    },
-    { key: 'profile',      label: 'Dein Profil'   },
-    { key: 'model',        label: 'Trainingsmodell' },
-    { key: 'availability', label: 'Verfügbarkeit' },
-    { key: 'strength',     label: 'Kraft & Core'  },
-    { key: 'bike',         label: 'Rad / Zwift'   },
-    { key: 'goal',         label: 'Dein Ziel'     },
-    { key: 'notify',       label: 'Benachrichtigungen' },
-    { key: 'connect',      label: 'Verbindungen'  },
-    // Nur, wenn keine Verbindung den Verlauf mitbringt (13.11.2026).
-    { key: 'history',      label: 'Verlauf'       },
-].map((s, i) => ({ ...s, number: i + 1 }));
-// Zurück von Strava oder Garmin geht es beim Verbinden weiter, nicht vorn.
-const currentStep = ref(steps.find(s => s.key === props.resumeStep)?.number ?? 1);
-const totalSteps = steps.length;
-const stepKey    = computed(() => steps[currentStep.value - 1].key);
-function nextStep() { if (currentStep.value < totalSteps) currentStep.value++; }
-
-// ════════════════════════════════════════════════════════════════════════
-// STEP 2 — Coach selection
-// ════════════════════════════════════════════════════════════════════════
-const selectedCoachId = ref(user.value?.coach_id ?? props.coaches?.find(c => c.slug === 'max')?.id ?? null);
-
-// Der Coach spricht ab seiner Wahl über jeder Frage (Jan, 07.11.2026).
-const activeCoach = computed(() => props.coaches?.find(c => c.id === selectedCoachId.value) ?? null);
-const firstName   = computed(() => user.value?.name?.split(' ')[0] ?? '');
+const firstName = computed(() => user.value?.name?.split(' ')[0] ?? '');
 const say = (key) => props.coachTexts?.[key] ?? '';
 
-// Benachrichtigungen: Telegram oder Push, gleichrangig.
-const notifyChoice = ref(null);
-const notifyOn = computed(() => !!notifyChoice.value?.anyOn);
-function refreshNotify() { router.reload({ only: ['telegram'] }); }
-const aiConsent       = ref(!!user.value?.ai_coach_consent_at);
-const coachLoading    = ref(false);
-const coachError      = ref(null);
-
-const coachColors = {
-    orange: { bg: 'bg-warn', ring: 'ring-warn', light: 'bg-warn-soft', border: 'border-warn', badge: 'bg-warn-soft text-warn-ink' },
-    blue:   { bg: 'bg-info',   ring: 'ring-info',   light: 'bg-info-soft',   border: 'border-info',   badge: 'bg-info-soft text-info-ink'   },
-    green:  { bg: 'bg-success',  ring: 'ring-success',  light: 'bg-success-soft',  border: 'border-success',  badge: 'bg-success-soft text-success-ink'  },
-    purple: { bg: 'bg-accent', ring: 'ring-accent', light: 'bg-accent-soft', border: 'border-accent', badge: 'bg-accent-soft text-accent-ink' },
-};
-
-const specialtyLabels = { motivator: 'Motivator', strategist: 'Strategin', companion: 'Begleiter', ultra: 'Ultra' };
-
-async function submitCoach() {
-    if (!selectedCoachId.value) return;
-    coachLoading.value = true;
-    coachError.value   = null;
-    try {
-        await axios.post(route('onboarding.coach'), { coach_id: selectedCoachId.value, ai_consent: true });
-        nextStep();
-    } catch {
-        coachError.value = 'Fehler beim Speichern. Bitte versuche es erneut.';
-    } finally {
-        coachLoading.value = false;
-    }
-}
-
-// ════════════════════════════════════════════════════════════════════════
-// STEP 2 — Athlete profile
-// ════════════════════════════════════════════════════════════════════════
-// Two modes: 'know' = user knows values, 'estimate' = AI estimates from race
-const profileMode = ref(null); // null = choose, 'know', 'estimate'
-
-// ── Mode: know ──────────────────────────────────────────────────────────
-const knownForm = ref({ threshold_heart_rate: '', max_heart_rate: '', threshold_speed: '' });
-const knownErrors  = ref({});
-const knownLoading = ref(false);
-
-async function submitKnown() {
-    knownErrors.value  = {};
-    knownLoading.value = true;
-    try {
-        await axios.post(route('onboarding.profile'), knownForm.value);
-        nextStep();
-    } catch (err) {
-        if (err.response?.status === 422) knownErrors.value = err.response.data.errors;
-    } finally {
-        knownLoading.value = false;
-    }
-}
-
-// ── Mode: estimate ───────────────────────────────────────────────────────
-const raceDistances = [
-    { value: '5km',           label: '5 km',           example: 'z.B. 25:00' },
-    { value: '10km',          label: '10 km',           example: 'z.B. 52:00' },
-    { value: 'half_marathon', label: 'Halbmarathon',   example: 'z.B. 1:50:00' },
-    { value: 'marathon',      label: 'Marathon',        example: 'z.B. 3:45:00' },
+// ── Schritte ──────────────────────────────────────────────────────────────
+// Wer die Einrichtung mit laufendem Plan wiederholt, ändert sein Ziel unter
+// „Rennen“ — hier fiele sonst ein Plan mit seinem Ziel auseinander.
+const hasPlan   = !!props.prefill?.has_plan;
+const firstPlan = !!props.prefill?.first_plan;
+const steps = [
+    { key: 'welcome' },
+    ...(hasPlan ? [] : [{ key: 'goal' }]),
+    { key: 'availability' },
+    { key: 'connect' },
+    { key: 'coach' },
 ];
+const totalSteps = steps.length - 1; // Willkommen zählt nicht
 
-const estimateForm = ref({
-    age:           '',
-    race_distance: 'half_marathon',
-    race_time:     '',
-    weekly_runs:   3,
-});
-const estimateErrors  = ref({});
-const estimateLoading = ref(false);
-const estimateResult  = ref(null); // AI-returned values shown for confirmation
+// Zurück von Garmin, Strava oder Telegram geht es bei den Uhren weiter, nicht
+// vorn. Ältere Schlüssel (`notify`, `history`) gehören heute dorthin.
+const RESUME = { notify: 'connect', history: 'connect' };
+const current = ref(Math.max(0, steps.findIndex(s => s.key === (RESUME[props.resumeStep] ?? props.resumeStep))));
+const stepKey = computed(() => steps[current.value].key);
 
-const raceTimePlaceholder = computed(() =>
-    raceDistances.find(d => d.value === estimateForm.value.race_distance)?.example ?? 'z.B. 1:50:00'
-);
+function go(index) {
+    current.value = index;
+    nextTick(() => window.scrollTo({ top: 0 }));
+}
+function nextStep() { if (current.value < steps.length - 1) go(current.value + 1); }
+function back() { if (current.value > 0) go(current.value - 1); }
 
-async function runEstimate() {
-    estimateErrors.value  = {};
-    estimateLoading.value = true;
-    estimateResult.value  = null;
-    try {
-        const res = await axios.post(route('onboarding.estimate-profile'), estimateForm.value);
-        estimateResult.value = res.data; // {threshold_heart_rate, max_heart_rate, threshold_speed}
-    } catch (err) {
-        if (err.response?.status === 422) estimateErrors.value = err.response.data.errors;
-        else estimateErrors.value = { general: ['Schätzung fehlgeschlagen. Bitte versuche es erneut.'] };
-    } finally {
-        estimateLoading.value = false;
-    }
+/** Die Meldung liegt sonst hinter dem festen Knopf — „Weiter“ schien nichts zu tun. */
+async function showError() {
+    await nextTick();
+    document.querySelector('[data-error]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-async function confirmEstimate() {
-    knownLoading.value = true;
+// ════════════════════════════════════════════════════════════════════════
+// 1 — Ziel
+// ════════════════════════════════════════════════════════════════════════
+const RACES = [
+    { value: '5km',           label: '5 km',     distance: 5       },
+    { value: '10km',          label: '10 km',    distance: 10      },
+    { value: 'half_marathon', label: 'HM',       distance: 21.0975 },
+    { value: 'marathon',      label: 'Marathon', distance: 42.195  },
+];
+const OTHER_RACES = [
+    { value: 'custom',         label: 'Eigene Strecke' },
+    { value: 'backyard_ultra', label: 'Backyard Ultra' },
+];
+// Die drei Ziele ohne Rennen sind die bestehenden Ausrichtungen mit neuen
+// Namen (Jan, 05.12.2026) — kein neuer Plantyp.
+const OPEN_GOALS = [
+    { value: 'speed',    title: 'Schneller werden', text: '5 oder 10 km, ohne festen Termin' },
+    { value: 'maintain', title: 'Fit bleiben',      text: 'Regelmäßig laufen, Form halten' },
+    { value: 'base',     title: 'Wieder anfangen',  text: 'Nach Pause, Krankheit oder ganz neu' },
+];
+const BACKYARD_LAP_KM = 6.706;
+
+const saved     = props.prefill?.goal ?? null;
+const savedRace = saved && !saved.open ? saved : null;
+
+const goalKind = ref(saved?.open ? (OPEN_GOALS.some(g => g.value === saved.open_focus) ? saved.open_focus : 'base') : 'race');
+const speedDistance = ref(saved?.open && saved.race_distance === '5km' ? '5km' : '10km');
+const goalForm = ref({
+    race_distance:       savedRace?.race_distance ?? 'half_marathon',
+    distance_km:         savedRace?.distance_km ?? 21.0975,
+    race_date:           savedRace?.race_date ?? '',
+    // null = keine Zielzeit. Freiwillig: ohne sie plant Zone3 aufs Ankommen.
+    target_time_hours:   savedRace?.target_time_hours ?? null,
+    target_time_minutes: savedRace?.target_time_minutes ?? 0,
+    target_yards:        savedRace?.target_yards ?? null,
+});
+const goalErrors  = ref({});
+const goalLoading = ref(false);
+
+const otherRace  = computed(() => OTHER_RACES.some(r => r.value === goalForm.value.race_distance));
+const isBackyard = computed(() => goalForm.value.race_distance === 'backyard_ultra');
+const backyardKm = computed(() => goalForm.value.target_yards
+    ? (Number(goalForm.value.target_yards) * BACKYARD_LAP_KM).toLocaleString('de-DE', { maximumFractionDigits: 1 })
+    : null);
+const hourOptions = computed(() => Array.from({ length: goalForm.value.race_distance === 'custom' ? 24 : 10 }, (_, i) => i));
+
+function pickRace(value) {
+    goalForm.value.race_distance = value;
+    goalForm.value.distance_km = RACES.find(r => r.value === value)?.distance ?? null;
+    if (value === 'backyard_ultra') goalForm.value.target_time_hours = null;
+}
+
+// Morgen ist der früheste Renntag (der Server verlangt „nach heute“).
+const minDate = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+})();
+const dateLabel = computed(() => {
+    if (!goalForm.value.race_date) return '';
+    const d = new Date(`${goalForm.value.race_date}T12:00:00`);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+});
+// Am Desktop öffnet ein Klick auf ein Datumsfeld den Kalender nicht von selbst.
+function openPicker(event) {
+    try { event.target.showPicker?.(); } catch { /* schon offen oder nicht erlaubt */ }
+}
+
+const goalReply = computed(() => {
+    if (goalKind.value !== 'race') return openGoalFeedback({ open_focus: goalKind.value, race_distance: speedDistance.value });
+    const race = RACES.find(r => r.value === goalForm.value.race_distance) ?? { value: goalForm.value.race_distance, distance: null };
+    return goalFeedback(goalForm.value, race);
+});
+// Eine Meldung gilt für die Eingabe, zu der sie kam — nach einer Änderung stünde sie sonst weiter da.
+watch([goalForm, goalKind, speedDistance], () => { goalErrors.value = {}; }, { deep: true });
+const goalErrorList = computed(() => [...new Set(Object.values(goalErrors.value ?? {}).map(e => e?.[0]).filter(Boolean))]);
+
+async function submitGoal() {
+    goalErrors.value  = {};
+    goalLoading.value = true;
     try {
-        await axios.post(route('onboarding.profile'), estimateResult.value);
+        const f = goalForm.value;
+        const timed = !isBackyard.value && f.target_time_hours !== null;
+        await axios.post(route('onboarding.goal'), goalKind.value === 'race'
+            ? {
+                race_distance:       f.race_distance,
+                distance_km:         f.race_distance === 'custom' ? f.distance_km : (RACES.find(r => r.value === f.race_distance)?.distance ?? null),
+                race_date:           f.race_date,
+                target_time_hours:   timed ? f.target_time_hours : null,
+                target_time_minutes: timed ? f.target_time_minutes : null,
+                target_yards:        isBackyard.value ? f.target_yards : null,
+            }
+            : { goal_type: 'open', open_focus: goalKind.value, race_distance: goalKind.value === 'speed' ? speedDistance.value : null, open_test: true });
         nextStep();
     } catch (err) {
-        estimateErrors.value = { general: ['Speichern fehlgeschlagen.'] };
+        goalErrors.value = err.response?.status === 422
+            ? err.response.data.errors
+            : { general: ['Speichern fehlgeschlagen. Bitte versuch es noch einmal.'] };
+        showError();
     } finally {
-        knownLoading.value = false;
+        goalLoading.value = false;
     }
 }
 
 // ════════════════════════════════════════════════════════════════════════
-// STEP 3 — Weekly availability
+// 2 — Zeit
 // ════════════════════════════════════════════════════════════════════════
 const days = [
     { key: 'monday',    label: 'Mo', full: 'Montag'     },
@@ -188,257 +202,155 @@ const days = [
     { key: 'saturday',  label: 'Sa', full: 'Samstag'    },
     { key: 'sunday',    label: 'So', full: 'Sonntag'    },
 ];
-
-const durationOptions = [
-    { value: 30,  label: '30 min' },
-    { value: 45,  label: '45 min' },
-    { value: 60,  label: '1 Std'  },
-    { value: 90,  label: '1:30 Std' },
-    { value: 120, label: '2 Std'  },
-    { value: 180, label: '3 Std+' },
+const hoursLabel = (min) => (min < 60 ? `${min} min` : `${(min / 60).toLocaleString('de-DE')} h`);
+const PER_DAY  = [30, 45, 60, 90];
+const LONG_DAY = [60, 90, 120, 180];
+const DETAIL_DURATIONS = [30, 45, 60, 90, 120, 180];
+const FIXED_TYPES = [
+    { value: 'interval',  label: 'Intervalle' },
+    { value: 'tempo_run', label: 'Tempolauf' },
+    { value: 'easy_run',  label: 'Lockerer Lauf' },
+    { value: 'long_run',  label: 'Langer Lauf' },
 ];
 
-const availability = ref({
-    monday:    { available: true,  duration_min: 60 },
-    tuesday:   { available: false, duration_min: 0  },
-    wednesday: { available: true,  duration_min: 60 },
-    thursday:  { available: false, duration_min: 0  },
-    friday:    { available: true,  duration_min: 60 },
-    saturday:  { available: true,  duration_min: 90 },
-    sunday:    { available: false, duration_min: 0  },
+/**
+ * Passt ein gespeichertes Raster in die einfache Auswahl? Nur wenn genau ein
+ * Tag länger ist als die anderen und nichts Besonderes daran hängt (fester
+ * Termin, Abendfenster) — sonst öffnet sich „Tage einzeln“.
+ */
+function simpleFrom(grid) {
+    const open = days.filter(d => grid?.[d.key]?.available);
+    if (open.length < 2 || open.some(d => grid[d.key].fixed || grid[d.key].second_min)) return null;
+    const minutes  = open.map(d => grid[d.key].duration_min);
+    const distinct = [...new Set(minutes)].sort((a, b) => a - b);
+    if (distinct.length !== 2 || minutes.filter(m => m === distinct[1]).length !== 1) return null;
+    if (!PER_DAY.includes(distinct[0]) || !LONG_DAY.includes(distinct[1])) return null;
+    return {
+        days:    open.map(d => d.key),
+        perDay:  distinct[0],
+        longDay: open.find(d => grid[d.key].duration_min === distinct[1]).key,
+        longMin: distinct[1],
+    };
+}
+
+const savedGrid   = props.prefill?.availability ?? null;
+const savedSimple = savedGrid ? simpleFrom(savedGrid) : null;
+
+// Einfache Auswahl: Tage, Zeit an den meisten Tagen, der lange Tag.
+const simple     = ref(!savedGrid || !!savedSimple);
+const chosenDays = ref(savedSimple?.days ?? ['monday', 'wednesday', 'friday', 'saturday']);
+const perDay     = ref(savedSimple?.perDay ?? 60);
+const longDay    = ref(savedSimple?.longDay ?? 'saturday');
+const longMin    = ref(savedSimple?.longMin ?? 90);
+
+function toggleChosen(key) {
+    const i = chosenDays.value.indexOf(key);
+    if (i === -1) chosenDays.value.push(key); else chosenDays.value.splice(i, 1);
+}
+
+// Der lange Lauf liegt an einem der gewählten Tage: Samstag, sonst Sonntag, sonst der letzte.
+const longDayOptions = computed(() => {
+    const open = days.filter(d => chosenDays.value.includes(d.key));
+    return open.map(d => ({ value: d.key, label: open.length <= 3 ? d.full : d.label }));
+});
+watch(chosenDays, (keys) => {
+    if (keys.includes(longDay.value)) return;
+    longDay.value = ['saturday', 'sunday'].find(k => keys.includes(k))
+        ?? days.filter(d => keys.includes(d.key)).at(-1)?.key ?? 'saturday';
+}, { deep: true });
+
+// Der lange Tag ist länger als die anderen — sonst wüsste der Plan nicht, wohin mit dem langen Lauf.
+const longMinOptions = computed(() => LONG_DAY.filter(m => m > perDay.value).map(m => ({ value: m, label: hoursLabel(m) })));
+watch(perDay, (per) => {
+    if (longMin.value <= per) longMin.value = per < 90 ? 90 : 120;
 });
 
-const availabilityLoading = ref(false);
-const availabilityErrors  = ref({});
+function gridFromSimple() {
+    return Object.fromEntries(days.map(d => {
+        const on = chosenDays.value.includes(d.key);
+        return [d.key, { available: on, duration_min: on ? (d.key === longDay.value ? longMin.value : perDay.value) : 0 }];
+    }));
+}
 
+// „Tage einzeln“: das Raster je Tag, mit festem Termin (Laufclub).
+const grid = ref(savedGrid && !savedSimple ? JSON.parse(JSON.stringify(savedGrid)) : gridFromSimple());
+for (const d of days) grid.value[d.key] ??= { available: false, duration_min: 0 };
+
+function openDetail() {
+    grid.value = gridFromSimple();
+    simple.value = false;
+}
 function toggleDay(key) {
-    availability.value[key].available = !availability.value[key].available;
-    if (!availability.value[key].available) {
-        availability.value[key].duration_min = 0;
-        delete availability.value[key].second_min;
-    }
-    else if (availability.value[key].duration_min === 0) availability.value[key].duration_min = 60;
-}
-
-// Zweites Zeitfenster (abends). Wer norwegisch trainiert, braucht es an den
-// Doppel-Tagen; für alle anderen bleibt es aus.
-const secondOptions = [30, 45, 60];
-function toggleSecond(key) {
-    if (availability.value[key].second_min) delete availability.value[key].second_min;
-    else availability.value[key].second_min = 45;
-}
-
-// ════════════════════════════════════════════════════════════════════════
-// Trainingsmodell
-// ════════════════════════════════════════════════════════════════════════
-const modelForm    = ref({ training_model: 'polarized', running_experience_years: null, has_lactate_meter: false, hills_available: true });
-const modelLoading = ref(false);
-const modelError   = ref(null);
-
-async function submitModel() {
-    modelLoading.value = true;
-    modelError.value   = null;
-    try {
-        await axios.post(route('onboarding.training-model'), modelForm.value);
-        nextStep();
-    } catch (err) {
-        modelError.value = Object.values(err?.response?.data?.errors ?? {})[0]?.[0] ?? 'Speichern fehlgeschlagen.';
-    } finally {
-        modelLoading.value = false;
+    const day = grid.value[key];
+    day.available = !day.available;
+    if (!day.available) {
+        day.duration_min = 0;
+        delete day.fixed;
+        delete day.second_min;
+    } else if (!day.duration_min) {
+        day.duration_min = 60;
     }
 }
-
-// Die Readiness braucht den Wochenumfang aus Strava, und Strava kommt erst
-// im letzten Schritt. Hier zählt deshalb nur die Erfahrung.
-const modelReadiness = computed(() => {
-    const years = modelForm.value.running_experience_years;
-    return years !== null && years !== '' && years < 2
-        ? { recommended: false, reasons: [`Du läufst seit ${years} ${years === 1 ? 'Jahr' : 'Jahren'}. Doppel-Schwelle ist für Läufer mit mindestens 2 Jahren Erfahrung gedacht.`] }
-        : { recommended: true, reasons: [] };
-});
-
-// ════════════════════════════════════════════════════════════════════════
-// Rad / Zwift
-// ════════════════════════════════════════════════════════════════════════
-const bikeForm = ref({
-    bike_enabled: false, bike_season: 'winter', bike_purpose: 'both',
-    bike_max_per_week: 2, bike_preferred_days: [], ftp: null,
-});
-const bikeLoading = ref(false);
-const bikeError   = ref(null);
-
-async function submitBike() {
-    bikeLoading.value = true;
-    bikeError.value   = null;
-    try {
-        await axios.post(route('onboarding.bike'), { ...bikeForm.value, ftp: bikeForm.value.ftp || null });
-        nextStep();
-    } catch (err) {
-        bikeError.value = Object.values(err?.response?.data?.errors ?? {})[0]?.[0] ?? 'Speichern fehlgeschlagen.';
-    } finally {
-        bikeLoading.value = false;
-    }
+function toggleFixed(key) {
+    const day = grid.value[key];
+    if (day.fixed) delete day.fixed; else day.fixed = { type: 'interval', label: '' };
 }
+
+const availability = computed(() => (simple.value ? gridFromSimple() : grid.value));
+const anyDay = computed(() => days.some(d => availability.value[d.key]?.available));
+
+// „Wie viel läufst du zurzeit?“ — der Startumfang, bis echte Läufe da sind.
+// Wer schon Läufe im Konto hat, wird nicht gefragt: dann zählen die.
+const VOLUMES = [
+    { value: 'none',   label: 'Noch gar nicht' },
+    { value: 'upto10', label: 'Bis 10 km' },
+    { value: '10to25', label: '10–25 km' },
+    { value: '25to40', label: '25–40 km' },
+    { value: 'more',   label: 'Mehr' },
+];
+const askVolume = !props.prefill?.has_runs;
+const volume    = ref(props.prefill?.starting_volume ?? null);
+
+const availabilityReply   = computed(() => availabilityFeedback(availability.value, days, askVolume ? volume.value : null));
+const availabilityErrors  = ref([]);
+const availabilityLoading = ref(false);
+watch([availability, volume], () => { availabilityErrors.value = []; }, { deep: true });
 
 async function submitAvailability() {
-    availabilityErrors.value  = {};
+    availabilityErrors.value = [];
+    if (!anyDay.value) availabilityErrors.value.push('Wähle mindestens einen Tag.');
+    if (askVolume && !volume.value) availabilityErrors.value.push('Wähle bitte, wie viel du zurzeit läufst.');
+    if (availabilityErrors.value.length) return showError();
+
     availabilityLoading.value = true;
     try {
-        await axios.post(route('onboarding.availability'), { availability: availability.value });
+        await axios.post(route('onboarding.availability'), {
+            availability:    availability.value,
+            starting_volume: askVolume ? volume.value : null,
+        });
         nextStep();
     } catch (err) {
-        if (err.response?.status === 422) availabilityErrors.value = err.response.data.errors;
+        availabilityErrors.value = err.response?.status === 422
+            ? [...new Set(Object.values(err.response.data.errors ?? {}).map(e => e?.[0]).filter(Boolean))]
+            : ['Speichern fehlgeschlagen. Bitte versuch es noch einmal.'];
+        showError();
     } finally {
         availabilityLoading.value = false;
     }
 }
 
 // ════════════════════════════════════════════════════════════════════════
-// STEP 4 — Race goal with target time
-// ════════════════════════════════════════════════════════════════════════
-const raceOptions = [
-    { value: '5km',            label: '5 km',          distance: 5,        icon: '🏃' },
-    { value: '10km',           label: '10 km',         distance: 10,       icon: '🏅' },
-    { value: 'half_marathon',  label: 'Halbmarathon',  distance: 21.0975,  icon: '🥈' },
-    { value: 'marathon',       label: 'Marathon',      distance: 42.195,   icon: '🏆' },
-    { value: 'custom',         label: 'Andere Distanz',distance: null,     icon: '📍' },
-    { value: 'backyard_ultra', label: 'Backyard Ultra',distance: null,     icon: '🔁' },
-];
-
-const BACKYARD_LAP_KM = 6.706;
-
-const goalForm = ref({
-    name:                '',
-    race_distance:       'half_marathon',
-    distance_km:         null,
-    target_time_hours:   1,
-    target_time_minutes: 45,
-    target_yards:        null,
-    race_date:           '',
-});
-
-// Plan ohne Rennen (10.11.2026): statt eines Rennens eine Ausrichtung.
-const goalMode = ref('race');
-const openGoal = ref({ open_focus: 'base', race_distance: '10km', open_test: true });
-
-const goalErrorList = computed(() => [...new Set(Object.values(goalErrors.value ?? {}).map(e => e?.[0]).filter(Boolean))]);
-const isBackyardGoal = computed(() => goalForm.value.race_distance === 'backyard_ultra');
-const backyardGoalKm = computed(() =>
-    goalForm.value.target_yards ? (Number(goalForm.value.target_yards) * BACKYARD_LAP_KM).toFixed(1).replace('.', ',') : null
-);
-const goalErrors  = ref({});
-const goalLoading = ref(false);
-
-// Name aus Distanz und Datum vorschlagen. Der Vorschlag folgt jeder
-// Änderung, solange der Athlet ihn nicht selbst überschrieben hat — vorher
-// blieb der erste Zwischenstand stehen: der Datums-Picker meldet beim Drehen
-// schon Werte, und aus dem Mai 2027 wurde „Halbmarathon Dezember 2026“
-// (Jan, 10.11.2026).
-let autoName = '';
-watch([() => goalForm.value.race_distance, () => goalForm.value.race_date], () => {
-    const race = raceOptions.find(r => r.value === goalForm.value.race_distance);
-    if (!race) return;
-    if (goalForm.value.name && goalForm.value.name !== autoName) return; // selbst geschrieben
-    const dateLabel = goalForm.value.race_date
-        ? new Date(goalForm.value.race_date + 'T00:00:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
-        : '';
-    autoName = dateLabel ? `${race.label} ${dateLabel}` : race.label;
-    goalForm.value.name = autoName;
-});
-
-function selectRace(opt) {
-    if (goalForm.value.name === autoName) goalForm.value.name = ''; // Vorschlag neu bilden
-    goalForm.value.race_distance = opt.value;
-    goalForm.value.distance_km = opt.distance ?? null;
-}
-
-const targetTimeFormatted = computed(() => {
-    const h = goalForm.value.target_time_hours;
-    const m = goalForm.value.target_time_minutes;
-    if (h > 0) return `${h} Std. ${m} Min.`;
-    return `${m} Min.`;
-});
-
-const selectedRace = computed(() =>
-    raceOptions.find(r => r.value === goalForm.value.race_distance)
-);
-
-// Der Coach antwortet beim Eintragen (Idee B, 10.11.2026).
-const goalReply = computed(() => goalMode.value === 'open'
-    ? openGoalFeedback(openGoal.value)
-    : goalFeedback(goalForm.value, selectedRace.value));
-const availabilityReply = computed(() => availabilityFeedback(availability.value, days));
-
-// ── Strength & Core (Step 5) ─────────────────────────────────────────────
-const equipmentOptions = [
-    { value: 'kettlebell', label: 'Kettlebell',    icon: '🏋️' },
-    { value: 'dumbbells',  label: 'Kurzhanteln',   icon: '💪' },
-    { value: 'gym',        label: 'Gym',           icon: '🏟️' },
-    { value: 'bodyweight', label: 'Körpergewicht', icon: '🤸' },
-    { value: 'band',       label: 'Band',          icon: '➰' },
-];
-const strengthForm = ref({
-    strength_enabled:       false,
-    strength_days_per_week: 2,
-    strength_equipment:     [],
-    strength_experience:    'intermediate',
-});
-const strengthLoading = ref(false);
-function toggleEquipment(value) {
-    const arr = strengthForm.value.strength_equipment;
-    const i = arr.indexOf(value);
-    if (i === -1) arr.push(value); else arr.splice(i, 1);
-}
-async function submitStrength() {
-    strengthLoading.value = true;
-    try {
-        await axios.post(route('onboarding.strength'), { ...strengthForm.value });
-    } catch (e) {
-        // non-blocking — strength is optional
-    } finally {
-        strengthLoading.value = false;
-        nextStep();
-    }
-}
-
-async function submitGoal() {
-    goalErrors.value  = {};
-    goalLoading.value = true;
-    try {
-        await axios.post(route('onboarding.goal'), goalMode.value === 'open'
-            ? { goal_type: 'open', ...openGoal.value }
-            : { ...goalForm.value, race_date: goalForm.value.race_date });
-        nextStep();
-    } catch (err) {
-        if (err.response?.status === 422) {
-            goalErrors.value = err.response.data.errors;
-            // Die Meldungen stehen unter dem Formular; auf dem iPhone liegt
-            // das hinter dem festen Knopf. Ohne Scrollen schien „Weiter" nichts zu tun.
-            await nextTick();
-            document.querySelector('.z-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else {
-            goalErrors.value = { general: ['Speichern fehlgeschlagen. Bitte versuch es noch einmal.'] };
-        }
-    } finally {
-        goalLoading.value = false;
-    }
-}
-
-// ════════════════════════════════════════════════════════════════════════
-// Letzter Schritt — Verbindungen
+// 3 — Uhr
 // ════════════════════════════════════════════════════════════════════════
 // Garmin und Strava gleichrangig, auch beide (Entscheidung von Jan,
-// 28.10.2026). Beide Wege führen zum Anbieter und zurück ins Onboarding;
-// abgeschlossen wird es erst mit „Fertig".
+// 28.10.2026). Jeder Weg führt zum Anbieter und zurück in diesen Schritt.
 const stravaLinked = computed(() => !!props.connections?.strava);
-// Strava nur nach Freischaltung (Jan, 03.11.2026): Strava hat keine freien
-// Plätze, neue Athleten kommen über Garmin.
+// Strava nur nach Freischaltung (Jan, 03.11.2026).
 const stravaOffered = computed(() => !!page.props.auth?.strava);
 const garminLinked = computed(() => !!props.connections?.garmin);
-// Apple Health gibt es nur in der iOS-App (HealthKit), darum nur dort
-// (09.11.2026). Im Browser bleibt der Schritt wie er war.
-const iosApp        = isIosApp();
-const appleConsent  = computed(() => !!props.connections?.appleHealth?.consent_at);
+// Apple Health gibt es nur in der iOS-App (HealthKit).
+const iosApp       = isIosApp();
+const appleConsent = computed(() => !!props.connections?.appleHealth?.consent_at);
 const anyLinked    = computed(() => stravaLinked.value || garminLinked.value || !!props.connections?.coros || !!props.connections?.polar || !!props.connections?.whoop || !!props.connections?.suunto || appleConsent.value);
 const garminGranted = computed(() => {
     const c = props.connections?.garmin;
@@ -459,6 +371,9 @@ function connectCoros() {
     router.post(route('coros.connect'), { ai_consent: corosConsent.value }, { onFinish: () => { corosBusy.value = false; } });
 }
 
+// Jede Uhr ist eine Zeile; Einwilligung und Knopf klappen beim Antippen auf.
+const garminOpen    = ref(false);
+const corosOpen     = ref(false);
 const garminConsent = ref(false);
 const garminBusy    = ref(false);
 function connectGarmin() {
@@ -478,14 +393,14 @@ function refreshConnections() {
 onMounted(() => document.addEventListener('visibilitychange', refreshConnections));
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshConnections));
 
-// Eine Quelle pro Athlet; wählbar, sobald beide liefern können.
+// Eine Quelle pro Athlet; wählbar, sobald mehrere liefern können.
 const sourceOptions    = computed(() => [
     { value: 'strava', label: 'Strava' }, { value: 'garmin', label: 'Garmin' }, { value: 'coros', label: 'COROS' },
     { value: 'suunto', label: 'Suunto' }, { value: 'polar', label: 'Polar' }, { value: 'whoop', label: 'WHOOP' }, { value: 'apple', label: 'Apple' },
 ].filter((o) => (props.connections?.source?.usable ?? []).includes(o.value)));
 const sourceChoosable  = computed(() => (props.connections?.source?.usable ?? []).length > 1);
 const sourceValue      = ref(props.connections?.source?.current ?? 'strava');
-watch(() => props.connections?.source?.current, (current) => { if (current) sourceValue.value = current; });
+watch(() => props.connections?.source?.current, (now) => { if (now) sourceValue.value = now; });
 watch(sourceValue, (source, previous) => {
     if (source === props.connections?.source?.current) return;
     router.patch(route('profile.activity-source'), { source }, {
@@ -495,20 +410,51 @@ watch(sourceValue, (source, previous) => {
     });
 });
 
-function complete() { router.post(route('onboarding.complete')); }
+// ── Aus einer Bestzeit schätzen (freiwillig) ────────────────────────────
+// Ohne Läufe kennt Zone3 kein Tempo. Eine Bestzeit reicht für den Anfang;
+// die Schwelle kommt daraus über den VDOT, der Puls aus dem Alter.
+const BEST_EXAMPLES = { '5km': '25:00', '10km': '52:00', half_marathon: '1:50:00', marathon: '3:45:00' };
+const bestOpen    = ref(false);
+const bestForm    = ref({ race_distance: '10km', race_time: '', age: '' });
+const bestErrors  = ref([]);
+const bestHint    = ref(null);   // „Meintest du 5 km?“
+const bestLoading = ref(false);
+const threshold   = ref(props.prefill?.threshold ?? null);
+const bestSaved   = ref(false);
 
-// ════════════════════════════════════════════════════════════════════════
-// Verlauf — FIT-Dateien (13.11.2026)
-// ════════════════════════════════════════════════════════════════════════
-// Strava, COROS (mit Einwilligung) und Apple Health bringen die letzten
-// Wochen selbst mit; Garmin schickt nur Neues. Ohne Verlauf startet der Plan
-// mit den eingetragenen Werten — mit ihm kennt Zone3 Schwelle, Umfang und
-// Bestzeiten vom ersten Tag an.
+async function saveBest() {
+    bestErrors.value  = [];
+    bestHint.value    = null;
+    bestLoading.value = true;
+    try {
+        const { data } = await axios.post(route('onboarding.estimate-profile'), bestForm.value);
+        await axios.post(route('onboarding.profile'), data);
+        threshold.value = data.threshold_speed;
+        bestSaved.value = true;
+        bestOpen.value  = false;
+    } catch (err) {
+        const body = err.response?.data ?? {};
+        bestErrors.value = err.response?.status === 422
+            ? [...new Set(Object.values(body.errors ?? {}).map(e => e?.[0]).filter(Boolean))]
+            : ['Das hat nicht geklappt. Bitte versuch es noch einmal.'];
+        bestHint.value = RACES.find(r => r.value === body.suggestion) ?? null;
+    } finally {
+        bestLoading.value = false;
+    }
+}
+function takeHint() {
+    bestForm.value.race_distance = bestHint.value.value;
+    saveBest();
+}
+
+// ── Bisherige Läufe als FIT-Dateien (13.11.2026) ────────────────────────
+// Strava, COROS (mit Einwilligung), Suunto und Apple Health bringen die
+// letzten Wochen selbst mit; Garmin schickt nur Neues.
 const historyCovered = computed(() => stravaLinked.value || corosReadsData.value || appleConsent.value
-    // Suunto (wie WHOOP) holt beim Verbinden sechs Wochen zurück.
     || !!props.connections?.suunto
     || (props.connections?.activityCount ?? 0) >= 5);
 
+const historyOpen   = ref(false);
 const historyInput  = ref(null);
 const historyBusy   = ref(false);
 const historyDone   = ref(0);
@@ -516,6 +462,7 @@ const historyTotal  = ref(0);
 const historyCounts = ref({ imported: 0, known: 0, skipped: 0, unreadable: 0 });
 const historyError  = ref(null);
 const historyAny    = computed(() => historyCounts.value.imported + historyCounts.value.known > 0);
+let historyClosed   = false;
 
 function pickHistory() { historyInput.value?.click(); }
 
@@ -528,6 +475,7 @@ async function uploadHistory(event) {
     historyError.value = null;
     historyDone.value  = 0;
     historyTotal.value = files.length;
+    historyClosed      = false;
 
     // Nacheinander: ein Request je Datei hält den Webprozess nur kurz, und
     // der Fortschritt stimmt.
@@ -547,62 +495,60 @@ async function uploadHistory(event) {
     historyBusy.value = false;
 }
 
-async function finishHistory() {
-    try { await axios.post(route('activities.upload-history.done')); } catch { /* Schwelle kommt dann mit dem nächsten Lauf */ }
-    complete();
+/** Nach dem Verlauf einmal die Schwelle anstoßen, dann weiter. */
+async function leaveConnect() {
+    if (historyAny.value && !historyClosed) {
+        historyClosed = true;
+        try { await axios.post(route('activities.upload-history.done')); } catch { /* Schwelle kommt dann mit dem nächsten Lauf */ }
+    }
+    nextStep();
 }
 
-function back() {
-    if (stepKey.value === 'profile' && profileMode.value) {
-        profileMode.value = null;
-        estimateResult.value = null;
+// ════════════════════════════════════════════════════════════════════════
+// 4 — Coach
+// ════════════════════════════════════════════════════════════════════════
+const SPECIALTY = { motivator: 'Motivator', strategist: 'Strategin', companion: 'Begleiter', ultra: 'Ultra' };
+
+const selectedCoachId = ref(user.value?.coach_id ?? props.coaches?.find(c => c.slug === 'max')?.id ?? null);
+const activeCoach     = computed(() => props.coaches?.find(c => c.id === selectedCoachId.value) ?? null);
+const aiConsent       = ref(!!user.value?.ai_coach_consent_at);
+const coachLoading    = ref(false);
+const coachError      = ref(null);
+watch(aiConsent, () => { coachError.value = null; });
+
+async function finish() {
+    coachError.value = null;
+    // Ohne Einwilligung in die KI gibt es keinen Plan (App Store 5.1.2(i)).
+    if (!aiConsent.value) {
+        coachError.value = 'Setze bitte den Haken: ohne die Einwilligung kann dein Coach keinen Plan schreiben.';
         return;
     }
-    if (currentStep.value > 1) currentStep.value--;
+    if (!selectedCoachId.value) return;
+
+    coachLoading.value = true;
+    try {
+        await axios.post(route('onboarding.coach'), { coach_id: selectedCoachId.value, ai_consent: true });
+    } catch {
+        coachError.value   = 'Speichern fehlgeschlagen. Bitte versuch es noch einmal.';
+        coachLoading.value = false;
+        return;
+    }
+    // Der Server entscheidet, wohin es geht: „Dein Plan steht“ (erster Plan),
+    // Interview (späterer Plan) oder Heute (Plan läuft schon).
+    router.post(route('onboarding.complete'), {}, { onError: () => { coachLoading.value = false; } });
 }
 
-/** Der Knopf unten: je Schritt eine Hauptaktion, wo sinnvoll „Überspringen“ darunter. */
+/** Der Knopf unten: je Schritt eine Aktion. */
 const bar = computed(() => {
     switch (stepKey.value) {
-        case 'welcome':
-            return { label: 'Los geht’s', run: nextStep };
-        case 'coach': {
-            const name = props.coaches?.find(c => c.id === selectedCoachId.value)?.name;
-            // Kein Überspringen: ohne Einwilligung in die KI gibt es keinen Plan (App Store 5.1.2(i)).
-            return { label: name ? `Mit ${name} trainieren` : 'Coach wählen', run: submitCoach,
-                disabled: !selectedCoachId.value || !aiConsent.value, loading: coachLoading.value };
-        }
-        case 'profile':
-            if (!profileMode.value) return { skip: nextStep, skipLabel: 'Später eintragen' };
-            if (profileMode.value === 'know') return { label: 'Weiter', run: submitKnown, loading: knownLoading.value };
-            return estimateResult.value
-                ? { label: 'Übernehmen', run: confirmEstimate, loading: knownLoading.value }
-                : { label: 'Zonen schätzen', run: runEstimate, loading: estimateLoading.value };
-        case 'model':
-            return { label: 'Weiter', run: submitModel, loading: modelLoading.value };
-        case 'availability':
-            return { label: 'Weiter', run: submitAvailability, loading: availabilityLoading.value,
-                disabled: !days.some(d => availability.value[d.key].available) };
-        case 'strength':
-            // Ausgeschaltet tun „Weiter“ und „Überspringen“ dasselbe — dann nur einer.
-            return { label: 'Weiter', run: submitStrength, loading: strengthLoading.value, skip: strengthForm.value.strength_enabled ? nextStep : null };
-        case 'bike':
-            return { label: 'Weiter', run: submitBike, loading: bikeLoading.value, skip: bikeForm.value.bike_enabled ? nextStep : null };
         case 'goal':
-            return { label: 'Ziel sichern', run: submitGoal, loading: goalLoading.value, skip: nextStep };
-        case 'notify':
-            return notifyOn.value
-                ? { label: 'Weiter', run: nextStep }
-                : { skip: nextStep, skipLabel: 'Nicht jetzt' };
+            return { label: 'Weiter', run: submitGoal, loading: goalLoading.value };
+        case 'availability':
+            return { label: 'Weiter', run: submitAvailability, loading: availabilityLoading.value };
         case 'connect':
-            if (historyCovered.value) return { label: 'Fertig', run: complete };
-            return anyLinked.value
-                ? { label: 'Weiter', run: nextStep }
-                : { skip: nextStep, skipLabel: 'Später verbinden' };
-        case 'history':
-            return historyAny.value
-                ? { label: 'Fertig', run: finishHistory, disabled: historyBusy.value }
-                : { skip: complete, skipLabel: 'Ohne Verlauf starten' };
+            return { label: anyLinked.value ? 'Weiter' : 'Ohne Uhr weiter', run: leaveConnect, disabled: historyBusy.value };
+        case 'coach':
+            return { label: firstPlan ? 'Plan erstellen' : (hasPlan ? 'Fertig' : 'Weiter zum Plan'), run: finish, loading: coachLoading.value };
         default:
             return {};
     }
@@ -612,451 +558,452 @@ const bar = computed(() => {
 <template>
     <Head title="Willkommen" />
 
-    <!--
-        Redesign 29.10.2026: Vollbild wie das Plan-Interview — Fortschritt als
-        Segmente oben, eine große Frage je Schritt, Eingaben als gruppierte
-        Listen, der Knopf unten fest. Vorher Karten mit Rahmen, Emoji-Kacheln
-        und neun Kreise als Schrittanzeige.
-    -->
     <div class="min-h-screen bg-canvas text-ink">
-        <div class="mx-auto flex max-w-xl items-center gap-3 px-4 pt-[max(env(safe-area-inset-top),16px)]">
-            <button type="button" aria-label="Zurück" :disabled="currentStep === 1 && !profileMode"
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-2 transition active:opacity-60 disabled:invisible"
-                @click="back">
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-            </button>
-            <div class="grid flex-1 gap-1" :style="{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }">
-                <i v-for="s in steps" :key="s.key" class="block h-1 rounded-full transition-colors duration-200"
-                    :class="s.number <= currentStep ? 'bg-accent' : 'bg-surface-2'" />
-            </div>
-            <span class="w-8 shrink-0 text-right text-[13px] tabular-nums text-ink-3">{{ currentStep }}/{{ totalSteps }}</span>
-        </div>
 
-        <main class="mx-auto max-w-xl space-y-7 px-4 pb-44 pt-8">
+        <!-- ── Willkommen ──
+             Vollbild mit Foto (09.11.2026, Mockup 5): der erste Eindruck nach
+             der Anmeldung. Der Balken steht schon da, noch leer — vier kurze
+             Fragen, mehr kommt nicht. -->
+        <div v-if="stepKey === 'welcome'" class="fixed inset-0 z-20 overflow-y-auto bg-black text-white">
+            <img src="/images/moments/bestzeit.jpg" alt="" aria-hidden="true"
+                class="pointer-events-none fixed inset-0 h-full w-full object-cover object-[30%_center]" />
+            <div class="pointer-events-none fixed inset-0" aria-hidden="true"
+                style="background: linear-gradient(to bottom, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0.25) 42%, rgba(0,0,0,0.9) 66%, #000 100%);" />
 
-            <!-- ── Willkommen ──
-                 Vollbild mit Foto (09.11.2026, Mockup 5): der erste Eindruck
-                 nach der Anmeldung. Liegt über Kopfzeile und Knopfleiste und
-                 bringt beides selbst mit. -->
-            <template v-if="stepKey === 'welcome'">
-                <div class="fixed inset-0 z-20 overflow-y-auto bg-black text-white">
-                    <img src="/images/moments/bestzeit.jpg" alt="" aria-hidden="true"
-                        class="pointer-events-none fixed inset-0 h-full w-full object-cover object-[30%_center]" />
-                    <div class="pointer-events-none fixed inset-0" aria-hidden="true"
-                        style="background: linear-gradient(to bottom, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0.25) 42%, rgba(0,0,0,0.9) 66%, #000 100%);" />
+            <div class="relative mx-auto flex min-h-full max-w-xl flex-col px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-[max(env(safe-area-inset-top),16px)]">
+                <StepBar class="mt-3.5" :step="0" :total="totalSteps" on-photo />
 
-                    <div class="relative mx-auto flex min-h-full max-w-xl flex-col px-5 pt-[max(env(safe-area-inset-top),16px)] pb-[max(env(safe-area-inset-bottom),16px)]">
-                        <div class="mt-2 grid gap-1" :style="{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }">
-                            <i v-for="st in steps" :key="st.key" class="block h-1 rounded-full" :class="st.number <= currentStep ? 'bg-white' : 'bg-white/30'" />
-                        </div>
+                <div class="min-h-[30vh] flex-1" />
 
-                        <div class="min-h-[30vh] flex-1" />
-
-                        <Wordmark class="h-6 text-white" />
-                        <h1 class="mt-4 text-[40px] font-extrabold leading-[1.02] tracking-[-0.04em]">Schön, dass du da bist, {{ user?.name?.split(' ')[0] }}.</h1>
-                        <p class="mt-3 text-[17px] leading-snug text-white/80">
-                            Ein paar Fragen, dann steht dein erster Plan. Er richtet sich nach deiner Zeit, deiner Uhr und deinem Ziel.
-                        </p>
-                        <ul class="mt-5 space-y-2.5">
-                            <li v-for="line in ['Ein Coach, der mitdenkt', 'Jede Einheit direkt auf der Uhr', 'Der Plan passt sich deiner Tagesform an']" :key="line"
-                                class="flex items-center gap-3 text-[17px]">
-                                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/25 text-[#2997ff]">
-                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-                                </span>
-                                {{ line }}
-                            </li>
-                        </ul>
-
-                        <button type="button"
-                            class="mt-8 flex h-[54px] w-full items-center justify-center rounded-full bg-white text-[19px] font-bold text-black transition active:scale-[0.97]"
-                            @click="nextStep">
-                            Los geht’s
-                        </button>
-                    </div>
-                </div>
-            </template>
-
-            <!-- ── Coach ── -->
-            <template v-else-if="stepKey === 'coach'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Wähle deinen Coach</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('coach')" />
-                </header>
-                <FormGroup :footer="coaches.find(c => c.id === selectedCoachId)?.description">
-                    <button v-for="coach in coaches" :key="coach.id" type="button" role="radio" :aria-checked="selectedCoachId === coach.id"
-                        class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"
-                        @click="selectedCoachId = coach.id">
-                        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-white"
-                            :class="coachColors[coach.avatar_color]?.bg ?? 'bg-accent'">{{ coach.avatar_initials }}</span>
-                        <span class="min-w-0 flex-1">
-                            <span class="block text-[17px]">{{ coach.name }} <span class="text-ink-3">· {{ specialtyLabels[coach.specialty] ?? coach.specialty }}</span></span>
-                            <span class="block text-[13px] leading-snug text-ink-3">„{{ coach.tagline }}“</span>
+                <Wordmark class="h-6 self-start text-white" />
+                <h1 class="mt-4 text-[40px] font-extrabold leading-[1.02] tracking-[-0.04em]">Schön, dass du da bist, {{ firstName }}.</h1>
+                <p class="mt-3 text-[17px] leading-snug text-white/80">
+                    <template v-if="firstPlan">{{ totalSteps === 4 ? 'Vier' : 'Drei' }} kurze Fragen, dann steht dein erster Plan.</template>
+                    <template v-else-if="hasPlan">Drei kurze Fragen, dann ist alles wieder eingestellt.</template>
+                    <template v-else>Vier kurze Fragen, dann geht es an deinen Plan.</template>
+                    Er richtet sich nach deinem Ziel, deiner Zeit und deiner Uhr.
+                </p>
+                <ul class="mt-5 space-y-2.5">
+                    <li v-for="line in ['Ein Coach, der mitdenkt', 'Jede Einheit direkt auf der Uhr', 'Der Plan folgt deiner Tagesform']" :key="line"
+                        class="flex items-center gap-3 text-[17px]">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/25 text-[#2997ff]">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
                         </span>
-                        <svg class="h-5 w-5 shrink-0 text-accent" :class="selectedCoachId === coach.id ? '' : 'invisible'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                    </button>
-                </FormGroup>
-                <AiConsentText v-model="aiConsent" class="mx-1" />
-                <p v-if="coachError" class="z-error mx-4">{{ coachError }}</p>
-            </template>
+                        {{ line }}
+                    </li>
+                </ul>
 
-            <!-- ── Werte ── -->
-            <template v-else-if="stepKey === 'profile'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Deine Werte</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('profile')" />
-                </header>
-
-                <FormGroup v-if="!profileMode">
-                    <button v-for="opt in [
-                            { mode: 'know', title: 'Ich kenne meine Werte', text: 'Schwellenpuls, Maximalpuls und Schwellenpace eintragen' },
-                            { mode: 'estimate', title: 'Aus einer Bestzeit schätzen', text: 'Eine Wettkampf- oder schnelle Trainingszeit genügt' },
-                        ]" :key="opt.mode" type="button"
-                        class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"
-                        @click="profileMode = opt.mode">
-                        <span class="min-w-0 flex-1">
-                            <span class="block text-[17px]">{{ opt.title }}</span>
-                            <span class="block text-[13px] leading-snug text-ink-3">{{ opt.text }}</span>
-                        </span>
-                        <svg class="h-4 w-4 shrink-0 text-ink-3/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
-                    </button>
-                    <template #footer>Ohne Angaben schätzt Zone3 die Werte später aus deinen Läufen.</template>
-                </FormGroup>
-
-                <template v-else-if="profileMode === 'know'">
-                    <FormGroup footer="Schwelle heißt: das, was du etwa 60 Minuten halten kannst.">
-                        <FormRow as="label" label="Schwellenpuls">
-                            <input v-model="knownForm.threshold_heart_rate" type="number" inputmode="numeric" min="100" max="220" placeholder="z. B. 168" class="z-inline w-28" />
-                            <span class="text-[17px] text-ink-3">bpm</span>
-                        </FormRow>
-                        <FormRow as="label" label="Maximalpuls">
-                            <input v-model="knownForm.max_heart_rate" type="number" inputmode="numeric" min="100" max="220" placeholder="z. B. 192" class="z-inline w-28" />
-                            <span class="text-[17px] text-ink-3">bpm</span>
-                        </FormRow>
-                        <FormRow as="label" label="Schwellenpace">
-                            <input :value="knownForm.threshold_speed" @input="knownForm.threshold_speed = clockInput($event)" type="text" inputmode="numeric" autocomplete="off" placeholder="z. B. 5:30" class="z-inline w-28" />
-                            <span class="text-[17px] text-ink-3">/km</span>
-                        </FormRow>
-                    </FormGroup>
-                    <p v-for="k in ['threshold_heart_rate', 'max_heart_rate', 'threshold_speed']" v-show="knownErrors[k]" :key="k" class="z-error mx-4">{{ knownErrors[k]?.[0] }}</p>
-                </template>
-
-                <template v-else-if="profileMode === 'estimate' && !estimateResult">
-                    <FormGroup title="Beste Distanz" plain>
-                        <SegmentedControl v-model="estimateForm.race_distance" :options="raceDistances.map(d => ({ value: d.value, label: d.value === 'half_marathon' ? 'HM' : d.label }))" />
-                    </FormGroup>
-                    <FormGroup footer="Kein Wettkampf? Dann deine schnellste Trainingszeit über die Strecke. Die Schwelle rechnet Zone3 daraus über den VDOT, den Puls über eine Faustformel nach dem Alter.">
-                        <FormRow as="label" label="Zeit">
-                            <input :value="estimateForm.race_time" @input="estimateForm.race_time = clockInput($event, 3)" type="text" inputmode="numeric" autocomplete="off" :placeholder="raceTimePlaceholder.replace('z.B. ', 'z. B. ')" class="z-inline w-32" />
-                        </FormRow>
-                        <FormRow as="label" label="Alter">
-                            <input v-model="estimateForm.age" type="number" inputmode="numeric" min="14" max="90" placeholder="z. B. 35" class="z-inline w-24" />
-                        </FormRow>
-                    </FormGroup>
-                    <p v-for="k in ['age', 'race_time', 'general']" v-show="estimateErrors[k]" :key="k" class="z-error mx-4">{{ estimateErrors[k]?.[0] }}</p>
-                </template>
-
-                <template v-else-if="profileMode === 'estimate'">
-                    <div class="grid grid-cols-3 gap-3">
-                        <div v-for="v in [
-                                ['Schwellenpuls', estimateResult.threshold_heart_rate, 'bpm'],
-                                ['Maximalpuls', estimateResult.max_heart_rate, 'bpm'],
-                                ['Schwelle', estimateResult.threshold_speed, '/km'],
-                            ]" :key="v[0]" class="rounded-card bg-surface px-3 py-3">
-                            <p class="text-[13px] text-ink-3">{{ v[0] }}</p>
-                            <p class="font-rounded text-[24px] font-bold">{{ v[1] }}<span class="ml-0.5 text-[13px] font-semibold text-ink-3">{{ v[2] }}</span></p>
-                        </div>
-                    </div>
-                    <p class="mx-4 text-[13px] text-ink-3">Geschätzt: die Schwelle aus deiner Zeit (VDOT {{ estimateResult.vdot?.toLocaleString('de-DE') }}), der Puls aus deinem Alter. Mit Uhr misst Zone3 beides später genauer; ändern kannst du die Werte jederzeit im Profil.</p>
-                    <AppButton variant="plain" class="mx-4" @click="estimateResult = null">Neu berechnen</AppButton>
-                </template>
-            </template>
-
-            <!-- ── Trainingsmodell ── -->
-            <template v-else-if="stepKey === 'model'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Wie willst du trainieren?</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('model')" />
-                </header>
-                <TrainingModelFields v-model="modelForm" :readiness="modelReadiness" />
-                <p v-if="modelError" class="z-error mx-4">{{ modelError }}</p>
-            </template>
-
-            <!-- ── Zeit ── -->
-            <template v-else-if="stepKey === 'availability'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Wann kannst du trainieren?</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('availability')" />
-                </header>
-                <FormGroup :footer="days.some(d => availability[d.key].available)
-                        ? `${days.filter(d => availability[d.key].available).length} Tage · ${days.filter(d => availability[d.key].available).reduce((s, d) => s + availability[d.key].duration_min, 0)} min pro Woche`
-                            + (modelForm.training_model === 'norwegian' ? '. Für die Doppel-Schwelle braucht es mindestens zwei Tage mit Abendfenster.' : '')
-                        : 'Wähle mindestens einen Tag.'">
-                    <div v-for="day in days" :key="day.key" class="px-4 py-2">
-                        <div class="flex min-h-[32px] items-center gap-3">
-                            <span class="flex-1 text-[17px]" :class="availability[day.key].available ? 'text-ink' : 'text-ink-3'">{{ day.full }}</span>
-                            <Toggle :model-value="availability[day.key].available" :label="`${day.full} verfügbar`" @update:model-value="toggleDay(day.key)" />
-                        </div>
-                        <div v-if="availability[day.key].available" class="mt-2 space-y-2 pb-1">
-                            <SegmentedControl v-model="availability[day.key].duration_min"
-                                :options="durationOptions.map(o => ({ value: o.value, label: o.value < 60 ? `${o.value}′` : `${(o.value / 60).toLocaleString('de-DE')} h` }))" />
-                            <template v-if="modelForm.training_model === 'norwegian'">
-                                <button type="button" @click="toggleSecond(day.key)"
-                                    class="h-8 rounded-full px-3 text-[13px] font-semibold transition active:scale-[0.97]"
-                                    :class="availability[day.key].second_min ? 'bg-accent-soft text-accent-ink' : 'bg-surface-2 text-ink-2'">
-                                    {{ availability[day.key].second_min ? 'Abends ✓' : '+ Abends' }}
-                                </button>
-                                <SegmentedControl v-if="availability[day.key].second_min" v-model="availability[day.key].second_min"
-                                    :options="secondOptions.map(m => ({ value: m, label: `abends ${m}′` }))" />
-                            </template>
-                        </div>
-                    </div>
-                </FormGroup>
-                <CoachBubble v-if="availabilityReply" :coach="activeCoach" :name="firstName" :text="availabilityReply" aria-live="polite" />
-            </template>
-
-            <!-- ── Kraft ── -->
-            <template v-else-if="stepKey === 'strength'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Kraft und Rumpf</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('strength')" />
-                </header>
-                <FormGroup>
-                    <FormRow label="Kraft einplanen" hint="Ergänzend zum Laufen">
-                        <Toggle v-model="strengthForm.strength_enabled" label="Kraft einplanen" />
-                    </FormRow>
-                    <template v-if="strengthForm.strength_enabled">
-                        <FormRow as="label" label="Pro Woche">
-                            <select v-model.number="strengthForm.strength_days_per_week" class="z-inline appearance-none text-ink-3">
-                                <option v-for="n in 4" :key="n" :value="n">{{ n }}×</option>
-                            </select>
-                        </FormRow>
-                        <FormRow as="label" label="Erfahrung">
-                            <select v-model="strengthForm.strength_experience" class="z-inline appearance-none text-ink-3">
-                                <option value="beginner">Anfänger</option>
-                                <option value="intermediate">Mittel</option>
-                                <option value="advanced">Fortgeschritten</option>
-                            </select>
-                        </FormRow>
-                        <FormRow label="Ausrüstung" hint="Keine Auswahl heißt Körpergewicht." stacked>
-                            <div class="flex flex-wrap gap-2">
-                                <button v-for="opt in equipmentOptions" :key="opt.value" type="button" @click="toggleEquipment(opt.value)"
-                                    class="h-8 rounded-full px-3 text-[15px] font-semibold transition active:scale-[0.97]"
-                                    :class="strengthForm.strength_equipment.includes(opt.value) ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'">
-                                    {{ opt.label }}
-                                </button>
-                            </div>
-                        </FormRow>
-                    </template>
-                </FormGroup>
-            </template>
-
-            <!-- ── Rad ── -->
-            <template v-else-if="stepKey === 'bike'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Rad als Abwechslung?</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('bike')" />
-                </header>
-                <BikeFields v-model="bikeForm" />
-                <p v-if="bikeError" class="z-error mx-4">{{ bikeError }}</p>
-            </template>
-
-            <!-- ── Ziel ── -->
-            <template v-else-if="stepKey === 'goal'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Was ist dein Ziel?</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('goal')" />
-                </header>
-                <SegmentedControl v-model="goalMode" :options="[{ value: 'race', label: 'Ein Rennen' }, { value: 'open', label: 'Ohne Rennen' }]" />
-                <OpenGoalFields v-if="goalMode === 'open'" v-model="openGoal" />
-                <template v-else>
-                <FormGroup title="Rennen">
-                    <button v-for="opt in raceOptions" :key="opt.value" type="button" role="radio" :aria-checked="goalForm.race_distance === opt.value"
-                        class="flex min-h-[48px] w-full items-center gap-3 px-4 py-2 text-left transition-colors active:bg-surface-2"
-                        @click="selectRace(opt)">
-                        <span class="flex-1 text-[17px]">{{ opt.label }}</span>
-                        <span v-if="opt.distance && !opt.label.includes('km')" class="text-[15px] text-ink-3">{{ opt.distance.toLocaleString('de-DE', { maximumFractionDigits: 1 }) }} km</span>
-                        <svg class="h-5 w-5 shrink-0 text-accent" :class="goalForm.race_distance === opt.value ? '' : 'invisible'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                    </button>
-                </FormGroup>
-                <FormGroup :footer="isBackyardGoal ? '1 Yard = 1 Stunde = eine Runde von 6,706 km, jede startet zur vollen Stunde.' : null">
-                    <FormRow v-if="goalForm.race_distance === 'custom'" as="label" label="Distanz">
-                        <input v-model="goalForm.distance_km" type="number" inputmode="decimal" min="0.1" step="0.1" placeholder="15" class="z-inline w-20" />
-                        <span class="text-[17px] text-ink-3">km</span>
-                    </FormRow>
-                    <FormRow as="label" label="Name">
-                        <input v-model="goalForm.name" type="text" placeholder="optional" class="z-inline w-3/5" />
-                    </FormRow>
-                    <FormRow as="label" label="Datum">
-                        <input v-model="goalForm.race_date" type="date" class="z-inline w-40" />
-                    </FormRow>
-                    <FormRow v-if="isBackyardGoal" as="label" label="Ziel">
-                        <input v-model="goalForm.target_yards" type="number" inputmode="numeric" min="1" max="100" placeholder="24" class="z-inline w-14" />
-                        <span class="text-[17px] text-ink-3">Std<template v-if="backyardGoalKm"> · {{ backyardGoalKm }} km</template></span>
-                    </FormRow>
-                    <FormRow v-else label="Zielzeit">
-                        <select v-model.number="goalForm.target_time_hours" class="z-inline appearance-none" aria-label="Stunden">
-                            <option v-for="h in 24" :key="h - 1" :value="h - 1">{{ h - 1 }} h</option>
-                        </select>
-                        <select v-model.number="goalForm.target_time_minutes" class="z-inline appearance-none" aria-label="Minuten">
-                            <option v-for="m in 60" :key="m - 1" :value="m - 1">{{ String(m - 1).padStart(2, '0') }} min</option>
-                        </select>
-                    </FormRow>
-                </FormGroup>
-                </template>
-                <CoachBubble v-if="goalReply" :coach="activeCoach" :name="firstName" :text="goalReply" aria-live="polite" />
-                <p v-for="msg in goalErrorList" :key="msg" class="z-error mx-4">{{ msg }}</p>
-            </template>
-
-            <!-- ── Benachrichtigungen ── -->
-            <template v-else-if="stepKey === 'notify'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Wo erreiche ich dich?</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('notify')" />
-                </header>
-                <NotificationChoice ref="notifyChoice" :vapid-public-key="vapidPublicKey" :telegram="telegram" @changed="refreshNotify" />
-            </template>
-
-            <!-- ── Verbindungen ── -->
-            <template v-else-if="stepKey === 'connect'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Woher kommen deine Läufe?</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('connect')" />
-                    <p class="mt-3 text-[15px] text-ink-3">
-                        Was passiert mit deinen Daten?
-                        <a href="/faq#daten" target="_blank" rel="noopener" class="text-accent">Kurz erklärt</a>
-                    </p>
-                </header>
-                <FormGroup>
-                    <template v-if="connections.garminAvailable">
-                        <div class="flex min-h-[60px] items-center gap-3 px-4 py-2">
-                            <span class="min-w-0 flex-1">
-                                <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="garmin" :height="18" /></span>
-                                <span class="block text-[13px] leading-snug" :class="garminLinked && !garminGranted ? 'text-warn-ink' : 'text-ink-3'">
-                                    <template v-if="garminLinked && garminGranted">Verbunden · {{ garminGranted }}</template>
-                                    <template v-else-if="garminLinked">Verbunden, aber keine Daten freigegeben</template>
-                                    <template v-else>Läufe, Schlaf, HRV und Ruhepuls von der Uhr</template>
-                                </span>
-                            </span>
-                            <svg v-if="garminLinked" class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                        </div>
-                        <div v-if="!garminLinked" class="space-y-3 px-4 py-3">
-                            <label class="flex items-start gap-3 text-[15px] leading-snug text-ink-2">
-                                <input v-model="garminConsent" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded-md border-line-strong text-accent focus:ring-accent/40" />
-                                <span>
-                                    Ich willige ein, dass Zone3 meine Garmin-Daten für Plan, Auswertungen und Coach an OpenAI übermittelt.
-                                    Die Daten werden nicht zum Training von KI-Modellen verwendet. Widerruf jederzeit durch Trennen.
-                                    <Link :href="route('privacy')" class="text-accent">Datenschutz</Link>
-                                </span>
-                            </label>
-                            <AppButton variant="secondary" block :disabled="!garminConsent" :loading="garminBusy" @click="connectGarmin">Mit Garmin verbinden</AppButton>
-                            <p class="text-[13px] leading-snug text-ink-3">Die Anmeldung läuft direkt bei Garmin. Aktiviere dort alle Freigaben. Landest du danach in Safari, wechsle einfach zurück in die App.</p>
-                        </div>
-                        <p v-if="connections.garminStatus?.type === 'error'" class="px-4 py-3 text-[13px] text-danger">{{ connections.garminStatus.message }}</p>
-                    </template>
-
-                    <div v-if="stravaOffered" class="flex min-h-[60px] items-center gap-3 px-4 py-2">
-                        <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-warn text-white">
-                            <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" /></svg>
-                        </span>
-                        <span class="min-w-0 flex-1">
-                            <span class="block text-[17px]">Strava</span>
-                            <span class="block text-[13px] leading-snug text-ink-3">
-                                <template v-if="stravaLinked">Verbunden<template v-if="connections.strava.username"> · {{ connections.strava.username }}</template></template>
-                                <template v-else>Läufe von jeder Uhr und App, auch die bisherigen</template>
-                            </span>
-                        </span>
-                        <svg v-if="stravaLinked" class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                        <button v-else type="button" class="shrink-0 text-[17px] text-accent active:opacity-60" @click="connectStrava">Verbinden</button>
-                    </div>
-                    <div v-if="connections.corosAvailable" class="flex min-h-[60px] items-center gap-3 px-4 py-2">
-                        <span class="min-w-0 flex-1">
-                            <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="coros" :height="18" /></span>
-                            <span class="block text-[13px] leading-snug text-ink-3">
-                                <template v-if="corosLinked">Verbunden · Workouts auf die Uhr<template v-if="corosReadsData"> · Aktivitäten und Erholung</template></template>
-                                <template v-else>Plan auf die Uhr, auf Wunsch Läufe, Schlaf und HRV</template>
-                            </span>
-                        </span>
-                        <svg v-if="corosLinked" class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                    </div>
-                    <div v-if="connections.corosAvailable && !corosLinked" class="space-y-3 px-4 py-3">
-                        <label class="flex items-start gap-3 text-[15px] leading-snug text-ink-2">
-                            <input v-model="corosConsent" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded-md border-line-strong text-accent focus:ring-accent/40" />
-                            <span>
-                                Auch Daten übernehmen: Ich willige ein, dass Zone3 meine COROS-Daten (Aktivitäten, Schlaf, HRV, Ruhepuls) für Plan, Auswertungen und Coach an OpenAI übermittelt.
-                                Nicht zum Training von KI-Modellen. Widerruf jederzeit im Profil.
-                                <Link :href="route('privacy')" class="text-accent">Datenschutz</Link>
-                            </span>
-                        </label>
-                        <AppButton variant="secondary" block :loading="corosBusy" @click="connectCoros">Mit COROS verbinden</AppButton>
-                        <p class="text-[13px] leading-snug text-ink-3">Die Anmeldung läuft direkt bei COROS. Ohne Haken schreibt Zone3 nur deinen Plan in den COROS-Kalender.</p>
-                    </div>
-                    <p v-if="connections.corosStatus?.type === 'error'" class="px-4 py-3 text-[13px] text-danger">{{ connections.corosStatus.message }}</p>
-                    <SuuntoConnection v-if="connections.suuntoAvailable" :connection="connections.suunto"
-                        :status="connections.suuntoStatus?.type === 'error' ? connections.suuntoStatus : null" />
-                    <PolarConnection v-if="connections.polarAvailable" :connection="connections.polar"
-                        :status="connections.polarStatus?.type === 'error' ? connections.polarStatus : null" />
-                    <WhoopConnection v-if="connections.whoopAvailable" :connection="connections.whoop"
-                        :status="connections.whoopStatus?.type === 'error' ? connections.whoopStatus : null" />
-                    <IntervalsConnection v-if="connections.intervalsAvailable" :connection="connections.intervals"
-                        :status="connections.intervalsStatus?.type === 'error' ? connections.intervalsStatus : null" />
-                    <RouvyConnection v-if="connections.rouvyAvailable" :connection="connections.rouvy"
-                        :status="connections.rouvyStatus?.type === 'error' ? connections.rouvyStatus : null" />
-                    <AppleHealthCard v-if="iosApp && connections.appleHealth" :state="connections.appleHealth"
-                        :activity-source="connections.source?.current"
-                        source-hint="Trainings aus Apple Health übernimmt Zone3, wenn du darunter bei „Neue Aktivitäten kommen von“ Apple wählst." />
-                    <template v-if="garminLinked && !stravaLinked" #footer>
-                        <template v-if="stravaOffered">Garmin schickt nur neue Läufe. Verbinde zusätzlich Strava, damit Zone3 auch deine bisherigen kennt — daraus kommen Schwellenpace, Wochenumfang und Bestzeiten vom ersten Tag an.</template>
-                        <template v-else>Garmin schickt nur neue Läufe. Deine bisherigen kannst du im nächsten Schritt als FIT-Dateien laden.</template>
-                    </template>
-                </FormGroup>
-
-                <FormGroup v-if="sourceChoosable" title="Neue Aktivitäten kommen von" plain
-                    footer="Eine Quelle, damit kein Lauf doppelt zählt. Änderbar im Profil.">
-                    <SegmentedControl v-model="sourceValue" :options="sourceOptions" />
-                </FormGroup>
-            </template>
-            <!-- ── Verlauf (FIT-Dateien) ── -->
-            <template v-else-if="stepKey === 'history'">
-                <header>
-                    <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em]">Deine letzten Läufe</h1>
-                    <CoachBubble class="mt-4" :coach="activeCoach" :name="firstName" :text="say('history')" />
-                </header>
-                <FormGroup footer="Am besten die letzten sechs Wochen. Mehrere Dateien auf einmal gehen, ZIP-Dateien auch.">
-                    <div class="space-y-3 px-4 py-4">
-                        <!-- Kein strenges accept: iOS kennt .fit nicht als Dateityp und graut solche Dateien sonst aus. Geprüft wird auf dem Server. -->
-                        <input ref="historyInput" type="file" multiple accept=".fit,.zip,application/zip,application/octet-stream" class="hidden" @change="uploadHistory" />
-                        <AppButton variant="secondary" block :loading="historyBusy" @click="pickHistory">
-                            {{ historyAny ? 'Weitere Dateien wählen' : 'Dateien wählen' }}
-                        </AppButton>
-                        <p v-if="historyBusy" class="text-[15px] text-ink-2" aria-live="polite">Lese Datei {{ Math.min(historyDone + 1, historyTotal) }} von {{ historyTotal }} …</p>
-                        <p v-else-if="historyTotal" class="text-[15px] leading-snug text-ink-2" aria-live="polite">
-                            <template v-if="historyCounts.imported">{{ historyCounts.imported }} {{ historyCounts.imported === 1 ? 'Aktivität' : 'Aktivitäten' }} übernommen.</template>
-                            <template v-if="historyCounts.known"> {{ historyCounts.known }} schon da.</template>
-                            <template v-if="historyCounts.unreadable"> {{ historyCounts.unreadable }} nicht lesbar.</template>
-                            <template v-if="historyCounts.skipped"> {{ historyCounts.skipped }} übersprungen.</template>
-                        </p>
-                        <p v-if="historyError" role="alert" class="text-[13px] text-danger">{{ historyError }}</p>
-                    </div>
-                </FormGroup>
-                <FormGroup title="So kommst du an die Dateien">
-                    <div class="space-y-2 px-4 py-3 text-[15px] leading-snug text-ink-2">
-                        <p><span class="text-ink">Garmin Connect:</span> Aktivität öffnen, Zahnrad, „Original exportieren“. Die ZIP kannst du direkt wählen.</p>
-                        <p><span class="text-ink">Zwift:</span> am PC oder Mac im Ordner Dokumente/Zwift/Activities.</p>
-                        <p><span class="text-ink">Andere Uhren und Apps:</span> beim Teilen oder Exportieren „FIT“ wählen.</p>
-                    </div>
-                </FormGroup>
-            </template>
-        </main>
-
-        <!-- Knopf unten fest -->
-        <!-- Innen dieselbe Breite und derselbe Rand wie die Spalte, sonst fluchtet der Knopf nicht (Befund N19). -->
-        <div class="fixed inset-x-0 bottom-0 z-10 bg-canvas/90 pb-[max(env(safe-area-inset-bottom),16px)] pt-3 backdrop-blur-xl">
-            <div class="mx-auto max-w-xl space-y-1 px-4">
-                <AppButton v-if="bar.label" size="lg" block :disabled="bar.disabled" :loading="bar.loading" @click="bar.run">{{ bar.label }}</AppButton>
-                <button v-if="bar.skip" type="button" class="flex h-11 w-full items-center justify-center text-[17px] text-accent active:opacity-60" @click="bar.skip">
-                    {{ bar.skipLabel ?? 'Überspringen' }}
+                <button type="button"
+                    class="mt-8 flex h-[54px] w-full items-center justify-center rounded-full bg-white text-[19px] font-bold text-black transition active:scale-[0.97]"
+                    @click="nextStep">
+                    Los geht’s
                 </button>
             </div>
         </div>
+
+        <template v-else>
+            <div class="mx-auto max-w-xl px-5 pt-[max(env(safe-area-inset-top),16px)]">
+                <StepBar class="mt-3.5" :step="current" :total="totalSteps" back @back="back" />
+            </div>
+
+            <main class="mx-auto flex max-w-xl flex-col gap-[18px] px-5 pt-[22px]" :class="stepKey === 'coach' ? 'pb-64' : 'pb-40'">
+
+                <!-- ══ 1 · Ziel ══ -->
+                <template v-if="stepKey === 'goal'">
+                    <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Worauf trainierst du hin?</h1>
+                    <CoachBubble :name="firstName" :text="say('goal')" />
+
+                    <div class="overflow-hidden rounded-[14px] bg-surface" role="radiogroup" aria-label="Dein Ziel">
+                        <!-- Ein Rennen -->
+                        <div>
+                            <button type="button" role="radio" :aria-checked="goalKind === 'race'"
+                                class="flex w-full items-center gap-3 px-4 text-left transition-colors active:bg-surface-2"
+                                :class="goalKind === 'race' ? 'pb-0 pt-3.5' : 'py-3.5'" @click="goalKind = 'race'">
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-[17px]" :class="goalKind === 'race' ? 'font-bold' : ''">Ein Rennen</span>
+                                    <span v-if="goalKind !== 'race'" class="block text-[13px] text-ink-3">5 km bis Marathon, mit Datum</span>
+                                </span>
+                                <span v-if="goalKind === 'race'" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-white" aria-hidden="true">
+                                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+                                </span>
+                            </button>
+
+                            <div v-if="goalKind === 'race'" class="px-4 pb-1.5">
+                                <SegmentedControl class="mt-2.5" size="lg" aria-label="Distanz"
+                                    :model-value="goalForm.race_distance" :options="RACES" @update:model-value="pickRace" />
+
+                                <button v-if="!otherRace" type="button" class="mt-2 text-[13px] text-accent active:opacity-60" @click="pickRace('custom')">
+                                    Andere Strecke oder Backyard Ultra
+                                </button>
+                                <template v-else>
+                                    <SegmentedControl class="mt-2" size="lg" aria-label="Andere Strecke"
+                                        :model-value="goalForm.race_distance" :options="OTHER_RACES" @update:model-value="pickRace" />
+                                    <label v-if="!isBackyard" class="mt-1 flex min-h-[44px] items-center justify-between gap-3 border-b border-line py-2">
+                                        <span class="text-[17px]">Strecke</span>
+                                        <span class="flex items-baseline gap-1 text-[17px]">
+                                            <input v-model.number="goalForm.distance_km" type="number" inputmode="decimal" min="0.1" max="500" step="0.1" placeholder="z. B. 15"
+                                                class="z-inline w-24 !text-accent" />
+                                            <span class="text-ink-3">km</span>
+                                        </span>
+                                    </label>
+                                    <label v-else class="mt-1 flex min-h-[44px] items-center justify-between gap-3 border-b border-line py-2">
+                                        <span class="text-[17px]">Ziel <span class="text-[13px] text-ink-3">Runden zu je einer Stunde</span></span>
+                                        <input v-model.number="goalForm.target_yards" type="number" inputmode="numeric" min="1" max="100" placeholder="z. B. 12"
+                                            class="z-inline w-20 !text-accent" />
+                                    </label>
+                                </template>
+
+                                <label class="relative mt-1 flex min-h-[44px] items-center justify-between gap-3 border-b border-line py-2">
+                                    <span class="text-[17px]">Datum</span>
+                                    <span class="text-[17px] text-accent">{{ dateLabel || 'Wählen' }}</span>
+                                    <input v-model="goalForm.race_date" type="date" :min="minDate" aria-label="Datum des Rennens"
+                                        class="absolute inset-0 h-full w-full cursor-pointer text-[17px] opacity-0" @click="openPicker" />
+                                </label>
+
+                                <div v-if="!isBackyard" class="flex min-h-[44px] items-center justify-between gap-3 py-2">
+                                    <span class="text-[17px]">Zielzeit <span class="text-[13px] text-ink-3">optional</span></span>
+                                    <span class="flex items-center gap-2">
+                                        <select v-model="goalForm.target_time_hours" aria-label="Zielzeit, Stunden" class="z-inline cursor-pointer appearance-none !text-accent">
+                                            <option :value="null">keine</option>
+                                            <option v-for="h in hourOptions" :key="h" :value="h">{{ h }} h</option>
+                                        </select>
+                                        <select v-if="goalForm.target_time_hours !== null" v-model="goalForm.target_time_minutes" aria-label="Zielzeit, Minuten"
+                                            class="z-inline cursor-pointer appearance-none !text-accent">
+                                            <option v-for="m in 60" :key="m" :value="m - 1">{{ String(m - 1).padStart(2, '0') }} min</option>
+                                        </select>
+                                    </span>
+                                </div>
+                                <p v-else-if="backyardKm" class="py-2 text-[13px] text-ink-3">{{ goalForm.target_yards }} Runden sind {{ backyardKm }} km.</p>
+                            </div>
+                        </div>
+
+                        <!-- Ohne Rennen -->
+                        <div v-for="g in OPEN_GOALS" :key="g.value" class="border-t border-line">
+                            <button type="button" role="radio" :aria-checked="goalKind === g.value"
+                                class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-surface-2" @click="goalKind = g.value">
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-[17px]" :class="goalKind === g.value ? 'font-bold' : ''">{{ g.title }}</span>
+                                    <span class="block text-[13px] text-ink-3">{{ g.text }}</span>
+                                </span>
+                                <span v-if="goalKind === g.value" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-white" aria-hidden="true">
+                                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+                                </span>
+                            </button>
+                            <div v-if="g.value === 'speed' && goalKind === 'speed'" class="px-4 pb-3.5">
+                                <SegmentedControl v-model="speedDistance" size="lg" aria-label="Distanz"
+                                    :options="[{ value: '5km', label: '5 km' }, { value: '10km', label: '10 km' }]" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <p v-for="msg in goalErrorList" :key="msg" data-error role="alert" class="mx-1 text-[15px] leading-snug text-danger">{{ msg }}</p>
+                    <CoachBubble v-if="goalReply" :name="firstName" :text="goalReply" aria-live="polite" />
+                </template>
+
+                <!-- ══ 2 · Zeit ══ -->
+                <template v-else-if="stepKey === 'availability'">
+                    <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Wann kannst du laufen?</h1>
+                    <CoachBubble :name="firstName" :text="say('availability')" />
+
+                    <!-- Tage einzeln: je Tag Zeit und fester Termin. -->
+                    <template v-if="!simple">
+                        <FormGroup>
+                            <div v-for="day in days" :key="day.key" class="px-4 py-2">
+                                <div class="flex min-h-[32px] items-center gap-3">
+                                    <span class="min-w-0 flex-1 truncate text-[17px]" :class="grid[day.key].available ? 'text-ink' : 'text-ink-3'">
+                                        {{ day.full }}
+                                        <span v-if="grid[day.key].fixed" class="text-[15px] text-accent"> · {{ grid[day.key].fixed.label || 'Fester Termin' }}</span>
+                                    </span>
+                                    <Toggle :model-value="grid[day.key].available" :label="`${day.full} verfügbar`" @update:model-value="toggleDay(day.key)" />
+                                </div>
+                                <div v-if="grid[day.key].available" class="mt-2 space-y-2 pb-1">
+                                    <SegmentedControl v-model="grid[day.key].duration_min" :aria-label="`Zeit am ${day.full}`"
+                                        :options="DETAIL_DURATIONS.map(m => ({ value: m, label: m < 60 ? `${m}′` : hoursLabel(m) }))" />
+                                    <button type="button" @click="toggleFixed(day.key)"
+                                        class="h-8 rounded-full px-3 text-[13px] font-semibold transition active:scale-[0.97]"
+                                        :class="grid[day.key].fixed ? 'bg-accent-soft text-accent-ink' : 'bg-surface-2 text-ink-2'">
+                                        {{ grid[day.key].fixed ? 'Fester Termin ✓' : '+ Fester Termin' }}
+                                    </button>
+                                    <div v-if="grid[day.key].fixed" class="space-y-2 rounded-field bg-surface-2 p-3">
+                                        <div class="flex gap-2">
+                                            <input v-model="grid[day.key].fixed.label" type="text" maxlength="40" placeholder="z. B. Laufclub"
+                                                :aria-label="`Name des Termins am ${day.full}`" class="z-input min-w-0 flex-1 bg-surface py-2" />
+                                            <select v-model="grid[day.key].fixed.type" :aria-label="`Art des Termins am ${day.full}`" class="z-input w-36 bg-surface py-2">
+                                                <option v-for="t in FIXED_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
+                                            </select>
+                                        </div>
+                                        <p class="text-[13px] leading-snug text-ink-3">Der Termin zählt für die Woche. Den Inhalt gibt dein Trainer vor, Zone3 plant drumherum.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </FormGroup>
+                        <button type="button" class="mx-1 -mt-1.5 self-start text-[15px] text-accent active:opacity-60" @click="simple = true">
+                            Zurück zur einfachen Auswahl
+                        </button>
+                    </template>
+
+                    <div v-if="simple || askVolume" class="flex flex-col gap-4 rounded-[14px] bg-surface p-4">
+                        <template v-if="simple">
+                            <div role="group" aria-label="Tage">
+                                <p class="mb-2 text-[13px] text-ink-3">Tage</p>
+                                <div class="flex justify-between gap-1">
+                                    <button v-for="day in days" :key="day.key" type="button" :aria-pressed="chosenDays.includes(day.key)" :aria-label="day.full"
+                                        class="flex aspect-square w-10 min-w-0 shrink items-center justify-center rounded-full text-[15px] font-bold transition active:scale-[0.94]"
+                                        :class="chosenDays.includes(day.key) ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                        @click="toggleChosen(day.key)">{{ day.label }}</button>
+                                </div>
+                            </div>
+                            <div>
+                                <p class="mb-2 text-[13px] text-ink-3">Meist pro Tag</p>
+                                <SegmentedControl v-model="perDay" size="lg" aria-label="Meist pro Tag" :options="PER_DAY.map(m => ({ value: m, label: hoursLabel(m) }))" />
+                            </div>
+                            <div v-if="longDayOptions.length > 1">
+                                <p class="mb-2 text-[13px] text-ink-3">Langer Lauf am</p>
+                                <SegmentedControl v-model="longDay" size="lg" aria-label="Langer Lauf am" :options="longDayOptions" />
+                            </div>
+                            <div v-if="chosenDays.length">
+                                <p class="mb-2 text-[13px] text-ink-3">Zeit am langen Tag</p>
+                                <SegmentedControl v-model="longMin" size="lg" aria-label="Zeit am langen Tag" :options="longMinOptions" />
+                            </div>
+                        </template>
+                        <div v-if="askVolume" role="radiogroup" aria-label="Wie viel läufst du zurzeit pro Woche?">
+                            <p class="mb-2 text-[13px] text-ink-3">Wie viel läufst du zurzeit pro Woche?</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button v-for="v in VOLUMES" :key="v.value" type="button" role="radio" :aria-checked="volume === v.value"
+                                    class="h-9 rounded-full px-3.5 text-[15px] font-semibold transition active:scale-[0.97]"
+                                    :class="volume === v.value ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                    @click="volume = v.value">{{ v.label }}</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p v-for="msg in availabilityErrors" :key="msg" data-error role="alert" class="mx-1 text-[15px] leading-snug text-danger">{{ msg }}</p>
+                    <CoachBubble v-if="availabilityReply" :name="firstName" :text="availabilityReply" aria-live="polite" />
+
+                    <button v-if="simple" type="button" class="mx-1 self-start text-left text-[15px] leading-snug text-accent active:opacity-60" @click="openDetail">
+                        Fester Termin wie ein Laufclub? Tage einzeln einstellen
+                    </button>
+                    <p class="mx-1 text-[13px] leading-[1.45] text-ink-3">
+                        Kraft und Rad kannst du nach dem ersten Plan auf Heute dazunehmen, das Trainingsmodell im Profil.
+                        Vorgabe bis dahin: 80/20, nur Laufen.
+                    </p>
+                </template>
+
+                <!-- ══ 3 · Uhr ══ -->
+                <template v-else-if="stepKey === 'connect'">
+                    <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Woher kommen deine Läufe?</h1>
+                    <CoachBubble :name="firstName" :text="say('connect')" />
+
+                    <FormGroup>
+                        <div v-if="connections.garminAvailable">
+                            <div class="flex min-h-[60px] items-center gap-3 px-4 py-2">
+                                <span class="min-w-0 flex-1">
+                                    <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="garmin" :height="18" /></span>
+                                    <span class="block text-[13px] leading-snug" :class="garminLinked && !garminGranted ? 'text-warn-ink' : 'text-ink-3'">
+                                        <template v-if="garminLinked && garminGranted">Verbunden · {{ garminGranted }}</template>
+                                        <template v-else-if="garminLinked">Verbunden, aber keine Daten freigegeben</template>
+                                        <template v-else>Läufe, Schlaf, HRV und Ruhepuls</template>
+                                    </span>
+                                </span>
+                                <svg v-if="garminLinked" class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                                <button v-else type="button" :aria-expanded="garminOpen" class="shrink-0 text-[17px] text-accent active:opacity-60" @click="garminOpen = !garminOpen">
+                                    {{ garminOpen ? 'Schließen' : 'Verbinden' }}
+                                </button>
+                            </div>
+                            <div v-if="!garminLinked && garminOpen" class="space-y-3 px-4 pb-3">
+                                <label class="flex items-start gap-3 text-[15px] leading-snug text-ink-2">
+                                    <input v-model="garminConsent" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded-md border-line-strong text-accent focus:ring-accent/40" />
+                                    <span>
+                                        Ich willige ein, dass Zone3 meine Garmin-Daten für Plan, Auswertungen und Coach an OpenAI übermittelt.
+                                        Die Daten werden nicht zum Training von KI-Modellen verwendet. Widerruf jederzeit durch Trennen.
+                                        <Link :href="route('privacy')" class="text-accent">Datenschutz</Link>
+                                    </span>
+                                </label>
+                                <AppButton variant="secondary" block :disabled="!garminConsent" :loading="garminBusy" @click="connectGarmin">Mit Garmin verbinden</AppButton>
+                                <p class="text-[13px] leading-snug text-ink-3">Die Anmeldung läuft direkt bei Garmin. Aktiviere dort alle Freigaben. Landest du danach in Safari, wechsle einfach zurück in die App.</p>
+                            </div>
+                            <p v-if="connections.garminStatus?.type === 'error'" class="px-4 pb-3 text-[13px] text-danger">{{ connections.garminStatus.message }}</p>
+                        </div>
+
+                        <div v-if="stravaOffered" class="flex min-h-[60px] items-center gap-3 px-4 py-2">
+                            <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-warn text-white">
+                                <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" /></svg>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-[17px]">Strava</span>
+                                <span class="block text-[13px] leading-snug text-ink-3">
+                                    <template v-if="stravaLinked">Verbunden<template v-if="connections.strava.username"> · {{ connections.strava.username }}</template></template>
+                                    <template v-else>Läufe von jeder Uhr und App, auch die bisherigen</template>
+                                </span>
+                            </span>
+                            <svg v-if="stravaLinked" class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                            <button v-else type="button" class="shrink-0 text-[17px] text-accent active:opacity-60" @click="connectStrava">Verbinden</button>
+                        </div>
+                        <div v-if="connections.corosAvailable">
+                        <div class="flex min-h-[60px] items-center gap-3 px-4 py-2">
+                            <span class="min-w-0 flex-1">
+                                <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="coros" :height="18" /></span>
+                                <span class="block text-[13px] leading-snug text-ink-3">
+                                    <template v-if="corosLinked">Verbunden · Workouts auf die Uhr<template v-if="corosReadsData"> · Aktivitäten und Erholung</template></template>
+                                    <template v-else>Plan auf die Uhr, auf Wunsch Läufe, Schlaf und HRV</template>
+                                </span>
+                            </span>
+                            <svg v-if="corosLinked" class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                            <button v-else type="button" :aria-expanded="corosOpen" class="shrink-0 text-[17px] text-accent active:opacity-60" @click="corosOpen = !corosOpen">
+                                {{ corosOpen ? 'Schließen' : 'Verbinden' }}
+                            </button>
+                        </div>
+                        <div v-if="!corosLinked && corosOpen" class="space-y-3 px-4 pb-3">
+                            <label class="flex items-start gap-3 text-[15px] leading-snug text-ink-2">
+                                <input v-model="corosConsent" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded-md border-line-strong text-accent focus:ring-accent/40" />
+                                <span>
+                                    Auch Daten übernehmen: Ich willige ein, dass Zone3 meine COROS-Daten (Aktivitäten, Schlaf, HRV, Ruhepuls) für Plan, Auswertungen und Coach an OpenAI übermittelt.
+                                    Nicht zum Training von KI-Modellen. Widerruf jederzeit im Profil.
+                                    <Link :href="route('privacy')" class="text-accent">Datenschutz</Link>
+                                </span>
+                            </label>
+                            <AppButton variant="secondary" block :loading="corosBusy" @click="connectCoros">Mit COROS verbinden</AppButton>
+                            <p class="text-[13px] leading-snug text-ink-3">Die Anmeldung läuft direkt bei COROS. Ohne Haken schreibt Zone3 nur deinen Plan in den COROS-Kalender.</p>
+                        </div>
+                        <p v-if="connections.corosStatus?.type === 'error'" class="px-4 pb-3 text-[13px] text-danger">{{ connections.corosStatus.message }}</p>
+                        </div>
+                        <SuuntoConnection collapsible v-if="connections.suuntoAvailable" :connection="connections.suunto"
+                            :status="connections.suuntoStatus?.type === 'error' ? connections.suuntoStatus : null" />
+                        <PolarConnection collapsible v-if="connections.polarAvailable" :connection="connections.polar"
+                            :status="connections.polarStatus?.type === 'error' ? connections.polarStatus : null" />
+                        <WhoopConnection collapsible v-if="connections.whoopAvailable" :connection="connections.whoop"
+                            :status="connections.whoopStatus?.type === 'error' ? connections.whoopStatus : null" />
+                        <IntervalsConnection collapsible v-if="connections.intervalsAvailable" :connection="connections.intervals"
+                            :status="connections.intervalsStatus?.type === 'error' ? connections.intervalsStatus : null" />
+                        <RouvyConnection collapsible v-if="connections.rouvyAvailable" :connection="connections.rouvy"
+                            :status="connections.rouvyStatus?.type === 'error' ? connections.rouvyStatus : null" />
+                        <AppleHealthCard v-if="iosApp && connections.appleHealth" :state="connections.appleHealth"
+                            :activity-source="connections.source?.current"
+                            source-hint="Trainings aus Apple Health übernimmt Zone3, wenn du darunter bei „Neue Aktivitäten kommen von“ Apple wählst." />
+                        <template #footer>
+                            <template v-if="garminLinked && !stravaLinked && stravaOffered">Garmin schickt nur neue Läufe. Verbinde zusätzlich Strava, damit Zone3 auch deine bisherigen kennt.</template>
+                            <template v-else-if="garminLinked && !historyCovered">Garmin schickt nur neue Läufe. Deine bisherigen kannst du unten als FIT-Dateien laden.</template>
+                            <template v-else>
+                                Was passiert mit deinen Daten?
+                                <a href="/faq#daten" target="_blank" rel="noopener" class="text-accent">Kurz erklärt</a>
+                            </template>
+                        </template>
+                    </FormGroup>
+
+                    <FormGroup v-if="sourceChoosable" title="Neue Aktivitäten kommen von" plain
+                        footer="Eine Quelle, damit kein Lauf doppelt zählt. Änderbar im Profil.">
+                        <SegmentedControl v-model="sourceValue" :options="sourceOptions" />
+                    </FormGroup>
+
+                    <!-- Freiwillig: Tempo aus einer Bestzeit, Verlauf als FIT-Dateien. -->
+                    <FormGroup title="Freiwillig">
+                        <div>
+                            <button type="button" :aria-expanded="bestOpen"
+                                class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2" @click="bestOpen = !bestOpen">
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-[17px]">Aus einer Bestzeit schätzen</span>
+                                    <span class="block text-[13px] leading-snug text-ink-3">
+                                        <template v-if="threshold">Deine Schwelle: {{ threshold }} pro Kilometer<template v-if="bestSaved"> · übernommen</template></template>
+                                        <template v-else>Tempi, die vom ersten Lauf an passen</template>
+                                    </span>
+                                </span>
+                                <svg v-if="threshold && !bestOpen" class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                                <svg v-else class="h-4 w-4 shrink-0 text-ink-3/60 transition-transform duration-200 ease-in-out-strong" :class="bestOpen ? 'rotate-90' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+                            </button>
+                            <div v-if="bestOpen" class="space-y-3 px-4 pb-4">
+                                <SegmentedControl v-model="bestForm.race_distance" size="lg" aria-label="Distanz der Bestzeit" :options="RACES" />
+                                <div class="rounded-field bg-surface-2">
+                                    <FormRow as="label" label="Zeit">
+                                        <input :value="bestForm.race_time" type="text" inputmode="numeric" autocomplete="off"
+                                            :placeholder="`z. B. ${BEST_EXAMPLES[bestForm.race_distance]}`" class="z-inline w-32"
+                                            @input="bestForm.race_time = clockInput($event, 3)" />
+                                    </FormRow>
+                                    <FormRow as="label" label="Alter" class="border-t border-line">
+                                        <input v-model="bestForm.age" type="number" inputmode="numeric" min="14" max="90" placeholder="z. B. 35" class="z-inline w-24" />
+                                    </FormRow>
+                                </div>
+                                <p v-for="msg in bestErrors" :key="msg" role="alert" class="text-[15px] leading-snug text-danger">{{ msg }}</p>
+                                <AppButton v-if="bestHint" variant="secondary" block :loading="bestLoading" @click="takeHint">Als {{ bestHint.label === 'HM' ? 'Halbmarathon' : bestHint.label }} übernehmen</AppButton>
+                                <AppButton variant="secondary" block :loading="bestLoading && !bestHint" :disabled="!bestForm.race_time || !bestForm.age" @click="saveBest">Schätzen und übernehmen</AppButton>
+                                <p class="text-[13px] leading-snug text-ink-3">Kein Wettkampf? Dann deine schnellste Trainingszeit über die Strecke aus den letzten Monaten. Mit jedem Lauf rechnet Zone3 genauer.</p>
+                            </div>
+                        </div>
+
+                        <div v-if="!historyCovered">
+                            <button type="button" :aria-expanded="historyOpen"
+                                class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2" @click="historyOpen = !historyOpen">
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-[17px]">Bisherige Läufe laden</span>
+                                    <span class="block text-[13px] leading-snug text-ink-3">
+                                        <template v-if="historyAny">{{ historyCounts.imported + historyCounts.known }} {{ historyCounts.imported + historyCounts.known === 1 ? 'Aktivität' : 'Aktivitäten' }} übernommen</template>
+                                        <template v-else>FIT-Dateien der letzten Wochen, auch als ZIP</template>
+                                    </span>
+                                </span>
+                                <svg class="h-4 w-4 shrink-0 text-ink-3/60 transition-transform duration-200 ease-in-out-strong" :class="historyOpen ? 'rotate-90' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+                            </button>
+                            <div v-if="historyOpen" class="space-y-3 px-4 pb-4">
+                                <!-- Kein strenges accept: iOS kennt .fit nicht als Dateityp und graut solche Dateien sonst aus. Geprüft wird auf dem Server. -->
+                                <input ref="historyInput" type="file" multiple accept=".fit,.zip,application/zip,application/octet-stream" class="hidden" @change="uploadHistory" />
+                                <AppButton variant="secondary" block :loading="historyBusy" @click="pickHistory">
+                                    {{ historyAny ? 'Weitere Dateien wählen' : 'Dateien wählen' }}
+                                </AppButton>
+                                <p v-if="historyBusy" class="text-[15px] text-ink-2" aria-live="polite">Lese Datei {{ Math.min(historyDone + 1, historyTotal) }} von {{ historyTotal }} …</p>
+                                <p v-else-if="historyTotal" class="text-[15px] leading-snug text-ink-2" aria-live="polite">
+                                    <template v-if="historyCounts.imported">{{ historyCounts.imported }} {{ historyCounts.imported === 1 ? 'Aktivität' : 'Aktivitäten' }} übernommen.</template>
+                                    <template v-if="historyCounts.known"> {{ historyCounts.known }} schon da.</template>
+                                    <template v-if="historyCounts.unreadable"> {{ historyCounts.unreadable }} nicht lesbar.</template>
+                                    <template v-if="historyCounts.skipped"> {{ historyCounts.skipped }} übersprungen.</template>
+                                </p>
+                                <p v-if="historyError" role="alert" class="text-[13px] text-danger">{{ historyError }}</p>
+                                <div class="space-y-1.5 text-[13px] leading-snug text-ink-3">
+                                    <p>Am besten die letzten sechs Wochen. Daraus liest Zone3 Schwelle, Wochenumfang und Bestzeiten.</p>
+                                    <p><span class="text-ink-2">Garmin Connect:</span> Aktivität öffnen, Zahnrad, „Original exportieren“. Die ZIP kannst du direkt wählen.</p>
+                                    <p><span class="text-ink-2">Zwift:</span> am PC oder Mac im Ordner Dokumente/Zwift/Activities.</p>
+                                    <p><span class="text-ink-2">Andere Uhren und Apps:</span> beim Teilen oder Exportieren „FIT“ wählen.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </FormGroup>
+                </template>
+
+                <!-- ══ 4 · Coach ══ -->
+                <template v-else-if="stepKey === 'coach'">
+                    <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Wer begleitet dich?</h1>
+                    <CoachBubble :coach="activeCoach" :name="firstName" :text="say('coach')" />
+
+                    <FormGroup>
+                        <button v-for="coach in coaches" :key="coach.id" type="button" role="radio" :aria-checked="selectedCoachId === coach.id"
+                            class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"
+                            @click="selectedCoachId = coach.id">
+                            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-white"
+                                :style="coachAvatarStyle(coach)" aria-hidden="true">{{ coachInitials(coach) }}</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-[17px]" :class="selectedCoachId === coach.id ? 'font-bold' : ''">{{ coach.name }} <span class="font-normal text-ink-3">· {{ SPECIALTY[coach.specialty] ?? coach.specialty }}</span></span>
+                                <span class="block text-[13px] leading-snug text-ink-3">„{{ coach.tagline }}“</span>
+                            </span>
+                            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-white" :class="selectedCoachId === coach.id ? '' : 'invisible'" aria-hidden="true">
+                                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+                            </span>
+                        </button>
+                    </FormGroup>
+
+                    <AiConsentText only="text" class="mx-1" />
+                </template>
+            </main>
+
+            <!-- Knopf unten fest. Beim Coach steht der Haken direkt darüber (Befund 03). -->
+            <div class="fixed inset-x-0 bottom-0 z-10 bg-canvas pb-[max(env(safe-area-inset-bottom),16px)] pt-1">
+                <!-- Deckend statt Material: unter einem halb durchsichtigen Balken stand die Erklärung zur KI lesbar hinter dem Knopf. -->
+                <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-canvas to-transparent" aria-hidden="true"></div>
+                <div class="mx-auto max-w-xl space-y-2.5 px-5">
+                    <template v-if="stepKey === 'coach'">
+                        <p v-if="coachError" role="alert" class="mx-1 text-[15px] leading-snug text-danger">{{ coachError }}</p>
+                        <AiConsentText v-model="aiConsent" only="check" />
+                    </template>
+                    <AppButton v-if="bar.label" size="lg" block class="!h-[54px] !text-[18px] !font-bold"
+                        :disabled="bar.disabled" :loading="bar.loading" @click="bar.run">{{ bar.label }}</AppButton>
+                </div>
+            </div>
+        </template>
     </div>
 </template>

@@ -1,14 +1,28 @@
 /**
- * Der Coach antwortet schon beim Eintragen (Jan, 10.11.2026, Idee B aus dem
+ * Die Antwort kommt schon beim Eintragen (Jan, 10.11.2026, Idee B aus dem
  * Kotcha-Onboarding). Feste Regeln im Browser, kein Modellaufruf — die
  * Antwort muss sofort da sein, sonst ist sie keine Rückmeldung.
  *
- * Die Sätze versprechen nur, was der Plan wirklich tut: zweite harte
- * Einheit erst ab fünf Läufen (`SECOND_HARD_FROM_SESSIONS`), der lange Lauf
- * braucht einen Tag mit Zeit.
+ * Die Sätze versprechen nur, was der Plan wirklich tut (Stand 05.12.2026,
+ * `WeeklyPatternService`):
+ *  - bis vier freie Tage wird an allen gelaufen, ab fünf bleibt einer frei;
+ *  - eine zweite harte Einheit gibt es erst ab fünf Läufen, also ab sechs
+ *    freien Tagen, und erst wenn der Aufbau beginnt;
+ *  - der lange Lauf braucht einen Tag mit mindestens 70 Minuten;
+ *  - wer noch gar nicht oder bis 10 km läuft, läuft vier Wochen nur locker.
+ * Wer dort eine Regel ändert, liest diese Sätze mit.
+ *
+ * In den Schritten spricht Zone3, nicht der Coach — darum „wir“ und „der
+ * Plan“, nie „ich“.
  */
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+/** Der lange Lauf braucht so viele Minuten am Tag (`MIN_LONG_RUN_MINUTES`). */
+export const LONG_RUN_MINUTES = 70;
+
+/** Wer so antwortet, läuft die ersten vier Wochen nur locker (`STARTER_MAX_KM`). */
+const STARTERS = ['none', 'upto10'];
 
 /** Zielpace abgerundet — eine Zielpace weist an, siehe PaceFormat::target(). */
 function targetPace(totalSec, km) {
@@ -20,62 +34,104 @@ function clockOf(h, m) {
     return h > 0 ? `${h}:${String(m).padStart(2, '0')}` : `${m} Minuten`;
 }
 
+function weeksUntil(date) {
+    if (!date) return null;
+    const day = new Date(`${date}T12:00:00`);
+    return Number.isNaN(day.getTime()) ? null : Math.floor((day - new Date()) / WEEK_MS);
+}
+
+/**
+ * Rennen: was die Zielzeit pro Kilometer heißt und wie viel Zeit bleibt.
+ * Ohne Datum und ohne Zeit bleibt die Blase weg.
+ */
 export function goalFeedback(form, race) {
-    if (!race || form.race_distance === 'backyard_ultra') return '';
+    if (!race) return '';
+    const backyard = form.race_distance === 'backyard_ultra';
     const km = race.distance ?? (Number(form.distance_km) || null);
+    const weeks = weeksUntil(form.race_date);
     const parts = [];
 
-    const total = (Number(form.target_time_hours) || 0) * 3600 + (Number(form.target_time_minutes) || 0) * 60;
-    if (km && total > 0) {
-        const name = ['half_marathon', 'marathon'].includes(race.value)
-            ? `im ${race.label}`
-            : `über ${km.toLocaleString('de-DE', { maximumFractionDigits: 1 })} km`;
-        parts.push(`${clockOf(form.target_time_hours, form.target_time_minutes)} ${name} heißt ${targetPace(total, km)} pro Kilometer.`);
+    const hours = Number(form.target_time_hours) || 0;
+    const mins  = Number(form.target_time_minutes) || 0;
+    const total = hours * 3600 + mins * 60;
+
+    if (!backyard) {
+        if (km && total > 0) {
+            parts.push(`${clockOf(hours, mins)} ${hours > 0 ? 'heißt' : 'sind'} ${targetPace(total, km)} pro Kilometer.`);
+        } else if (total === 0 && weeks !== null && weeks >= 0) {
+            parts.push('Ohne Zielzeit planen wir aufs Ankommen. Eine Zeit kannst du später eintragen.');
+        }
     }
 
-    if (form.race_date) {
-        const weeks = Math.floor((new Date(form.race_date) - new Date()) / WEEK_MS);
+    if (weeks !== null) {
         if (weeks < 0) parts.push('Das Datum liegt in der Vergangenheit.');
-        else if (weeks < 6) parts.push(`Bis dahin sind es nur ${weeks} Wochen. Ich halte deine Form und plane den Rennschliff.`);
+        else if (weeks < 2) parts.push('Bis zum Start bleiben nur noch Tage: der Plan hält dich frisch für den Renntag.');
+        else if (weeks < 6) parts.push(`Nur ${weeks} Wochen bis zum Start: der Plan hält deine Form und bereitet den Renntag vor.`);
         else if (weeks < 12) parts.push(`${weeks} Wochen bis zum Start: kurz, aber genug für einen gezielten Aufbau.`);
-        else parts.push(`${weeks} Wochen bis zum Start: genug Zeit für Grundlage, Aufbau und Tapering.`);
+        else parts.push(`${weeks} Wochen bis zum Start: genug für Grundlage, Aufbau und Tapering.`);
     }
 
     return parts.join(' ');
 }
 
-/** Plan ohne Rennen: was der Block bringt, in zwei Sätzen. */
+/**
+ * Ziel ohne Rennen: was der Block bringt. Die Namen im Onboarding („Fit
+ * bleiben“, „Wieder anfangen“) heißen im Plan „Form halten“ und „Grundlage
+ * aufbauen“ — der Satz schlägt die Brücke.
+ */
 export function openGoalFeedback(goal) {
     const focus = {
-        base:     'Wir bauen erst Grundlage: viel locker, die Kilometer steigen langsam, eine ruhige harte Einheit pro Woche.',
+        base:     'Wir bauen Grundlage auf: viel locker, die Kilometer steigen langsam.',
         speed:    `Wir arbeiten an deiner Zeit über ${goal.race_distance === '5km' ? '5' : '10'} km: erst Grundlage, dann Schwelle und Intervalle.`,
-        maintain: 'Wir halten, was du hast: gleicher Umfang, genug Reize, keine Steigerung um jeden Preis.',
+        maintain: 'Wir halten deine Form: gleicher Umfang, genug Reize, keine Steigerung um jeden Preis.',
     }[goal.open_focus] ?? '';
-    const test = goal.open_test
-        ? 'Nach zwölf Wochen läufst du 5 km auf Zeit, dann sehen wir, was es gebracht hat.'
-        : 'Nach zwölf Wochen geht es ohne Test mit dem nächsten Block weiter.';
+    if (!focus) return '';
 
-    return `${focus} ${test}`.trim();
+    return `${focus} Nach zwölf Wochen läufst du 5 km auf Zeit, dann sehen wir, was es gebracht hat.`;
 }
 
-export function availabilityFeedback(availability, days) {
+/**
+ * Was die Woche trägt.
+ *
+ * @param {Object} availability  Wochenraster (`monday` … `sunday`)
+ * @param {Array}  days          [{ key }]
+ * @param {String} volume        Antwort auf „Wie viel läufst du zurzeit?“ oder null
+ */
+export function availabilityFeedback(availability, days, volume = null) {
     const open = days.filter(d => availability[d.key]?.available);
     if (!open.length) return '';
 
-    const minutes = open.map(d => availability[d.key].duration_min || 0);
-    const total = minutes.reduce((a, b) => a + b, 0);
-    const longest = Math.max(...minutes);
-    const hours = (total / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 });
-
-    let text = open.length >= 5
-        ? `${open.length} Tage, zusammen ${hours} Stunden. Damit sind ein langer Lauf und, sobald der Aufbau beginnt, zwei härtere Einheiten pro Woche drin. Der Rest bleibt locker.`
-        : open.length >= 3
-            ? `${open.length} Tage, zusammen ${hours} Stunden. Das reicht für einen langen Lauf und eine härtere Einheit pro Woche.`
-            : `Mit ${open.length === 1 ? 'einem Tag' : 'zwei Tagen'} wird es knapp. Ab drei Tagen kann ich einen richtigen Aufbau planen.`;
-
-    if (open.length >= 3 && longest < 75) {
-        text += ` Für den langen Lauf wäre ein Tag mit mindestens 75 Minuten gut, bisher sind es höchstens ${longest}.`;
+    if (open.length < 3) {
+        return `Mit ${open.length === 1 ? 'einem Tag' : 'zwei Tagen'} wird es knapp. Ab drei Tagen wird ein richtiger Aufbau daraus.`;
     }
+
+    const minutes = open.map(d => (availability[d.key].duration_min || 0) + (availability[d.key].second_min || 0));
+    const total   = minutes.reduce((a, b) => a + b, 0);
+    const longRun = Math.max(...minutes) >= LONG_RUN_MINUTES;
+    const starter = STARTERS.includes(volume);
+    const hours   = (total / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+    const head    = `${open.length} Tage, etwa ${hours} Stunden`;
+
+    // Was pro Woche drin ist: langer Lauf (nur mit einem langen Tag) und
+    // harte Einheiten (Einsteiger: erst nach vier Wochen).
+    const two = open.length >= 6;
+    let text;
+    if (starter) {
+        text = longRun
+            ? `${head}: reicht für einen langen Lauf pro Woche. In den ersten vier Wochen laufen wir nur locker, dann kommt Tempo dazu.`
+            : `${head}. In den ersten vier Wochen laufen wir nur locker, dann kommt Tempo dazu.`;
+    } else if (longRun) {
+        text = two
+            ? `${head}: reicht für einen langen Lauf und, sobald der Aufbau beginnt, zwei harte Einheiten pro Woche.`
+            : `${head}: reicht für einen langen Lauf und eine harte Einheit pro Woche.`;
+    } else {
+        text = two
+            ? `${head}: reicht für zwei harte Einheiten pro Woche, sobald der Aufbau beginnt.`
+            : `${head}: reicht für eine harte Einheit pro Woche.`;
+    }
+
+    if (open.length >= 5) text += ' Ein Tag bleibt frei, der Rest ist locker.';
+    if (!longRun) text += ` Für einen langen Lauf braucht es einen Tag mit mindestens ${LONG_RUN_MINUTES} Minuten. So planen wir erst einmal ohne.`;
 
     return text;
 }

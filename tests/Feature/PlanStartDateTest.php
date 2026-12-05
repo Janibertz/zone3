@@ -39,7 +39,9 @@ class PlanStartDateTest extends TestCase
 
     private function athlete(): User
     {
+        // Hatte schon einen Plan: der erste entsteht ohne Interview (FirstPlan).
         $user = User::factory()->onboarded()->create();
+        $user->forceFill(['first_plan_at' => now()->subMonths(3)])->save();
         $user->runnerProfile()->updateOrCreate([], [
             'threshold_speed'     => 4.5,
             'weekly_availability' => collect(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])

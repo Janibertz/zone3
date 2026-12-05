@@ -30,7 +30,10 @@ class PlanInterviewTest extends TestCase
 
     private function athlete(array $grid = []): User
     {
+        // Das Interview gehört zum zweiten Plan und jedem danach; der erste
+        // entsteht ohne (FirstPlan). Diese Athleten hatten schon einen.
         $user = User::factory()->onboarded()->create();
+        $user->forceFill(['first_plan_at' => now()->subMonths(3)])->save();
 
         RunnerProfile::create([
             'user_id'             => $user->id,

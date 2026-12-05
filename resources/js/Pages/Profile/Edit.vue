@@ -1108,9 +1108,9 @@ const inputClass = 'z-input';
                             <p v-if="availError" class="z-error mx-4">{{ availError }}</p>
                         </section>
 
-                        <!-- Kraft & Core -->
-                        <section class="space-y-3">
-                            <FormGroup title="Kraft und Rumpf">
+                        <!-- Kraft & Core. Anker für „Kraft in den Plan nehmen“ aus der Einsteiger-Checkliste. -->
+                        <section id="profil-kraft" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3">
+                            <FormGroup title="Kraft und Rumpf · gilt ab dem nächsten Wochenplan">
                                 <FormRow label="Im Plan" hint="Ergänzendes Kraft- und Rumpftraining">
                                     <Toggle v-model="strength.strength_enabled" label="Kraft und Rumpf im Plan" />
                                 </FormRow>
@@ -1357,8 +1357,8 @@ const inputClass = 'z-input';
                             <SegmentedControl v-model="activitySourceValue" :options="activitySourceOptions" />
                         </FormGroup>
 
-                        <section class="space-y-3">
-                            <h2 class="mx-4 -mb-1.5 text-[13px] text-ink-3">Rad / Zwift</h2>
+                        <section id="profil-rad" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3">
+                            <h2 class="mx-4 -mb-1.5 text-[13px] text-ink-3">Rad / Zwift · gilt ab dem nächsten Wochenplan</h2>
                             <!-- Ohne FTP, aber mit Vorschlag: nur der Vorschlag, nicht zusätzlich „Ohne FTP …“ (Befund N8). -->
                             <BikeFields v-model="bikeForm" :ftp-hint-elsewhere="!!ftpSuggestion && !ftpTaken" />
                             <div v-if="ftpSuggestion && !ftpTaken" class="rounded-card bg-warn-soft px-4 py-3">

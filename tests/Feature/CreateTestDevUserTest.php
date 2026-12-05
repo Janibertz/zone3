@@ -34,6 +34,34 @@ class CreateTestDevUserTest extends TestCase
         $this->assertFalse(User::where('email', 'demo@zone3.run')->exists());
     }
 
+    public function test_it_adds_an_account_that_has_the_onboarding_ahead(): void
+    {
+        $this->seed(CoachSeeder::class);
+
+        $this->artisan('testdev:create')->assertSuccessful();
+
+        $new = User::where('email', CreateTestDevUser::NEW_EMAIL)->sole();
+        $this->assertNull($new->onboarding_completed_at);
+        $this->assertNull($new->first_plan_at);
+        $this->assertNull($new->waitlisted_at);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check(CreateTestDevUser::NEW_PASSWORD, $new->password));
+
+        // Was ein Testlauf hinterlässt, ist beim nächsten wieder weg.
+        $new->forceFill(['onboarding_completed_at' => now(), 'first_plan_at' => now()])->save();
+        \App\Models\Event::create([
+            'user_id' => $new->id, 'name' => 'Rest vom letzten Lauf', 'event_date' => now()->addMonths(3)->toDateString(),
+            'race_distance' => '10km', 'priority' => 'A',
+        ]);
+
+        $this->artisan('testdev:create')->assertSuccessful();
+
+        $new = User::where('email', CreateTestDevUser::NEW_EMAIL)->sole();
+        $this->assertNull($new->onboarding_completed_at);
+        $this->assertNull($new->first_plan_at);
+        $this->assertSame(0, $new->events()->count());
+        $this->assertSame(0, \App\Models\AccountDeletion::count());
+    }
+
     public function test_it_refuses_to_run_in_production(): void
     {
         $this->app->detectEnvironment(fn () => 'production');

@@ -203,6 +203,12 @@ class WeeklyPatternService
             ? self::PRIORITIES['backyard_ultra']
             : (self::PRIORITIES[$event->race_distance] ?? self::DEFAULT_PRIORITY);
         $maxHard  = self::MAX_HARD_PER_WEEK[$event->race_distance] ?? 2;
+        // Einsteiger (Onboarding: „noch gar nicht“ oder „bis 10 km“ die
+        // Woche, noch kein Lauf): solange die Angabe gilt, nur lockere Läufe.
+        // Eine Tempoeinheit von 45 Minuten wäre sonst fast die halbe Woche.
+        if (! empty($volume['starter'])) {
+            $maxHard = 0;
+        }
         $periods  = $this->periodization->forWindow($event, $from, $to);
 
         // Die Stufe wandert über die Wochen mit: sie zählt Trainingseinheiten,
@@ -292,8 +298,11 @@ class WeeklyPatternService
         // Und danach bekommt jede übrige Laufeinheit ihren Anteil am
         // Wochenumfang. Muss NACH der Leiter laufen: der lange Lauf geht vor,
         // der Rest teilt sich, was übrig bleibt.
-        if ($volume && ! empty($volume['has_data']) && $planningPaceSec > 0) {
+        // Ein neues Konto hat keine Läufe (`has_data` aus), aber einen
+        // angegebenen Startumfang aus dem Onboarding — auch der ist ein Deckel.
+        if ($volume && (! empty($volume['has_data']) || ! empty($volume['stated'])) && $planningPaceSec > 0) {
             $this->applyVolumeBudget($days, $volume, $planningPaceSec, $norwegian ? self::NORWEGIAN_PRIORITY : $priority, $periods, PeriodizationService::progressionPct($event));
+            $this->capStartingWeek($days, $event, $from, $planningPaceSec);
         }
 
         // In der kurzen Hälfte der Erholung bleibt jeder Lauf kurz — auch wenn
@@ -632,6 +641,68 @@ class WeeklyPatternService
             );
             if (empty($periods[$weekKey]['recovery'])) {
                 $loadWeeks++;
+            }
+        }
+    }
+
+    /**
+     * Beginnt ein Plan mitten in der Woche, ist seine erste Woche kurz — das
+     * Budget verteilt aber den Umfang einer ganzen Woche auf die Läufe, die
+     * noch hineinpassen. Am zweiten Tag eines neuen Plans standen so
+     * „Intervalle, 90 Minuten“ bei jemandem, dessen erste volle Woche dafür
+     * 52 Minuten vorsieht (gesehen beim Umbau des Onboardings, 05.12.2026:
+     * der erste Plan beginnt immer heute, also fast immer mitten in der Woche).
+     *
+     * Darum ist in dieser angeschnittenen Woche kein Lauf länger als der
+     * längste derselben Art (hart oder locker) in der Woche danach. Der lange
+     * Lauf (Leiter), feste Termine, Rennen, Wiedereinstieg und der
+     * Kennenlernlauf haben ihre Länge schon und bleiben.
+     *
+     * Nur in der Woche, in der der Plan beginnt: läuft er schon länger, ist
+     * vor dem Fenster in dieser Woche bereits trainiert worden, und daran
+     * ändert sich hier nichts.
+     */
+    private function capStartingWeek(array &$days, Event $event, CarbonImmutable $from, int $paceSec): void
+    {
+        $weeks = array_values($this->groupByWeek($days));
+        if (count($weeks) < 2 || count($weeks[0]) >= 7) {
+            return;
+        }
+
+        $began = $this->periodization->planBegan($event);
+        if ($began->lte($from->startOfWeek()) || $began->gt($from->endOfWeek())) {
+            return;
+        }
+
+        $sized = fn (array $slot) => in_array($slot['type'], self::RUN_SLOT_TYPES, true)
+            && $slot['type'] !== 'long_run'
+            && isset($slot['target_min'])
+            && empty($slot['fixed']) && empty($slot['race'])
+            && ! isset($slot['comeback']) && empty($slot['intro']);
+
+        $limit = ['hard' => 0, 'easy' => 0];
+        foreach ($weeks[1] as $date) {
+            foreach ($days[$date]['slots'] ?? [] as $slot) {
+                if ($sized($slot)) {
+                    $kind         = ! empty($slot['hard']) ? 'hard' : 'easy';
+                    $limit[$kind] = max($limit[$kind], (int) $slot['target_min']);
+                }
+            }
+        }
+
+        foreach ($weeks[0] as $date) {
+            foreach ($days[$date]['slots'] ?? [] as $i => $slot) {
+                if (! $sized($slot)) {
+                    continue;
+                }
+
+                // Gibt es die Art in der nächsten Woche nicht, gilt deren
+                // längster Lauf überhaupt.
+                $max = $limit[! empty($slot['hard']) ? 'hard' : 'easy'] ?: max($limit);
+                if ($max > 0 && $slot['target_min'] > $max) {
+                    $days[$date]['slots'][$i]['target_min'] = $max;
+                    $days[$date]['slots'][$i]['target_km']  = round($max * 60 / $paceSec, 1);
+                }
             }
         }
     }
@@ -1145,6 +1216,47 @@ class WeeklyPatternService
         return $weeks;
     }
 
+    /** Ab so vielen Tagen ohne Training braucht eine Woche keinen zusätzlichen Ruhetag. */
+    private const BLOCKED_DAYS_ARE_REST = 3;
+
+    /**
+     * Wie viele Läufe eine Woche höchstens trägt.
+     *
+     * Eine volle Woche behält einen der freien Tage als Ruhetag. Bis
+     * 05.12.2026 galt das auch für jemanden, der nur drei Tage freigibt: er
+     * bekam zwei Läufe, bei vier Tagen drei — obwohl schon drei oder vier
+     * Tage gesperrt waren. Aufgefallen beim neuen Onboarding („Wann kannst
+     * du laufen?“). Jans Entscheidung: bis vier freie Tage wird an allen
+     * gelaufen, die gesperrten Tage sind die Ruhetage; ab fünf freien Tagen
+     * bleibt es, wie es war (ein Lauf mehr hieße dort oft eine zweite harte
+     * Einheit, siehe SECOND_HARD_FROM_SESSIONS).
+     *
+     * @param  list<string>  $dates   Die Tage dieser Woche im Fenster
+     * @param  list<string>  $usable  Tage, an denen ein Lauf möglich ist
+     */
+    private function capacityFor(array $days, array $dates, array $usable): int
+    {
+        if (count($dates) < 7 || $this->restedAnyway($days, $dates)) {
+            return count($usable);
+        }
+
+        return max(1, count($usable) - 1);
+    }
+
+    /**
+     * Hat die Woche schon genug Tage ohne Training? Gesperrt ist gesperrt:
+     * das Wochenraster, eine Tagesausnahme, eine Pause, ein Ruhetag nach
+     * einem Rennen.
+     *
+     * @param  list<string>  $dates
+     */
+    private function restedAnyway(array $days, array $dates): bool
+    {
+        $blocked = count(array_filter($dates, fn ($d) => ! $days[$d]['available']));
+
+        return $blocked >= self::BLOCKED_DAYS_ARE_REST;
+    }
+
     /**
      * Eine Woche belegen. Die harten Einheiten zuerst — sie brauchen Abstand
      * zueinander und den meisten Platz, alles andere ordnet sich darum an.
@@ -1165,8 +1277,9 @@ class WeeklyPatternService
         }
 
         // Mindestens ein Ruhetag pro Woche, sobald die Woche vollständig im
-        // Fenster liegt — sonst plant das Gerüst den Athleten zu.
-        $capacity = count($dates) >= 7 ? max(1, count($usable) - 1) : count($usable);
+        // Fenster liegt — sonst plant das Gerüst den Athleten zu. Wer ohnehin
+        // drei Tage gesperrt hat, läuft an allen freien (capacityFor()).
+        $capacity = $this->capacityFor($days, $dates, $usable);
 
         $dropped = [];
 
@@ -1177,7 +1290,7 @@ class WeeklyPatternService
 
         [$planned, $hard] = $this->placeFixed($days, $usable);
 
-        foreach ($priority as $type) {
+        foreach ($priority as $i => $type) {
             // Schon durch einen festen Termin abgedeckt.
             if (in_array($type, $planned, true)) {
                 continue;
@@ -1194,7 +1307,11 @@ class WeeklyPatternService
                 continue;
             }
 
-            $date = $this->pickDay($days, $usable, $type, $isHard);
+            $keep = $isHard
+                ? $this->longRunDayToKeep($days, $usable, array_slice($priority, $i), $planned, $hard, $maxHard, $capacity)
+                : null;
+
+            $date = $this->pickDay($days, $usable, $type, $isHard, $keep);
             if ($date === null) {
                 $dropped[] = $type;
                 continue;
@@ -1316,7 +1433,7 @@ class WeeklyPatternService
             return ['planned' => [], 'dropped' => [], 'usable_days' => 0];
         }
 
-        $capacity = count($dates) >= 7 ? max(1, count($usable) - 1) : count($usable);
+        $capacity = $this->capacityFor($days, $dates, $usable);
         $dropped  = [];
 
         [$planned, $hard] = $this->placeFixed($days, $usable);
@@ -1595,7 +1712,7 @@ class WeeklyPatternService
             return ['planned' => [], 'dropped' => [], 'usable_days' => 0];
         }
 
-        $capacity = count($dates) >= 7 ? max(1, count($usable) - 1) : count($usable);
+        $capacity = $this->capacityFor($days, $dates, $usable);
         $planned  = [];
 
         foreach ($usable as $date) {
@@ -1706,7 +1823,63 @@ class WeeklyPatternService
      * Den passenden Tag wählen: lange und harte Einheiten bekommen den Tag
      * mit dem größten Zeitbudget, harte zusätzlich Abstand zueinander.
      */
-    private function pickDay(array $days, array $usable, string $type, bool $isHard): ?string
+    /**
+     * Der einzige Tag, der den langen Lauf der Woche tragen kann — solange
+     * der lange Lauf noch an die Reihe kommt.
+     *
+     * Bei 5 km, 10 km und den Zielen ohne Rennen steht die harte Einheit in
+     * der Reihenfolge vor dem langen Lauf, und beide suchen sich den Tag mit
+     * der meisten Zeit. Wer genau einen langen Tag hat (das Onboarding fragt
+     * seit 05.12.2026 „Langer Lauf am“ und „Zeit am langen Tag“, die anderen
+     * Tage bekommen eine Stunde), bekam dort Intervalle über 75 Minuten und
+     * gar keinen langen Lauf. Die Reihenfolge sagt, was zuerst entfällt,
+     * wenn die Woche zu kurz ist — nicht, wer dem anderen den Tag nimmt.
+     *
+     * @param  list<string>  $ahead    die Arten ab der, die gerade gelegt wird
+     * @param  list<string>  $planned  was die Woche schon hat
+     */
+    private function longRunDayToKeep(array $days, array $usable, array $ahead, array $planned, int $hard, int $maxHard, int $capacity): ?string
+    {
+        $at = array_search('long_run', $ahead, true);
+        if ($at === false || in_array('long_run', $planned, true)) {
+            return null;
+        }
+
+        // Kommt der lange Lauf überhaupt an die Reihe? Zählen, was vor ihm
+        // noch einen Platz der Woche belegt.
+        $count = count($planned);
+        foreach (array_slice($ahead, 0, $at) as $type) {
+            if (in_array($type, $planned, true)) {
+                continue;
+            }
+            if (in_array($type, self::HARD_TYPES, true)) {
+                if ($hard >= $maxHard) {
+                    continue;
+                }
+                $hard++;
+            }
+            $count++;
+        }
+        if ($count >= $capacity) {
+            return null;
+        }
+
+        $carries = array_values(array_filter(
+            $usable,
+            fn ($d) => empty($days[$d]['slots'])
+                && ! $this->blocksRecovery($days[$d], 'long_run', false)
+                && ($days[$d]['budget_min'] === 0 || $days[$d]['budget_min'] >= self::MIN_LONG_RUN_MINUTES)
+        ));
+
+        return count($carries) === 1 ? $carries[0] : null;
+    }
+
+    /**
+     * @param  string|null  $keep  ein Tag, den eine harte Einheit dem langen
+     *                             Lauf lässt, solange ein anderer frei ist
+     *                             ({@see longRunDayToKeep()})
+     */
+    private function pickDay(array $days, array $usable, string $type, bool $isHard, ?string $keep = null): ?string
     {
         $free = array_values(array_filter($usable, fn ($d) => empty($days[$d]['slots'])));
         if (! $free) {
@@ -1734,6 +1907,12 @@ class WeeklyPatternService
             ));
             if (! $free) {
                 return null;
+            }
+
+            // Der einzige Tag für den langen Lauf bleibt ihm, wenn die harte
+            // Einheit woanders hinpasst.
+            if ($keep !== null && count($free) > 1) {
+                $free = array_values(array_filter($free, fn ($d) => $d !== $keep));
             }
         }
 
@@ -1944,8 +2123,9 @@ class WeeklyPatternService
             }
         }
 
-        // Mindestens ein echter Ruhetag pro Woche.
-        if ($restDates === []) {
+        // Mindestens ein echter Ruhetag pro Woche — außer die Woche hat
+        // schon genug Tage ohne Training (restedAnyway()).
+        if ($restDates === [] && ! $this->restedAnyway($days, $dates)) {
             $lowest = $free[0];
             foreach ($free as $date) {
                 if ($days[$date]['budget_min'] > 0

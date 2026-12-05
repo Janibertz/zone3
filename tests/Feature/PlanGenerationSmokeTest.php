@@ -133,6 +133,33 @@ class PlanGenerationSmokeTest extends TestCase
         $this->assertLessThan(6000 + 430 * $days, mb_strlen($prompt));
     }
 
+    /**
+     * Die Zielzeit ist seit dem Onboarding in vier Schritten freiwillig
+     * (05.12.2026). Ohne sie stand „Zielzeit 0 Min“ im Prompt.
+     */
+    public function test_a_race_without_a_target_time_is_named_as_such(): void
+    {
+        $user  = $this->athlete();
+        $event = $this->event($user);
+        $event->update(['target_time_hours' => 0, 'target_time_minutes' => 0]);
+
+        $this->fakeReply([]);
+
+        $context = app(PlanContextBuilder::class)->build($user, $event->fresh());
+        app(TrainingPlanGenerator::class)->withCoach(null)->forUser($user->id)->generateEventTrainingPlan($context);
+
+        $prompt = '';
+        Http::assertSent(function ($request) use (&$prompt) {
+            $prompt = collect($request['messages'] ?? [])->firstWhere('role', 'user')['content'] ?? '';
+
+            return true;
+        });
+
+        $this->assertStringContainsString('ohne Zielzeit', $prompt);
+        $this->assertStringNotContainsString('Zielzeit 0 Min', $prompt);
+        $this->assertStringNotContainsString('Es gilt diese Zielzeit', $prompt);
+    }
+
     /** Plan ohne Rennen: der Prompt spricht vom Block, nicht von einem Renntag. */
     public function test_an_open_goal_prompt_names_the_block_and_the_test(): void
     {

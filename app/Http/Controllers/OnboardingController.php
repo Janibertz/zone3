@@ -11,10 +11,18 @@ use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
+/**
+ * Das Onboarding in vier Schritten (Design-Prüfung, Jan 05.12.2026): Ziel,
+ * Zeit, Uhr, Coach — danach baut „Dein Plan steht“ den ersten Plan
+ * ({@see FirstPlanController}). Vorher waren es elf Schritte und danach noch
+ * ein Interview; Kraft, Rad, Trainingsmodell und Benachrichtigungen stehen
+ * jetzt im Profil und in der Einsteiger-Checkliste. Ihre Endpunkte bleiben
+ * hier, weil das Profil sie benutzt.
+ */
 class OnboardingController extends Controller
 {
     /**
-     * Der letzte Schritt verbindet Strava und/oder Garmin. Beide schicken den
+     * Der Uhr-Schritt verbindet Strava, Garmin und Co. Alle schicken den
      * Athleten zu sich und wieder zurueck — das Onboarding muss danach beim
      * Verbinden weitermachen, nicht bei „Willkommen".
      */
@@ -22,6 +30,13 @@ class OnboardingController extends Controller
 
     /** Das Rennen, das dieser Onboarding-Durchgang angelegt hat. */
     public const GOAL_EVENT_KEY = 'onboarding.goal_event_id';
+
+    /**
+     * Das Ziel dieses Durchgangs gab es schon vorher (Einrichtung wiederholt).
+     * Ein übernommenes Ziel wird geändert, aber nie in eine andere Art
+     * verwandelt: aus einem eingetragenen Rennen wird kein „Fit bleiben“.
+     */
+    public const GOAL_ADOPTED_KEY = 'onboarding.goal_adopted';
 
     /** Was ein fester Wochentermin sein kann. */
     private const FIXED_TYPES = ['interval', 'tempo_run', 'easy_run', 'long_run'];
@@ -41,12 +56,85 @@ class OnboardingController extends Controller
             'resumeStep'  => session(self::RESUME_KEY),
             'connections' => fn () => $this->connections($user->fresh()),
             'coachTexts'  => \App\Services\OnboardingTexts::all(),
-            'vapidPublicKey' => config('services.webpush.public_key'),
-            'telegram'    => fn () => [
-                'available' => app(\App\Services\TelegramClient::class)->configured(),
-                'linked'    => $user->fresh()->hasTelegram(),
-            ],
+            'prefill'     => $this->prefill($user, $this->goalIdOfThisRun(request(), $user)),
         ]);
+    }
+
+    /**
+     * Das Ziel dieses Durchgangs.
+     *
+     * Die Session merkt es sich — sie kann aber unterwegs verloren gehen
+     * (App geschlossen und später neu angemeldet, Rückweg von der Uhr in
+     * einem anderen Browser). Ein Konto, das noch nie einen Plan hatte, hat
+     * genau das Ziel, das es im Onboarding eingetragen hat: ohne diesen
+     * Rückgriff zeigte der Ziel-Schritt ein leeres Formular, und „Weiter“
+     * legte dasselbe Rennen ein zweites Mal an.
+     */
+    private function goalIdOfThisRun(Request $request, $user): ?int
+    {
+        $id = $request->session()->get(self::GOAL_EVENT_KEY);
+        if ($id && $user->events()->whereKey($id)->exists()) {
+            return (int) $id;
+        }
+
+        // Nur mitten in der ersten Einrichtung: nach dem Abschluss ist ein
+        // neues Ziel ein neues Rennen.
+        if ($user->onboarding_completed_at || ! \App\Services\Plan\FirstPlan::pending($user)) {
+            return null;
+        }
+
+        $id = $user->events()->whereDate('event_date', '>', now()->toDateString())->latest('id')->value('id');
+        if ($id) {
+            $request->session()->put(self::GOAL_EVENT_KEY, $id);
+        }
+
+        return $id ? (int) $id : null;
+    }
+
+    /**
+     * Was in diesem Durchgang schon gesichert ist.
+     *
+     * Der Rückweg von Garmin oder Strava lädt die Seite neu, und wer danach
+     * einen Schritt zurückgeht, soll seine Antworten sehen und nicht die
+     * Vorgaben — „Weiter“ sichert, was im Formular steht.
+     *
+     * @return array<string, mixed>
+     */
+    private function prefill($user, $goalEventId): array
+    {
+        $profile = $user->runnerProfile;
+        $event   = $goalEventId ? $user->events()->find($goalEventId) : null;
+
+        $volume = $profile?->starting_weekly_km === null
+            ? null
+            : (array_search((int) $profile->starting_weekly_km, RunnerProfile::STARTING_VOLUMES, true) ?: null);
+
+        return [
+            'goal' => $event ? [
+                'open'                => $event->isOpen(),
+                'open_focus'          => $event->open_focus,
+                'race_distance'       => $event->race_distance,
+                'distance_km'         => $event->distance_km ? (float) $event->distance_km : null,
+                'race_date'           => $event->isOpen() ? null : $event->event_date->toDateString(),
+                'target_time_hours'   => $event->target_minutes ? (int) $event->target_time_hours : null,
+                'target_time_minutes' => $event->target_minutes ? (int) $event->target_time_minutes : null,
+                'target_yards'        => $event->target_yards,
+            ] : null,
+            'availability'    => $profile?->weekly_availability ?: null,
+            'starting_volume' => $volume,
+            // Wer die Einrichtung mit laufendem Plan wiederholt, bekommt am Ende keinen neuen.
+            'has_plan'        => $user->activeTrainingPlan()->exists(),
+            // Der erste Plan des Kontos entsteht gleich danach, ohne Interview.
+            'first_plan'      => \App\Services\Plan\FirstPlan::pending($user),
+            // Mit eigenen Läufen zählt die Selbsteinschätzung nicht — dann fragt der
+            // Zeit-Schritt nicht danach ({@see \App\Services\WeeklyVolumeService::stated()}).
+            'has_runs'        => $user->activities()->runs()->where('distance', '>=', 1000)
+                ->where('start_date', '>=', now()->startOfWeek()->subWeeks(12))->exists(),
+            // Aus einer Bestzeit geschätzt (oder schon im Profil): die Zeile im Uhr-Schritt.
+            'threshold'       => $profile?->threshold_speed
+                ? \App\Services\PaceFormat::fromMinutes((float) $profile->threshold_speed)
+                : null,
+        ];
     }
 
     /**
@@ -141,10 +229,95 @@ class OnboardingController extends Controller
         $estimate = self::estimateFromRace($validated['age'], $validated['race_distance'], $validated['race_time']);
 
         if (! $estimate) {
-            return response()->json(['errors' => ['race_time' => ['Mit dieser Zeit lässt sich nichts schätzen.']]], 422);
+            return response()->json(self::estimateError($validated['race_distance'], $validated['race_time']), 422);
         }
 
         return response()->json($estimate);
+    }
+
+    private const RACE_METERS = [
+        '5km'           => 5000,
+        '10km'          => 10000,
+        'half_marathon' => 21097.5,
+        'marathon'      => 42195,
+    ];
+
+    /** Die Strecke im Satz: „22:30 für einen Halbmarathon?“, „Meintest du 5 km?“ */
+    private const RACE_WORDS = [
+        '5km'           => ['5 km', '5 km'],
+        '10km'          => ['10 km', '10 km'],
+        'half_marathon' => ['einen Halbmarathon', 'den Halbmarathon'],
+        'marathon'      => ['einen Marathon', 'den Marathon'],
+    ];
+
+    /**
+     * Warum sich aus dieser Zeit nichts schätzen lässt (Befund 05 der
+     * Design-Prüfung: „Mit dieser Zeit lässt sich nichts schätzen“ half
+     * niemandem). Passt die Zeit zu einer anderen Strecke, fragt die Meldung
+     * danach und liefert sie als `suggestion` mit — die Seite bietet sie zum
+     * Antippen an.
+     *
+     * @return array{errors: array<string, list<string>>, suggestion?: string}
+     */
+    private static function estimateError(string $distance, string $time): array
+    {
+        $vdot = self::vdotFromRace($distance, $time);
+
+        // Langsamer als die Tabelle reicht: kein Tippfehler, sondern ein Einsteiger.
+        if ($vdot !== null && $vdot < self::VDOT_MIN) {
+            return ['errors' => ['race_time' => [
+                'Für diese Zeit reicht die Tabelle nicht. Lass die Bestzeit einfach weg, Zone3 lernt dein Tempo aus den ersten Läufen.',
+            ]]];
+        }
+
+        // Dieselbe Zeit auf den anderen Strecken: die plausibelste gewinnt.
+        $best = null;
+        foreach (array_keys(self::RACE_METERS) as $other) {
+            if ($other === $distance) {
+                continue;
+            }
+            $v = self::vdotFromRace($other, $time);
+            if ($v !== null && $v >= 25 && $v <= 80 && ($best === null || abs($v - 45) < abs($best[1] - 45))) {
+                $best = [$other, $v];
+            }
+        }
+
+        if ($best) {
+            return [
+                'errors' => ['race_time' => [
+                    "{$time} für " . self::RACE_WORDS[$distance][0] . '? Meintest du ' . self::RACE_WORDS[$best[0]][0] . '?',
+                ]],
+                'suggestion' => $best[0],
+            ];
+        }
+
+        return ['errors' => ['race_time' => ['Diese Zeit passt nicht zur Strecke. Bitte prüfe Distanz und Zeit.']]];
+    }
+
+    private const VDOT_MIN = 20;
+    private const VDOT_MAX = 90;
+
+    /** Der VDOT aus Strecke und Zeit, ungeprüft — oder null, wenn die Eingabe keine Zeit ist. */
+    private static function vdotFromRace(string $distance, string $time): ?float
+    {
+        $meters = self::RACE_METERS[$distance] ?? null;
+
+        $parts   = array_map('intval', explode(':', $time));
+        $seconds = 0;
+        foreach ($parts as $part) {
+            $seconds = $seconds * 60 + $part;
+        }
+        // „45:00“ beim Marathon meint keine 45 Minuten — zwei Teile sind
+        // dort Stunden und Minuten.
+        if (count($parts) === 2 && in_array($distance, ['half_marathon', 'marathon'], true) && $parts[0] < 7) {
+            $seconds *= 60;
+        }
+
+        if (! $meters || $seconds <= 0) {
+            return null;
+        }
+
+        return \App\Services\Vdot::fromPerformance($meters, $seconds) ?: null;
     }
 
     /**
@@ -162,26 +335,8 @@ class OnboardingController extends Controller
      */
     public static function estimateFromRace(int $age, string $distance, string $time): ?array
     {
-        $meters = [
-            '5km'           => 5000,
-            '10km'          => 10000,
-            'half_marathon' => 21097.5,
-            'marathon'      => 42195,
-        ][$distance] ?? null;
-
-        $parts   = array_map('intval', explode(':', $time));
-        $seconds = 0;
-        foreach ($parts as $part) {
-            $seconds = $seconds * 60 + $part;
-        }
-        // „45:00“ beim Marathon meint keine 45 Minuten — zwei Teile sind
-        // dort Stunden und Minuten.
-        if (count($parts) === 2 && in_array($distance, ['half_marathon', 'marathon'], true) && $parts[0] < 7) {
-            $seconds *= 60;
-        }
-
-        $vdot = $meters ? \App\Services\Vdot::fromPerformance($meters, $seconds) : null;
-        if (! $vdot || $vdot < 20 || $vdot > 90) {
+        $vdot = self::vdotFromRace($distance, $time);
+        if (! $vdot || $vdot < self::VDOT_MIN || $vdot > self::VDOT_MAX) {
             return null;
         }
 
@@ -248,6 +403,10 @@ class OnboardingController extends Controller
             'availability.*.fixed'        => 'nullable|array',
             'availability.*.fixed.type'   => ['nullable', Rule::in(self::FIXED_TYPES)],
             'availability.*.fixed.label'  => 'nullable|string|max:40',
+
+            // „Wie viel läufst du zurzeit pro Woche?“ — nur das Onboarding
+            // fragt das; das Profil schickt es nicht mit.
+            'starting_volume'             => ['nullable', Rule::in(array_keys(RunnerProfile::STARTING_VOLUMES))],
         ]);
 
         foreach ($validated['availability'] as $day => $entry) {
@@ -282,6 +441,14 @@ class OnboardingController extends Controller
         $profile = $user->runnerProfile ?? new RunnerProfile(['user_id' => $user->id]);
         $profile->user_id             = $user->id;
         $profile->weekly_availability = $validated['availability'];
+
+        // Der Startumfang gilt ab dem Tag der Antwort und nur, solange das
+        // Konto keine eigenen Läufe hat ({@see \App\Services\WeeklyVolumeService::stated()}).
+        if (! empty($validated['starting_volume'])) {
+            $profile->starting_weekly_km    = RunnerProfile::STARTING_VOLUMES[$validated['starting_volume']];
+            $profile->starting_weekly_km_on = now()->toDateString();
+        }
+
         $profile->save();
 
         return response()->json(['success' => true]);
@@ -386,9 +553,7 @@ class OnboardingController extends Controller
                 'open_test'     => 'boolean',
             ]);
 
-            $event = Event::where('user_id', Auth::id())
-                ->find($request->session()->get(self::GOAL_EVENT_KEY))
-                ?? new Event(['user_id' => Auth::id()]);
+            $event = $this->goalOfThisRun($request, open: true);
             $event->fill(Event::openAttributes(
                 $open['open_focus'],
                 $open['race_distance'] ?? null,
@@ -397,7 +562,7 @@ class OnboardingController extends Controller
             $event->user_id = Auth::id();
             $event->save();
 
-            $request->session()->put(self::GOAL_EVENT_KEY, $event->id);
+            $this->rememberGoal($request, $event);
 
             return response()->json(['success' => true]);
         }
@@ -405,17 +570,23 @@ class OnboardingController extends Controller
         $validated = $request->validate([
             'name'                => 'nullable|string|max:150',
             'race_distance'       => 'required|string|in:5km,10km,half_marathon,marathon,custom,backyard_ultra',
-            'distance_km'         => 'nullable|numeric|min:0.1',
-            'target_time_hours'   => 'required_unless:race_distance,backyard_ultra|integer|min:0|max:23',
-            'target_time_minutes' => 'required_unless:race_distance,backyard_ultra|integer|min:0|max:59',
+            'distance_km'         => 'required_if:race_distance,custom|nullable|numeric|min:0.1|max:500',
+            // Die Zielzeit ist freiwillig (Jan, 05.12.2026): ohne sie plant
+            // Zone3 aufs Ankommen, Zielpace und Zielprüfung gibt es nur mit Zeit.
+            'target_time_hours'   => 'nullable|integer|min:0|max:23',
+            'target_time_minutes' => 'nullable|integer|min:0|max:59',
             'target_yards'        => 'required_if:race_distance,backyard_ultra|nullable|integer|min:1|max:100',
             'race_date'           => 'required|date|after:today',
+        ], [
+            'race_date.required'       => 'Wann ist dein Rennen? Bitte wähle das Datum.',
+            'race_date.after'          => 'Das Rennen muss in der Zukunft liegen.',
+            'distance_km.required_if'  => 'Wie lang ist die Strecke?',
+            'target_yards.required_if' => 'Wie viele Stunden sind dein Ziel?',
         ]);
 
         $attributes = [
             'goal_type'           => 'race',
             'open_focus'          => null,
-            'name'                => $validated['name'] ?? null,
             'event_date'          => $validated['race_date'],
             'race_distance'       => $validated['race_distance'],
             'distance_km'         => $validated['distance_km'] ?? null,
@@ -428,22 +599,59 @@ class OnboardingController extends Controller
         // Wer im Onboarding zurückgeht und das Ziel noch einmal sichert,
         // ändert sein Rennen — er legt kein zweites an. Das Rennen aus diesem
         // Durchgang merkt sich die Session.
-        $event = Event::where('user_id', Auth::id())
-            ->find($request->session()->get(self::GOAL_EVENT_KEY))
-            ?? new Event(['user_id' => Auth::id()]);
-        $event->fill($attributes);
+        $event = $this->goalOfThisRun($request, open: false);
 
         // Der Name ist optional: ohne Eingabe heißt das Rennen nach Distanz
-        // und Monat („Halbmarathon April 2027“).
-        if (blank($event->name)) {
-            $event->name = trim($event->distance_label . ' ' . Carbon::parse($validated['race_date'])->locale('de')->translatedFormat('F Y'));
+        // und Monat („Halbmarathon April 2027“). Einen eigenen Namen („Hannover
+        // Marathon“) behält das Rennen — nur der selbst vergebene folgt der
+        // neuen Distanz und dem neuen Datum.
+        $ownName = $event->exists && ! $event->isOpen() && filled($event->name) && $event->name !== self::raceName($event);
+        $event->fill($attributes);
+
+        if (filled($validated['name'] ?? null)) {
+            $event->name = $validated['name'];
+        } elseif (! $ownName) {
+            $event->name = self::raceName($event);
         }
         $event->user_id = Auth::id();
         $event->save();
 
-        $request->session()->put(self::GOAL_EVENT_KEY, $event->id);
+        $this->rememberGoal($request, $event);
 
         return response()->json(['success' => true]);
+    }
+
+    /** „Halbmarathon April 2027“ — der Name eines Rennens ohne eigenen. */
+    private static function raceName(Event $event): string
+    {
+        return trim($event->distance_label . ' ' . Carbon::parse($event->event_date)->locale('de')->translatedFormat('F Y'));
+    }
+
+    /**
+     * Das Ziel, das dieser Durchgang ändert — oder ein neues.
+     *
+     * Ein in diesem Durchgang angelegtes Ziel darf die Art wechseln (erst
+     * Rennen gewählt, dann zurück und „Fit bleiben“). Ein übernommenes nicht:
+     * dann entsteht ein neues Ziel daneben, und das alte bleibt, wie es war.
+     */
+    private function goalOfThisRun(Request $request, bool $open): Event
+    {
+        $id    = $this->goalIdOfThisRun($request, Auth::user());
+        $event = $id ? Event::where('user_id', Auth::id())->find($id) : null;
+
+        if ($event && $request->session()->get(self::GOAL_ADOPTED_KEY) && $event->isOpen() !== $open) {
+            $event = null;
+        }
+
+        return $event ?? new Event(['user_id' => Auth::id()]);
+    }
+
+    private function rememberGoal(Request $request, Event $event): void
+    {
+        if ($event->wasRecentlyCreated) {
+            $request->session()->forget(self::GOAL_ADOPTED_KEY);
+        }
+        $request->session()->put(self::GOAL_EVENT_KEY, $event->id);
     }
 
     /**
@@ -455,12 +663,27 @@ class OnboardingController extends Controller
         $user->onboarding_completed_at = null;
         $user->save();
 
+        // Mit laufendem Plan fragt die Einrichtung nicht nach dem Ziel: das
+        // ändert man unter „Rennen“, sonst fielen Plan und Ziel auseinander.
+        // Ohne Plan gehört das nächste Ziel zu diesem Durchgang — der
+        // Ziel-Schritt zeigt und ändert es, statt ein zweites anzulegen.
+        $goal = $user->activeTrainingPlan()->exists()
+            ? null
+            : $user->events()->whereDate('event_date', '>', now()->toDateString())->orderBy('event_date')->first();
+
+        $request->session()->forget([self::RESUME_KEY, self::GOAL_EVENT_KEY, self::GOAL_ADOPTED_KEY]);
+        if ($goal) {
+            $request->session()->put(self::GOAL_EVENT_KEY, $goal->id);
+            $request->session()->put(self::GOAL_ADOPTED_KEY, true);
+        }
+
         return redirect()->route('onboarding');
     }
 
     public function complete(Request $request)
     {
         $user = Auth::user();
+        $goalEventId = $this->goalIdOfThisRun($request, $user);
         $user->onboarding_completed_at = now();
 
         // Assign Max (companion) as default if user skipped coach selection
@@ -472,17 +695,20 @@ class OnboardingController extends Controller
         }
 
         $user->save();
-        $goalEventId = $request->session()->get(self::GOAL_EVENT_KEY);
-        $request->session()->forget([self::RESUME_KEY, self::GOAL_EVENT_KEY]);
+        $request->session()->forget([self::RESUME_KEY, self::GOAL_EVENT_KEY, self::GOAL_ADOPTED_KEY]);
 
-        // Wer im Onboarding ein Rennen eingetragen hat, bekommt gleich seinen
-        // Plan (Entscheidung von Jan, 03.11.2026): über das Interview, das
-        // jedem neuen Plan vorausgeht, und von dort mit `generate=1` zum Bau.
-        // Vorher endete das Onboarding auf Heute, und „Noch kein
-        // Trainingsplan“ stand an vierter Stelle halb unter der Tab-Leiste.
+        // Wer im Onboarding ein Ziel eingetragen hat, bekommt gleich seinen
+        // Plan (Entscheidung von Jan, 03.11.2026). Der erste Plan eines
+        // Kontos entsteht ohne Interview auf „Dein Plan steht“ (05.12.2026);
+        // wer das Onboarding neu durchläuft und schon einmal einen Plan
+        // hatte, kommt wie bisher über das Interview.
+        // (Geht die Session unterwegs verloren, findet {@see goalIdOfThisRun()} das Ziel trotzdem.)
         $goal = $goalEventId ? $user->events()->find($goalEventId) : null;
+
         if ($goal && $goal->event_date->isFuture() && ! $goal->trainingPlans()->where('is_active', true)->exists()) {
-            return redirect()->route('plan-interview.show', ['event' => $goal->id]);
+            return \App\Services\Plan\FirstPlan::pending($user)
+                ? redirect()->route('plan.first', ['event' => $goal->id, 'neu' => 1])
+                : redirect()->route('plan-interview.show', ['event' => $goal->id]);
         }
 
         return redirect()->route('dashboard');

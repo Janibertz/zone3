@@ -85,6 +85,12 @@ class PeriodizationService
         'past'      => ['label' => 'Vergangenheit', 'color' => 'gray', 'quality' => ['tempo_run', 'interval', 'progressive_run'], 'max_hard' => 2],
     ];
 
+    /** Der Name einer Phase, wie ihn der Athlet liest („Grundlage“). */
+    public static function label(string $key): string
+    {
+        return self::PHASES[$key]['label'] ?? $key;
+    }
+
     /**
      * Die Phase an einem Tag — für die Anzeige auf Dashboard und Kalender.
      *

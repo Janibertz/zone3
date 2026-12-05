@@ -112,13 +112,23 @@ class IntroRun
 
     /**
      * Der Satz zur Einheit. Mit einer Uhr oder App, die den Lauf liefert,
-     * lernt der Coach Tempo und Puls kennen; ohne fragt er danach.
+     * lernt der Coach Tempo und Puls kennen; ohne fragt er danach. Mit
+     * `$spoken` sagt der Coach denselben Satz in der Ich-Form.
      */
-    public static function text(User $user): string
+    public static function text(User $user, bool $spoken = false): string
     {
-        $coach = trim((string) $user->coach?->name);
+        $coach  = trim((string) $user->coach?->name);
+        $source = $user->usableActivitySources() !== [];
 
-        if ($user->usableActivitySources() !== []) {
+        // In der Sprechblase des Coaches („Dein Plan steht“) spricht er
+        // selbst; „Danach fragt Max“ aus Max’ Mund läse sich falsch.
+        if ($spoken) {
+            return $source
+                ? 'Ganz locker, du kannst dabei reden. Ich lerne dabei dein Tempo und deinen Puls kennen.'
+                : 'Ganz locker, du kannst dabei reden. Danach frage ich dich, wie es sich angefühlt hat.';
+        }
+
+        if ($source) {
             return 'Ganz locker, du kannst dabei reden. '.($coach !== '' ? $coach : 'Dein Coach').' lernt dein Tempo und deinen Puls kennen.';
         }
 

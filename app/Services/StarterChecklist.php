@@ -29,6 +29,10 @@ class StarterChecklist
         'plan'          => ['label' => 'Deinen Plan erstellen'],
         'watch'         => ['label' => 'Eine Uhr verbinden', 'optional' => true],
         'plan_viewed'   => ['label' => 'Deinen Plan ansehen'],
+        // Das Onboarding fragt seit 05.12.2026 nur noch Ziel, Zeit, Uhr und
+        // Coach. Kraft und Rad stehen hier, für die, die sie wollen (Jan).
+        'strength'      => ['label' => 'Kraft in den Plan nehmen', 'optional' => true],
+        'bike'          => ['label' => 'Rad oder Zwift dazunehmen', 'optional' => true],
         'coach_hi'      => ['label' => 'Sag deinem Coach Hallo'],
         'notify'        => ['label' => 'Benachrichtigungen einschalten'],
         'wellbeing'     => ['label' => 'Deine erste Tagesform'],
@@ -85,16 +89,32 @@ class StarterChecklist
         return [
             'goal'          => $user->events()->exists(),
             'plan'          => TrainingPlan::where('user_id', $user->id)->exists(),
-            'watch'         => $user->stravaAccount()->exists()
-                || $user->garminConnection()->exists()
-                || $user->corosConnection()->exists(),
+            'watch'         => $this->hasWatch($user),
             'plan_viewed'   => (bool) $user->starter_plan_viewed_at,
+            'strength'      => (bool) $user->runnerProfile?->strength_enabled,
+            'bike'          => (bool) $user->runnerProfile?->bike_enabled,
             'coach_hi'      => CoachMessage::where('user_id', $user->id)->where('role', 'user')->exists(),
             'notify'        => $user->hasTelegram() || $user->pushSubscriptions()->exists(),
             'wellbeing'     => $user->wellbeingEntries()->exists(),
             'first_session' => $this->planSessions($user)->where('status', 'completed')->exists(),
             'first_week'    => $this->firstWeekDone($user),
         ];
+    }
+
+    /**
+     * Irgendeine Uhr oder Quelle, die Läufe bringt. Bis 05.12.2026 zählten
+     * hier nur Strava, Garmin und COROS — wer Polar, Suunto, WHOOP oder
+     * Apple Health verbunden hatte, sah den Punkt offen.
+     */
+    private function hasWatch(User $user): bool
+    {
+        return $user->stravaAccount()->exists()
+            || $user->garminConnection()->exists()
+            || $user->corosConnection()->exists()
+            || $user->polarConnection()->exists()
+            || $user->suuntoConnection()->exists()
+            || $user->whoopConnection()->exists()
+            || $user->apple_health_consent_at !== null;
     }
 
     /**
@@ -142,6 +162,8 @@ class StarterChecklist
             'plan', 'plan_viewed', 'first_session',
             'first_week'                            => ['href' => route('plan.home')],
             'watch'                                 => ['href' => route('profile.edit', ['section' => 'connections'])],
+            'strength'                              => ['href' => route('profile.edit', ['section' => 'athlete']).'#profil-kraft'],
+            'bike'                                  => ['href' => route('profile.edit', ['section' => 'connections']).'#profil-rad'],
             // Telegram und Push gleichrangig (Jan) — beide im selben Sheet.
             'notify'                                => ['action' => 'notify'],
             'coach_hi'                              => ['action' => 'chat'],
