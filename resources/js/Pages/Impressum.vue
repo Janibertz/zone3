@@ -1,9 +1,8 @@
 <script setup>
+import LegalNav from '@/Components/Legal/LegalNav.vue';
 import { isIosApp } from '@/Composables/useNativeApp';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import Wordmark from '@/Components/Brand/Wordmark.vue';
-import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
 import { LEGAL } from '@/legal';
 
 // App Store (Guideline 2.2): in der iOS-App ist von keiner Beta die Rede.
@@ -39,15 +38,7 @@ const field = 'mt-1 block w-full rounded-field border-0 bg-surface-2 px-3.5 py-3
 
     <div class="dark min-h-screen overflow-x-hidden bg-canvas text-ink">
 
-        <nav class="border-b border-line">
-            <div class="mx-auto flex h-16 max-w-3xl items-center justify-between px-5">
-                <Link href="/" class="flex items-center gap-2">
-                    <ZoneIcon class="h-8 w-8" />
-                    <Wordmark class="h-[19px] text-ink" />
-                </Link>
-                <Link href="/login" class="text-sm text-ink-2 transition hover:text-ink active:opacity-60">Anmelden</Link>
-            </div>
-        </nav>
+        <LegalNav />
 
         <main class="mx-auto max-w-3xl space-y-10 px-5 py-10 text-[15px] leading-relaxed text-ink-2">
 
@@ -124,13 +115,14 @@ const field = 'mt-1 block w-full rounded-field border-0 bg-surface-2 px-3.5 py-3
             </section>
         </main>
 
-        <footer class="border-t border-line px-5 py-8">
+        <footer class="border-t border-line px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-8">
             <div class="mx-auto flex max-w-3xl items-center justify-between text-[13px] text-ink-3">
                 <div class="flex gap-4">
                     <Link :href="route('privacy')" class="transition hover:text-ink-2 active:opacity-60">Datenschutz</Link>
                     <Link :href="route('terms')" class="transition hover:text-ink-2 active:opacity-60">Nutzungsbedingungen</Link>
                 </div>
-                <Link href="/" class="transition hover:text-ink-2 active:opacity-60">Zur Startseite</Link>
+                <Link v-if="$page.props.auth?.user" :href="route('dashboard')" class="transition hover:text-ink-2 active:opacity-60">Zurück zur App</Link>
+                <Link v-else href="/" class="transition hover:text-ink-2 active:opacity-60">Zur Startseite</Link>
             </div>
         </footer>
     </div>

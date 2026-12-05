@@ -132,6 +132,22 @@ test('Mehr zeigt die Einstellungen', async ({ page }) => {
     await expect(visible(page, 'Verbindungen')).toBeVisible();
 });
 
+// Impressum, Datenschutz und Nutzungsbedingungen stehen außerhalb der
+// App-Hülle. In der App gibt es keine Browserleiste: ohne „Zurück“ kam man
+// von dort nicht mehr weg (05.12.2026).
+for (const [name, heading] of [['Impressum', 'Impressum'], ['Nutzungsbedingungen', 'Nutzungsbedingungen'], ['Datenschutz', 'Datenschutz']]) {
+    test(`${name} führt zurück nach Mehr`, async ({ page }) => {
+        await page.goto('/mehr');
+        await tapUntil(page, () => page.getByRole('link', { name, exact: true }).filter({ visible: true }).first(),
+            () => page.getByRole('heading', { level: 1, name: heading }).isVisible());
+        await expect(page.getByRole('link', { name: 'Anmelden' })).toHaveCount(0);
+
+        await page.getByRole('button', { name: 'Zurück' }).click();
+        await expect(page).toHaveURL(/\/mehr$/);
+        await expect(visible(page, 'Verbindungen')).toBeVisible();
+    });
+}
+
 test('Gedächtnis zeigt, was der Coach sich merkt', async ({ page }) => {
     await page.goto('/mehr/gedaechtnis');
     await expect(visible(page, 'Läuft ungern vor 7 Uhr')).toBeVisible();

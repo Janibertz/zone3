@@ -44,7 +44,12 @@
                 <a href="{{ route('articles.index', 'ratgeber') }}" class="{{ ($kind ?? null) === 'ratgeber' ? 'font-semibold text-ink' : 'text-ink-3' }}">Ratgeber</a>
                 <a href="{{ route('articles.index', 'blog') }}" class="{{ ($kind ?? null) === 'blog' ? 'font-semibold text-ink' : 'text-ink-3' }}">Neu</a>
                 <a href="{{ route('faq') }}" class="{{ ($kind ?? null) === 'faq' ? 'font-semibold text-ink' : 'text-ink-3' }}">FAQ</a>
-                <a href="{{ route('login', ['ref' => $kind ?? 'ratgeber']) }}" class="inline-flex h-9 items-center rounded-full bg-accent px-4 font-semibold text-white active:scale-[0.97]">Mitmachen</a>
+                {{-- Angemeldet (in der App von „Mehr“ aus geöffnet): der Weg zurück statt „Mitmachen“. --}}
+                @auth
+                    <a href="{{ route('dashboard') }}" class="inline-flex h-9 items-center rounded-full bg-accent px-4 font-semibold text-white active:scale-[0.97]">Zur App</a>
+                @else
+                    <a href="{{ route('login', ['ref' => $kind ?? 'ratgeber']) }}" class="inline-flex h-9 items-center rounded-full bg-accent px-4 font-semibold text-white active:scale-[0.97]">Mitmachen</a>
+                @endauth
             </nav>
         </div>
     </header>
@@ -67,7 +72,9 @@
                 <a href="{{ route('privacy') }}">Datenschutz</a>
                 <a href="{{ route('terms') }}">Nutzungsbedingungen</a>
                 <a href="{{ route('impressum') }}">Impressum</a>
-                <a href="{{ route('login') }}">Anmelden</a>
+                @guest
+                    <a href="{{ route('login') }}">Anmelden</a>
+                @endguest
             </div>
         </div>
     </footer>

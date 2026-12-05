@@ -72,4 +72,22 @@ class ArticlePagesTest extends TestCase
 
         $this->actingAs($user)->get('/faq')->assertOk();
     }
+
+    /**
+     * In der App öffnet „Mehr“ die FAQ als ganze Seite, ohne Browserleiste.
+     * Wer angemeldet ist, bekommt oben den Weg zurück statt „Mitmachen“.
+     */
+    public function test_a_signed_in_reader_gets_a_way_back_to_the_app(): void
+    {
+        $this->get('/faq')->assertOk()->assertSee('Mitmachen')->assertDontSee('Zur App');
+
+        $user = \App\Models\User::factory()->create();
+
+        foreach (['/faq', '/ratgeber', '/blog'] as $path) {
+            $this->actingAs($user)->get($path)->assertOk()
+                ->assertSee('Zur App')
+                ->assertSee(route('dashboard'), false)
+                ->assertDontSee('>Mitmachen<', false);
+        }
+    }
 }
