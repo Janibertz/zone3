@@ -363,6 +363,52 @@ class CoachStageTwoTest extends TestCase
         $this->assertStringContainsString('Longrun', $tools[1]['content']);
     }
 
+    /**
+     * Jan, 05.12.2026: der Coach fand „für letzte Woche keine hinterlegten
+     * Einheiten“, obwohl der Athlet zwei ausgelassen hatte — get_plan ließ
+     * Ausgelassenes an jedem Tag weg. An vergangenen Tagen steht es jetzt da,
+     * als „ausgelassen“ mit Grund; ab heute gehört es weiter nicht zur Woche.
+     */
+    public function test_get_plan_shows_skipped_sessions_of_past_days_only(): void
+    {
+        [$user, , , , , $plan] = $this->sunday();
+        $base = ['user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $plan->event_id, 'description' => '', 'intensity' => 'high', 'sort_order' => 1, 'duration_min' => 50];
+        $intervals = TrainingSession::create($base + ['planned_date' => '2026-11-18', 'type' => 'interval', 'title' => 'Intervalle', 'status' => 'skipped']);
+        $easy      = TrainingSession::create($base + ['planned_date' => '2026-11-20', 'type' => 'easy_run', 'title' => 'Lockerer Lauf', 'status' => 'skipped', 'skip_reason' => 'Keine Zeit']);
+        $paused    = TrainingSession::create($base + ['planned_date' => '2026-11-12', 'type' => 'tempo_run', 'title' => 'Schwelle', 'status' => 'skipped']);
+        $tomorrow  = TrainingSession::create($base + ['planned_date' => '2026-11-23', 'type' => 'tempo_run', 'title' => 'Schwelle morgen', 'status' => 'skipped']);
+        $user->runnerProfile->update(['training_paused_from' => '2026-11-11', 'training_paused_until' => '2026-11-13', 'training_pause_reason' => 'Erkältung']);
+        $this->script = [
+            [['get_plan', ['from' => '2026-11-09', 'to' => '2026-11-24']]],
+            'Zwei Einheiten letzte Woche.',
+        ];
+
+        $this->ask($user, 'Was habe ich letzte Woche ausgelassen?');
+
+        $rows = collect(json_decode(collect($this->requests[1]['messages'])->where('role', 'tool')->first()['content'], true)['sessions'])->keyBy('id');
+        $this->assertSame('skipped', $rows[$intervals->id]['status']);
+        $this->assertSame('ausgelassen', $rows[$intervals->id]['note']);
+        $this->assertSame('ausgelassen (Grund: Keine Zeit)', $rows[$easy->id]['note']);
+        $this->assertSame('ausgelassen (Grund: Trainingspause: Erkältung)', $rows[$paused->id]['note']);
+        $this->assertFalse($rows->has($tomorrow->id), 'eine ausgelassene Einheit ab heute steht im Plan des Coaches');
+        // Was nicht ausgelassen ist, trägt keinen Vermerk.
+        $this->assertSame([], $rows->filter(fn ($r) => $r['status'] !== 'skipped' && isset($r['note']))->all());
+    }
+
+    /** Eine ausgelassene Einheit eines vergangenen Tages lässt sich nicht verlegen. */
+    public function test_a_skipped_session_of_a_past_day_cannot_be_moved(): void
+    {
+        [$user, , , , , $plan] = $this->sunday();
+        $skipped = TrainingSession::create(['user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $plan->event_id, 'description' => '',
+            'planned_date' => '2026-11-20', 'type' => 'easy_run', 'title' => 'Lockerer Lauf', 'intensity' => 'low', 'status' => 'skipped', 'sort_order' => 1, 'duration_min' => 40]);
+
+        $result = app(PlanChange::class)->run($user, [['op' => 'move', 'session_id' => $skipped->id, 'to_date' => '2026-11-25']], 'apply');
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame('2026-11-20', $skipped->fresh()->planned_date->toDateString());
+        $this->assertSame('skipped', $skipped->fresh()->status);
+    }
+
     public function test_telegram_undo_button(): void
     {
         [$user, , $bike] = $this->sunday();

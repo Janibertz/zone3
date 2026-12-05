@@ -70,7 +70,7 @@ class CoachTools
         ], 'required' => ['op']];
 
         return [
-            $fn('get_plan', 'Einheiten mit ID, Status, Sport, Typ und Ablauf in einem Zeitraum (höchstens 28 Tage). Dazu feste Termine ohne ID (kind appointment, absagen mit cancel) und der heutige Tagesvorschlag (kind suggestion).', ['from' => $date, 'to' => $date], ['from', 'to']),
+            $fn('get_plan', 'Einheiten mit ID, Status, Sport, Typ und Ablauf in einem Zeitraum (höchstens 28 Tage). An vergangenen Tagen stehen auch ausgelassene Einheiten (status skipped, note „ausgelassen“ mit Grund). Dazu feste Termine ohne ID (kind appointment, absagen mit cancel) und der heutige Tagesvorschlag (kind suggestion).', ['from' => $date, 'to' => $date], ['from', 'to']),
             $fn('get_session', 'Eine Einheit mit allen Abschnitten, Beschreibung und der erledigten Aktivität.', ['id' => ['type' => 'integer']], ['id']),
             $fn('get_activities', 'Aufgezeichnete Aktivitäten im Zeitraum (höchstens 30). sport: run, bike, swim, strength oder all.', ['from' => $date, 'to' => $date, 'sport' => ['type' => 'string', 'enum' => ['all', 'run', 'bike', 'swim', 'strength']]], ['from', 'to']),
             $fn('get_health', 'Werte der Uhr (HRV, Ruhepuls, Schlaf …) und Tagesform der letzten Tage gegen die eigene Grundlinie.', ['days' => ['type' => 'integer', 'description' => '1 bis 14']]),
@@ -453,14 +453,20 @@ class CoachTools
             ->where('user_id', $user->id)
             ->whereDate('planned_date', '>=', $from->toDateString())
             ->whereDate('planned_date', '<=', $to->toDateString())
-            ->where('status', '!=', 'skipped')
             ->orderBy('planned_date')->orderBy('sort_order')->orderBy('id')
             ->get();
 
         // Ab heute nur, was gilt (aktiver Plan oder ohne Plan, wie Heute und
-        // Kalender); davor ist es Verlauf, auch aus einem früheren Plan.
+        // Kalender) und nichts Ausgelassenes: das gehört nicht mehr zur
+        // Woche. Davor ist es Verlauf, auch aus einem früheren Plan — und
+        // dort steht eine ausgelassene Einheit als „ausgelassen“ (Jan,
+        // 05.12.2026: der Coach fand „für letzte Woche keine hinterlegten
+        // Einheiten“, obwohl der Athlet zwei ausgelassen hatte).
         $current  = TrainingSession::currentFor($user)->whereDate('planned_date', '>=', today()->toDateString())->pluck('id')->flip();
-        $sessions = $sessions->filter(fn ($s) => $s->planned_date->lt(today()) || $current->has($s->id))->values();
+        $sessions = $sessions->filter(fn ($s) => $s->planned_date->lt(today())
+            || ($s->status !== 'skipped' && $current->has($s->id)))->values();
+
+        $pause = $user->runnerProfile?->pauseSpan();
 
         $pending = SessionRecommendation::where('user_id', $user->id)->where('status', SessionRecommendation::STATUS_PENDING)->pluck('training_session_id')->all();
 
@@ -505,6 +511,7 @@ class CoachTools
                 'date'     => $s->planned_date->toDateString(),
                 'weekday'  => $this->writer->dayLabel($s->planned_date->toDateString()),
                 'status'   => $s->status,
+                'note'     => $s->status === 'skipped' ? $this->skippedNote($s, $pause) : null,
                 'sport'    => $this->planChange->sportOf($s),
                 'type'     => $s->type,
                 'label'    => $this->planChange->label($s),
@@ -513,6 +520,21 @@ class CoachTools
                 'steps'    => trim(preg_replace('/\s*Bestätige dem Athleten.*$/u', '', $this->writer->stepsLine($s))) ?: null,
             ]))->values()->all(),
         ];
+    }
+
+    /**
+     * Was der Coach über eine ausgelassene Einheit eines vergangenen Tages
+     * liest: das Wort, das der Athlet in der App sieht, und der Grund, wenn
+     * es einen gibt (selbst eingetragen oder die Trainingspause).
+     */
+    private function skippedNote(TrainingSession $s, ?array $pause): string
+    {
+        $reason = trim((string) $s->skip_reason);
+        if ($reason === '' && $pause && $s->planned_date->betweenIncluded($pause['from'], $pause['until'])) {
+            $reason = 'Trainingspause' . ($pause['reason'] ? ': ' . $pause['reason'] : '');
+        }
+
+        return 'ausgelassen' . ($reason !== '' ? " (Grund: {$reason})" : '');
     }
 
     private function getSession(User $user, int $id): array
