@@ -1,7 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import SessionCard from '@/Components/UI/SessionCard.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import axios from 'axios';
 import { isMissed, sessionType } from '@/Composables/useSessionTypes';
@@ -10,6 +10,7 @@ import { clock, speedOf, distanceOf } from '@/Composables/useFormat';
 import SwipeRow from '@/Components/SwipeRow.vue';
 import DragGhost from '@/Components/UI/DragGhost.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
+import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { useDragToDay } from '@/Composables/useDragToDay';
 import { activityHref, completedActivityHref } from '@/Composables/useActivityLink';
@@ -30,6 +31,16 @@ const props = defineProps({
     phaseSegments:    { type: Array, default: () => [] },
     /** Die Trainingspause mit ihren Tagen (`TrainingWeek::pause()`), oder null. */
     pause:            { type: Object, default: null },
+});
+
+/**
+ * Das Ziel des aktiven Plans für den Kopf des Plan-Tabs: der Kalender ist
+ * seit Dezember 2026 die Monatsansicht des Plans.
+ */
+const page = usePage();
+const planEvent = computed(() => {
+    const id = page.props.activePlan?.event_id;
+    return id ? props.events.find((e) => e.id === id) ?? null : null;
 });
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -263,15 +274,15 @@ const LEGEND = [
 </script>
 
 <template>
-    <Head title="Kalender – Zone3" />
+    <Head title="Plan · Monat – Zone3" />
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <header class="flex items-end justify-between gap-3 px-4 pb-2 pt-2 lg:px-8 lg:pt-8">
-                <div class="min-w-0">
-                    <p class="text-[15px] leading-5 text-ink-3">{{ calYear }}</p>
-                    <h1 class="text-[34px] font-extrabold capitalize leading-[41px] tracking-[-0.035em] text-ink">{{ monthName }}</h1>
-                </div>
-                <div class="flex shrink-0 items-center pb-1">
+            <PlanTabHeader :event="planEvent" active="month" />
+
+            <!-- Monat und Blättern stehen unter dem Schalter: der Titel der Seite ist „Plan“. -->
+            <div class="flex items-center justify-between gap-3 px-5 pt-3 lg:px-9">
+                <h2 class="min-w-0 truncate text-[22px] font-extrabold capitalize tracking-[-0.02em] text-ink">{{ monthName }} <span class="font-semibold text-ink-3">{{ calYear }}</span></h2>
+                <div class="-mr-2 flex shrink-0 items-center">
                     <button v-if="!isCurrentMonth" type="button" class="mr-1 px-2 text-[17px] text-accent active:opacity-60" @click="shiftMonth((today.getFullYear() - calYear) * 12 + today.getMonth() - calMonth)">Heute</button>
                     <button type="button" aria-label="Vorheriger Monat" class="flex h-11 w-11 items-center justify-center rounded-full text-accent active:bg-surface-2" @click="shiftMonth(-1)">
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
@@ -280,9 +291,9 @@ const LEGEND = [
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
                     </button>
                 </div>
-            </header>
+            </div>
 
-            <div class="flex flex-col gap-6 px-4 pb-8 pt-3 lg:flex-row lg:items-start lg:px-8">
+            <div class="flex flex-col gap-6 px-4 pb-8 pt-1 lg:flex-row lg:items-start lg:px-8">
                 <!-- ── Raster ───────────────────────────────────── -->
                 <section class="rounded-card bg-surface px-2 pb-3 pt-3.5 lg:flex-1">
                     <div class="mb-1.5 grid grid-cols-7 text-center text-[13px] font-semibold text-ink-3">

@@ -475,7 +475,7 @@ class CoachStageTwoTest extends TestCase
         $this->assertStringContainsString(\App\Services\Coach\ZoneFacts::APP_STORE_URL, $system);
         $this->assertStringContainsString('Geräte & Apps', $system);
         // Seit 04.12.2026 stehen Form und Tempo nicht mehr auf Heute.
-        $this->assertStringContainsString('Mehr → Statistik', $system);
+        $this->assertStringContainsString('Ich → Statistik', $system);
         $this->assertStringContainsString('NUR in der iPhone-App', $system);
         $this->assertStringContainsString('ZUGANG zu Zone3: Browser (zuletzt 21.11.)', $system);
     }

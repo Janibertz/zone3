@@ -1,7 +1,7 @@
 <script setup>
 import { Head } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import PageHeader from '@/Components/UI/PageHeader.vue';
+import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 
 /**
@@ -20,7 +20,7 @@ defineProps({
     <Head title="Plan" />
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <PageHeader width="max-w-2xl" title="Plan" />
+            <PlanTabHeader width="max-w-2xl" active="week" />
 
             <div class="mx-auto max-w-2xl px-4 pb-8 pt-3 lg:px-8">
                 <!-- Mit Foto (09.11.2026, Mockup 6): der Anfang eines Plans ist ein

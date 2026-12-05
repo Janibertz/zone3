@@ -312,7 +312,7 @@ class TelegramWebhookController extends Controller
             \App\Services\Coach\CoachMemory::forget($user, (int) $cmf[1]);
             $this->telegram->answerCallback((string) ($callback['id'] ?? ''), 'Vergessen.');
             $this->telegram->clearButtons($chatId, $messageId);
-            $this->telegram->sendMessage($chatId, 'Vergessen. Alles, was ich mir merke, steht in der App unter Mehr → Was der Coach sich merkt.');
+            $this->telegram->sendMessage($chatId, 'Vergessen. Alles, was ich mir merke, steht in der App unter Ich → Was ' . ($user->coach?->name ?? 'der Coach') . ' sich merkt.');
 
             return;
         }

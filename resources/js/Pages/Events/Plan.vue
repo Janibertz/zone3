@@ -13,7 +13,7 @@ import AppCard from '@/Components/UI/AppCard.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PlanDesktopOverview from '@/Components/Plan/PlanDesktopOverview.vue';
-import PlanWeeksOverview from '@/Components/Plan/PlanWeeksOverview.vue';
+import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
@@ -104,7 +104,9 @@ const skipSession = ref(null);
 const skipReason  = ref('');
 const skipLoading = ref(false);
 
-const today = new Date().toISOString().slice(0, 10);
+// Der Tag am Gerät, nicht in UTC: zwischen Mitternacht und ein Uhr stand
+// sonst der gestrige Tag als „Heute“ in der Liste.
+const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
 
 // ── Load today's wellbeing ────────────────────────────────────────────────────
 onMounted(async () => {
@@ -365,7 +367,6 @@ function mondayOf(d) {
  */
 const sessionWeeks = computed(() => {
     const thisMonday = mondayOf(today);
-    const nextMonday = (() => { const x = new Date(thisMonday + 'T00:00:00'); x.setDate(x.getDate() + 7); return mondayOf(x.toISOString().slice(0, 10)); })();
     const weeks = new Map();
 
     visibleSessions.value.forEach((s) => {
@@ -382,20 +383,36 @@ const sessionWeeks = computed(() => {
         const current = props.week?.monday === key ? props.week : null;
         const planned = current ? current.planned_km : plannedRunKm(all);
         const done = current ? current.run_km : all.filter((s) => s.status === 'completed').reduce((t, s) => t + (s.distance_km || 0), 0);
+        const from = new Date(key + 'T00:00:00');
         const title = props.isPastEvent
-            ? `Woche ab ${new Date(key + 'T00:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}`
+            ? `Woche ab ${from.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}`
             : key === thisMonday ? 'Diese Woche'
-            : key === nextMonday ? 'Nächste Woche'
-            : `Ab ${new Date(key + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}`;
+            : `Ab ${dayShort(key)}, ${from.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}`;
 
         return {
             key,
             title,
-            summary: !planned ? '' : done > 0 ? `${fmtNum(done)} von ${fmtNum(planned)} km` : `${fmtNum(planned)} km`,
+            // In der laufenden Woche immer „gelaufen von geplant“, auch bei null.
+            summary: !planned ? '' : (current || done > 0) ? `${fmtNum(done)} von ${fmtNum(planned)} km` : `${fmtNum(planned)} km`,
+            beforeStart: beforeStartLine(key),
             sessions,
         };
     });
 });
+
+/**
+ * „Mo bis Do: vor dem Planstart“ — in der Woche, in der der Plan beginnt,
+ * für die Tage davor. Nur solange der Planstart nicht vorbei ist: danach
+ * zeigt die Liste ohnehin erst ab heute.
+ */
+function beforeStartLine(monday) {
+    const began = props.event.plan_began;
+    if (!began || props.isPastEvent || began < today || mondayOf(began) !== monday || began === monday) return null;
+    const last = new Date(began + 'T00:00:00');
+    last.setDate(last.getDate() - 1);
+    const lastKey = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`;
+    return lastKey === monday ? 'Mo: vor dem Planstart' : `Mo bis ${dayShort(lastKey)}: vor dem Planstart`;
+}
 
 const headerEyebrow = computed(() => {
     const parts = [props.event.distance_label,
@@ -458,11 +475,11 @@ function formatDate(dateStr) {
 const isToday  = (d) => d === today;
 
 // A session can be skipped (swipe → "Kein Training") only while planned and not the race day.
-const canSkip = (s) => s.status === 'planned' && s.planned_date !== props.event.event_date;
+const canSkip = (s) => !s.planless && s.status === 'planned' && s.planned_date !== props.event.event_date;
 
 // Verschieben (lange druecken + ziehen) und Loeschen (wischen) — dieselbe
 // Regel wie SessionScheduleService::canChange(): geplant, kein Ruhetag, kein Rennen.
-const canChange = (s) => s.status === 'planned' && !['rest', 'race_prep'].includes(s.type) && s.planned_date >= today;
+const canChange = (s) => !s.planless && s.status === 'planned' && !['rest', 'race_prep'].includes(s.type) && s.planned_date >= today;
 
 function reloadSessions() {
     router.reload({
@@ -501,11 +518,22 @@ const pauseDays = computed(() => new Set(props.pause?.days ?? []));
 const inPause = (s) => pauseDays.value.has(s.planned_date) && (s.status === 'skipped' || s.type === 'rest');
 const pauseLabel = computed(() => props.pause?.label ?? 'Pause');
 
+// Seit Dezember 2026 stehen auch die eingeplanten Einheiten ohne Plan in der
+// Liste: am Telefon gibt es die Kacheln „Diese Woche“ nicht mehr, in denen
+// sie vorher allein standen. Sie öffnen ihr eigenes Sheet; Wischen und
+// Ziehen gibt es für sie hier nicht (`canSkip`, `canChange`).
 const visibleSessions = computed(() =>
     props.isPastEvent
         ? currentSessions.value
-        : currentSessions.value.filter(s => s.planned_date >= today)
+        : overviewSessions.value.filter(s => s.planned_date >= today)
 );
+
+/** Der aktive Plan ist die Wurzel des Plan-Tabs: Kopf mit „Woche | Monat“. */
+const isPlanTab = computed(() => !!currentPlan.value?.is_active && !props.isPastEvent);
+
+/** Die Karte unter dem Schalter klappt auf: Countdown, Prognosetext, Teilen. */
+const summaryOpen = ref(false);
+const targetShort = computed(() => props.event.target_time_formatted?.replace(/\s*Std\.?$/, '') ?? null);
 
 // ── Race result state ─────────────────────────────────────────────────────────
 const resultHours   = ref(props.plan?.actual_time_hours   ?? null);
@@ -1018,7 +1046,7 @@ const lapHeightPct = computed(() => {
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <div class="space-y-5 px-4 py-4 lg:px-6 lg:py-6">
+            <div class="space-y-5 px-4 py-4 lg:px-8 lg:py-6">
 
                 <!--
                     Die Quittung. Wer gerade fünf Fragen beantwortet hat, soll
@@ -1036,23 +1064,25 @@ const lapHeightPct = computed(() => {
 
                 <!-- ══ KOPF ══════════════════════════════════════════ -->
                 <!--
-                    Großer Titel wie auf den anderen Hauptseiten (Mockup vom
-                    28.10.2026). Distanz, Datum und Planstart stehen in der
-                    Zeile darüber; „Plan aktualisieren" ist ein Symbol oben
-                    rechts statt eines Knopfs, der auf dem Telefon umbrach.
-                    „Abbrechen" steht unten in der Liste unter dem Plan.
+                    Der aktive Plan ist die Wurzel des Plan-Tabs (Mockup „Plan
+                    Woche und Monat“, Dezember 2026): Titel „Plan“, das Ziel in
+                    der Zeile darüber, rechts „Rennen“, darunter „Woche |
+                    Monat“. Ein Plan, den man über die Rennen öffnet (vorbei
+                    oder abgeschaltet), behält den Namen als Titel und den Weg
+                    zurück. „Plan aktualisieren“ steht am Telefon unten bei
+                    Verlauf, am Desktop bleibt das Symbol.
                 -->
                 <div class="-mx-4 -mt-4 lg:-mx-8 lg:-mt-6">
-                    <!-- Der aktive Plan ist die Wurzel des Plan-Tabs: dort kein Zurück. -->
-                    <PageHeader :back="currentPlan?.is_active ? null : route('events.index')" :eyebrow="headerEyebrow" :title="event.name">
-                        <template v-if="!isPastEvent && currentPlan?.is_active" #action>
+                    <PlanTabHeader v-if="isPlanTab" :event="event" active="week">
+                        <template #action>
                             <button type="button" :disabled="generating" @click="generatePlan()"
-                                class="flex h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-95 disabled:opacity-50"
+                                class="hidden h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-95 disabled:opacity-50 lg:flex"
                                 aria-label="Plan aktualisieren" title="Plan aktualisieren">
                                 <svg class="h-6 w-6" :class="generating ? 'animate-spin' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg>
                             </button>
                         </template>
-                    </PageHeader>
+                    </PlanTabHeader>
+                    <PageHeader v-else :back="currentPlan?.is_active ? null : route('events.index')" :eyebrow="headerEyebrow" :title="event.name" />
                 </div>
 
                 <!-- ══ HINWEISE ══════════════════════════════════════ -->
@@ -1153,77 +1183,60 @@ const lapHeightPct = computed(() => {
                     <h2 v-if="!isPastEvent" class="mb-3 hidden text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:block">Alle Einheiten</h2>
                     <div class="grid grid-cols-1 gap-5">
                     <!--
-                        Mit Foto wie die Rennkarte unter „Rennen“ (09.11.2026, Jan:
-                        „Die Rennkarte sieht so noch aus“): oben Countdown, Phase
-                        und Fortschritt auf dem Foto, darunter Prognose und Ziel
-                        auf der Karte — die Zahlen bleiben auf ruhigem Grund.
+                        Am Telefon eine schmale Karte (Mockup „Plan Woche und
+                        Monat“): Phase und Planwoche links, Prognose und Ziel
+                        rechts, darunter die Phasen. Die Fotokarte mit dem
+                        Countdown steht auf Heute und unter Rennen; hier war
+                        sie die dritte. Ein Tipp klappt auf, was vorher immer
+                        dastand: Countdown, Prognosetext, Teilen. Die Kacheln
+                        „Diese Woche“ und die Wochenbalken gibt es nur noch am
+                        Desktop (`PlanDesktopOverview`).
                     -->
-                    <section v-if="!isPastEvent && (event.phase_segments?.length || prediction)" class="overflow-hidden rounded-card bg-surface lg:hidden">
-                        <div class="relative bg-black text-white">
-                            <img src="/images/moments/rennen.jpg" alt="" aria-hidden="true"
-                                class="absolute inset-0 h-full w-full object-cover object-[center_40%]" />
-                            <div class="absolute inset-0" aria-hidden="true"
-                                style="background: linear-gradient(to bottom, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.35) 45%, rgba(0,0,0,0.88) 100%);" />
-                            <div class="relative flex min-h-[230px] flex-col p-5">
-                                <div class="flex items-start justify-between gap-3">
-                                    <span class="rounded-full bg-white/20 px-2.5 py-1 text-[13px] font-semibold backdrop-blur-md">{{ isOpenGoal ? `Block ${event.block_number ?? 1} · ${event.progress?.phase ?? 'Plan'}` : (PHASE_LABELS[event.phase] ?? 'Plan') }}</span>
-                                    <!-- Plan als Story teilen (Idee F, 10.11.2026). -->
-                                    <button type="button" :disabled="sharingPlan" @click="sharePlan"
-                                        class="-mr-1 -mt-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/20 backdrop-blur-md transition active:scale-90 disabled:opacity-60"
-                                        aria-label="Plan als Story teilen">
-                                        <svg v-if="!sharingPlan" class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>
-                                        <svg v-else class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>
-                                    </button>
-                                </div>
-                                <div class="flex-1" />
-                                <p class="flex items-baseline gap-2">
-                                    <span class="font-rounded text-[56px] font-extrabold leading-none tracking-[-0.05em] tabular-nums">{{ event.days_until }}</span>
-                                    <span class="text-[17px] font-semibold text-white/80">{{ event.days_until === 1 ? 'Tag' : 'Tage' }} {{ isOpenGoal ? (event.open_test ? 'bis zum 5-km-Test' : `bis Block ${(event.block_number ?? 1) + 1}`) : 'bis zum Rennen' }}</span>
-                                </p>
+                    <section v-if="!isPastEvent && (event.phase_segments?.length || prediction || event.progress)" class="overflow-hidden rounded-card bg-surface lg:hidden">
+                        <button type="button" class="block w-full px-4 pb-2.5 pt-3 text-left transition-colors active:bg-surface-2"
+                            :aria-expanded="summaryOpen" aria-controls="plan-summary-more" @click="summaryOpen = !summaryOpen">
+                            <span class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px] text-ink-3">
+                                <span v-if="event.progress?.starts_in > 0">
+                                    <b class="font-semibold text-ink">Start in {{ event.progress.starts_in }} {{ event.progress.starts_in === 1 ? 'Tag' : 'Tagen' }}</b> · {{ event.progress.weeks }} Wochen
+                                </span>
+                                <span v-else>
+                                    <b class="font-semibold text-ink">{{ isOpenGoal ? (event.progress?.phase ?? 'Plan') : (PHASE_LABELS[event.phase] ?? 'Plan') }}</b><template v-if="event.progress"> · Woche {{ event.progress.week }} von {{ event.progress.weeks }}</template>
+                                </span>
+                                <span v-if="prediction && !backyard">
+                                    {{ isOpenGoal ? 'Prognose 5 km' : 'Prognose' }} <b class="font-semibold tabular-nums text-ink">{{ prediction.time }}</b><template v-if="targetShort"> · Ziel {{ targetShort }}</template>
+                                </span>
+                            </span>
+                            <span v-if="event.phase_segments?.length" class="mt-2 flex gap-[3px]" role="img" :aria-label="'Phasen bis zum Rennen: ' + event.phase_segments.map(p => PHASE_LABELS[p.key]).join(', ')">
+                                <i v-for="(seg, i) in event.phase_segments" :key="seg.key"
+                                    class="block h-1.5 rounded-full"
+                                    :class="i === 0 ? PHASE_COLORS[seg.key] : 'bg-surface-3'"
+                                    :style="{ flex: Math.max(seg.days, 3) }" />
+                            </span>
+                            <span class="mt-1 flex items-center gap-[3px] text-[11px] text-ink-3">
+                                <span class="flex min-w-0 flex-1 gap-[3px]">
+                                    <span v-for="seg in event.phase_segments ?? []" :key="seg.key" class="min-w-0 truncate"
+                                        :style="{ flex: Math.max(seg.days, 3) }">{{ seg.days >= 14 ? PHASE_LABELS[seg.key] : '' }}</span>
+                                </span>
+                                <svg class="h-3 w-3 shrink-0 transition-transform duration-200 ease-in-out-strong" :class="summaryOpen ? 'rotate-180' : ''" viewBox="0 0 14 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6 6-6" /></svg>
+                            </span>
+                        </button>
 
-                                <div v-if="event.phase_segments?.length" class="mt-4">
-                                    <div class="flex gap-[3px]" role="img" :aria-label="'Phasen bis zum Rennen: ' + event.phase_segments.map(p => PHASE_LABELS[p.key]).join(', ')">
-                                        <i v-for="(seg, i) in event.phase_segments" :key="seg.key"
-                                            class="block h-1.5 rounded-full"
-                                            :class="i === 0 ? PHASE_COLORS[seg.key] : 'bg-white/25'"
-                                            :style="{ flex: Math.max(seg.days, 3) }" />
-                                    </div>
-                                    <div class="mt-1.5 flex gap-[3px] text-[12px] text-white/70">
-                                        <span v-for="seg in event.phase_segments" :key="seg.key" class="min-w-0 truncate"
-                                            :style="{ flex: Math.max(seg.days, 3) }">{{ seg.days >= 14 ? PHASE_LABELS[seg.key] : '' }}</span>
-                                    </div>
-                                </div>
-                                <p v-if="sharePlanNote" class="mt-2 text-[13px] text-white/85">{{ sharePlanNote }}</p>
-                                <p v-if="event.progress" class="mt-2 text-[13px] font-semibold text-white/85">
-                                    <template v-if="event.progress.starts_in > 0">Plan startet in {{ event.progress.starts_in }} {{ event.progress.starts_in === 1 ? 'Tag' : 'Tagen' }} · {{ event.progress.weeks }} Wochen</template>
-                                    <template v-else>Woche {{ event.progress.week }} von {{ event.progress.weeks }} · {{ event.progress.percent }} %</template>
-                                </p>
-                            </div>
-                        </div>
-
-                        <div v-if="prediction && !backyard" class="px-5 pb-5">
-                        <div v-if="prediction && !backyard" class="grid grid-cols-2 gap-2 pt-4">
-                            <div>
-                                <p class="text-[13px] text-ink-3">{{ isOpenGoal ? 'Prognose 5 km' : 'Prognose' }}</p>
-                                <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ prediction.time }}</p>
-                            </div>
-                            <div v-if="event.target_time_formatted">
-                                <p class="text-[13px] text-ink-3">Ziel</p>
-                                <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink-3">{{ event.target_time_formatted.replace(/\s*Std\.?$/, '') }}</p>
-                                <!-- Ruhig formuliert (Befund P2-10/N11): „+10:07 über Zielzeit“ in Rot las sich wie ein Fehler. -->
-                                <p v-if="predictionDeltaText" class="mt-0.5 text-[13px] font-medium"
-                                    :class="predictionDeltaText.positive ? 'text-success-ink' : 'text-ink-3'">
-                                    {{ predictionDeltaText.label }}
-                                </p>
-                            </div>
-                        </div>
-                        <p v-if="prediction?.text && !backyard" class="mt-3 text-[15px] leading-snug text-ink-2">{{ prediction.text }}</p>
+                        <div v-if="summaryOpen" id="plan-summary-more" class="border-t border-line px-4 pb-4 pt-3">
+                            <p class="flex items-baseline gap-2">
+                                <span class="font-rounded text-[30px] font-extrabold leading-9 tracking-tight tabular-nums text-ink">{{ event.days_until }}</span>
+                                <span class="text-[15px] text-ink-2">{{ event.days_until === 1 ? 'Tag' : 'Tage' }} {{ isOpenGoal ? (event.open_test ? 'bis zum 5-km-Test' : `bis Block ${(event.block_number ?? 1) + 1}`) : 'bis zum Rennen' }}</span>
+                            </p>
+                            <!-- Ruhig formuliert (Befund P2-10/N11): „+10:07 über Zielzeit“ in Rot las sich wie ein Fehler. -->
+                            <p v-if="predictionDeltaText && !backyard" class="mt-1 text-[13px] font-medium"
+                                :class="predictionDeltaText.positive ? 'text-success-ink' : 'text-ink-3'">
+                                {{ predictionDeltaText.label }} als das Ziel
+                            </p>
+                            <p v-if="prediction?.text && !backyard" class="mt-2 text-[15px] leading-snug text-ink-2">{{ prediction.text }}</p>
+                            <!-- Plan als Story teilen (Idee F, 10.11.2026). -->
+                            <AppButton variant="plain" class="-ml-3 mt-1" :loading="sharingPlan" @click="sharePlan">Als Story teilen</AppButton>
+                            <p v-if="sharePlanNote" class="mt-1 text-[13px] text-ink-3">{{ sharePlanNote }}</p>
                         </div>
                     </section>
-
-                    <!-- Woche und Wochenbalken auch am Telefon (Jan, 12.11.2026); am Desktop stehen sie in PlanDesktopOverview. -->
-                    <PlanWeeksOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week" :pause="pause" class="lg:hidden" @open="openDetail" />
-
 
                         <!-- ── Einheiten ───────────────────────────── -->
                         <section class="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
@@ -1231,13 +1244,31 @@ const lapHeightPct = computed(() => {
                             <div class="space-y-6">
                               <div v-for="week in sessionWeeks" :key="week.key">
                                 <div class="mb-2.5 flex items-baseline justify-between gap-3 px-1">
-                                    <h2 class="text-[17px] font-bold text-ink">{{ week.title }}</h2>
-                                    <span class="text-[13px] tabular-nums text-ink-3">{{ week.summary }}</span>
+                                    <h2 class="text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:text-[17px] lg:font-bold lg:tracking-normal">{{ week.title }}</h2>
+                                    <span class="text-[15px] tabular-nums text-ink-3 lg:text-[13px]">{{ week.summary }}</span>
                                 </div>
                                 <div class="space-y-2">
+                                <p v-if="week.beforeStart" class="flex items-center gap-2.5 px-4 py-1 text-[15px] text-ink-3">
+                                    <i class="block h-px w-[30px] bg-line" aria-hidden="true" />{{ week.beforeStart }}
+                                </p>
+                                <template v-for="session in week.sessions" :key="session.id">
+                                <!--
+                                    Ein Ruhetag ist eine dünne Zeile, keine Karte (Mockup
+                                    „Plan Woche und Monat“): „Mo Ruhetag“. Er bleibt ein
+                                    Ziel beim Ziehen. In einer Pause steht dort die Pause.
+                                -->
+                                <p v-if="session.type === 'rest'"
+                                    :data-drop-date="session.planned_date >= today ? session.planned_date : null"
+                                    class="flex items-center gap-2.5 rounded-card px-4 py-1 text-[15px] transition"
+                                    :class="[
+                                        drag.overDate && drag.overDate === session.planned_date ? 'bg-accent-soft ring-2 ring-accent' : '',
+                                        isToday(session.planned_date) ? 'text-ink-2' : 'text-ink-3',
+                                    ]">
+                                    <i class="block h-px w-[30px] bg-line" aria-hidden="true" />
+                                    <span><span :class="isToday(session.planned_date) ? 'font-semibold text-accent' : ''">{{ isToday(session.planned_date) ? 'Heute' : dayShort(session.planned_date) }}</span> {{ inPause(session) ? pauseLabel : 'Ruhetag' }}</span>
+                                </p>
                                 <SwipeRow
-                                    v-for="session in week.sessions"
-                                    :key="session.id"
+                                    v-else
                                     content-class="bg-surface-2 rounded-card"
                                     :right-width="(canSkip(session) ? 88 : 0) + (canChange(session) ? 88 : 0)"
                                     :disabled="!canSkip(session) || drag.active"
@@ -1334,6 +1365,7 @@ const lapHeightPct = computed(() => {
                                         </div>
                                     </article>
                                 </SwipeRow>
+                                </template>
                                 </div>
                               </div>
                             </div>
@@ -1346,6 +1378,13 @@ const lapHeightPct = computed(() => {
                                         <span class="block text-[13px] text-ink-3">Zuletzt berechnet {{ currentPlan.generated_at }}</span>
                                     </span>
                                     <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                                </button>
+                                <button v-if="isPlanTab" type="button" :disabled="generating" @click="generatePlan()"
+                                    class="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-surface-2 disabled:opacity-50 lg:hidden">
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-[17px] text-accent">Plan aktualisieren</span>
+                                        <span class="block text-[13px] text-ink-3">Rechnet die offenen Tage neu</span>
+                                    </span>
                                 </button>
                                 <button v-if="currentPlan.is_active && !isPastEvent" type="button" @click="cancelModal = true"
                                     class="flex min-h-[52px] w-full items-center px-4 text-left text-[17px] text-danger transition-colors active:bg-surface-2">

@@ -86,7 +86,7 @@ function dismiss() {
                     <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4l-5.2 2.7 1-5.8L3.5 9.2l5.9-.9L12 3z" /></svg>
                 </span>
                 <p class="mt-3 text-[20px] font-bold text-ink">{{ inApp ? 'Pionier' : 'Beta-Tester' }}</p>
-                <p class="mt-1 max-w-xs text-[15px] leading-snug text-ink-3">Danke, dass du Zone3 als einer der Ersten {{ inApp ? 'nutzt' : 'testest' }}. Das Abzeichen steht ab jetzt unter „Mehr“.</p>
+                <p class="mt-1 max-w-xs text-[15px] leading-snug text-ink-3">Danke, dass du Zone3 als einer der Ersten {{ inApp ? 'nutzt' : 'testest' }}. Das Abzeichen steht ab jetzt unter „Ich“.</p>
                 <button type="button" :disabled="dismissing" class="mt-4 text-[17px] font-semibold text-accent active:opacity-60 disabled:opacity-40" @click="dismiss">Schließen</button>
             </div>
 

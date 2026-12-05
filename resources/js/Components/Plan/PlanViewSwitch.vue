@@ -1,0 +1,37 @@
+<script setup>
+import { Link } from '@inertiajs/vue3';
+
+/**
+ * „Woche | Monat“ im Plan-Tab (Design-Prüfung Dezember 2026, Mockup „Plan
+ * Woche und Monat“). Vorher waren Plan und Kalender zwei Tabs, die dieselben
+ * Einheiten zeigten. Jetzt ist der Kalender die Monatsansicht des Plans.
+ *
+ * Zwei Seiten, kein gemeinsamer Zustand: „Woche“ ist die Planseite (ohne
+ * Plan der Einstieg), „Monat“ der Kalender. Der Schalter ist deshalb ein
+ * Paar Links, keine Auswahl. Die Adressen bleiben (`/plan`, `/calendar`),
+ * weil Telegram, Mitteilungen und Lesezeichen dorthin zeigen.
+ */
+defineProps({
+    /** Welche Ansicht gerade offen ist: `week` oder `month`. */
+    active: { type: String, required: true },
+});
+
+const views = [
+    { key: 'week',  label: 'Woche', routeName: 'plan.home' },
+    { key: 'month', label: 'Monat', routeName: 'calendar' },
+];
+</script>
+
+<template>
+    <nav aria-label="Ansicht des Plans" class="flex gap-0.5 rounded-[10px] bg-surface-2 p-0.5">
+        <Link v-for="view in views" :key="view.key"
+            :href="route(view.routeName)"
+            :aria-current="active === view.key ? 'page' : undefined"
+            class="flex min-h-[36px] flex-1 items-center justify-center rounded-[9px] text-[15px] font-semibold transition duration-200 ease-out-strong active:scale-[0.98]"
+            :class="active === view.key
+                ? 'bg-surface text-ink shadow-[0_1px_3px_rgb(0_0_0/0.12),0_1px_1px_rgb(0_0_0/0.04)] dark:bg-surface-3'
+                : 'text-ink-2 hover:text-ink'">
+            {{ view.label }}
+        </Link>
+    </nav>
+</template>

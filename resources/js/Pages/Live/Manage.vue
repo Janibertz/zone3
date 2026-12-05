@@ -81,7 +81,7 @@ async function copyLink(which) {
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <PageHeader width="max-w-3xl" :back="route('more')" title="Live-Verfolgung"
+            <PageHeader width="max-w-3xl" :back="route('more.settings')" title="Live-Verfolgung"
                 subtitle="Eine öffentliche Seite, auf der Freunde dein Backyard-Rennen mitverfolgen." />
             <div class="mx-auto max-w-3xl space-y-7 px-4 pb-10 pt-3 lg:px-8">
 

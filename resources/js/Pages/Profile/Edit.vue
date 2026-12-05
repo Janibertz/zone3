@@ -66,11 +66,14 @@ const user = computed(() => page.props.auth.user);
 // Kommt der Athlet von Garmin zurück, landet er direkt bei den Verbindungen —
 // sonst sähe er die Rückmeldung zum Verbinden gar nicht.
 const backFromGarmin = !!props.garminOfficial?.status || !!props.coros?.status || !!props.polar?.status || !!props.whoop?.status || !!props.suunto?.status || !!props.intervals?.status || !!props.rouvy?.status;
-// „Mehr" verlinkt direkt in einen Abschnitt (/profile?section=connections).
+// „Ich“ und „Einstellungen“ verlinken direkt in einen Abschnitt (/profile?section=connections).
 const SECTION_KEYS = ['personal', 'coach', 'athlete', 'notifications', 'connections', 'security', 'account'];
-const requestedSection = typeof window !== 'undefined'
-    ? new URLSearchParams(window.location.search).get('section')
-    : null;
+const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+const requestedSection = query?.get('section') ?? null;
+// Zurück führt dorthin, woher die Zeile kam: „Einstellungen“ hängt `from` an, „Ich“ nicht.
+const cameFrom = query?.get('from') === 'einstellungen'
+    ? { label: 'Einstellungen', href: route('more.settings') }
+    : { label: 'Ich', href: route('more') };
 const startSection = backFromGarmin ? 'connections' : (SECTION_KEYS.includes(requestedSection) ? requestedSection : null);
 const activeTab = ref(startSection ?? 'personal');
 
@@ -864,9 +867,9 @@ const inputClass = 'z-input';
             <header v-if="sectionOpen" class="px-4 pb-2 pt-2 lg:hidden">
                 <button type="button"
                     class="-ml-2 mb-1 inline-flex items-center gap-0.5 rounded-field px-2 py-1 text-[17px] text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-[0.97]"
-                    @click="requestedSection ? router.visit(route('more')) : (sectionOpen = false)">
+                    @click="requestedSection ? router.visit(cameFrom.href) : (sectionOpen = false)">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                    {{ requestedSection ? 'Mehr' : 'Profil' }}
+                    {{ requestedSection ? cameFrom.label : 'Profil' }}
                 </button>
                 <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em] text-ink">{{ activeTabLabel }}</h1>
             </header>

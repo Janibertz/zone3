@@ -1,7 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import WellbeingSheet from '@/Components/WellbeingSheet.vue';
-import UserAvatar from '@/Components/UserAvatar.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
@@ -736,7 +735,6 @@ const greeting = computed(() => {
     const part = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
     return `${part}, ${firstName.value}`;
 });
-const initials = (name) => (name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'Z';
 const heroContext = computed(() => {
     const r = props.raceCard;
     const p = r?.progress;
@@ -981,17 +979,10 @@ async function saveWeek() {
                     <template #default="{ item }">
                     <TodayHero :session="item" :badge="item.badge" :context="heroContext" immersive flush>
                         <template #top>
-                            <div class="flex items-center justify-between">
-                                <div>
-                                    <p class="text-[13px] font-semibold text-white/85">{{ heroDateLine }}</p>
-                                    <h1 class="text-[28px] font-extrabold leading-tight tracking-[-0.03em]">Heute</h1>
-                                </div>
-                                <!-- Weiße Scheibe mit Schatten: hinter dem Avatar liegt „Mehr",
-                                     auf einem hellen Foto ging der Glaskreis unter (Jan, 10.11.2026). -->
-                                <Link :href="route('more')" aria-label="Mehr" class="rounded-full shadow-[0_2px_14px_rgba(0,0,0,0.45)] transition active:scale-95">
-                                    <UserAvatar v-if="page.props.auth.user.avatar" :user="page.props.auth.user" size="md" class="ring-[2.5px] ring-white" />
-                                    <span v-else class="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[15px] font-extrabold tracking-[-0.02em] text-black">{{ initials(page.props.auth.user.name) }}</span>
-                                </Link>
+                            <!-- Ohne Avatar: „Ich“ ist seit Dezember 2026 ein Tab in der Leiste. -->
+                            <div>
+                                <p class="text-[13px] font-semibold text-white/85">{{ heroDateLine }}</p>
+                                <h1 class="text-[28px] font-extrabold leading-tight tracking-[-0.03em]">Heute</h1>
                             </div>
                         </template>
 

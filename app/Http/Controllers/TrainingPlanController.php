@@ -169,6 +169,9 @@ class TrainingPlanController extends Controller
                 'phase'                 => $event->training_phase['key'],
                 'phase_segments'        => app(\App\Services\PeriodizationService::class)->segments($event),
                 'progress'              => $plan && $event->days_until >= 0 ? app(\App\Services\PeriodizationService::class)->progress($event) : null,
+                // Der erste Plantag: in der Woche, in der der Plan beginnt,
+                // sagt die Liste „Mo bis Do: vor dem Planstart“.
+                'plan_began'            => $plan ? app(\App\Services\PeriodizationService::class)->planBegan($event)->toDateString() : null,
                 'plan_generating'       => $event->isGeneratingPlan(),
                 'plan_error'            => $event->plan_error,
                 // Nur ein Start in der Zukunft — ein vergangener ist erledigt.

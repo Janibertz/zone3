@@ -68,14 +68,38 @@ test('Details der Einheit zeigen den Ablauf', async ({ page }) => {
 
 test('Plan zeigt Rennen und Wochen', async ({ page }) => {
     await page.goto('/plan');
-    await expect(visible(page, 'Testdev-Halbmarathon')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Plan' }).filter({ visible: true })).toBeVisible();
+    await expect(visible(page, /Testdev-Halbmarathon/)).toBeVisible();
     await expect(visible(page, 'Diese Woche')).toBeVisible();
 });
 
-test('Kalender zeigt den Monat', async ({ page }) => {
-    await page.goto('/calendar');
+// Plan und Kalender sind ein Tab (Dezember 2026): „Woche | Monat“ schaltet um,
+// der Kopf bleibt derselbe.
+test('Plan wechselt zwischen Woche und Monat', async ({ page }) => {
+    await page.goto('/plan');
+    const views = page.getByRole('navigation', { name: 'Ansicht des Plans' }).filter({ visible: true });
+    await expect(views.getByRole('link', { name: 'Woche' })).toHaveAttribute('aria-current', 'page');
+
+    await tapUntil(page, () => views.getByRole('link', { name: 'Monat' }), async () => /\/calendar$/.test(page.url()));
     const month = new Date().toLocaleString('de-DE', { month: 'long', timeZone: 'Europe/Berlin' });
     await expect(page.getByRole('heading', { name: month }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Plan' }).filter({ visible: true })).toBeVisible();
+    await expect(views.getByRole('link', { name: 'Monat' })).toHaveAttribute('aria-current', 'page');
+
+    await tapUntil(page, () => views.getByRole('link', { name: 'Woche' }), async () => /\/events\/\d+\/plan/.test(page.url()));
+    await expect(visible(page, 'Diese Woche')).toBeVisible();
+});
+
+// Vier Tabs: Heute, Plan, Aktivitäten, Ich. „Kalender“ und „Mehr“ gibt es
+// als Tab nicht mehr.
+test('Die Leiste hat vier Tabs', async ({ page }) => {
+    await page.goto('/dashboard');
+    const tabs = page.getByRole('navigation').filter({ visible: true }).filter({ has: page.getByRole('link', { name: 'Aktivitäten' }) }).first();
+    for (const name of ['Heute', 'Plan', 'Aktivitäten', 'Ich']) {
+        await expect(tabs.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await expect(tabs.getByRole('link', { name: 'Kalender', exact: true })).toHaveCount(0);
+    await expect(tabs.getByRole('link', { name: 'Mehr', exact: true })).toHaveCount(0);
 });
 
 test('Aktivitäten listen die Läufe und öffnen einen', async ({ page }) => {
@@ -127,24 +151,35 @@ test('Statistik zeigt Umfang und Form', async ({ page }) => {
     await expect(visible(page, 'Locker / Hart')).toBeVisible();
 });
 
-test('Mehr zeigt die Einstellungen', async ({ page }) => {
+test('Ich zeigt Form, Rennen und Monat', async ({ page }) => {
     await page.goto('/mehr');
+    await expect(page.getByRole('heading', { level: 1, name: 'Ich' }).filter({ visible: true })).toBeVisible();
+    await expect(visible(page, /^Form: /)).toBeVisible();
+    await expect(visible(page, 'Statistik')).toBeVisible();
+    await expect(visible(page, 'Geräte & Apps')).toBeVisible();
+});
+
+test('Einstellungen führen ins Profil und zurück', async ({ page }) => {
+    await page.goto('/mehr');
+    await tapUntil(page, () => page.getByRole('link', { name: /^Einstellungen/ }).filter({ visible: true }).first(),
+        async () => /\/mehr\/einstellungen$/.test(page.url()));
     await expect(visible(page, 'Verbindungen')).toBeVisible();
+    await expect(visible(page, 'Abmelden')).toBeVisible();
 });
 
 // Impressum, Datenschutz und Nutzungsbedingungen stehen außerhalb der
 // App-Hülle. In der App gibt es keine Browserleiste: ohne „Zurück“ kam man
 // von dort nicht mehr weg (05.12.2026).
 for (const [name, heading] of [['Impressum', 'Impressum'], ['Nutzungsbedingungen', 'Nutzungsbedingungen'], ['Datenschutz', 'Datenschutz']]) {
-    test(`${name} führt zurück nach Mehr`, async ({ page }) => {
-        await page.goto('/mehr');
+    test(`${name} führt zurück zur Hilfe`, async ({ page }) => {
+        await page.goto('/mehr/hilfe');
         await tapUntil(page, () => page.getByRole('link', { name, exact: true }).filter({ visible: true }).first(),
             () => page.getByRole('heading', { level: 1, name: heading }).isVisible());
         await expect(page.getByRole('link', { name: 'Anmelden' })).toHaveCount(0);
 
         await page.getByRole('button', { name: 'Zurück' }).click();
-        await expect(page).toHaveURL(/\/mehr$/);
-        await expect(visible(page, 'Verbindungen')).toBeVisible();
+        await expect(page).toHaveURL(/\/mehr\/hilfe$/);
+        await expect(visible(page, 'Rechtliches')).toBeVisible();
     });
 }
 

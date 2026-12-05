@@ -387,6 +387,8 @@ Route::post('/api/return-to-run/dismiss', [\App\Http\Controllers\ReturnToRunCont
 Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/mehr', \App\Http\Controllers\MoreController::class)->name('more');
     Route::get('/mehr/geraete', [\App\Http\Controllers\MoreController::class, 'devices'])->name('more.devices');
+    Route::get('/mehr/einstellungen', [\App\Http\Controllers\MoreController::class, 'settings'])->name('more.settings');
+    Route::get('/mehr/hilfe', [\App\Http\Controllers\MoreController::class, 'help'])->name('more.help');
     Route::get('/mehr/einladen', [\App\Http\Controllers\MoreController::class, 'invite'])->name('more.invite');
     // Gedächtnis des Coaches (Stufe 3): sehen, schreiben, ändern, löschen.
     Route::get('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'index'])->name('more.memory');
@@ -502,6 +504,9 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
                 'id'                    => $e->id,
                 'name'                  => $e->name,
                 'event_date'            => $e->event_date->format('Y-m-d'),
+                // Für den Kopf des Plan-Tabs („Fit bleiben · Block 2“).
+                'goal_type'             => $e->goal_type ?? 'race',
+                'block_number'          => $e->block_number,
                 'race_distance'         => $e->race_distance,
                 'distance_label'        => $e->distance_label,
                 'priority'              => $e->priority,

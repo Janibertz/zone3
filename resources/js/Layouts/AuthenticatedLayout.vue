@@ -89,40 +89,12 @@ const navItems = [
         routeName: 'activities.index',
         icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />`,
     },
-    {
-        label: 'Statistik',
-        routeName: 'statistics.index',
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M7.5 14.25v2.25m3-4.5v4.5m3-6.75v6.75m3-9v9M6 20.25h12A2.25 2.25 0 0020.25 18V6A2.25 2.25 0 0018 3.75H6A2.25 2.25 0 003.75 6v12A2.25 2.25 0 006 20.25z" />`,
-    },
-    {
-        label: 'Rennen',
-        routeName: 'events.index',
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M3 3v1.5M3 21v-6m0 0 2.77-.693a9 9 0 0 1 6.208.682l.108.054a9 9 0 0 0 6.086.71l3.114-.732a48.524 48.524 0 0 1-.005-10.499l-3.11.732a9 9 0 0 1-6.085-.711l-.108-.054a9 9 0 0 0-6.208-.682L3 4.5M3 15V4.5" />`,
-    },
-    {
-        label: 'Kalender',
-        routeName: 'calendar',
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />`,
-    },
-    {
-        label: 'Workouts',
-        routeName: 'workouts.index',
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M6 6.878V6a2.25 2.25 0 0 1 2.25-2.25h7.5A2.25 2.25 0 0 1 18 6v.878m-12 0c.235-.083.487-.128.75-.128h10.5c.263 0 .515.045.75.128m-12 0A2.25 2.25 0 0 0 4.5 9v.878m13.5-3A2.25 2.25 0 0 1 19.5 9v.878m0 0a2.246 2.246 0 0 0-.75-.128H5.25c-.263 0-.515.045-.75.128m15 0A2.25 2.25 0 0 1 21 12v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6c0-.98.626-1.813 1.5-2.122" />`,
-    },
-    {
-        label: 'Live-Verfolgung',
-        routeName: 'live.manage',
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0v-6m0 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />`,
-    },
-    {
-        label: 'Profil',
-        routeName: 'profile.edit',
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />`,
-    },
 ];
 
-// Tab-Leiste: Heute · Plan · Kalender · Aktivitäten, daneben der Coach. „Mehr“ ist
-// am Telefon der Avatar oben rechts, am Desktop eine Zeile der Seitenleiste.
+// Tab-Leiste: Heute · Plan · Aktivitäten · Ich, daneben der Coach (Design-Prüfung
+// Dezember 2026, Mockups „Plan Woche und Monat“ und „Tab Ich“). Der Kalender ist
+// die Monatsansicht im Plan-Tab, „Mehr“ heißt „Ich“ und steht in der Leiste statt
+// hinter dem Avatar oben rechts.
 const planTabIcon = `<path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z" />`;
 
 /** Nach Routennamen statt nach Index — sonst verschiebt jeder neue
@@ -131,31 +103,27 @@ const nav = (routeName) => navItems.find(i => i.routeName === routeName);
 
 // Der zweite Tab heißt immer „Plan“ (Entscheidung von Jan, 03.11.2026).
 // Vorher wechselte er zwischen „Rennen“ und „Plan“; Rennen stehen unter Mehr.
-const planTab = { label: 'Plan', routeName: 'plan.home', icon: planTabIcon, also: ['events.plan.*', 'plan-interview.*'] };
+// Der Kalender gehört dazu: er ist „Monat“ im Plan-Tab (`PlanViewSwitch`).
+const planTab = { label: 'Plan', routeName: 'plan.home', icon: planTabIcon, also: ['events.plan.*', 'plan-interview.*', 'plan.first', 'calendar'] };
+
+/** Was über „Ich" erreicht wird, lässt den Tab aktiv — wie in iOS. */
+const ME_ROUTES = ['more', 'more.*', 'profile.edit', 'workouts.*', 'statistics.index', 'live.*', 'wrapped.index', 'support.*', 'admin.*', 'events.index'];
+
+const meIcon = `<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />`;
+const meTab = { label: 'Ich', routeName: 'more', icon: meIcon, also: ME_ROUTES };
 
 const mobileNavItems = computed(() => [
     nav('dashboard'),
     planTab,
-    nav('calendar'),
     nav('activities.index'),
+    meTab,
 ]);
 
-/** Ist dieser Tab gerade aktiv? Der Plan-Tab auch auf der Planseite. */
+/** Ist dieser Tab gerade aktiv? Der Plan-Tab auch auf Planseite und Kalender. */
 const isCurrent = (item) => route().current(item.routeName) || (item.also ?? []).some(r => route().current(r));
 
-/** Was über „Mehr" erreicht wird, lässt den Tab aktiv — wie in iOS. */
-const MORE_ROUTES = ['more', 'more.*', 'profile.edit', 'workouts.*', 'statistics.index', 'live.*', 'wrapped.index', 'support.*', 'admin.*'];
-
-const moreActive = computed(() =>
-    MORE_ROUTES.some(r => route().current(r)) || route().current('events.index'));
-
-const moreIcon = `<path stroke-linecap="round" stroke-linejoin="round" d="M6.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM18.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />`;
-
 /** Die Seitenleiste am Desktop: genau die Tabs, in derselben Reihenfolge. */
-const sideNavItems = computed(() => [
-    ...mobileNavItems.value.map(i => ({ ...i, active: isCurrent(i) })),
-    { label: 'Mehr', routeName: 'more', icon: moreIcon, active: moreActive.value },
-]);
+const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, active: isCurrent(i) })));
 </script>
 
 <template>
@@ -298,9 +266,8 @@ const sideNavItems = computed(() => [
             <!-- Navigation -->
             <nav class="flex-1 space-y-0.5 overflow-y-auto px-3 pb-5 pt-2">
                 <!--
-                    Dieselben fünf Ziele wie die Tab-Leiste (Befund N4, Jan 03.11.2026).
-                    Vorher war die Seitenleiste eine andere App: „Profil“ statt
-                    „Mehr“, kein „Plan“, die Mehr-Seite nur über die Adresse.
+                    Dieselben vier Ziele wie die Tab-Leiste (Befund N4, Jan 03.11.2026;
+                    seit Dezember 2026 Heute · Plan · Aktivitäten · Ich).
                 -->
                 <Link
                     v-for="item in sideNavItems"
@@ -382,24 +349,13 @@ const sideNavItems = computed(() => [
         <!--
             Kopfleiste als iOS-Material: durchscheinend und unscharf, der
             Inhalt scrollt sichtbar darunter weg. Kein Logo-Kachel-Branding —
-            der grosse Seitentitel darunter sagt, wo man ist. Rechts der
-            Avatar: er führt zur Mehr-Seite (Profil, Rennen, Einstellungen).
+            der grosse Seitentitel darunter sagt, wo man ist. Der Avatar
+            rechts ist seit Dezember 2026 weg: „Ich“ steht in der Tab-Leiste.
             Der Coach sitzt seit 10.11.2026 unten neben der Tab-Leiste.
         -->
         <header class="fixed inset-x-0 top-0 z-20 flex h-mobile-header items-end justify-between border-b border-line/70 bg-canvas/80 px-4 pb-2 pt-safe backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-200 ease-out-strong lg:hidden"
             :class="layoutProps.immersive && !scrolledPastHero ? 'pointer-events-none opacity-0' : ''">
             <Wordmark class="mb-2 h-[17px] text-ink" />
-            <div class="flex items-center gap-2">
-                <!-- Mehr: Profil, Rennen, Workouts, Einstellungen -->
-                <Link
-                    :href="route('more')"
-                    aria-label="Mehr"
-                    :aria-current="moreActive ? 'page' : undefined"
-                    class="flex h-10 w-10 items-center justify-center rounded-full transition-transform duration-150 ease-out-strong active:scale-[0.94]"
-                >
-                    <UserAvatar :user="user" size="md" />
-                </Link>
-            </div>
         </header>
 
         <!-- ══════════════════════════════════════
@@ -439,8 +395,7 @@ const sideNavItems = computed(() => [
             Schwebende Leiste (Jan, 10.11.2026, nach dem Vorbild einer anderen
             Lauf-App): vier Tabs in einer Pille aus Material, daneben ein
             eigener runder Knopf für den Coach — von jeder Seite einen Tipp
-            entfernt. „Mehr“ ist dafür aus der Leiste hinter den Avatar oben
-            rechts gewandert. Der aktive Tab bekommt eine helle Fläche, nicht
+            entfernt. Der aktive Tab bekommt eine helle Fläche, nicht
             nur die Akzentfarbe: in der Pille wäre die Farbe allein zu leise.
         -->
         <div class="pointer-events-none fixed inset-x-3 z-30 flex items-center gap-2.5 bottom-floating-tabbar lg:hidden">

@@ -326,8 +326,8 @@ const empfaenger = [
                 <p class="mt-3">
                     <strong class="text-ink">Was der Coach sich merkt:</strong> Erzählst du dem Coach etwas, das länger
                     gilt (etwa „ich laufe ungern vor 7 Uhr“ oder „das Knie zwickt“), legt er dazu einen kurzen Eintrag
-                    an und zeigt ihn dir im Chat. Alle Einträge stehen unter <strong class="text-ink">Mehr → Was der
-                    Coach sich merkt</strong>; dort kannst du sie ändern, selbst schreiben und einzeln oder alle
+                    an und zeigt ihn dir im Chat. Alle Einträge stehen unter <strong class="text-ink">Ich → Was dein
+                    Coach sich merkt</strong> (die Zeile trägt den Namen deines Coaches); dort kannst du sie ändern, selbst schreiben und einzeln oder alle
                     löschen, gelöscht ist sofort endgültig. Eine Beschwerde gilt 14 Tage, Vorübergehendes bis zum
                     genannten Datum. Abgelaufene oder ersetzte Einträge löschen wir nach 30 Tagen. Messwerte,
                     Arztbefunde und Angaben über andere Menschen merkt sich der Coach nicht. Die Einträge gehen wie
@@ -339,7 +339,7 @@ const empfaenger = [
                     <strong class="text-ink">Wochenrückblick und Muster:</strong> Sonntagabend schreibt der Coach
                     einen Rückblick auf deine Woche. Dafür gehen Plan und Erledigtes, deine Tagesform und deine
                     Nachrichten an den Coach aus dieser Woche an OpenAI. Den Rückblick siehst du auf Heute und unter
-                    <strong class="text-ink">Mehr → Was der Coach sich merkt</strong>, wo du ihn löschen kannst; die
+                    <strong class="text-ink">Ich → Was dein Coach sich merkt</strong>, wo du ihn löschen kannst; die
                     letzten vier liest der Coach im Chat mit, nach zwölf Wochen löschen wir ihn. Daneben erkennt
                     Zone3 ohne KI Muster in deinen Daten (etwa einen Wochentag, an dem das Training oft ausfällt, oder
                     zu schnelle lockere Läufe) und gibt sie dem Coach als Hinweis. Daraus kann ein Vorschlag für deine

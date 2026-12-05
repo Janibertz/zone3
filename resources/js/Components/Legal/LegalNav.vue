@@ -24,13 +24,13 @@ const standalone = typeof window !== 'undefined'
 
 const inApp = computed(() => !!user.value || isNativeApp() || standalone);
 
-/** Dorthin, woher man kam; ohne Verlauf (Link direkt geöffnet) nach Mehr bzw. zur Anmeldung. */
+/** Dorthin, woher man kam; ohne Verlauf (Link direkt geöffnet) zu „Hilfe & Feedback“ bzw. zur Anmeldung. */
 function back() {
     if (window.history.length > 1) {
         window.history.back();
         return;
     }
-    router.visit(user.value ? route('more') : route('login'));
+    router.visit(user.value ? route('more.help') : route('login'));
 }
 </script>
 

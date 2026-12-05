@@ -2,24 +2,56 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Activity;
+use App\Models\Event;
 use App\Models\Invitation;
+use App\Models\User;
 use App\Models\Workout;
 use App\Services\PaceFormat;
+use App\Services\RacePredictionService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 /**
- * „Mehr" als Einstellungsliste wie in iOS (Redesign Paket 3, 28.10.2026).
+ * Der Tab „Ich“ (Design-Prüfung Dezember 2026, Mockup „Ich“; vorher „Mehr“
+ * hinter dem Avatar oben rechts, eine Liste mit 22 Zeilen).
  *
- * Vorher ein Sheet mit fünf Links; Verbindungen, Mitteilungen und
- * Athletenprofil lagen eine Ebene tiefer im Profil, ohne dass man von außen
- * sah, was eingerichtet ist. Die Seite liest nur — rechts in jeder Zeile
- * steht grau der Stand, geändert wird im Profil.
+ * „Ich“ zeigt, was der Athlet über sich wissen will: Form, Rennen, Monat,
+ * Coach. Was man einmal einstellt, steht eine Ebene tiefer unter
+ * „Einstellungen“ (`settings()`), Rechtliches unter „Hilfe“ (`help()`).
+ * Die Seiten lesen nur — rechts in jeder Zeile steht grau der Stand,
+ * geändert wird im Profil. Adresse und Routenname bleiben `/mehr` / `more`.
  */
 class MoreController extends Controller
 {
     public function __invoke()
+    {
+        $user    = Auth::user();
+        $profile = $user->runnerProfile;
+        $vdot    = $profile?->vdot();
+        $race    = $this->goal($user);
+
+        return Inertia::render('More', [
+            'summary' => [
+                'vdot'        => $vdot ? round($vdot, 1) : null,
+                // Für die erledigte Einsteiger-Checkliste (Jan, 07.11.2026).
+                'beta_badge'  => (bool) $user->beta_badge_at,
+                'threshold'   => $this->threshold($profile),
+                'form'        => $this->form($vdot, $race),
+                'goal'        => $race ? $this->goalTile($race) : null,
+                'month'       => $this->month($user),
+                'workouts'    => Workout::where('user_id', $user->id)->count(),
+                'coach'       => $user->coach?->name,
+                // Gedächtnis des Coaches: Anzahl, null = Notausgang (altes Textfeld).
+                'memories'    => \App\Services\Coach\CoachMemory::enabled() ? \App\Services\Coach\CoachMemory::active($user)->count() : null,
+                'devices'     => $this->deviceStatus($user),
+            ],
+        ]);
+    }
+
+    /** „Einstellungen“: was man einmal einrichtet. Jede Zeile führt in ihren Abschnitt des Profils. */
+    public function settings()
     {
         $user    = Auth::user();
         $profile = $user->runnerProfile;
@@ -29,28 +61,99 @@ class MoreController extends Controller
             ->filter(fn ($d) => ($d['available'] ?? false) && ($d['minutes'] ?? 0) > 0)
             ->count();
 
-        return Inertia::render('More', [
+        return Inertia::render('More/Settings', [
             'summary' => [
-                'vdot'        => $vdot ? round($vdot, 1) : null,
-                // Für die erledigte Einsteiger-Checkliste (Jan, 07.11.2026).
-                'beta_badge'  => (bool) $user->beta_badge_at,
-                'threshold'   => $profile?->thresholdDisplay()['pace']
-                    ?? ($profile?->threshold_speed ? PaceFormat::fromMinutes((float) $profile->threshold_speed) : null),
-                'events'      => $user->events()->whereDate('event_date', '>=', today())->count(),
-                'workouts'    => Workout::where('user_id', $user->id)->count(),
-                'model'       => $profile?->trainingModelOn(today()) === 'norwegian' ? 'Norwegisch' : '80/20',
-                'days'        => $days,
-                'bike'        => (bool) $profile?->bike_enabled,
-                'coach'       => $user->coach?->name,
-                // Gedächtnis des Coaches: Anzahl, null = Notausgang (altes Textfeld).
-                'memories'    => \App\Services\Coach\CoachMemory::enabled() ? \App\Services\Coach\CoachMemory::active($user)->count() : null,
-                'devices'     => $this->deviceStatus($user),
-                'telegram'    => $user->telegram_chat_id !== null,
-                'calendar'    => $user->calendar_token !== null,
-                'push'        => (bool) $user->push_notifications_enabled,
-                'reminder'    => $user->wellbeing_reminder_time ? substr($user->wellbeing_reminder_time, 0, 5) : null,
+                'vdot'     => $vdot ? round($vdot, 1) : null,
+                'model'    => $profile?->trainingModelOn(today()) === 'norwegian' ? 'Norwegisch' : '80/20',
+                'days'     => $days,
+                'bike'     => (bool) $profile?->bike_enabled,
+                'telegram' => $user->telegram_chat_id !== null,
+                'calendar' => $user->calendar_token !== null,
+                'push'     => (bool) $user->push_notifications_enabled,
+                'reminder' => $user->wellbeing_reminder_time ? substr($user->wellbeing_reminder_time, 0, 5) : null,
             ],
         ]);
+    }
+
+    /** „Hilfe“: Feedback, häufige Fragen und das Rechtliche. */
+    public function help()
+    {
+        return Inertia::render('More/Help');
+    }
+
+    private function threshold($profile): ?string
+    {
+        return $profile?->thresholdDisplay()['pace']
+            ?? ($profile?->threshold_speed ? PaceFormat::fromMinutes((float) $profile->threshold_speed) : null);
+    }
+
+    /**
+     * Das Ziel, auf das der Athlet gerade hinläuft: das des aktiven Plans,
+     * sonst das nächste Rennen. Dieselbe Wahl wie auf der Rennen-Seite.
+     */
+    private function goal(User $user): ?Event
+    {
+        $active = $user->activeTrainingPlan?->event;
+        if ($active && $active->days_until >= 0) {
+            return $active;
+        }
+
+        return $user->events()->races()->whereDate('event_date', '>=', today())->orderBy('event_date')->first();
+    }
+
+    /**
+     * „Form: Halbmarathon in 1:34:54“ — die Prognose aus dem VDOT für die
+     * Distanz des Ziels, sonst für den Halbmarathon. Ohne Modellaufruf.
+     *
+     * @return array{label: string, time: string}|null
+     */
+    private function form(?float $vdot, ?Event $goal): ?array
+    {
+        if (! $vdot) {
+            return null;
+        }
+
+        $key = $goal && ! $goal->isOpen() && isset(RacePredictionService::ANCHORS[$goal->race_distance])
+            ? $goal->race_distance
+            : 'half_marathon';
+        $prediction = app(RacePredictionService::class)->forVdot($vdot, $key);
+
+        return $prediction ? ['label' => RacePredictionService::ANCHORS[$key]['label'], 'time' => $prediction['time']] : null;
+    }
+
+    /** Die Kachel „Rennen“: Tage bis zum Ziel und was es ist. */
+    private function goalTile(Event $goal): array
+    {
+        if ($goal->isOpen()) {
+            return [
+                'open' => true,
+                'days' => $goal->days_until,
+                'line' => $goal->name . ' · ' . ($goal->hasOpenTest() ? 'bis zum 5-km-Test' : 'bis Block ' . ((int) $goal->block_number + 1)),
+            ];
+        }
+
+        return [
+            'open' => false,
+            'days' => $goal->days_until,
+            'line' => $goal->distance_label . ', ' . $goal->event_date->locale('de')->isoFormat('D. MMMM'),
+        ];
+    }
+
+    /**
+     * Die Kachel „Statistik“: die Laufkilometer dieses Monats. Ein Lauf ist
+     * `Activity::runs()`, wie überall.
+     */
+    private function month(User $user): array
+    {
+        $runs = Activity::where('user_id', $user->id)->runs()
+            ->where('start_date', '>=', now()->startOfMonth())
+            ->get(['distance']);
+
+        return [
+            'label' => now()->locale('de')->isoFormat('MMMM'),
+            'km'    => round($runs->sum('distance') / 1000, 1),
+            'runs'  => $runs->count(),
+        ];
     }
 
     /**
