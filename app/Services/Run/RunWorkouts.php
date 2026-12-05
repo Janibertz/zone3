@@ -32,7 +32,7 @@ class RunWorkouts
     public const VARIANTS = [
         'easy_run'        => ['locker', 'locker_steigerungen', 'locker_bergsprints', 'locker_lauf_abc'],
         'tempo_run'       => ['schwelle_bloecke', 'schwelle_dauer', 'cruise_km', 'schwelle_pyramide', 'over_under', 'wechseltempo', 'renntempo_bloecke'],
-        'interval'        => ['vo2_1000', 'vo2_3min', 'vo2_800', 'vo2_400', 'vo2_1200', 'vo2_pyramide', 'vo2_30_30', 'vo2_4x4', 'fahrtspiel_pyramide', 'fahrtspiel_1_1', 'bergintervalle'],
+        'interval'        => ['vo2_1000', 'vo2_3min', 'vo2_800', 'vo2_400', 'vo2_1200', 'vo2_pyramide', 'vo2_30_30', 'vo2_4x4', 'vo2_3_1', 'fahrtspiel_pyramide', 'fahrtspiel_1_1', 'bergintervalle'],
         'progressive_run' => ['progressiv', 'progressiv_km', 'endbeschleunigung'],
         'test_run'        => ['test_5k', 'test_30min'],
         'long_run'        => ['lang_locker', 'lang_renntempo', 'lang_steigerungen', 'lang_renntempo_bloecke', 'lang_progressiv'],
@@ -60,6 +60,7 @@ class RunWorkouts
         'vo2_pyramide'           => ['build', 'peak'],
         'vo2_30_30'              => ['build', 'peak', 'taper', 'race_week'],
         'vo2_4x4'                => ['build', 'peak'],
+        'vo2_3_1'                => ['build', 'peak'],
         'fahrtspiel_pyramide'    => ['base', 'build', 'peak'],
         'fahrtspiel_1_1'         => ['base', 'build', 'peak'],
         'bergintervalle'         => ['base', 'build'],
@@ -70,6 +71,18 @@ class RunWorkouts
         'lang_steigerungen'      => ['base', 'build'],
         'lang_renntempo_bloecke' => ['build', 'peak'],
         'lang_progressiv'        => ['base', 'build'],
+    ];
+
+    /**
+     * Bausteine mit fester Zahl an Wiederholungen (Jan, 05.12.2026: „bleib
+     * bei 4“, nach einem Instagram-Reel). Sie wachsen und schrumpfen nicht
+     * mit dem Hauptteil — darum stehen sie nur an einem Slot, dessen
+     * `hard_min` sie trägt. Sonst bräche der feste Ablauf 80/20.
+     * Wert = Minuten im Belastungstempo.
+     */
+    public const FIXED_HARD_MIN = [
+        'vo2_4x4' => 16,
+        'vo2_3_1' => 16,
     ];
 
     /** Brauchen einen Hang — ohne „Hügel erreichbar" im Profil nicht im Plan. */
@@ -136,7 +149,8 @@ class RunWorkouts
         'vo2_1200'            => '1200-m-Intervalle mit 400 m Trabpause',
         'vo2_pyramide'        => 'Bahn-Pyramide 400-800-1200-800-400 m',
         'vo2_30_30'           => '30 s schnell / 30 s Traben im Wechsel',
-        'vo2_4x4'             => '4-min-Intervalle mit 3 min Trabpause',
+        'vo2_4x4'             => '4×4 min Intervall mit 3 min Trabpause',
+        'vo2_3_1'             => '4× (3 min Intervall + 1 min all-out) mit 4 min Trabpause',
         'fahrtspiel_pyramide' => 'Fahrtspiel 1-2-3-4-3-2-1 min hart',
         'fahrtspiel_1_1'      => 'Fahrtspiel 1 min zügig / 1 min locker',
         'bergintervalle'      => 'Bergintervalle 75 s bergauf (braucht einen Hang)',
@@ -182,6 +196,7 @@ class RunWorkouts
         'vo2_pyramide'        => 'Bahn-Pyramide: die Strecken werden länger und wieder kürzer. Halte das Tempo auch auf dem langen Stück in der Mitte.',
         'vo2_30_30'           => 'Kurze schnelle Abschnitte mit gleich langem Traben: zügig, nie sprinten. Viel Zeit nahe der maximalen Sauerstoffaufnahme, ohne lange zu leiden.',
         'vo2_4x4'             => 'Lange, harte Intervalle mit lockerem Traben: hart, aber gleichmäßig über alle Wiederholungen. Klassiker für die maximale Sauerstoffaufnahme.',
+        'vo2_3_1'             => 'Erst schnell, dann ohne Pause die letzte Minute noch schneller: das Ende jeder Runde ist der härteste Teil. Die lange Trabpause hält die Qualität bis zur letzten Runde.',
         'fahrtspiel_pyramide' => 'Fahrtspiel: die harten Abschnitte werden länger und wieder kürzer, dazwischen locker traben. Lauf nach Gefühl, kurz schneller, lang kontrollierter.',
         'fahrtspiel_1_1'      => 'Fahrtspiel im Wechsel: kurz zügig, kurz locker. Spielerisch und rhythmisch, nie bis an die Grenze.',
         'bergintervalle'      => 'Bergintervalle: kräftig bergauf, aufrecht und mit aktivem Armeinsatz, locker wieder hinunter. Das baut Kraft und Tempohärte auf.',
@@ -285,9 +300,12 @@ class RunWorkouts
     {
         $phase = $slot['phase'] ?? null;
 
+        $hard  = (int) ($slot['hard_min'] ?? 0);
+
         $kept = array_values(array_filter($variants, fn ($v) =>
             ($phase === null || ! isset(self::PHASES[$v]) || in_array($phase, self::PHASES[$v], true))
             && (($slot['hills'] ?? true) || ! in_array($v, self::HILL_VARIANTS, true))
+            && ($hard === 0 || $hard >= (self::FIXED_HARD_MIN[$v] ?? 0))
         ));
 
         return $kept ?: $variants;
@@ -474,7 +492,8 @@ class RunWorkouts
             'vo2_1200'            => $this->hard($minutes, $paces, $this->vo2Distance($hard, $paces, 1200, 3, 6)),
             'vo2_pyramide'        => $this->hard($minutes, $paces, $this->vo2Pyramid($hard, $paces)),
             'vo2_30_30'           => $this->hard($minutes, $paces, $this->thirtyThirty($hard, $paces)),
-            'vo2_4x4'             => $this->hard($minutes, $paces, $this->fourByFour($hard, $paces)),
+            'vo2_4x4'             => $this->hard($minutes, $paces, $this->fourByFour($paces)),
+            'vo2_3_1'             => $this->hard($minutes, $paces, $this->threePlusOne($paces)),
             'fahrtspiel_pyramide' => $this->hard($minutes, $paces, $this->fartlekPyramid($hard, $paces)),
             'fahrtspiel_1_1'      => $this->hard($minutes, $paces, $this->fartlekOneOne($hard, $paces)),
             'bergintervalle'      => $this->hard($minutes, $paces, $this->hillRepeats($hard)),
@@ -826,14 +845,36 @@ class RunWorkouts
         ], "{$reps}× 30/30"];
     }
 
-    private function fourByFour(int $hard, array $p): array
+    /** Immer 4 × 4 min (Jan, 05.12.2026), siehe {@see FIXED_HARD_MIN}. */
+    private function fourByFour(array $p): array
     {
-        $reps = $this->clamp((int) round($hard / 5), 3, 5);
-
         return [[
-            $this->step('work', '4 min Intervall', 4, $this->at($p, 'interval'), 5, $reps),
-            $this->step('rest', 'Traben', 3, null, 1, $reps),
-        ], "{$reps}×4 min"];
+            $this->step('work', '4 min Intervall', 4, $this->at($p, 'interval'), 5, 4),
+            $this->step('rest', 'Traben', 3, null, 1, 4),
+        ], '4×4 min'];
+    }
+
+    /**
+     * 4 × (3 min Intervalltempo + direkt 1 min all-out), 4 min Traben
+     * (Jan, 05.12.2026, aus einem Instagram-Reel). All-out = Wiederholungs-
+     * tempo nach Daniels (R, 105 % VO2max, Jan: „5 % mehr“).
+     *
+     * Ausgeschrieben statt mit `repetitions`: drei Abschnitte je Runde
+     * kennt die Auffaltung in Band, Soll/Ist und auf den Uhren nicht — sie
+     * paart nur Belastung mit der Pause direkt dahinter.
+     */
+    private function threePlusOne(array $p): array
+    {
+        $steps = [];
+        for ($r = 1; $r <= 4; $r++) {
+            $steps[] = $this->step('work', '3 min schnell', 3, $this->at($p, 'interval'), 5);
+            $steps[] = $this->step('work', '1 min all-out', 1, $this->at($p, 'repetition'), 5);
+            if ($r < 4) {
+                $steps[] = $this->step('rest', 'Traben', 4, null, 1);
+            }
+        }
+
+        return [$steps, '4× (3 min + 1 min all-out)'];
     }
 
     /** Kurze Abschnitte im Intervalltempo, ab drei Minuten an der Schwelle. */

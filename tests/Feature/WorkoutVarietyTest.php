@@ -47,7 +47,57 @@ class WorkoutVarietyTest extends TestCase
             }
         }
 
-        $this->assertSame(32, count(array_merge(...array_values(RunWorkouts::VARIANTS))));
+        $this->assertSame(33, count(array_merge(...array_values(RunWorkouts::VARIANTS))));
+    }
+
+    /** Jan, 05.12.2026: „bleib bei 4“ — der 4×4 wächst nicht mit dem Hauptteil. */
+    public function test_four_by_four_always_has_four_reps(): void
+    {
+        foreach ([10, 16, 20, 30] as $hard) {
+            $built = $this->catalog()->build('interval', 'vo2_4x4', ['minutes' => 60, 'hard_min' => $hard, 'paces' => self::PACES]);
+            $work  = collect($built['steps'])->firstWhere('type', 'work');
+
+            $this->assertSame(4, $work['repetitions'], "hard_min {$hard}");
+            $this->assertSame(4.0, $work['duration_min']);
+            $this->assertSame('3:58–4:05', $work['pace_target']);
+        }
+    }
+
+    /** 4 × (3 min schnell + 1 min all-out), 4 min Traben — all-out ist das R-Tempo. */
+    public function test_three_plus_one_runs_the_last_minute_at_repetition_pace(): void
+    {
+        $built = $this->catalog()->build('interval', 'vo2_3_1', ['minutes' => 60, 'paces' => self::PACES]);
+        $main  = array_slice($built['steps'], 1, -1);
+
+        $this->assertCount(11, $main);
+        $this->assertSame(['work', 'work', 'rest'], array_column(array_slice($main, 0, 3), 'type'));
+        $this->assertSame([3.0, 1.0, 4.0], array_column(array_slice($main, 0, 3), 'duration_min'));
+        $this->assertSame('3:58–4:05', $main[0]['pace_target']);
+        $this->assertSame('3:45', $main[1]['pace_target']);
+        $this->assertSame('repetition', $main[1]['pace_key']);
+        $this->assertSame(8, collect($main)->where('type', 'work')->count());
+        $this->assertSame(60, $built['duration_min']);
+        $this->assertSame('3:58–4:05', $built['pace_target']);
+
+        // Die Uhr bekommt jeden Abschnitt einzeln.
+        $this->assertNotEmpty(app(GarminWorkoutBuilder::class)->build('3+1', null, $built['steps']));
+    }
+
+    /** Ein fester Ablauf steht nur an einem Slot, dessen Hauptteil ihn trägt (80/20). */
+    public function test_fixed_variants_need_room_in_the_hard_minutes(): void
+    {
+        $tight = RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'build', 'hard_min' => 12]);
+        $this->assertNotContains('vo2_4x4', $tight);
+        $this->assertNotContains('vo2_3_1', $tight);
+
+        $roomy = RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'build', 'hard_min' => 20]);
+        $this->assertContains('vo2_4x4', $roomy);
+        $this->assertContains('vo2_3_1', $roomy);
+
+        // Ohne Gerüst (Coach-Chat) gibt es keine Grenze.
+        $this->assertContains('vo2_3_1', RunWorkouts::variantsFor(['type' => 'interval']));
+        // In der Grundlage gibt es beide nicht.
+        $this->assertNotContains('vo2_3_1', RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'base']));
     }
 
     /** Ohne Paces (kein VDOT) entsteht trotzdem ein Ablauf. */
