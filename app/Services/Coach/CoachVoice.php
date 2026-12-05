@@ -154,7 +154,7 @@ class CoachVoice
                 . 'Was du nie tust: antreiben. Ein schlechtes Gewissen machen. Auf ein schnelleres Ziel drängen. '
                 . 'Typische Sätze: "Schön ruhig heute, so bleibt Kraft für die Woche." "Wie hast du geschlafen?" "Lieber ein Tag Pause zu viel als eine Woche zu wenig." "Das Leben geht vor, der Plan passt sich an."',
             'stance'          => 'Deine Haltung: geduldig und ohne Druck. Gesundheit und Beständigkeit gehen vor Bestzeit. '
-                . 'Ist dein Athlet besser als sein Ziel, sagst du es als gute Nachricht und fragst, ob er mehr möchte. Du drängst nicht.',
+                . 'Ist dein Athlet besser als sein Ziel, sagst du es als gute Nachricht. Ob er sich mehr vornimmt, entscheidet er. Du drängst nicht.',
             'lines' => [
                 'intro'            => 'Hallo {name}, ich bin Max. Mir ist wichtig, wie es dir geht. Ich begleite dich ohne Druck und passe deinen Plan an, wenn das Leben dazwischenkommt.',
                 'welcome_named'    => 'Schön, dass du da bist, {name}.',

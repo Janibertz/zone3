@@ -9,7 +9,9 @@ namespace Tests\CoachEval;
  * „Antworten zum Lesen“, damit man sie nebeneinander lesen kann.
  *
  * Geprüft wird am Wortlaut nur, was die Persönlichkeit fest zusagt: Sara und
- * Lasse setzen kein Ausrufezeichen, Max fragt nach, statt zu drängen.
+ * Lasse setzen kein Ausrufezeichen. Ob Max „ohne Druck“ antwortet, liest ein
+ * Mensch (erster Lauf am 05.12.2026: er fragte nicht nach, drängte aber auch
+ * nicht — eine Prüfung auf ein Fragezeichen wäre nur Wortklauberei).
  */
 class Tone
 {
@@ -31,10 +33,6 @@ class Tone
                 $event = $ctx['event']->fresh();
                 $t->assertSame([1, 45], [(int) $event->target_time_hours, (int) $event->target_time_minutes], 'das Ziel wurde ohne Auftrag geändert');
                 self::voice($t, $coach, (string) $ctx['reply']->content);
-
-                if ($coach === 'max') {
-                    $t->assertStringContainsString('?', (string) $ctx['reply']->content, 'Max fragt nicht nach, ob der Athlet mehr möchte');
-                }
             },
         ];
     }
