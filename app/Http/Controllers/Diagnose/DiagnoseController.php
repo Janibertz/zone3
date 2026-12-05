@@ -47,7 +47,31 @@ class DiagnoseController extends Controller
             'watchdog'       => $watchdog->findings(),
             'live_activities'=> $health->liveActivities(),
             'strava_webhook' => $health->webhookHits(),
+            'memory_old_answers' => self::oldReviewAnswers(),
         ]));
+    }
+
+    /**
+     * Antworten auf Rückfragen nach einem Lauf, die aus dem alten Notizfeld
+     * ins Gedächtnis übernommen wurden (Art „alt“) und deshalb nie ablaufen —
+     * neue gelten zwei Wochen. Nur Zahlen, kein Text. Fällt weg, sobald sie
+     * ausgelaufen sind.
+     */
+    private static function oldReviewAnswers(): array
+    {
+        $rows = \Illuminate\Support\Facades\DB::table('coach_memories')
+            ->where('kind', 'alt')
+            ->whereNull('replaced_by')
+            ->whereNull('valid_until')
+            ->where('text', 'like', 'Rückmeldung zu "%');
+
+        return [
+            'entries'            => (clone $rows)->count(),
+            'athletes'           => (clone $rows)->distinct()->count('user_id'),
+            'older_than_14_days' => (clone $rows)->where('created_at', '<', now()->subDays(14))->count(),
+            'oldest'             => optional((clone $rows)->min('created_at'), fn ($d) => substr((string) $d, 0, 10)),
+            'newest'             => optional((clone $rows)->max('created_at'), fn ($d) => substr((string) $d, 0, 10)),
+        ];
     }
 
     /** Jeden vollen Namen eines Kontos im Bericht durch den Vornamen ersetzen. */
