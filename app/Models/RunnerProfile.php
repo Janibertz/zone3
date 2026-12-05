@@ -17,7 +17,7 @@ class RunnerProfile extends Model
      * nicht über `user.runner_profile` auf der Admin-Seite (Stufe 3: Admin
      * und Diagnose sehen nur die Anzahl).
      */
-    protected $hidden = ['coach_notes', 'paces_vdot'];
+    protected $hidden = ['coach_notes', 'paces_vdot', 'plan_comeback_key'];
 
     protected $fillable = [
         'user_id',
@@ -30,6 +30,7 @@ class RunnerProfile extends Model
         'today_recommendation',
         'recommendation_date',
         'today_cleared_on',
+        'plan_comeback_key',
         'recommendation_wellbeing_id',
         'threshold_pace_calculated_at',
         'threshold_pace_history',

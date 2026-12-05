@@ -214,7 +214,12 @@ class WeeklyPatternService
         // begann die neue Woche ohne ihn — und Montag bekam Stufe 2 ohne den
         // Ruhetag dazwischen. Aufgefallen, weil die Tests nur sonntags
         // fielen; `plan:write-week` laeuft genau dann.
-        $lastRun = null;
+        //
+        // Und er wandert über zwei Neuberechnungen: lief Stufe 1 gestern,
+        // bleibt heute der Ruhetag, den der Plan von gestern dort hatte.
+        // Ohne den letzten Lauf aus den Aktivitäten setzte die nächste
+        // Neuberechnung Stufe 2 auf den Tag direkt danach.
+        $lastRun = $comeback['last_run'] ?? null;
 
         $weeks = [];
         foreach ($this->groupByWeek($days) as $weekKey => $dates) {

@@ -203,7 +203,7 @@ User → RunnerProfile (threshold_speed, pace_zones JSON, heart_rate_zones JSON,
 `TrainingSession.status`: `planned` → `completed` / `skipped` / `missed` (verpasst, siehe „Verpasst“)
 `TrainingSession.pinned_at`: set by the athlete via coach chat — survives regeneration (see below).
 
-Match sessions by date with `whereDate('planned_date', …)`, never `where(...)`. MySQL stores a bare `2026-08-27` for a `date` column, SQLite (the test connection) stores `2026-08-27 00:00:00` — an equality comparison silently matches nothing under the test suite while working in production.
+Match sessions by date with `whereDate('planned_date', …)`, never `where(...)` and never `whereIn('planned_date', [...])` (bis 05.12.2026 löschte `RegeneratePlanJob` so die neu zu schreibenden Tage: unter Test blieb die alte Einheit neben der neuen stehen; mehrere Tage gehen über `whereIn(DB::raw('DATE(planned_date)'), …)`). MySQL stores a bare `2026-08-27` for a `date` column, SQLite (the test connection) stores `2026-08-27 00:00:00` — an equality comparison silently matches nothing under the test suite while working in production.
 
 ## The plan pipeline
 
@@ -292,7 +292,7 @@ Drei Ursachen an drei Stellen: `generateTodayRecommendation()` bekam aus dem Wel
 - **Krank/verletzt oder pausiert → Ruhetag ohne KI.** `AIController::restRecommendation()` greift vor dem Cache und vor dem Modell. Eine Entscheidung, die feststeht, gehört nicht in einen Prompt.
 - **Die Pause ist ein Zeitraum, keine Notiz:** `runner_profiles.training_paused_from` (seit 04.12.2026, siehe „Pausentage heißen Pause“) + `training_paused_until` + `training_pause_reason`, gesetzt über das Coach-Werkzeug `pause_training` (und `end_training_pause`). Es überspringt die geplanten Einheiten bis dahin und leert die Caches — auch wenn nichts übersprungen wurde, denn ohne Plan blieb die gespeicherte Laufempfehlung sonst stehen.
 - **Das Gerüst kennt die Pause:** `PlanContextBuilder::build()` trägt die Pausentage als `available = false` in die Overrides ein. Sonst schrieb spätestens `plan:write-week` am Sonntag Einheiten in die Pause.
-- **Kein Wiedereinstieg während der Pause oder am Kranktag** — `statusFor()` liefert dann null. Danach beginnt er von selbst über die Lauflücke.
+- **Kein Wiedereinstieg während der Pause oder am Kranktag** — `statusFor()` liefert dann null. Am ersten Tag danach steht die Karte auf Stufe 1 (siehe „Return to run“).
 - Die **Wellbeing-Notiz** steht jetzt in beiden Prompts (Tagesempfehlung und Vorschlag zur Planeinheit).
 
 ### Shared workouts — the athlete swaps today's session
@@ -432,7 +432,7 @@ A regeneration deletes every `planned` session and has the model invent them aga
 | `REASON_MANUAL` | bypassed | none | plan page button |
 | `REASON_SKIP` | bypassed | none | session skipped |
 | `REASON_AVAILABILITY` | bypassed | none | weekly availability answered |
-| `REASON_WELLBEING` | bypassed | none | illness / exhaustion |
+| `REASON_WELLBEING` | bypassed | none | `plan:auto-update` im Wiedereinstieg nach Krankheit oder Verletzung (ohne Push, siehe „Return to run“) |
 | `REASON_WEEKLY` | bypassed | none | `plan:write-week`, Sunday 19:00 |
 | `REASON_THRESHOLD` | applies | 3 days | threshold pace moved ≥ 1.5 % |
 | `REASON_GAP` | applies | 3 days | `plan:auto-update` |
@@ -577,7 +577,7 @@ Gemeldet von Jan: HM am 11.04.2027, Ziel 1:25, Planstart 30.11. nach OP-Pause, D
 
 **Der Plan entsteht aus Verfügbarkeit, Kraft und Rad** (30.10.2026, Jans Entscheidungen nach dem ersten neuen Plan; `PlanFromAvailabilityTest`):
 
-- **Wiedereinstieg nur in einem laufenden Plan**, den Krankheit oder Verletzung unterbricht. `PlanContextBuilder` verwirft ihn, wenn das Fenster nach heute beginnt oder der Auslöser eine Lauflücke ohne Krankheit ist (`break`). Vorher sah das Gerüst am 30.10. „verletzt am 26.10." und schrieb Stufe 1–4 in Jans erste Dezemberwoche, mit Schwelle am Sonntag. Die Dashboard-Karte (`statusFor()`) ist davon unberührt.
+- **Wiedereinstieg nur in einem laufenden Plan**, den Krankheit oder Verletzung unterbricht. `PlanContextBuilder::comeback()` verwirft ihn, wenn das Fenster nach heute beginnt; eine Lauflücke ohne Krankheit ist seit 05.12.2026 gar kein Wiedereinstieg mehr (siehe „Return to run“). Vorher sah das Gerüst am 30.10. „verletzt am 26.10." und schrieb Stufe 1–4 in Jans erste Dezemberwoche, mit Schwelle am Sonntag.
 - **Erste Entlastung frühestens nach drei Belastungswochen** ab Planstart (`PeriodizationService::LOAD_WEEKS_BEFORE_FIRST_RECOVERY`). Planstart ist `plan_start_date`, sonst die früheste Einheit des Rennens — nicht `planStartsOn()`, das rückt täglich auf heute vor. Eine solche Woche fällt aus, der Rhythmus danach bleibt.
 - **Entlastung nach Ermüdung vorziehen:** `FatigueCheck` zählt vier Signale der letzten sieben Tage (HRV unter Schnitt − Streuung, Ruhepuls ≥ +5, Energie ≤ 4, Muskelkater ≥ 7); ab zwei wird die nächste Woche Entlastung und als `events.early_recovery_week` gespeichert — eine Neuberechnung nimmt sie nicht zurück, wenn die Werte sich erholen. Nicht in Taper, Rennwoche, Spitzenwoche, höchstens einmal in vier Wochen; die nächste Rhythmus-Entlastung innerhalb von drei Wochen fällt aus. Gute Werte streichen keine Entlastung.
 - **Umfang wie im Coach-Plan** (30.10.2026, Jans Mats-Plan als Vorbild, `CoachLikeVolumeTest`): `WeeklyVolumeService::level()` ist der beste Vier-Wochen-Schnitt der letzten zwölf Wochen (ohne Rennen); der Deckel startet bei mindestens `LEVEL_START_SHARE` (60 %) davon — nach Marathon und OP war der Schnitt der letzten sechs Wochen 21 km, und das Budget strich Läufe, deren Tage dann Kraft und Rad füllten. Steigerung 8 % (`MAX_PROGRESSION_PCT`), im Gerüst **nur über Belastungswochen** gezählt. Die Zahl der Läufe kommt aus der Verfügbarkeit (siehe „The weekly volume drives the skeleton"), Entlastung halbiert das Laufen.
@@ -674,9 +674,21 @@ A cross-training session still gets a review — it just gets the right one: the
 
 Both plan jobs delete `status = 'planned'` sessions before writing the new plan. Sessions the athlete set through the coach chat carry `pinned_at` and are **excluded from that cleanup**, then re-linked to the new plan (the plan page loads only sessions of the active plan — without re-linking they would silently vanish). Their day counts as taken for the skeleton, and the prompt names them so the model plans *around* them instead of next to them.
 
-### Return to run
+### Return to run — eine Regel für Karte und Plan (seit 05.12.2026)
 
-`ReturnToRunService` is the single source for "is this athlete coming back from something". `statusFor()` feeds the dashboard card, `forPlan()` feeds both the skeleton and the plan prompt. Before that they had separate detections and contradicted each other inside the same prompt — the skeleton demanded a tempo run on the day the safety rule demanded 30 easy minutes, and the model satisfied both by planning two runs.
+`ReturnToRunService` is the single source for "is this athlete coming back from something". Bis 05.12.2026 hatte die Karte auf Heute trotzdem ihre eigene Erkennung (Lauflücke ab sieben Tagen, Tagesform-Häkchen) und der Plan eine zweite (Häkchen und Absagen der letzten sieben Tage); die Krankheitspause aus dem Coach-Chat kannte keine von beiden. Jan kam aus vier Tagen Antibiotikum-Pause zurück und sah keine Karte; nach einer bloßen Lauflücke sagte die Karte „max. 30 min, kein Tempo“, während der Plan normal weiterlief. Jans Regeln (05.12.2026): **die Karte kommt ab dem ersten Tag nach Krankheit oder Verletzung, und nur dann, wenn auch der Plan den Wiedereinstieg einhält.**
+
+- **`illness()` ist die eine Stelle**, die sagt, ob jemand krank oder verletzt war: die Krankheitspause aus dem Chat (`runner_profiles.illness_pause_from/_until`; klingt der Pausengrund nach Verletzung, ist es eine), „krank“/„verletzt“ in der Tagesform, eine mit „Krank“/„Verletzt“ ausgelassene Einheit. Es gilt die mit dem spätesten letzten Krankheitstag, höchstens 28 Tage zurück.
+- **Die Stufe zählt die Läufe nach dem letzten Krankheitstag** (ein Lauf am Kranktag selbst zählt nicht): kein Lauf = Stufe 1, nach vier Läufen Stufe 5 („Zurück im Normalbetrieb“, der Plan läuft dann schon normal), nach fünf ist die Karte weg.
+- **Karte** (`statusFor()`): nicht in einer Pause, nicht am Kranktag, nicht nach „Wiedereinstieg abschließen“. **Plan** (`forPlan()`): dieselbe Krankheit, dieselbe Stufe, schon während Pause und Krankheit (das Gerüst plant die Tage danach). `ReturnToRunTest::test_card_and_plan_agree_on_trigger_and_step` hält beide zusammen.
+- **Eine Lauflücke ohne Krankheit ist kein Wiedereinstieg**: keine Karte, kein anderer Plan (den fängt der Umfang ab). Nur der Tagesvorschlag ohne Planeinheit und die Sperre härterer Vorschläge bleiben nach einer Lücke ab sieben Tagen vorsichtig (`gentleFor()`).
+- **Nur der Plan, ohne Karte:** eine Absage wegen Erschöpfung und anhaltend schlechte Tagesform-Werte (wie bisher, sieben Tage). Dafür stellt sich der Plan nicht von selbst um.
+- **Der Plan folgt am Morgen** (`plan:auto-update`, 05:00): `runner_profiles.plan_comeback_key` merkt sich, auf welche Krankheit der Plan zuletzt gebaut wurde (`sick:2026-12-03`, geschrieben von beiden Plan-Jobs); `PlanContextBuilder::comebackKey()` sagt, was heute gilt. Weicht es ab (neue Pause, weiterer Kranktag, abgeschlossen, Leiter durch) **oder läuft der Wiedereinstieg noch**, startet `RegeneratePlanJob` mit `REASON_WELLBEING`: sofort, ohne Einfrieren, **ohne Push**, im Verlauf „Wiedereinstieg“. Täglich, weil die Stufe gelaufene Läufe zählt, der Plan von gestern sie aber nur angenommen hat: wer Stufe 1 ausgelassen hat, bekommt sie heute und nicht Stufe 2. Passt der Plan schon, endet der Job ohne Modellaufruf. Solange jemand täglich „krank“ einträgt oder täglich die Stufe auslässt, kostet das einen Planaufruf am Tag (1–4 Cent).
+- **`PlanDeltaService` kennt die Höchstdauer der Stufe:** ein Lauf, der länger ist als die Stufe erlaubt (10 % Luft), gilt als veraltet, auch wenn seine Strecke in die 30 % passt. Sonst blieb ein Lauf von vor der Krankheit oder für eine spätere Stufe stehen.
+- **Der Ruhetag zwischen den ersten Stufen hält über Neuberechnungen:** `forPlan()` liefert `last_run`, das Gerüst beginnt damit statt bei null.
+- **„Wiedereinstieg abschließen“** (`return_to_run_dismissed_at`) gilt für diese Krankheit, für Karte **und** Plan (ab dem nächsten Morgen wieder normal). Die nächste Krankheit bringt beides zurück.
+- Der Sonntag (`plan:write-week`) und jede andere Neuberechnung lesen dieselbe Stufe; ein eigener Auslöser beim Setzen der Pause fehlt bewusst (der Morgen danach reicht, die Pausentage sind ohnehin gestrichen).
+- Tests: `ReturnToRunTest` (feste Gegenwart).
 
 ### Pace formatting
 

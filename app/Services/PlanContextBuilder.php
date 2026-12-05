@@ -98,6 +98,41 @@ class PlanContextBuilder
         return $ladder ? $ladder + ['day_budget_min' => $this->longestDayBudget($availability)] : null;
     }
 
+    /**
+     * Die Wiedereinstiegs-Stufe, mit der dieser Plan gebaut wird, oder null.
+     *
+     * Ein Wiedereinstieg gehört in einen laufenden Plan, den Krankheit oder
+     * Verletzung unterbrochen hat (Entscheidung von Jan, 30.10.2026). Jans
+     * Plan startete am 30.11.; das Gerüst sah am 30.10. „verletzt am 26.10."
+     * und schrieb Stufe 1 bis 4 in die erste Dezemberwoche. Eine Pause vor
+     * dem Start fängt die Grundlage mit ihrem niedrigen Umfang ab, nicht die
+     * Leiter. Eine Lauflücke ohne Krankheit ist seit 05.12.2026 gar kein
+     * Wiedereinstieg mehr ({@see ReturnToRunService}).
+     */
+    private function comeback(User $user, Event $event, array $wellbeing, array $finalized): ?array
+    {
+        if ($event->planStartsOn()->gt(CarbonImmutable::today())) {
+            return null;
+        }
+
+        return $this->returnToRun->forPlan($user, $wellbeing, $finalized);
+    }
+
+    /**
+     * Auf welche Krankheit dieser Plan gerade eingestellt sein muss
+     * (`sick:2026-12-03`), oder null: keine, Leiter durch, abgeschlossen
+     * oder der Plan startet erst.
+     *
+     * `plan:auto-update` vergleicht das jeden Morgen mit dem Stand, auf dem
+     * der Plan zuletzt gebaut wurde (`runner_profiles.plan_comeback_key`).
+     * Dieselbe Rechnung wie in {@see build()}, damit beide nie
+     * auseinanderlaufen.
+     */
+    public function comebackKey(User $user, Event $event): ?string
+    {
+        return $this->comeback($user, $event, $this->wellbeing($user), $this->finalizedSessions($user, $event))['key'] ?? null;
+    }
+
     public function build(User $user, Event $event, array $availabilityOverrides = []): PlanContext
     {
         // Vor dem Planstart steht nichts im Plan. Was gelaufen WURDE (Umfang,
@@ -126,17 +161,7 @@ class PlanContextBuilder
         // alle: das Gerüst legt danach die Einheiten fest, und der Prompt
         // beschreibt dieselbe Stufe. Vorher hatte jede Seite ihre eigene
         // Erkennung — und beide widersprachen sich im selben Prompt.
-        $comeback = $this->returnToRun->forPlan($user, $wellbeing, $finalized);
-
-        // Ein Wiedereinstieg gehört in einen laufenden Plan, den Krankheit
-        // oder Verletzung unterbrochen hat (Entscheidung von Jan, 30.10.2026).
-        // Jans Plan startete am 30.11.; das Gerüst sah am 30.10. „verletzt am
-        // 26.10." und schrieb Stufe 1 bis 4 in die erste Dezemberwoche. Eine
-        // Pause vor dem Start oder ohne Krankheit fängt die Grundlage mit
-        // ihrem niedrigen Umfang ab, nicht die Leiter.
-        if ($comeback && ($windowFrom->gt($today) || $comeback['trigger'] === 'break')) {
-            $comeback = null;
-        }
+        $comeback = $this->comeback($user, $event, $wellbeing, $finalized);
 
         // Sieht die letzte Woche nach Ermüdung aus, wird die kommende zur
         // Entlastung — vor der Leiter und dem Gerüst, die beide über

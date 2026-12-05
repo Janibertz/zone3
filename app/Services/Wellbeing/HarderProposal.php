@@ -43,7 +43,7 @@ class HarderProposal
     public const BLOCK_MAX_DAYS = 7;
 
     /** Ein Pausengrund oder eine Notiz, die nach Krankheit oder Verletzung klingt. */
-    private const ILLNESS = '/krank|infekt|erk[äa]lt|fieber|grippe|antibio|corona|covid|\bop\b|operation|virus|husten|schnupfen|hals|bronch|entz[üu]nd|magen|darm|verletz|zerrung|schmerz|weh\b/iu';
+    private const ILLNESS = '/krank|infekt|erk[äa]lt|fieber|grippe|antibio|corona|covid|\bop\b|operation|virus|husten|schnupfen|hals|bronch|entz[üu]nd|magen|darm|verletz|zerrung|schmerz|weh\b|riss\b|bruch\b|prell|stauch|sehne|b[äa]nder/iu';
 
     public function __construct(
         private readonly PeriodizationService $periods,
@@ -137,7 +137,7 @@ class HarderProposal
         }
 
         if ($this->blockedUntil($user, $day)
-            || $this->returnToRun->statusFor($user)
+            || $this->returnToRun->gentleFor($user)
             || $this->recovery->on($user, $day)
             || $this->hardAround($user, $day)
             || $this->raceSoon($user, $day)) {

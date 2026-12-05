@@ -25,6 +25,7 @@ class PlanRevision extends Model
         'manual'  => 'Von dir neu berechnet',
         'weekly'  => 'Wochenplanung',
         'user'    => 'Nach deiner Rückmeldung',
+        'comeback' => 'Wiedereinstieg',
         'auto'    => 'Automatisch angepasst',
     ];
 

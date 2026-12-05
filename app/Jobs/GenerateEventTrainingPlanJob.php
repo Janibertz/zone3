@@ -266,6 +266,11 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
                     ->matchWindow($user, $plan, $planDates->min(), $planDates->max());
             }
 
+            // Auf welche Krankheit der Plan jetzt eingestellt ist — damit
+            // plan:auto-update morgens sieht, ob sich daran etwas geändert hat.
+            \App\Models\RunnerProfile::where('user_id', $user->id)
+                ->update(['plan_comeback_key' => $context->comeback['key'] ?? null]);
+
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();

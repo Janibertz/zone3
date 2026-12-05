@@ -202,7 +202,9 @@ class AIController extends Controller
                     $upcomingEvents,
                     $todayAvailability,
                     $this->weather->forUser($user),
-                    $this->returnToRun->statusFor($user),
+                    // Nach Krankheit die Stufe der Karte, nach einer Lauflücke
+                    // dieselbe Vorsicht ohne Karte.
+                    $this->returnToRun->gentleFor($user),
                     $user->planStartsLater(),
                     $health,
                     $readiness,

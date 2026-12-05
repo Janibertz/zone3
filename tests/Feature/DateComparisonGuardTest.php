@@ -46,4 +46,31 @@ class DateComparisonGuardTest extends TestCase
 
         $this->assertSame([], $hits, "Datumsspalte als Text verglichen (<= oder >) — whereDate() benutzen:\n" . implode("\n", $hits));
     }
+
+    /**
+     * `whereIn('planned_date', ['2026-12-06'])` trifft unter SQLite nichts.
+     * `RegeneratePlanJob` löschte so die neu zu schreibenden Tage: in der
+     * Produktion richtig, unter Test blieb die alte Einheit neben der neuen
+     * stehen (05.12.2026).
+     */
+    public function test_date_columns_are_not_matched_against_a_list_of_days(): void
+    {
+        $columns = implode('|', self::COLUMNS);
+        $pattern = "/\\bwhere(?:Not)?In\\(\\s*'(?:[a-z_]+\\.)?(?:{$columns})'/";
+        $hits    = [];
+
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
+            foreach (file($file->getPathname()) as $number => $line) {
+                if (preg_match($pattern, $line)) {
+                    $hits[] = str_replace(base_path() . '/', '', $file->getPathname()) . ':' . ($number + 1);
+                }
+            }
+        }
+
+        $this->assertSame([], $hits, "Datumsspalte mit whereIn verglichen — DATE(spalte) oder whereDate() benutzen:\n" . implode("\n", $hits));
+    }
 }

@@ -166,13 +166,25 @@ class PlanDeltaService
             $nth  = $used[$type] ?? 0;
             $used[$type] = $nth + 1;
 
-            $target = $slot['target_km'] ?? null;
+            $target  = $slot['target_km'] ?? null;
+            $session = $ordered->where('type', $type)->values()->get($nth);
+
+            // Eine Stufe des Wiedereinstiegs hat eine Höchstdauer, und die
+            // Karte auf Heute nennt sie („max. 30 min“). Ein Lauf, der für
+            // eine andere Stufe oder vor der Krankheit geschrieben wurde,
+            // bleibt deshalb nicht stehen, nur weil seine Strecke in die
+            // 30 % passt. 10 % Luft, damit ein frisch gebauter Tag nie als
+            // veraltet gilt. Der feste Termin bleibt wie unten außen vor.
+            if ($session && isset($slot['comeback']) && ! empty($slot['max_min']) && empty($slot['fixed'])
+                && $session->pinned_at === null
+                && (int) $session->duration_min > (int) $slot['max_min'] * 1.1) {
+                return false;
+            }
 
             if (! $target || ! empty($slot['fixed'])) {
                 continue;
             }
 
-            $session = $ordered->where('type', $type)->values()->get($nth);
             if (! $session) {
                 return false;
             }

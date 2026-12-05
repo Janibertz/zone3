@@ -77,8 +77,8 @@ class RegeneratePlanJob implements ShouldQueue
     {
         return match ($this->reason) {
             self::REASON_MANUAL       => 'manual',
-            self::REASON_SKIP,
-            self::REASON_WELLBEING    => 'user',
+            self::REASON_SKIP         => 'user',
+            self::REASON_WELLBEING    => 'comeback',
             self::REASON_WEEKLY       => 'weekly',
             self::REASON_AVAILABILITY => 'availability',
             default                   => 'auto',
@@ -183,6 +183,9 @@ class RegeneratePlanJob implements ShouldQueue
                 'kept'    => $keptDates->count(),
             ]);
             $plan->update(['needs_plan_update' => false]);
+            // Der Plan passt schon zum Stand der Krankheit.
+            \App\Models\RunnerProfile::where('user_id', $user->id)
+                ->update(['plan_comeback_key' => $context->comeback['key'] ?? null]);
             return;
         }
 
@@ -260,7 +263,10 @@ class RegeneratePlanJob implements ShouldQueue
             TrainingSession::whereIn('training_plan_id', $oldPlanIds)
                 ->where('status', 'planned')
                 ->whereNull('pinned_at')
-                ->whereIn('planned_date', $staleDates->all())
+                // Über DATE(): SQLite (Tests) speichert „2026-12-06 00:00:00“,
+                // ein Vergleich mit dem bloßen Datum traf dort nichts, und
+                // die alte Einheit blieb im Test neben der neuen stehen.
+                ->whereIn(DB::raw('DATE(planned_date)'), $staleDates->all())
                 ->delete();
             TrainingPlan::where('event_id', $event->id)->where('user_id', $user->id)->delete();
 
@@ -408,6 +414,11 @@ class RegeneratePlanJob implements ShouldQueue
                     ->matchWindow($user, $newPlan, $planDates->min(), $planDates->max());
             }
 
+            // Auf welche Krankheit der Plan jetzt eingestellt ist — damit
+            // plan:auto-update morgens sieht, ob sich daran etwas geändert hat.
+            \App\Models\RunnerProfile::where('user_id', $user->id)
+                ->update(['plan_comeback_key' => $context->comeback['key'] ?? null]);
+
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -421,7 +432,10 @@ class RegeneratePlanJob implements ShouldQueue
             'recommendation_date'  => null,
         ]);
 
-        if ($user->push_notifications_enabled && $user->notify_plan_updated) {
+        // Stellt sich der Plan nach Krankheit um (oder zurück), kommt kein
+        // Push: der Athlet hat sie selbst gemeldet, die Karte auf Heute sagt
+        // die Stufe, und die Prüfung läuft morgens um fünf.
+        if ($user->push_notifications_enabled && $user->notify_plan_updated && $this->reason !== self::REASON_WELLBEING) {
             $coachName = $user->coach?->name ?? 'Dein Coach';
 
             // Die Wochenplanung ist kein "wurde neu berechnet" — sie ist der

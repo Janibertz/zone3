@@ -1450,6 +1450,10 @@ async function saveWeek() {
                         <span v-if="returnToRun.current.zone" class="rounded-full bg-surface-2 px-3 py-1">Zone {{ returnToRun.current.zone }}</span>
                     </div>
                     <AppButton size="sm" variant="secondary" class="mt-4" @click="dismissReturnToRun">Wiedereinstieg abschließen</AppButton>
+                    <!-- Abschließen gilt auch für den Plan (ReturnToRunService::forPlan). -->
+                    <p v-if="props.today.state === 'plan' && returnToRun.step < returnToRun.total_steps" class="mt-2 text-[13px] text-ink-3">
+                        Fühlst du dich wieder fit? Dann plant {{ coach ? coach.name : 'dein Coach' }} ab morgen wieder normal.
+                    </p>
                 </AppCard>
 
                 <!-- Kein Plan -->

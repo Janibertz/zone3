@@ -6,6 +6,7 @@ use App\Jobs\RegeneratePlanJob;
 use App\Models\Event;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
+use App\Services\PlanContextBuilder;
 use Illuminate\Console\Command;
 
 class AutoUpdatePlans extends Command
@@ -42,6 +43,33 @@ class AutoUpdatePlans extends Command
                 $eventDate = $plan->event->event_date->copy()->startOfDay();
                 $daysUntil = (int) $today->diffInDays($eventDate, false);
                 if ($daysUntil < 0) continue;
+
+                // Wiedereinstieg nach Krankheit oder Verletzung: Karte und
+                // Plan sollen dasselbe sagen.
+                //
+                // Ändert sich der Stand (eine Pause aus dem Chat, ein
+                // weiterer Kranktag, der Wiedereinstieg ist abgeschlossen
+                // oder durch), stellt sich der Plan heute früh um. Und
+                // solange der Wiedereinstieg läuft, sieht der Job jeden
+                // Morgen nach: die Stufe zählt gelaufene Läufe, der Plan
+                // von gestern hat sie aber nur angenommen. Wer Stufe 1
+                // ausgelassen hat, bekommt sie heute, nicht Stufe 2. Passt
+                // der Plan schon, endet der Job ohne Modellaufruf.
+                //
+                // Ohne Einfrieren, es geht gerade um die nächsten Tage.
+                // Lässt sich der Stand eines Athleten nicht lesen, bleibt
+                // sein Plan, wie er ist; die anderen laufen weiter.
+                $storedKey   = $plan->user->runnerProfile?->plan_comeback_key;
+                $comebackKey = rescue(
+                    fn () => app(PlanContextBuilder::class)->comebackKey($plan->user, $plan->event),
+                    $storedKey,
+                );
+                if ($comebackKey !== $storedKey || $comebackKey !== null) {
+                    $this->line("↻ Regen for user #{$plan->user_id} ({$plan->event->name}): Wiedereinstieg " . ($comebackKey ?? 'vorbei'));
+                    $plan->update(['needs_plan_update' => true]);
+                    RegeneratePlanJob::dispatch($plan->user_id, RegeneratePlanJob::REASON_WELLBEING);
+                    continue;
+                }
 
                 // Window the plan should currently cover: start … Event::planWindowEnd() (ganze Wochen, höchstens bis zum Rennen).
                 // Der Start ist heute oder das spätere Startdatum — ab heute
