@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Http\Controllers\WeekAvailabilityController;
 use App\Models\TrainingPlan;
 use App\Models\User;
+use App\Services\Coach\CoachVoice;
 use App\Services\WebPushService;
 use Illuminate\Console\Command;
 
@@ -49,12 +50,12 @@ class SendWeekCheckReminders extends Command
                 continue;
             }
 
-            [$title, $body] = match ($user->coach?->specialty) {
-                'motivator'  => ['Nächste Woche — passt sie? 🔥', ($user->coach->name ?? 'Dein Coach') . ' will wissen, wann du kannst. Kurz bestätigen, dann steht der Plan.'],
-                'strategist' => ['Wochenplanung 📅', ($user->coach->name ?? 'Dein Coach') . ': Bevor ich die Woche rechne — stimmen deine Zeiten noch?'],
-                'companion'  => ['Wie sieht deine Woche aus? 🌿', 'Urlaub, viel um die Ohren oder alles wie immer? Sag kurz Bescheid.'],
-                default      => ['Passt deine Woche? 📅', 'Bestätige deine Zeiten für die kommende Woche — oder trage Abweichungen ein.'],
-            };
+            [$title, $body] = explode('|', CoachVoice::line(
+                $user->coach,
+                'push_week',
+                'Passt deine Woche? 📅|Bestätige deine Zeiten für die kommende Woche — oder trage Abweichungen ein.',
+                ['coach' => $user->coach?->name ?? 'Dein Coach'],
+            ), 2);
 
             $webPush->sendToUser($user, $title, $body, '/dashboard');
             $sent++;

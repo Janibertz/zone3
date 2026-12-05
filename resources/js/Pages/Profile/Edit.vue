@@ -43,6 +43,8 @@ const props = defineProps({
     vapidPublicKey:        String,
     athleteStats:          Object,
     coaches:               { type: Array, default: () => [] },
+    // Unter der Coach-Wahl: der Coach ändert den Ton, nicht den Plan.
+    coachNote:             { type: String, default: '' },
     activeCoach:           { type: Object, default: null },
     personalRecords:       { type: Array, default: () => [] },
     prHistory:             { type: Object, default: () => ({}) },
@@ -1018,7 +1020,7 @@ const inputClass = 'z-input';
 
                     <!-- ── MEIN COACH ── -->
                     <template v-else-if="activeTab === 'coach'">
-                        <FormGroup title="Dein Coach" :footer="selectedCoach?.description">
+                        <FormGroup title="Dein Coach" :footer="[selectedCoach?.description, coachNote].filter(Boolean).join(' ')">
                             <button v-for="coach in coaches" :key="coach.id" type="button" role="radio"
                                 :aria-checked="selectedCoachId === coach.id" :disabled="coachSaving"
                                 class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"

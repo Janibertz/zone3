@@ -50,6 +50,10 @@ function save() {
                             Standard
                         </button>
                     </div>
+                    <p v-if="t.voice === 'coach'" class="text-xs leading-relaxed text-ink-3">
+                        Im Normalfall stellt sich hier jeder Coach mit seinem eigenen Satz vor; die vier Sätze stehen im
+                        Code bei den Coach-Texten. Ein geänderter Text in diesem Feld ersetzt sie bei allen vier.
+                    </p>
                     <textarea v-model="form.texts[t.key]" rows="3" :maxlength="maxLength" :placeholder="t.default"
                         class="w-full rounded-field border-line bg-canvas text-base text-ink placeholder:text-ink-3 sm:text-sm" />
                     <p v-if="form.errors[`texts.${t.key}`]" class="text-xs text-danger">{{ form.errors[`texts.${t.key}`] }}</p>

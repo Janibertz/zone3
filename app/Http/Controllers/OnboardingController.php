@@ -6,6 +6,8 @@ use App\Jobs\RegeneratePlanJob;
 use App\Models\Coach;
 use App\Models\Event;
 use App\Models\RunnerProfile;
+use App\Services\Coach\CoachVoice;
+use App\Services\OnboardingTexts;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -50,13 +52,22 @@ class OnboardingController extends Controller
             return redirect()->route('dashboard');
         }
 
-        $coaches = Coach::all(['id', 'name', 'slug', 'specialty', 'tagline', 'description', 'avatar_color', 'avatar_initials']);
+        // Im Coach-Schritt stellt sich jeder Coach mit seinem eigenen Satz vor
+        // (`CoachVoice`). Hat ein Admin den Text des Schritts geändert, gilt
+        // der für alle vier — sonst stünde dort ein Feld ohne Wirkung.
+        $ownIntro = ! OnboardingTexts::isCustom('coach');
+        $coaches  = Coach::all(['id', 'name', 'slug', 'specialty', 'tagline', 'description', 'avatar_color', 'avatar_initials'])
+            ->map(fn (Coach $coach) => [
+                ...$coach->toArray(),
+                'intro' => $ownIntro && CoachVoice::has($coach, 'intro') ? CoachVoice::line($coach, 'intro', '') : null,
+            ]);
 
         return Inertia::render('Onboarding', [
             'coaches'     => $coaches,
+            'coachNote'   => CoachVoice::NOTE,
             'resumeStep'  => session(self::RESUME_KEY),
             'connections' => fn () => $this->connections($user->fresh()),
-            'coachTexts'  => \App\Services\OnboardingTexts::all(),
+            'coachTexts'  => OnboardingTexts::all(),
             'prefill'     => $this->prefill($user, $this->goalIdOfThisRun(request(), $user)),
         ]);
     }

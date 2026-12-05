@@ -3,9 +3,11 @@
 namespace App\Services\Today;
 
 use App\Models\Activity;
+use App\Models\Coach;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\Coach\CoachVoice;
 use App\Services\PaceFormat;
 use App\Services\PeriodizationService;
 use App\Services\Polyline;
@@ -220,13 +222,17 @@ class TodayExtras
      * schlechter gewordene Werte sagt der Satz nicht, das ist Sache des
      * Coaches im Gespräch.
      *
+     * Die Zahlen sind für jeden Coach dieselben; wie der Satz klingt, kommt
+     * aus {@see CoachVoice} (Lob, Zuruf, Begrüßung). Ohne Coach die neutrale
+     * Fassung.
+     *
      * @param  array<string, mixed>  $week  aus `TrainingWeek::week()`
      */
     public function coachLine(User $user, array $week, ?array $race): ?string
     {
         return $this->welcomeLine($user, $week)
             ?? $this->heartRateLine($user)
-            ?? $this->weekLine($week)
+            ?? $this->weekLine($week, $user->coach)
             ?? $this->raceLine($race);
     }
 
@@ -267,7 +273,11 @@ class TodayExtras
 
         // „Mehr nicht“ nur, wenn es stimmt: steht daneben Kraft oder Rad,
         // bleibt es bei der Zahl der Läufe.
-        return ($name ? "Willkommen, {$name}. " : 'Willkommen. ') . $line . '.' . ($other ? '' : ' Mehr nicht.');
+        $hello = $name
+            ? CoachVoice::line($user->coach, 'welcome_named', 'Willkommen, {name}.', ['name' => $name])
+            : CoachVoice::line($user->coach, 'welcome_plain', 'Willkommen.');
+
+        return $hello . ' ' . $line . '.' . ($other ? '' : ' ' . CoachVoice::line($user->coach, 'welcome_only', 'Mehr nicht.'));
     }
 
     /**
@@ -329,7 +339,8 @@ class TodayExtras
         $words = [3 => 'drei', 4 => 'vier', 5 => 'fünf', 6 => 'sechs'][$weeks] ?? (string) $weeks;
 
         return self::dayLabel($start) . " {$km} km in " . PaceFormat::fromSeconds($pace)
-            . " bei Puls {$now}. Vor {$words} Wochen lag der bei gleichem Tempo bei {$was}. Deine Grundlage wächst.";
+            . " bei Puls {$now}. Vor {$words} Wochen lag der bei gleichem Tempo bei {$was}. "
+            . CoachVoice::line($user->coach, 'hr_tail', 'Deine Grundlage wächst.');
     }
 
     private function plausibleHeartRate(mixed $bpm): bool
@@ -342,7 +353,7 @@ class TodayExtras
      * darunter und das Widget. Geplant ist der Sollwert, gelaufen sind die
      * Läufe aus den Aktivitäten.
      */
-    private function weekLine(array $week): ?string
+    private function weekLine(array $week, ?Coach $coach = null): ?string
     {
         if (($week['runs'] ?? 0) === 0) {
             return null;
@@ -383,14 +394,21 @@ class TodayExtras
             // mit Ruhetagen) — vor einem späteren Planstart stehen dort nur
             // die gelaufenen Einheiten, und am Dienstag ist nichts fertig.
             return $week['plan_covers_week']
-                ? "Diese Woche steht: {$fmt($done)} km gelaufen. Gut gemacht."
+                ? CoachVoice::line($coach, 'week_done', 'Diese Woche steht: {done} km gelaufen. Gut gemacht.', ['done' => $fmt($done)])
                 : "Diese Woche bisher {$fmt($done)} km gelaufen.";
         }
         if ($done <= 0) {
-            return "Diese Woche sind {$fmt($planned)} km geplant, in " . ($open === 1 ? 'einer Einheit' : "{$open} Einheiten") . '. Fang locker an.';
+            return CoachVoice::line($coach, 'week_start', 'Diese Woche sind {planned} km geplant, in {open}. Fang locker an.', [
+                'planned' => $fmt($planned),
+                'open'    => $open === 1 ? 'einer Einheit' : "{$open} Einheiten",
+            ]);
         }
 
-        return "Diese Woche {$fmt($done)} von {$fmt($planned)} km. Noch " . ($open === 1 ? 'eine Einheit' : "{$open} Einheiten") . ', dann steht die Woche.';
+        return CoachVoice::line($coach, 'week_open', 'Diese Woche {done} von {planned} km. Noch {open}, dann steht die Woche.', [
+            'done'    => $fmt($done),
+            'planned' => $fmt($planned),
+            'open'    => $open === 1 ? 'eine Einheit' : "{$open} Einheiten",
+        ]);
     }
 
     private function raceLine(?array $race): ?string

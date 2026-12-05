@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\Coach\CoachVoice;
 use App\Services\Plan\TrainingToday;
 use App\Services\Readiness\ReadinessService;
 use App\Observers\SessionRecommendationObserver;
@@ -27,7 +28,13 @@ class TelegramBriefing
         // Was „Heute“ zeigt, aus derselben Stelle wie Heute, Widget und
         // Live Activity (`TrainingWeek`): Plan und eingeplante ohne Plan,
         // ohne ausgelassene.
-        $greeting = $morning ? 'Guten Morgen' . ($user->name ? ', ' . strtok($user->name, ' ') : '') . "!\n\n" : '';
+        // Gruß, Frage und Ruhetag-Satz spricht der Coach in seinem Ton
+        // ({@see CoachVoice}); was heute ansteht, ist für alle dasselbe.
+        $name     = $user->name ? strtok($user->name, ' ') : null;
+        $hello    = $name
+            ? CoachVoice::line($user->coach, 'briefing_hello', 'Guten Morgen, {name}!', ['name' => $name])
+            : CoachVoice::line($user->coach, 'briefing_hello_plain', 'Guten Morgen!');
+        $greeting = $morning ? $hello . "\n\n" : '';
 
         $text = $greeting . $this->sessions($user, $plan);
 
@@ -45,7 +52,7 @@ class TelegramBriefing
         }
 
         if (! $this->checkedInToday($user)) {
-            $parts[] = 'Wie fühlst du dich heute? Trag kurz deine Tagesform in der App ein.';
+            $parts[] = CoachVoice::line($user->coach, 'briefing_checkin', 'Wie fühlst du dich heute? Trag kurz deine Tagesform in der App ein.');
         }
 
         return implode("\n\n", $parts);
@@ -79,7 +86,7 @@ class TelegramBriefing
             case TrainingToday::KIND_PAUSE:
                 return "**{$today['pause']['title']}.** Erhol dich gut.";
             case TrainingToday::KIND_REST:
-                return '**Heute: Ruhetag.** Erholung ist Teil des Trainings.';
+                return CoachVoice::line($user->coach, 'briefing_rest', '**Heute: Ruhetag.** Erholung ist Teil des Trainings.');
             case TrainingToday::KIND_APPOINTMENT:
                 return "**Heute: {$today['appointment']['title']}** (fester Termin). Den Ablauf gibt der Termin vor.";
             case TrainingToday::KIND_SUGGESTION:

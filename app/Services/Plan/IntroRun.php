@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Event;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\Coach\CoachVoice;
 use App\Services\Run\RunWorkouts;
 use Carbon\CarbonImmutable;
 
@@ -122,10 +123,12 @@ class IntroRun
 
         // In der Sprechblase des Coaches („Dein Plan steht“) spricht er
         // selbst; „Danach fragt Max“ aus Max’ Mund läse sich falsch.
+        // Dort hat jeder Coach seine Fassung ({@see CoachVoice}); die Zusage
+        // ist bei allen dieselbe.
         if ($spoken) {
             return $source
-                ? 'Ganz locker, du kannst dabei reden. Ich lerne dabei dein Tempo und deinen Puls kennen.'
-                : 'Ganz locker, du kannst dabei reden. Danach frage ich dich, wie es sich angefühlt hat.';
+                ? CoachVoice::line($user->coach, 'intro_run_watch', 'Ganz locker, du kannst dabei reden. Ich lerne dabei dein Tempo und deinen Puls kennen.')
+                : CoachVoice::line($user->coach, 'intro_run_plain', 'Ganz locker, du kannst dabei reden. Danach frage ich dich, wie es sich angefühlt hat.');
         }
 
         if ($source) {

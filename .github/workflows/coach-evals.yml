@@ -13,7 +13,8 @@ name: Coach-Evals
 # ändert.
 #
 # Kostet Geld: rund 0,5 Cent je Szenario und Durchlauf, ein voller Lauf
-# (29 Szenarien × 3) rund 0,50 €. Braucht das Secret COACH_EVAL_OPENAI_KEY
+# (29 Szenarien × 3) rund 0,50 €; seit 05.12.2026 sind es 44 Szenarien,
+# darunter acht für den Ton der vier Coaches. Braucht das Secret COACH_EVAL_OPENAI_KEY
 # (am besten ein eigenes OpenAI-Projekt mit kleinem Limit); ohne Secret wird
 # nichts ausgeführt. Rot heißt Warnung per Benachrichtigung, kein
 # Deploy-Stopp.
@@ -94,6 +95,8 @@ jobs:
         run: |
           if [ -f storage/app/coach-eval/report.md ]; then
             cat storage/app/coach-eval/report.md >> "$GITHUB_STEP_SUMMARY"
+            # Auch ins Protokoll: dort stehen die „Antworten zum Lesen“ des Ton-Tests.
+            cat storage/app/coach-eval/report.md
           fi
 
       - name: Bericht anhängen

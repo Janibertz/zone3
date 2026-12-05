@@ -40,6 +40,8 @@ import AiConsentText from '@/Components/Consent/AiConsentText.vue';
 
 const props = defineProps({
     coaches:     Array,
+    // Unter der Coach-Wahl: der Coach ändert den Ton, nicht den Plan.
+    coachNote:   { type: String, default: '' },
     resumeStep:  { type: String, default: null },
     connections: { type: Object, default: () => ({ strava: null, garmin: null, garminAvailable: false, garminStatus: null, source: { current: 'strava', usable: [] } }) },
     // Was über jeder Frage steht — gepflegt unter /admin/onboarding-texts.
@@ -969,9 +971,9 @@ const bar = computed(() => {
                 <!-- ══ 4 · Coach ══ -->
                 <template v-else-if="stepKey === 'coach'">
                     <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Wer begleitet dich?</h1>
-                    <CoachBubble :coach="activeCoach" :name="firstName" :text="say('coach')" />
+                    <CoachBubble :coach="activeCoach" :name="firstName" :text="activeCoach?.intro || say('coach')" />
 
-                    <FormGroup>
+                    <FormGroup :footer="coachNote">
                         <button v-for="coach in coaches" :key="coach.id" type="button" role="radio" :aria-checked="selectedCoachId === coach.id"
                             class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"
                             @click="selectedCoachId = coach.id">

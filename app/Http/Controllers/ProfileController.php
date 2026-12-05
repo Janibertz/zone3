@@ -141,6 +141,8 @@ class ProfileController extends Controller
                 'webcal' => preg_replace('#^https?://#', 'webcal://', $url),
             ] : null,
             'coaches'   => Coach::all(['id', 'name', 'slug', 'specialty', 'tagline', 'description', 'avatar_color', 'avatar_initials']),
+            // Steht unter der Coach-Wahl: der Coach ändert den Ton, nicht den Plan.
+            'coachNote' => \App\Services\Coach\CoachVoice::NOTE,
             'activeCoach' => $user->coach ? [
                 'id'              => $user->coach->id,
                 'name'            => $user->coach->name,

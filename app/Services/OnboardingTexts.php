@@ -20,6 +20,12 @@ use App\Models\AppSetting;
  *
  * Platzhalter: {name} = Vorname des Athleten, {coach} = Name des Coaches
  * (nur im Schritt „Coach“).
+ *
+ * Im Schritt „Coach“ stellt sich seit 05.12.2026 jeder Coach mit seinem
+ * eigenen Satz vor ({@see \App\Services\Coach\CoachVoice}, Zeile `intro`).
+ * Der Text hier ist dort nur noch die Vorgabe für einen Coach ohne eigenen
+ * Satz — und ein im Admin geänderter Text ersetzt den eigenen Satz bei allen
+ * vier ({@see isCustom()}).
  */
 class OnboardingTexts
 {
@@ -47,6 +53,14 @@ class OnboardingTexts
         }
 
         return $texts;
+    }
+
+    /** Hat ein Admin den Text dieses Schritts geändert? */
+    public static function isCustom(string $key): bool
+    {
+        $saved = json_decode((string) AppSetting::get(self::SETTING_KEY, '{}'), true) ?: [];
+
+        return trim((string) ($saved[$key] ?? '')) !== '';
     }
 
     /**

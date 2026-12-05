@@ -5,6 +5,7 @@ namespace App\Services\AI;
 use App\Models\AiLog;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\Coach\CoachVoice;
 use App\Services\WebPushService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -259,13 +260,20 @@ class OpenAIClient
         . 'Ist der Athlet besser als sein Ziel, ermutige ihn ausdrücklich, sich ein ehrgeizigeres Ziel zu setzen. '
         . 'Motiviere, fordere und spornt an – bleib dabei immer unterstützend, fair und respektvoll, niemals abwertend oder entmutigend.';
 
+    /**
+     * Mit Coach: seine Persönlichkeit samt eigener Haltung, dann was für jeden
+     * Coach gilt ({@see CoachVoice::BASE}). Ohne Coach die bisherige
+     * Grundhaltung. Bis 05.12.2026 bekam jeder Coach dieselbe („ehrgeizig,
+     * fordere, schlag ein ehrgeizigeres Ziel vor“) — sie widersprach Max, der
+     * keinen Druck macht, und Lasse, der nicht in Bestzeiten denkt.
+     */
     public function systemPrompt(string $base): string
     {
-        $philosophy = self::COACHING_PHILOSOPHY;
         if ($this->coachPersonality) {
-            return $this->coachPersonality . ' ' . $philosophy . ' ' . $base;
+            return $this->coachPersonality . ' ' . CoachVoice::BASE . ' ' . $base;
         }
-        return $philosophy . ' ' . $base;
+
+        return self::COACHING_PHILOSOPHY . ' ' . $base;
     }
 
     /**

@@ -4,6 +4,7 @@ namespace Tests\CoachEval;
 
 use App\Jobs\CoachReplyJob;
 use App\Models\AppSetting;
+use App\Models\Coach;
 use App\Models\CoachMessage;
 use App\Models\CoachTurn;
 use App\Models\Event;
@@ -13,6 +14,7 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AI\CoachChatService;
 use Carbon\Carbon;
+use Database\Seeders\CoachSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -34,6 +36,13 @@ use Tests\TestCase;
  *   COACH_EVAL_OPENAI_KEY=sk-… php artisan test tests/CoachEval
  *   COACH_EVAL_REPEAT=3      wie oft jedes Szenario läuft (Vorgabe 3, bestanden = alle)
  *   COACH_EVAL_ONLY=rad      nur Szenarien, deren Dateiname das enthält
+ *   COACH_EVAL_COACH=sara    alle Szenarien mit diesem Coach (sonst reihum)
+ *
+ * Jeder Athlet hat einen Coach (seit 05.12.2026): reihum Alex, Sara, Max,
+ * Lasse, damit die Regeln mit jeder Persönlichkeit halten — vorher hatte der
+ * Eval-Athlet keinen, und keine Zeile der Persönlichkeit wurde je geprüft.
+ * Ein Szenario kann seinen Coach festlegen (`coach`) und seine Antwort in den
+ * Bericht schreiben lassen (`show`), siehe {@see Tone}.
  *
  * Ein neues Szenario ist eine Datei in scenarios/ — Regel: kein Fix am Coach
  * ohne neues Szenario.
@@ -47,6 +56,17 @@ class CoachEvalTest extends TestCase
 
     /** @var array<string, array{passed:int, runs:int, errors:list<string>, cost:float}> */
     private static array $report = [];
+
+    /** @var list<array{name:string, coach:string, question:string, reply:string}> Antworten zum Lesen (`show`). */
+    private static array $shown = [];
+
+    private const COACHES = ['alex', 'sara', 'max', 'lasse'];
+
+    /** Zählt die Läufe, für die Reihenfolge der Coaches. */
+    private static int $turn = 0;
+
+    /** Der Coach dieses Laufs. */
+    private string $coach = 'alex';
 
     protected function setUp(): void
     {
@@ -66,6 +86,7 @@ class CoachEvalTest extends TestCase
         AppSetting::set('coach_engine', env('COACH_EVAL_ENGINE', 'responses'));
         AppSetting::set('coach_tools', env('COACH_EVAL_TOOLS', 'v2'));
         AppSetting::set('coach_memory', env('COACH_EVAL_MEMORY', 'v3'));
+        $this->seed(CoachSeeder::class);
         Carbon::setTestNow(self::NOW);
     }
 
@@ -97,6 +118,9 @@ class CoachEvalTest extends TestCase
         /** @var array{setup: \Closure, message: string|\Closure, expect: \Closure} $scenario */
         $scenario = require $file;
 
+        $this->coach = $scenario['coach']
+            ?? (env('COACH_EVAL_COACH') ?: self::COACHES[self::$turn++ % count(self::COACHES)]);
+
         $ctx  = ($scenario['setup'])($this);
         $user = $ctx['user'];
 
@@ -115,6 +139,10 @@ class CoachEvalTest extends TestCase
         self::$report[$name]['runs']++;
         self::$report[$name]['cost'] += (float) ($turn?->cost_eur ?? 0);
 
+        if (! empty($scenario['show'])) {
+            self::$shown[] = ['name' => $name, 'coach' => ucfirst($this->coach), 'question' => (string) $question->content, 'reply' => (string) $reply?->content];
+        }
+
         try {
             // Für jedes Szenario: eine echte Antwort, keine Rückfallzeile,
             // keine Überlegung des Modells, kein Werkzeugname im Text.
@@ -126,7 +154,7 @@ class CoachEvalTest extends TestCase
             ($scenario['expect'])($this, $ctx);
             self::$report[$name]['passed']++;
         } catch (\Throwable $e) {
-            self::$report[$name]['errors'][] = mb_substr($e->getMessage(), 0, 300) . ' | Antwort: ' . mb_substr((string) $reply?->content, 0, 300);
+            self::$report[$name]['errors'][] = '(' . ucfirst($this->coach) . ') ' . mb_substr($e->getMessage(), 0, 300) . ' | Antwort: ' . mb_substr((string) $reply?->content, 0, 300);
             throw $e;
         }
     }
@@ -144,8 +172,14 @@ class CoachEvalTest extends TestCase
                     $lines[] = "\n**{$name}:** " . $err;
                 }
             }
+            if (self::$shown) {
+                $lines[] = "\n## Antworten zum Lesen";
+                foreach (self::$shown as $s) {
+                    $lines[] = "\n**{$s['coach']}** ({$s['name']})\n\nFrage: {$s['question']}\n\n> " . str_replace("\n", "\n> ", trim($s['reply']));
+                }
+            }
             file_put_contents(storage_path('app/coach-eval/report.md'), implode("\n", $lines) . "\n");
-            file_put_contents(storage_path('app/coach-eval/report.json'), json_encode(self::$report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+            file_put_contents(storage_path('app/coach-eval/report.json'), json_encode(self::$report + ['_antworten' => self::$shown], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
         }
 
         parent::tearDownAfterClass();
@@ -153,11 +187,14 @@ class CoachEvalTest extends TestCase
 
     // ---- Bausteine für die Szenarien -------------------------------------
 
-    /** Ein Athlet mit HM-Ziel, laufendem Plan und VDOT (Schwelle 4:30). */
+    /** Ein Athlet mit HM-Ziel, laufendem Plan, VDOT (Schwelle 4:30) und dem Coach dieses Laufs. */
     public function athlete(array $profile = [], array $event = []): array
     {
         $user = User::factory()->onboarded()->create(['name' => 'Testläufer']);
-        $user->forceFill(['ai_coach_consent_at' => now()])->save();
+        $user->forceFill([
+            'ai_coach_consent_at' => now(),
+            'coach_id'            => Coach::where('slug', $this->coach)->value('id'),
+        ])->save();
         $event = Event::create(array_merge([
             'user_id' => $user->id, 'name' => 'Halbmarathon', 'event_date' => '2027-04-11',
             'race_distance' => 'half_marathon', 'priority' => 'A',

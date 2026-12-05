@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Services\Coach\CoachVoice;
 use App\Services\WebPushService;
 use Illuminate\Console\Command;
 
@@ -31,12 +32,14 @@ class SendWellbeingReminders extends Command
         foreach ($users as $user) {
             if ($user->pushSubscriptions->isEmpty()) continue;
 
-            [$title, $body] = match ($user->coach?->specialty) {
-                'motivator'  => ["Bereit für heute? 💪", $user->coach->name . " wartet auf deine Tagesform — lass uns den Tag rocken!"],
-                'strategist' => ["Tagesform eintragen 📊", $user->coach->name . ": Deine Daten fehlen noch — Plan-Optimierung ausstehend."],
-                'companion'  => ["Wie geht's dir heute? 🌿", $user->coach->name . " möchte wissen wie du dich fühlst. Kurz eintragen!"],
-                default      => ["Wie geht es dir heute? 💪", "Trage jetzt deine Tagesform ein — dein Plan passt sich automatisch an."],
-            };
+            // Jeder Coach fragt in seinem Ton ({@see CoachVoice}), ohne
+            // Coach die neutrale Fassung.
+            [$title, $body] = explode('|', CoachVoice::line(
+                $user->coach,
+                'push_checkin',
+                'Wie geht es dir heute? 💪|Trage jetzt deine Tagesform ein — dein Plan passt sich automatisch an.',
+                ['coach' => $user->coach?->name ?? 'Dein Coach'],
+            ), 2);
 
             $webPush->sendToUser($user, $title, $body, '/tagesform');
 

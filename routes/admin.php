@@ -99,7 +99,6 @@ Route::get('/ai-logs/{aiLog}',   [AdminAiLogController::class, 'show'])  ->name(
 
 Route::get('/coaches',           [AdminCoachController::class, 'index'])  ->name('coaches.index');
 Route::get('/coaches/{coach}',   [AdminCoachController::class, 'show'])   ->name('coaches.show');
-Route::put('/coaches/{coach}',   [AdminCoachController::class, 'update']) ->name('coaches.update');
 
 Route::get('/settings',                    [AdminSettingsController::class, 'index'])          ->name('settings.index');
 Route::post('/settings/test-push',         [AdminSettingsController::class, 'sendTestPush'])   ->name('settings.test-push');

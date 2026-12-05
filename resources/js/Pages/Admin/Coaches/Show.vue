@@ -1,34 +1,15 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const props = defineProps({
     coach:       Object,
+    voice:       { type: Object, default: () => ({ lines: [] }) },
     aiStats:     Object,
     recentUsers: Array,
 });
-
-const page  = usePage();
-const flash = computed(() => page.props.flash ?? {});
-
-const form = ref({
-    name:               props.coach.name,
-    tagline:            props.coach.tagline,
-    description:        props.coach.description,
-    personality_prompt: props.coach.personality_prompt,
-});
-
-const saving = ref(false);
-
-function save() {
-    saving.value = true;
-    router.put(route('admin.coaches.update', props.coach.id), form.value, {
-        preserveScroll: true,
-        onFinish: () => { saving.value = false; },
-    });
-}
 
 const coachColors = {
     orange: { bg: 'bg-warn',  light: 'bg-warn-soft',  border: 'border-warn/25',  badge: 'bg-warn-soft text-warn-ink' },
@@ -62,7 +43,6 @@ function formatDate(d) {
     return new Date(d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-const promptCharCount = computed(() => form.value.personality_prompt?.length ?? 0);
 </script>
 
 <template>
@@ -74,12 +54,6 @@ const promptCharCount = computed(() => form.value.personality_prompt?.length ?? 
         </template>
 
         <div class="px-4 py-4 lg:px-8 lg:py-6 space-y-6">
-
-            <!-- Flash -->
-            <div v-if="flash.success" class="flex items-center gap-3 px-4 py-3 bg-success-soft border border-success/25 rounded-field text-sm text-success-ink">
-                <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
-                {{ flash.success }}
-            </div>
 
             <!-- Coach header -->
             <div class="rounded-card overflow-hidden border" :class="colors.border">
@@ -113,63 +87,49 @@ const promptCharCount = computed(() => form.value.personality_prompt?.length ?? 
                 </div>
             </div>
 
-            <!-- Edit form -->
+            <!-- Texte: nur lesen, gepflegt im Code -->
             <div class="bg-surface rounded-card p-6 space-y-5 shadow-card">
-                <h2 class="text-sm font-semibold text-ink-2">Coach-Details bearbeiten</h2>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-medium text-ink-3 mb-1.5">Name</label>
-                        <input
-                            v-model="form.name"
-                            type="text"
-                            class="w-full rounded-field bg-surface text-sm text-ink px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-danger/40"
-                        />
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-ink-3 mb-1.5">Tagline</label>
-                        <input
-                            v-model="form.tagline"
-                            type="text"
-                            class="w-full rounded-field bg-surface text-sm text-ink px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-danger/40"
-                        />
-                    </div>
-                </div>
-
                 <div>
-                    <label class="block text-xs font-medium text-ink-3 mb-1.5">Beschreibung</label>
-                    <textarea
-                        v-model="form.description"
-                        rows="3"
-                        class="w-full rounded-field bg-surface text-sm text-ink px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-danger/40 resize-none"
-                    />
-                </div>
-
-                <div>
-                    <div class="flex items-center justify-between mb-1.5">
-                        <label class="text-xs font-medium text-ink-3">Personality Prompt</label>
-                        <span class="text-xs text-ink-3 tabular-nums">{{ promptCharCount }} Zeichen</span>
-                    </div>
-                    <textarea
-                        v-model="form.personality_prompt"
-                        rows="12"
-                        class="w-full rounded-field bg-surface text-sm text-ink px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-danger/40 resize-y font-mono leading-relaxed"
-                        placeholder="You are [Name], a running coach..."
-                    />
-                    <p class="mt-1.5 text-xs text-ink-3">
-                        Dieser Prompt wird als System-Instruction bei jedem AI-Call dieses Coaches verwendet. Änderungen gelten ab dem nächsten API-Call.
+                    <h2 class="text-sm font-semibold text-ink-2">Wie {{ coach.name }} spricht</h2>
+                    <p class="mt-1 text-xs leading-relaxed text-ink-3">
+                        Diese Texte stehen im Code (<code>app/Services/Coach/CoachVoice.php</code>) und werden bei jedem
+                        Deploy übernommen. Hier lassen sie sich nur lesen. Der Plan ist bei jedem Coach derselbe, der Coach
+                        bestimmt Ton und Schwerpunkt.
                     </p>
                 </div>
 
-                <div class="flex justify-end">
-                    <button
-                        @click="save"
-                        :disabled="saving"
-                        class="px-5 py-2.5 rounded-field text-sm font-semibold text-white transition-colors"
-                        :class="saving ? 'bg-ink-3 cursor-not-allowed' : 'bg-danger hover:opacity-90'"
-                    >
-                        {{ saving ? 'Speichert…' : 'Änderungen speichern' }}
-                    </button>
+                <div>
+                    <p class="text-xs font-medium text-ink-3 mb-1.5">Beschreibung bei der Coach-Wahl</p>
+                    <p class="text-sm leading-relaxed text-ink">{{ coach.description }}</p>
+                </div>
+
+                <div v-if="voice.personality">
+                    <p class="text-xs font-medium text-ink-3 mb-1.5">Persönlichkeit</p>
+                    <p class="text-sm leading-relaxed text-ink whitespace-pre-line">{{ voice.personality }}</p>
+                </div>
+                <div v-else>
+                    <p class="text-xs font-medium text-ink-3 mb-1.5">Persönlichkeit</p>
+                    <p class="text-sm leading-relaxed text-ink whitespace-pre-line">{{ coach.personality_prompt }}</p>
+                </div>
+
+                <div v-if="voice.stance">
+                    <p class="text-xs font-medium text-ink-3 mb-1.5">Eigene Haltung</p>
+                    <p class="text-sm leading-relaxed text-ink">{{ voice.stance }}</p>
+                </div>
+
+                <div>
+                    <p class="text-xs font-medium text-ink-3 mb-1.5">Gilt für jeden Coach</p>
+                    <p class="text-sm leading-relaxed text-ink-2">{{ voice.base }}</p>
+                </div>
+
+                <div v-if="voice.lines?.length">
+                    <p class="text-xs font-medium text-ink-3 mb-1.5">Feste Sätze (ohne Modell)</p>
+                    <dl class="divide-y divide-line">
+                        <div v-for="line in voice.lines" :key="line.label" class="py-2.5">
+                            <dt class="text-xs text-ink-3">{{ line.label }}</dt>
+                            <dd class="mt-0.5 text-sm leading-relaxed text-ink">{{ line.text }}</dd>
+                        </div>
+                    </dl>
                 </div>
             </div>
 
