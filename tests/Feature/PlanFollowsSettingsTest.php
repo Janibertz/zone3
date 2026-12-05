@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
- * Kraft oder Rad im Profil geändert, während ein Plan läuft: der Plan rechnet
- * gleich neu (Jan, 05.12.2026). Vorher kam die Änderung erst mit dem
+ * Kraft, Rad oder das Wochenraster im Profil geändert, während ein Plan
+ * läuft: der Plan rechnet gleich neu (Jan, 05.12.2026). Vorher kam die Änderung erst mit dem
  * Wochenplan am Sonntagabend an.
  *
  * Geprüft wird der Auslöser: nur was der Plan liest, nur mit laufendem Plan,
@@ -209,6 +209,172 @@ class PlanFollowsSettingsTest extends TestCase
 
         $this->actingAs($user)->postJson(route('onboarding.bike'), ['bike_enabled' => false, 'bike_max_per_week' => 3] + self::BIKE)
             ->assertJson(['plan_updating' => false]);
+
+        Queue::assertNotPushed(RegeneratePlanJob::class);
+    }
+
+    // ── Wochenraster ────────────────────────────────────────────────────────
+
+    /** Mo, Mi, Fr je 60 min, Sonntag 120 min, dienstags Laufclub. */
+    private static function grid(array $changes = []): array
+    {
+        $grid = [];
+        foreach (['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as $day) {
+            $grid[$day] = ['available' => false, 'duration_min' => 0];
+        }
+        foreach (['monday', 'wednesday', 'friday'] as $day) {
+            $grid[$day] = ['available' => true, 'duration_min' => 60];
+        }
+        $grid['tuesday'] = ['available' => true, 'duration_min' => 75, 'fixed' => ['type' => 'interval', 'label' => 'Laufclub']];
+        $grid['sunday']  = ['available' => true, 'duration_min' => 120];
+
+        return array_replace($grid, $changes);
+    }
+
+    public function test_another_training_day_recalculates_the_running_plan(): void
+    {
+        [$user, $plan] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['saturday' => ['available' => true, 'duration_min' => 45]]),
+        ])->assertOk()->assertJson(['success' => true, 'plan_updating' => true]);
+
+        $this->assertReplanned($plan);
+    }
+
+    public function test_a_blocked_day_recalculates(): void
+    {
+        [$user, $plan] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['friday' => ['available' => false, 'duration_min' => 60]]),
+        ])->assertJson(['plan_updating' => true]);
+
+        $this->assertReplanned($plan);
+    }
+
+    public function test_more_time_on_a_day_recalculates(): void
+    {
+        [$user, $plan] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['sunday' => ['available' => true, 'duration_min' => 180]]),
+        ])->assertJson(['plan_updating' => true]);
+
+        $this->assertReplanned($plan);
+    }
+
+    public function test_an_evening_window_recalculates(): void
+    {
+        [$user, $plan] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['wednesday' => ['available' => true, 'duration_min' => 60, 'second_min' => 45]]),
+        ])->assertJson(['plan_updating' => true]);
+
+        $this->assertReplanned($plan);
+    }
+
+    public function test_a_fixed_appointment_added_or_changed_recalculates(): void
+    {
+        [$user, $plan] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['tuesday' => ['available' => true, 'duration_min' => 75, 'fixed' => ['type' => 'tempo_run', 'label' => 'Laufclub']]]),
+        ])->assertJson(['plan_updating' => true]);
+
+        $this->assertReplanned($plan);
+    }
+
+    public function test_saving_the_same_grid_again_changes_nothing(): void
+    {
+        [$user, $plan] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), ['availability' => self::grid()])
+            ->assertOk()
+            ->assertJson(['plan_updating' => false]);
+
+        Queue::assertNotPushed(RegeneratePlanJob::class);
+        $this->assertFalse($plan->fresh()->needs_plan_update);
+    }
+
+    /** Wie der Termin heißt, ändert keinen Tag. */
+    public function test_another_name_for_the_appointment_does_not_recalculate(): void
+    {
+        [$user] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['tuesday' => ['available' => true, 'duration_min' => 75, 'fixed' => ['type' => 'interval', 'label' => 'Bahntraining']]]),
+        ])->assertJson(['plan_updating' => false]);
+
+        Queue::assertNotPushed(RegeneratePlanJob::class);
+        $this->assertSame('Bahntraining', $user->runnerProfile->fresh()->weekly_availability['tuesday']['fixed']['label']);
+    }
+
+    /** Ein gesperrter Tag bleibt gesperrt, egal welche Minuten dort noch stehen. */
+    public function test_minutes_on_a_blocked_day_do_not_matter(): void
+    {
+        [$user] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['thursday' => ['available' => false, 'duration_min' => 90]]),
+        ])->assertJson(['plan_updating' => false]);
+
+        Queue::assertNotPushed(RegeneratePlanJob::class);
+    }
+
+    public function test_a_grid_without_a_running_plan_starts_nothing(): void
+    {
+        [$user] = $this->athlete(withPlan: false, profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['saturday' => ['available' => true, 'duration_min' => 45]]),
+        ])->assertOk()->assertJson(['plan_updating' => false]);
+
+        Queue::assertNotPushed(RegeneratePlanJob::class);
+        $this->assertTrue($user->runnerProfile->fresh()->weekly_availability['saturday']['available'], 'Gespeichert wird trotzdem');
+    }
+
+    /** Im Onboarding entsteht der Plan erst danach: dort wird nichts neu gerechnet. */
+    public function test_the_grid_in_the_onboarding_starts_nothing(): void
+    {
+        [$user, $plan] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+        $user->forceFill(['onboarding_completed_at' => null])->save();
+
+        $this->actingAs($user->fresh())->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['saturday' => ['available' => true, 'duration_min' => 45]]),
+        ])->assertOk()->assertJson(['plan_updating' => false]);
+
+        Queue::assertNotPushed(RegeneratePlanJob::class);
+        $this->assertFalse($plan->fresh()->needs_plan_update);
+    }
+
+    /**
+     * Wer die Einrichtung mit laufendem Plan wiederholt, ändert dort das
+     * Wochenraster. Unterwegs rechnet nichts, am Ende einmal.
+     */
+    public function test_repeating_the_setup_recalculates_once_at_the_end(): void
+    {
+        [$user, $plan] = $this->athlete(profile: ['weekly_availability' => self::grid()]);
+
+        $this->actingAs($user)->post(route('onboarding.reset'))->assertRedirect(route('onboarding'));
+        $this->actingAs($user->fresh())->postJson(route('onboarding.availability'), [
+            'availability' => self::grid(['saturday' => ['available' => true, 'duration_min' => 45]]),
+        ])->assertJson(['plan_updating' => false]);
+        Queue::assertNotPushed(RegeneratePlanJob::class);
+
+        $this->actingAs($user->fresh())->post(route('onboarding.complete'))->assertRedirect(route('dashboard'));
+
+        $this->assertReplanned($plan);
+        Queue::assertPushed(RegeneratePlanJob::class, 1);
+    }
+
+    public function test_finishing_the_setup_without_a_plan_starts_nothing(): void
+    {
+        [$user] = $this->athlete(withPlan: false);
+        $user->forceFill(['onboarding_completed_at' => null])->save();
+
+        $this->actingAs($user->fresh())->post(route('onboarding.complete'))->assertRedirect(route('dashboard'));
 
         Queue::assertNotPushed(RegeneratePlanJob::class);
     }

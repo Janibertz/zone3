@@ -37,7 +37,7 @@ class RegeneratePlanJob implements ShouldQueue
     public const REASON_MANUAL       = 'manual';        // Knopfdruck auf der Planseite
     public const REASON_SKIP         = 'skip';          // Einheit ausgelassen
     public const REASON_AVAILABILITY = 'availability';  // Wochenabfrage beantwortet
-    public const REASON_SETTINGS     = 'settings';      // Kraft oder Rad im Profil geändert
+    public const REASON_SETTINGS     = 'settings';      // Kraft, Rad oder Wochenraster im Profil geändert
     public const REASON_WELLBEING    = 'wellbeing';     // Krankheit, Erschoepfung
     public const REASON_THRESHOLD    = 'threshold';     // Schwellenpace verschoben
     public const REASON_GAP          = 'gap';           // Planfenster laeuft aus
@@ -160,7 +160,7 @@ class RegeneratePlanJob implements ShouldQueue
      */
     private function frozenThrough(): ?string
     {
-        // Eine Einstellung im Profil (Kraft, Rad) gilt ab morgen: die Einheit
+        // Eine Einstellung im Profil (Kraft, Rad, Wochenraster) gilt ab morgen: die Einheit
         // von heute steht vielleicht schon auf der Uhr, und wer Kraft
         // dazunimmt, hat keinen anderen Lauf für heute bestellt. Ein Tag mit
         // neuem Slot wird als ganzer neu geschrieben.

@@ -441,6 +441,7 @@ class OnboardingController extends Controller
         $user    = Auth::user();
         $profile = $user->runnerProfile ?? new RunnerProfile(['user_id' => $user->id]);
         $profile->user_id             = $user->id;
+        $before = self::gridInPlan($profile->weekly_availability);
         $profile->weekly_availability = $validated['availability'];
 
         // Der Startumfang gilt ab dem Tag der Antwort und nur, solange das
@@ -452,7 +453,38 @@ class OnboardingController extends Controller
 
         $profile->save();
 
-        return response()->json(['success' => true]);
+        return response()->json([
+            'success'       => true,
+            'plan_updating' => $this->replanIfChanged($user, $before, self::gridInPlan($profile->weekly_availability)),
+        ]);
+    }
+
+    /**
+     * Was der Plan vom Wochenraster liest: je Tag, ob trainiert wird, wie
+     * lange, das Abendfenster und die Art eines festen Termins. Die
+     * Bezeichnung des Termins gehört nicht dazu: sie ändert keinen Tag.
+     * Ein gesperrter Tag ist gesperrt, egal welche Minuten noch dastehen.
+     */
+    private static function gridInPlan(mixed $grid): array
+    {
+        $days = [];
+
+        foreach ((array) $grid as $day => $entry) {
+            if (! is_array($entry) || empty($entry['available'])) {
+                $days[$day] = null;
+                continue;
+            }
+
+            $days[$day] = [
+                (int) ($entry['duration_min'] ?? 0),
+                (int) ($entry['second_min'] ?? 0),
+                $entry['fixed']['type'] ?? null,
+            ];
+        }
+
+        ksort($days);
+
+        return $days;
     }
 
     /**
@@ -512,8 +544,8 @@ class OnboardingController extends Controller
     }
 
     /**
-     * Kraft oder Rad geändert, während ein Plan läuft: der Plan rechnet
-     * gleich neu (Jan, 05.12.2026). Vorher kam die Änderung erst mit dem
+     * Kraft, Rad oder das Wochenraster geändert, während ein Plan läuft: der
+     * Plan rechnet gleich neu (Jan, 05.12.2026). Vorher kam die Änderung erst mit dem
      * Wochenplan am Sonntagabend an — wer am Montag Kraft einschaltete, sah
      * eine Woche lang nichts davon. Nur wenn sich etwas geändert hat, das
      * der Plan liest; passt die Woche schon, endet der Job ohne Modellaufruf.
@@ -762,6 +794,12 @@ class OnboardingController extends Controller
                 ? redirect()->route('plan.first', ['event' => $goal->id, 'neu' => 1])
                 : redirect()->route('plan-interview.show', ['event' => $goal->id]);
         }
+
+        // Einrichtung mit laufendem Plan wiederholt: das Wochenraster kann
+        // sich geändert haben, und unterwegs wurde nichts neu gerechnet
+        // ({@see replanIfChanged()} wartet auf den Abschluss). Passt der Plan
+        // schon, endet der Job ohne Modellaufruf.
+        RegeneratePlanJob::request($user->id, RegeneratePlanJob::REASON_SETTINGS, delaySeconds: 20);
 
         return redirect()->route('dashboard');
     }

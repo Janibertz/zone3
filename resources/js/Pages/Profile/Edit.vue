@@ -507,12 +507,16 @@ function toggleFixed(key) {
 }
 
 const availError = ref('');
+// Mit laufendem Plan rechnet der Server nach einem geänderten Wochenraster
+// gleich neu, wie bei Kraft und Rad.
+const availReplan = ref(false);
 
 async function saveAvailability() {
     availSaving.value = true;
     availError.value  = '';
     try {
-        await axios.post(route('onboarding.availability'), { availability: availability.value });
+        const { data } = await axios.post(route('onboarding.availability'), { availability: availability.value });
+        availReplan.value = !!data?.plan_updating;
         availSaved.value = true;
         setTimeout(() => { availSaved.value = false; }, 2500);
     } catch (e) {
@@ -583,8 +587,9 @@ const bikeForm = ref({
 const bikeSaving = ref(false);
 const bikeSaved  = ref(false);
 const bikeError  = ref('');
-// Mit laufendem Plan rechnet der Server nach einer Änderung an Kraft oder Rad
-// gleich neu (`plan_updating`). Der Hinweis bleibt dann länger stehen.
+// Mit laufendem Plan rechnet der Server nach einer Änderung an Kraft, Rad
+// oder Wochenraster gleich neu (`plan_updating`). Der Hinweis bleibt dann
+// länger stehen.
 const bikeReplan     = ref(false);
 const strengthReplan = ref(false);
 const PLAN_UPDATING  = 'Dein Plan wird angepasst, das dauert ein bis zwei Minuten.';
@@ -663,6 +668,7 @@ const athleteDirty = computed(() => athleteForm.isDirty
     || snap(modelForm.value) !== athleteBase.value.model
     || snap(availability.value) !== athleteBase.value.availability
     || snap(strength.value) !== athleteBase.value.strength);
+const athleteReplan = computed(() => strengthReplan.value || availReplan.value);
 const athleteTabSaving = ref(false);
 const athleteTabSaved  = ref(false);
 
@@ -670,6 +676,7 @@ async function saveAthleteTab() {
     athleteTabSaving.value = true;
     athleteTabSaved.value  = false;
     strengthReplan.value   = false;
+    availReplan.value      = false;
     try {
         if (snap(modelForm.value) !== athleteBase.value.model) {
             await saveModel();
@@ -686,7 +693,7 @@ async function saveAthleteTab() {
         // Zuletzt: Puls und Schwelle gehen über Inertia und laden die Zonen neu.
         if (athleteForm.isDirty) await submitAthlete();
         athleteTabSaved.value = !modelError.value && !availError.value && !Object.keys(athleteForm.errors).length;
-        if (athleteTabSaved.value) setTimeout(() => { athleteTabSaved.value = false; }, strengthReplan.value ? 8000 : 2500);
+        if (athleteTabSaved.value) setTimeout(() => { athleteTabSaved.value = false; }, athleteReplan.value ? 8000 : 2500);
     } finally {
         athleteTabSaving.value = false;
     }
@@ -1154,7 +1161,7 @@ const inputClass = 'z-input';
                         <!-- Ein Knopf für die ganze Seite, unten fest über der Tab-Leiste. -->
                         <div v-if="athleteDirty || athleteTabSaving || athleteTabSaved"
                             class="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 -mx-4 space-y-2 bg-canvas/90 px-4 py-2 backdrop-blur-xl lg:bottom-0">
-                            <p v-if="athleteTabSaved" class="mx-4 text-[13px] text-success-ink" role="status">Gespeichert<template v-if="athleteSaved">, Zonen neu berechnet</template>.<template v-if="strengthReplan">{{ ' ' + PLAN_UPDATING }}</template></p>
+                            <p v-if="athleteTabSaved" class="mx-4 text-[13px] text-success-ink" role="status">Gespeichert<template v-if="athleteSaved">, Zonen neu berechnet</template>.<template v-if="athleteReplan">{{ ' ' + PLAN_UPDATING }}</template></p>
                             <AppButton block :loading="athleteTabSaving" :disabled="!athleteDirty" @click="saveAthleteTab">Sichern</AppButton>
                         </div>
                     </template>
