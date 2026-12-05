@@ -362,7 +362,8 @@ class SuuntoIntegrationTest extends TestCase
         [$warmup, $repeat, $cooldown, $done] = $guide['steps'];
         $this->assertSame('stepDuration', $warmup['transitions'][0]['condition']['type']);
         $this->assertSame(900.0, $warmup['transitions'][0]['condition']['value']);
-        $this->assertNotContains('targetPace', array_column($warmup['fields'], 'type'));
+        // Ein- und Auslaufen tragen ihre Pace (Jan, 05.12.2026), nur Pausen nicht.
+        $this->assertContains('targetPace', array_column($warmup['fields'], 'type'));
 
         $this->assertSame('repeat', $repeat['type']);
         $this->assertSame(5, $repeat['times']);

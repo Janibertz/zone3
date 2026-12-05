@@ -41,14 +41,21 @@ class AppleWorkoutTest extends TestCase
         parent::tearDown();
     }
 
-    /** @return list<array<string, mixed>> */
-    private function intervals(?string $pace): array
+    /**
+     * Die beiden geprüften Dateien (Jans iPhone, Oktober 2026) hatten auf Ein-
+     * und Auslaufen keinen Alarm — damals blieb die Pace dort weg. Seit
+     * 05.12.2026 bekommen beide einen; die Golden-Tests bauen deshalb ohne
+     * Pace am Rand, damit die Bytes weiter die geprüften sind.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function intervals(?string $pace, ?string $warm = '6:00', ?string $cool = '6:30'): array
     {
         return [
-            ['type' => 'warmup',   'label' => 'Einlaufen', 'duration_min' => 10, 'pace_target' => '6:00', 'zone' => 1, 'repetitions' => null],
+            ['type' => 'warmup',   'label' => 'Einlaufen', 'duration_min' => 10, 'pace_target' => $warm, 'zone' => 1, 'repetitions' => null],
             ['type' => 'work',     'label' => '1 km',      'distance_m' => 1000, 'duration_min' => 4, 'pace_target' => $pace, 'zone' => 5, 'repetitions' => 5],
             ['type' => 'rest',     'label' => 'Trabpause', 'duration_min' => 2, 'pace_target' => null, 'zone' => 1, 'repetitions' => 5],
-            ['type' => 'cooldown', 'label' => 'Auslaufen', 'duration_min' => 10, 'pace_target' => '6:30', 'zone' => 1, 'repetitions' => null],
+            ['type' => 'cooldown', 'label' => 'Auslaufen', 'duration_min' => 10, 'pace_target' => $cool, 'zone' => 1, 'repetitions' => null],
         ];
     }
 
@@ -57,7 +64,7 @@ class AppleWorkoutTest extends TestCase
         $bytes  = hex2bin($hex);
         $planId = substr($bytes, 2, 36);
 
-        $this->assertSame($hex, bin2hex(app(AppleWorkoutWriter::class)->write($name, $this->intervals($pace), $planId)));
+        $this->assertSame($hex, bin2hex(app(AppleWorkoutWriter::class)->write($name, $this->intervals($pace, null, null), $planId)));
     }
 
     public function test_distance_steps_match_the_file_the_watch_accepted(): void
@@ -85,12 +92,13 @@ class AppleWorkoutTest extends TestCase
         $this->assertNull(AppleWorkoutWriter::paceRange(null));
     }
 
-    public function test_warmup_and_cooldown_carry_no_pace_alarm(): void
+    public function test_warmup_and_cooldown_carry_a_pace_alarm_but_the_jog_does_not(): void
     {
         $file = app(AppleWorkoutWriter::class)->write('x', $this->intervals('4:10'), str_repeat('A', 36));
 
-        // Ein Alarm pro Datei: der auf der Belastung, nicht auf 6:00 und 6:30.
-        $this->assertSame(1, substr_count($file, "\x08\x02\x10\x02\x22"));
+        // Drei Alarme: Einlaufen 6:00, Belastung 4:10, Auslaufen 6:30 — die
+        // Trabpause bleibt ohne (Jan, 05.12.2026).
+        $this->assertSame(3, substr_count($file, "\x08\x02\x10\x02\x22"));
     }
 
     private function plannedRun(User $user, array $extra = []): TrainingSession

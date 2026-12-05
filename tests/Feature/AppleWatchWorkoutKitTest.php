@@ -66,10 +66,13 @@ class AppleWatchWorkoutKitTest extends TestCase
         $this->assertSame('2026-11-10', $w['date']);
         $this->assertSame('running', $w['activity']);
 
-        // Ein- und Auslaufen nach Zeit, ohne Pace-Alarm.
-        $this->assertSame(['distance_m' => null, 'seconds' => 900, 'speed' => null], $w['warmup']);
+        // Ein- und Auslaufen nach Zeit, mit Pace-Alarm wie jeder Abschnitt
+        // (Jan, 05.12.2026) — ±5 % um 5:40 bzw. 5:50.
+        $this->assertSame(900, $w['warmup']['seconds']);
+        $this->assertEqualsWithDelta(1000 / 340 * 0.95, $w['warmup']['speed'][0], 0.001);
+        $this->assertEqualsWithDelta(1000 / 340 * 1.05, $w['warmup']['speed'][1], 0.001);
         $this->assertSame(600, $w['cooldown']['seconds']);
-        $this->assertNull($w['cooldown']['speed']);
+        $this->assertEqualsWithDelta(1000 / 350 * 0.95, $w['cooldown']['speed'][0], 0.001);
 
         // 5 × (1000 m Belastung mit ±5 % um 3:50 / 400 m Trabpause ohne Alarm).
         $this->assertCount(1, $w['blocks']);

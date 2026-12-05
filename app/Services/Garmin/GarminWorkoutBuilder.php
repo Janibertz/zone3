@@ -17,8 +17,11 @@ use InvalidArgumentException;
  * - Eine Strecke ist die Ansage, die Minuten daneben sind nur geschaetzt.
  * - Aufeinanderfolgende Abschnitte mit derselben Wiederholungszahl sind ein
  *   Block (Belastung + Trabpause) → `WorkoutRepeatStep`.
- * - Eine Zielpace gilt nur fuer Belastung. Wer locker einlaeuft, soll nicht
- *   angepiept werden. Eine einzelne Pace wird ±5 % Geschwindigkeit
+ * - Jeder Abschnitt mit Pace bekommt sie als Ziel, auch Ein- und Auslaufen
+ *   (Jan, 05.12.2026: sonst kam der lange Lauf mit Steigerungen fast ganz
+ *   ohne Pace auf die Uhr, weil seine lockeren Teile als Ein-/Auslaufen
+ *   gespeichert sind). Nur Trabpausen bleiben offen — die laeuft man nach
+ *   Gefuehl. Eine einzelne Pace wird ±5 % Geschwindigkeit
  *   (`AppleWorkoutWriter::paceRange()`).
  */
 class GarminWorkoutBuilder
@@ -147,7 +150,7 @@ class GarminWorkoutBuilder
             default     => ['OPEN', null, null],
         };
 
-        $withPace = in_array($intensity, ['ACTIVE', 'INTERVAL'], true);
+        $withPace = $intensity !== 'RECOVERY';
         $range    = $withPace ? AppleWorkoutWriter::paceRange($step['pace_target'] ?? null) : null;
 
         return [

@@ -184,6 +184,19 @@ class CorosWorkoutSyncTest extends TestCase
         ], $course['sections']);
     }
 
+    public function test_warmup_and_cooldown_carry_their_pace_but_recovery_does_not(): void
+    {
+        $course = app(CorosWorkoutBuilder::class)->build('Lang', null, [
+            ['type' => 'warmup', 'distance_m' => 4500, 'duration_min' => 25, 'pace_target' => '5:20-6:00'],
+            ['type' => 'rest', 'duration_min' => 1, 'pace_target' => '6:00'],
+            ['type' => 'cooldown', 'distance_m' => 4500, 'duration_min' => 25, 'pace_target' => '5:20-6:00'],
+        ]);
+
+        $this->assertSame([2, 320, 360], [$course['sections'][0]['intensityType'], $course['sections'][0]['intensityValueStart'], $course['sections'][0]['intensityValueEnd']]);
+        $this->assertArrayNotHasKey('intensityType', $course['sections'][1]);
+        $this->assertSame(2, $course['sections'][2]['intensityType']);
+    }
+
     public function test_a_single_pace_becomes_a_range_and_long_repeats_split(): void
     {
         $this->assertSame([343, 379], CorosWorkoutBuilder::paceRange('6:00'));

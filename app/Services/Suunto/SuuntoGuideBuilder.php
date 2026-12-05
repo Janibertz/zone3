@@ -15,7 +15,7 @@ use ZipArchive;
  * Einheit gleich verstehen: eine Strecke ist die Ansage (`stepDistance`),
  * sonst die Zeit (`stepDuration`), ein offener Abschnitt endet mit der
  * Rundentaste (`manualLap`). Gleiche Wiederholungszahl hintereinander = ein
- * `repeat`. Zielpace nur auf Belastung, eine einzelne Pace ±5 %.
+ * `repeat`. Zielpace auf allem außer Pausen, eine einzelne Pace ±5 %.
  *
  * **Jeder Abschnitt setzt eine Runde** (`createManualLap`): dann passen die
  * Runden 1:1 zu den Abschnitten, und Soll/Ist (`WorkoutExecution`) kann
@@ -153,7 +153,8 @@ class SuuntoGuideBuilder
             'rest', 'recovery' => 'Pause',
             default            => $inRepeat ? 'Intervall' : 'Belastung',
         };
-        $isWork = ! in_array($type, ['warmup', 'cooldown', 'rest', 'recovery'], true);
+        // Pace auf allem außer Pausen, auch Ein- und Auslaufen (Jan, 05.12.2026).
+        $isWork = ! in_array($type, ['rest', 'recovery'], true);
         $meters = (int) ($step['distance_m'] ?? 0);
         $sec    = (int) round(((float) ($step['duration_min'] ?? 0)) * 60);
         $open   = ! empty($step['open']) || ($meters <= 0 && $sec <= 0);

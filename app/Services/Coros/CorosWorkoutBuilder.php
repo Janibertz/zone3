@@ -15,7 +15,7 @@ use App\Services\Watch\AppleWorkoutWriter;
  *   Sekunden), ohne beides frei (4, Rundentaste).
  * - Aufeinanderfolgende Abschnitte mit derselben Wiederholungszahl sind ein
  *   Block → `intervalGroup` mit `repeats` (COROS: hoechstens 20).
- * - Pace nur auf Belastung, als Bereich in Sekunden pro km (`intensityType`
+ * - Pace auf allem außer Erholung, als Bereich in Sekunden pro km (`intensityType`
  *   2). Eine einzelne Pace wird ±5 % Geschwindigkeit wie bei Garmin.
  *
  * Feldnamen aus dem Schema von `createScheduledWorkout` (tools/list am
@@ -133,7 +133,8 @@ class CorosWorkoutBuilder
             default     => ['sectionType' => $type, 'targetType' => 4],
         };
 
-        if ($type === 2 && ($range = self::paceRange($step['pace_target'] ?? null))) {
+        // Pace auf allem außer Erholung, auch Ein- und Auslaufen (Jan, 05.12.2026).
+        if ($type !== 3 && ($range = self::paceRange($step['pace_target'] ?? null))) {
             $section += [
                 'intensityType'       => 2,
                 'intensityValueStart' => $range[0],

@@ -110,16 +110,16 @@ class AppleWorkoutWriter
             . $this->int(2, self::LOCATION_OUTDOOR)
             . $this->string(3, $name);
 
-        // Ein- und Auslaufen ohne Pace-Alarm: wer locker einläuft, soll
-        // nicht angepiept werden.
+        // Ein- und Auslaufen mit Pace-Alarm wie jeder Abschnitt (Jan,
+        // 05.12.2026), nur Trabpausen bleiben ohne.
         if ($warmup) {
-            $body .= $this->message(4, $this->step($warmup, withPace: false));
+            $body .= $this->message(4, $this->step($warmup, withPace: true));
         }
         foreach ($this->blocks($steps) as $block) {
             $body .= $this->message(5, $block);
         }
         if ($cooldown) {
-            $body .= $this->message(6, $this->step($cooldown, withPace: false));
+            $body .= $this->message(6, $this->step($cooldown, withPace: true));
         }
 
         return $this->string(9, strtoupper($planId ?? (string) Str::uuid()))

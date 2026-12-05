@@ -166,6 +166,34 @@ class GarminWorkoutSyncTest extends TestCase
         $this->assertSame([5, 'COOLDOWN'], [$steps[2]['stepOrder'], $steps[2]['intensity']]);
     }
 
+    /**
+     * Jan, 05.12.2026: der lange Lauf mit Steigerungen kam fast ganz ohne
+     * Pace auf die Uhr — seine beiden lockeren Teile sind als Ein-/Auslaufen
+     * gespeichert, und die bekamen kein Ziel. Jetzt jeder Abschnitt mit Pace,
+     * nur die Trabpause bleibt offen.
+     */
+    public function test_warmup_and_cooldown_carry_their_pace_but_the_jog_stays_open(): void
+    {
+        $body = app(GarminWorkoutBuilder::class)->build('Langer Lauf mit Dynamik', null, [
+            ['type' => 'warmup', 'label' => 'Locker', 'distance_m' => 4500, 'duration_min' => 25.5, 'pace_target' => '5:17–6:04'],
+            ['type' => 'work', 'label' => 'Steigerung', 'duration_min' => 0.333, 'pace_target' => '3:49', 'repetitions' => 6],
+            ['type' => 'rest', 'label' => 'Traben', 'duration_min' => 1, 'pace_target' => '6:00', 'repetitions' => 6],
+            ['type' => 'cooldown', 'label' => 'Locker', 'distance_m' => 4594, 'duration_min' => 26.1, 'pace_target' => '5:17–6:04'],
+        ]);
+        $steps = $body['segments'][0]['steps'];
+
+        foreach ([$steps[0], $steps[2]] as $edge) {
+            $this->assertSame('PACE', $edge['targetType']);
+            $this->assertEqualsWithDelta(1000 / 364, $edge['targetValueLow'], 0.0001);
+            $this->assertEqualsWithDelta(1000 / 317, $edge['targetValueHigh'], 0.0001);
+        }
+        $this->assertSame(['WARMUP', 'COOLDOWN'], [$steps[0]['intensity'], $steps[2]['intensity']]);
+
+        [$stride, $jog] = $steps[1]['steps'];
+        $this->assertSame('PACE', $stride['targetType']);
+        $this->assertSame(['RECOVERY', 'OPEN'], [$jog['intensity'], $jog['targetType']]);
+    }
+
     public function test_a_session_without_steps_is_one_step_with_a_pace_range(): void
     {
         $body  = app(GarminWorkoutBuilder::class)->forSession($this->plannedSession(['pace_target' => '6:00']));

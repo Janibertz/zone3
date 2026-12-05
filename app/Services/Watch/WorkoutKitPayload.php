@@ -14,7 +14,7 @@ use App\Services\Garmin\GarminWorkoutSync;
  * nichts; Abschnitte, Blöcke und Pace-Bereiche kommen von hier, nach
  * denselben Regeln wie die .workout-Datei (`AppleWorkoutWriter`) und die
  * Garmin-Uhr: Strecke vor Zeit, gleiche Wiederholungszahl = ein Block,
- * Pace-Alarm nur auf Belastung, ±5 % bei einer einzelnen Pace.
+ * Pace-Alarm auf allem außer Trabpausen, ±5 % bei einer einzelnen Pace.
  *
  * Die `id` ist eine UUID aus Einheit und Inhalt. Ändert der Plan die
  * Einheit, ändert sich die ID, und die App ersetzt das Training auf der Uhr.
@@ -75,11 +75,11 @@ class WorkoutKitPayload
             'name'     => mb_substr($session->titleWithDayPart(), 0, 60),
             'activity' => 'running',
             'location' => 'outdoor',
-            // Ein- und Auslaufen ohne Pace-Alarm: wer locker einläuft, soll
-            // nicht angepiept werden.
-            'warmup'   => $warmup ? $this->step($warmup, withPace: false) : null,
+            // Ein- und Auslaufen mit Pace-Alarm wie jeder Abschnitt (Jan,
+            // 05.12.2026), nur Trabpausen bleiben ohne.
+            'warmup'   => $warmup ? $this->step($warmup, withPace: true) : null,
             'blocks'   => $this->blocks($steps),
-            'cooldown' => $cooldown ? $this->step($cooldown, withPace: false) : null,
+            'cooldown' => $cooldown ? $this->step($cooldown, withPace: true) : null,
         ];
 
         return ['id' => self::uuid($session->id, $body)] + $body;
