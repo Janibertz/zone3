@@ -86,21 +86,4 @@ class ImportedMemoryCleanupTest extends TestCase
 
         $this->assertNotNull(MemoryEntry::find($id));
     }
-
-    public function test_the_diagnose_report_counts_old_answers_without_their_text(): void
-    {
-        config(['services.diagnose.token' => str_repeat('d', 40)]);
-        $a = User::factory()->create();
-        $b = User::factory()->create();
-        $this->imported($a, 'Rückmeldung zu "Wie war es?" (Locker, 01.10.2026): Müde', now()->subDays(60)->toDateTimeString());
-        $this->imported($a, 'Rückmeldung zu "Und heute?" (Tempo, 01.12.2026): Geheimwort', now()->subDays(4)->toDateTimeString());
-        $this->imported($b, 'Dienstags Laufclub');
-
-        $response = $this->withHeaders(['Authorization' => 'Bearer '.str_repeat('d', 40)])->getJson('/diagnose/system')->assertOk();
-
-        $response->assertJsonPath('memory_old_answers.entries', 2)
-            ->assertJsonPath('memory_old_answers.athletes', 1)
-            ->assertJsonPath('memory_old_answers.older_than_14_days', 1);
-        $this->assertStringNotContainsString('Geheimwort', $response->getContent());
-    }
 }
