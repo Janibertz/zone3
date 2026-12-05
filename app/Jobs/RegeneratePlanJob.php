@@ -11,8 +11,10 @@ use App\Services\PlanContextBuilder;
 use App\Services\WebPushService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use App\Jobs\GenerateRacePredictionJob;
 
 class RegeneratePlanJob implements ShouldQueue
@@ -35,6 +37,7 @@ class RegeneratePlanJob implements ShouldQueue
     public const REASON_MANUAL       = 'manual';        // Knopfdruck auf der Planseite
     public const REASON_SKIP         = 'skip';          // Einheit ausgelassen
     public const REASON_AVAILABILITY = 'availability';  // Wochenabfrage beantwortet
+    public const REASON_SETTINGS     = 'settings';      // Kraft oder Rad im Profil geändert
     public const REASON_WELLBEING    = 'wellbeing';     // Krankheit, Erschoepfung
     public const REASON_THRESHOLD    = 'threshold';     // Schwellenpace verschoben
     public const REASON_GAP          = 'gap';           // Planfenster laeuft aus
@@ -50,6 +53,7 @@ class RegeneratePlanJob implements ShouldQueue
         self::REASON_MANUAL,
         self::REASON_SKIP,
         self::REASON_AVAILABILITY,
+        self::REASON_SETTINGS,
         self::REASON_WELLBEING,
         // Der Wochenschreiber ist der verabredete Zeitpunkt, an dem sich die
         // Woche aendern DARF. Wuerde er die naechsten Tage einfrieren, koennte
@@ -81,11 +85,70 @@ class RegeneratePlanJob implements ShouldQueue
             self::REASON_WELLBEING    => 'comeback',
             self::REASON_WEEKLY       => 'weekly',
             self::REASON_AVAILABILITY => 'availability',
+            self::REASON_SETTINGS     => 'settings',
             default                   => 'auto',
         };
     }
 
+    /**
+     * Den laufenden Plan zur Neuberechnung vormerken und den Job starten —
+     * die eine Stelle für Auslöser aus einem Request.
+     *
+     * Der Job rechnet nur einen vorgemerkten Plan (`needs_plan_update`). Wer
+     * ihn ohne die Vormerkung startete, startete nichts: so lief es bis
+     * 05.12.2026 nach „Ziel anpassen“ in der Zielprüfung, die Zusage „der
+     * Plan rechnet neu“ blieb leer.
+     *
+     * Die Verzögerung lässt Anfragen, die zusammengehören (das Profil
+     * sichert Kraft und Rad nacheinander), vor dem Job ankommen: er liest
+     * die Einstellungen erst, wenn er läuft.
+     *
+     * Kommt die Anfrage, während ein Job gerade rechnet, geht sie nicht
+     * verloren: jede Anfrage hinterlässt eine Marke, und der laufende Job
+     * lässt die Vormerkung stehen, wenn sich die Marke seit seinem Start
+     * geändert hat ({@see requestedSince()}). Der Job dieser Anfrage findet
+     * den Plan dann vorgemerkt und rechnet mit dem neuen Stand.
+     *
+     * @return bool  false ohne laufenden Plan — dann gibt es nichts zu rechnen
+     */
+    public static function request(int $userId, string $reason, int $delaySeconds = 0): bool
+    {
+        $flagged = TrainingPlan::where('user_id', $userId)
+            ->where('is_active', true)
+            ->update(['needs_plan_update' => true]);
+
+        if (! $flagged) {
+            return false;
+        }
+
+        Cache::put(self::REQUEST_KEY.$userId, (string) Str::uuid(), now()->addHours(6));
+
+        $job = self::dispatch($userId, $reason);
+        if ($delaySeconds > 0) {
+            $job->delay(now()->addSeconds($delaySeconds));
+        }
+
+        return true;
+    }
+
     /** Umgeht diese Neuberechnung die Sechs-Stunden-Sperre? */
+    /** Marke der letzten Anfrage je Athlet, {@see request()}. */
+    private const REQUEST_KEY = 'plan-replan-requested:';
+
+    /**
+     * Kam seit dem Start dieses Jobs eine weitere Anfrage?
+     *
+     * Der Job liest Profil und Verfügbarkeit am Anfang und fragt dann bis zu
+     * einer Minute das Modell. Wer in dieser Zeit im Profil das Rad
+     * dazunimmt, merkt den alten Plan vor — der Job schrieb danach den neuen
+     * Plan ohne Vormerkung, und der Job der zweiten Anfrage fand nichts zu
+     * rechnen: die Änderung kam erst am Sonntag an.
+     */
+    private function requestedSince(?string $seenAtStart): bool
+    {
+        return Cache::get(self::REQUEST_KEY.$this->userId) !== $seenAtStart;
+    }
+
     private function isImmediate(): bool
     {
         return in_array($this->reason, self::IMMEDIATE, true);
@@ -97,6 +160,14 @@ class RegeneratePlanJob implements ShouldQueue
      */
     private function frozenThrough(): ?string
     {
+        // Eine Einstellung im Profil (Kraft, Rad) gilt ab morgen: die Einheit
+        // von heute steht vielleicht schon auf der Uhr, und wer Kraft
+        // dazunimmt, hat keinen anderen Lauf für heute bestellt. Ein Tag mit
+        // neuem Slot wird als ganzer neu geschrieben.
+        if ($this->reason === self::REASON_SETTINGS) {
+            return now()->toDateString();
+        }
+
         return $this->isImmediate()
             ? null
             : now()->addDays(self::FREEZE_DAYS)->toDateString();
@@ -117,6 +188,10 @@ class RegeneratePlanJob implements ShouldQueue
             ->first();
 
         if (! $plan) return;
+
+        // Vor dem Lesen von Profil und Verfügbarkeit: was danach angefragt
+        // wird, hat dieser Lauf nicht mehr gesehen.
+        $requestSeen = Cache::get(self::REQUEST_KEY.$this->userId);
 
         // Debounce: skip if plan was regenerated less than 6 hours ago (batches Strava-sync triggers)
         // User-triggered actions (skip/complete) bypass this debounce for immediate response
@@ -182,7 +257,7 @@ class RegeneratePlanJob implements ShouldQueue
                 'reason'  => $this->reason,
                 'kept'    => $keptDates->count(),
             ]);
-            $plan->update(['needs_plan_update' => false]);
+            $plan->update(['needs_plan_update' => $this->requestedSince($requestSeen)]);
             // Der Plan passt schon zum Stand der Krankheit.
             \App\Models\RunnerProfile::where('user_id', $user->id)
                 ->update(['plan_comeback_key' => $context->comeback['key'] ?? null]);
@@ -424,6 +499,12 @@ class RegeneratePlanJob implements ShouldQueue
             DB::rollBack();
             Log::error('RegeneratePlanJob: database error', ['error' => $e->getMessage(), 'user_id' => $this->userId]);
             return;
+        }
+
+        // Während dieses Laufs kam eine weitere Anfrage: der neue Plan bleibt
+        // vorgemerkt, ihr Job rechnet gleich mit dem neuen Stand.
+        if ($this->requestedSince($requestSeen)) {
+            TrainingPlan::where('id', $newPlan->id)->update(['needs_plan_update' => true]);
         }
 
         // Clear cached coaching messages so the dashboard regenerates them with the new plan context

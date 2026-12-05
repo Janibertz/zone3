@@ -106,11 +106,17 @@ class Event extends Model
      * Ausrichtungen eines Plans ohne Rennen. `distance` ist die Distanz, an
      * der sich Leiter, Gerüst und Prognose orientieren — dieselbe Maschine
      * wie bei einem Rennen, nur ohne Renntag.
+     *
+     * Die Namen sind seit 05.12.2026 die des Onboardings (Jan): „Wieder
+     * anfangen“ baut Grundlage auf (`base`), „Fit bleiben“ hält die Form
+     * (`maintain`). Ein neues Ziel heißt so; ein älteres behält den Namen,
+     * unter dem es angelegt wurde. Im Plan und in den Prompts bleiben
+     * „Grundlage“ und „Form halten“ die Beschreibung dessen, was passiert.
      */
     public const OPEN_FOCI = [
-        'base'     => ['label' => 'Grundlage aufbauen', 'distance' => '10km'],
-        'speed'    => ['label' => 'Schneller werden',   'distance' => '10km'],
-        'maintain' => ['label' => 'Form halten',        'distance' => '10km'],
+        'base'     => ['label' => 'Wieder anfangen',  'distance' => '10km'],
+        'speed'    => ['label' => 'Schneller werden', 'distance' => '10km'],
+        'maintain' => ['label' => 'Fit bleiben',      'distance' => '10km'],
     ];
 
     /** Nur echte Rennen — ohne Ziele ohne Rennen. */

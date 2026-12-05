@@ -1929,7 +1929,19 @@ class WeeklyPatternService
         }
 
         if ($type === 'long_run' || $isHard) {
-            usort($free, fn ($a, $b) => $days[$b]['budget_min'] <=> $days[$a]['budget_min']);
+            // Der Tag mit der meisten Zeit. Bei gleich viel Zeit der, der
+            // Abstand hält (harte Einheit zum langen Lauf und zum
+            // Kennenlernlauf, langer Lauf zur harten Einheit), dann der
+            // früheste.
+            $crowded = [];
+            foreach ($free as $d) {
+                $crowded[$d] = $isHard
+                    ? $this->nextToLongRun($days, $usable, $d, $keep)
+                    : $this->nextToHard($days, $d);
+            }
+
+            usort($free, fn ($a, $b) => [$days[$b]['budget_min'], $crowded[$a], $a] <=> [$days[$a]['budget_min'], $crowded[$b], $b]);
+
             return $free[0];
         }
 
@@ -1937,6 +1949,65 @@ class WeeklyPatternService
         usort($free, fn ($a, $b) => $days[$a]['budget_min'] <=> $days[$b]['budget_min']);
 
         return $free[0];
+    }
+
+    /**
+     * Liegt der Tag direkt neben einem langen Lauf oder dem Kennenlernlauf?
+     *
+     * Nur ein Zünglein an der Waage: {@see pickDay()} fragt erst, wenn zwei
+     * Tage gleich viel Zeit haben (Jan, 05.12.2026). Vorher gewann dann der
+     * früheste Tag — wer sonntags lang läuft und montags Zeit hat, bekam die
+     * harte Einheit am Montag, auf die Beine vom Vortag.
+     *
+     * Geprüft wird, was im Fenster wirklich steht. Die Woche davor liegt oft
+     * nicht mehr im Fenster; dann gilt der Wochentag des langen Laufs dieser
+     * Woche auch für sie (Sonntag lang heißt: der Montag liegt daneben).
+     *
+     * @param  string|null  $keep  der Tag, der dem langen Lauf dieser Woche
+     *                             gehört, wenn er noch nicht gelegt ist
+     */
+    private function nextToLongRun(array $days, array $usable, string $candidate, ?string $keep): bool
+    {
+        $at = CarbonImmutable::parse($candidate);
+
+        foreach ([$at->subDay(), $at->addDay()] as $neighbour) {
+            $slots = $days[$neighbour->format('Y-m-d')]['slots'] ?? [];
+            foreach ($slots as $slot) {
+                if (($slot['type'] ?? null) === 'long_run' || ! empty($slot['intro'])) {
+                    return true;
+                }
+            }
+        }
+
+        $long = $keep;
+        foreach ($usable as $d) {
+            if (collect($days[$d]['slots'] ?? [])->contains(fn ($s) => ($s['type'] ?? null) === 'long_run')) {
+                $long = $d;
+                break;
+            }
+        }
+        if ($long === null || $long === $candidate) {
+            return false;
+        }
+
+        $apart = abs($at->dayOfWeekIso - CarbonImmutable::parse($long)->dayOfWeekIso);
+
+        return $apart === 1 || $apart === 6;
+    }
+
+    /** Liegt der Tag direkt neben einer harten Einheit? Für den langen Lauf, bei gleich viel Zeit. */
+    private function nextToHard(array $days, string $candidate): bool
+    {
+        $at = CarbonImmutable::parse($candidate);
+
+        foreach ([$at->subDay(), $at->addDay()] as $neighbour) {
+            $slots = $days[$neighbour->format('Y-m-d')]['slots'] ?? [];
+            if (collect($slots)->contains(fn ($s) => ! empty($s['hard']))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Verbietet die Erholung nach einem Rennen diese Einheit an diesem Tag? */

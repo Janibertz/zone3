@@ -16,7 +16,7 @@ use Tests\TestCase;
 /**
  * Der erste Plan eines neuen Kontos (Onboarding in vier Schritten, 05.12.2026).
  *
- * Drei Regeln aus Jans Antworten:
+ * Regeln aus Jans Antworten:
  *  - „Wie viel läufst du zurzeit pro Woche?“ ist der Startumfang, solange das
  *    Konto keine eigenen Läufe hat, höchstens vier Wochen. Einsteiger (bis
  *    10 km) laufen in dieser Zeit nur locker.
@@ -26,6 +26,8 @@ use Tests\TestCase;
  *    Ruhetage. Ab fünf freien Tagen bleibt einer davon frei wie bisher.
  *  - Der eine lange Tag („Langer Lauf am“) gehört dem langen Lauf, auch wenn
  *    bei 5 und 10 km die harte Einheit zuerst an der Reihe ist.
+ *  - Unter gleich langen Tagen hält die harte Einheit einen Tag Abstand zum
+ *    langen Lauf und zum Kennenlernlauf (und umgekehrt).
  *
  * Feste Gegenwart: Mittwoch, 09.12.2026. Das Gerüst hängt an Wochengrenzen.
  */
@@ -366,5 +368,133 @@ class StartingVolumeTest extends TestCase
 
         $this->assertNotContains('long_run', array_column($runs, 'type'));
         $this->assertContains($runs['2026-12-16']['type'], self::HARD);
+    }
+
+    // ── Abstand zwischen harter Einheit und langem Lauf ─────────────────────
+
+    /** Datum → Typ der Läufe einer Woche, für lesbare Fehlermeldungen. */
+    private function typesOfWeek(array $days, string $monday): array
+    {
+        return array_map(fn ($slot) => $slot['type'], $this->runsOfWeek($days, $monday));
+    }
+
+    private function hardDay(array $days, string $monday): ?string
+    {
+        foreach ($this->runsOfWeek($days, $monday) as $date => $slot) {
+            if (in_array($slot['type'], self::HARD, true)) {
+                return $date;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Jan, 05.12.2026: bei gleich langen Tagen nimmt die harte Einheit den,
+     * der nicht neben dem langen Lauf liegt. Vorher entschied das Datum:
+     * Montag, direkt nach dem langen Lauf am Sonntag.
+     */
+    public function test_with_equal_days_the_hard_session_keeps_a_day_from_the_long_run(): void
+    {
+        $days = $this->skeleton($this->athlete(
+            ['monday' => 60, 'wednesday' => 60, 'friday' => 60, 'sunday' => 90],
+            32,
+        ));
+
+        $week = $this->typesOfWeek($days, '2026-12-14');
+
+        $this->assertSame('long_run', $week['2026-12-20'] ?? null, json_encode($week));
+        $this->assertSame('2026-12-16', $this->hardDay($days, '2026-12-14'), json_encode($week));
+    }
+
+    /**
+     * Der lange Lauf am Sonntag davor liegt außerhalb des Fensters, wenn der
+     * Plan an einem Montag beginnt. Die Regel gilt trotzdem: der lange Lauf
+     * steht jede Woche am selben Tag.
+     */
+    public function test_the_long_run_of_the_week_before_counts_even_outside_the_window(): void
+    {
+        Carbon::setTestNow('2026-12-14 10:00:00');
+        CarbonImmutable::setTestNow('2026-12-14 10:00:00');
+
+        $user = $this->athlete(['monday' => 60, 'wednesday' => 60, 'friday' => 60, 'sunday' => 90], 32);
+        // Kein erster Plan: sonst nähme der Kennenlernlauf den Montag.
+        $user->forceFill(['first_plan_at' => now()->subMonth()])->save();
+
+        $days = $this->skeleton($user->fresh());
+        $week = $this->typesOfWeek($days, '2026-12-14');
+
+        $this->assertSame('2026-12-16', $this->hardDay($days, '2026-12-14'), json_encode($week));
+    }
+
+    /** Liegt der lange Lauf mitten in der Woche, zählen beide Nachbarn. */
+    public function test_both_neighbours_of_a_long_run_in_the_middle_of_the_week_are_avoided(): void
+    {
+        $days = $this->skeleton($this->athlete(
+            ['tuesday' => 60, 'wednesday' => 120, 'thursday' => 60, 'saturday' => 60],
+            32,
+        ));
+
+        $week = $this->typesOfWeek($days, '2026-12-14');
+
+        $this->assertSame('long_run', $week['2026-12-16'] ?? null, json_encode($week));
+        $this->assertSame('2026-12-19', $this->hardDay($days, '2026-12-14'), json_encode($week));
+    }
+
+    /** Der Abstand entscheidet nur unter gleich langen Tagen. Mehr Zeit geht vor. */
+    public function test_more_time_still_beats_the_distance_to_the_long_run(): void
+    {
+        $days = $this->skeleton($this->athlete(
+            ['monday' => 75, 'wednesday' => 60, 'friday' => 60, 'sunday' => 120],
+            32,
+        ));
+
+        $week = $this->typesOfWeek($days, '2026-12-14');
+
+        $this->assertSame('long_run', $week['2026-12-20'] ?? null, json_encode($week));
+        $this->assertSame('2026-12-14', $this->hardDay($days, '2026-12-14'), json_encode($week));
+    }
+
+    /** Nach dem Kennenlernlauf am ersten Tag folgt nicht gleich die harte Einheit. */
+    public function test_the_hard_session_does_not_follow_the_intro_run_directly(): void
+    {
+        Carbon::setTestNow('2026-12-14 10:00:00');
+        CarbonImmutable::setTestNow('2026-12-14 10:00:00');
+
+        $days = $this->skeleton($this->athlete(
+            ['monday' => 60, 'tuesday' => 60, 'thursday' => 60, 'saturday' => 90],
+            32,
+        ));
+
+        $intro = array_filter($days['2026-12-14']['slots'], fn ($slot) => ! empty($slot['intro']));
+        $week  = $this->typesOfWeek($days, '2026-12-14');
+
+        $this->assertCount(1, $intro, 'Der Kennenlernlauf steht am ersten Tag');
+        $this->assertSame('2026-12-17', $this->hardDay($days, '2026-12-14'), json_encode($week));
+    }
+
+    /**
+     * Auch von der anderen Seite: bei 10 km ist die harte Einheit zuerst an
+     * der Reihe. Der lange Lauf nimmt dann unter gleich langen Tagen den, der
+     * nicht neben ihr liegt.
+     */
+    public function test_the_long_run_keeps_a_day_from_a_hard_session_placed_first(): void
+    {
+        $days = $this->skeleton($this->athlete(
+            ['monday' => 90, 'tuesday' => 90, 'thursday' => 90],
+            32,
+        ), '10km');
+
+        $week = $this->typesOfWeek($days, '2026-12-14');
+        $hard = $this->hardDay($days, '2026-12-14');
+        $long = array_search('long_run', $week, true);
+
+        $this->assertNotNull($hard, json_encode($week));
+        $this->assertNotFalse($long, json_encode($week));
+        $this->assertGreaterThan(
+            1,
+            abs(CarbonImmutable::parse($hard)->diffInDays(CarbonImmutable::parse($long))),
+            json_encode($week),
+        );
     }
 }

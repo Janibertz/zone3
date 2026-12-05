@@ -580,14 +580,20 @@ const bikeForm = ref({
 const bikeSaving = ref(false);
 const bikeSaved  = ref(false);
 const bikeError  = ref('');
+// Mit laufendem Plan rechnet der Server nach einer Änderung an Kraft oder Rad
+// gleich neu (`plan_updating`). Der Hinweis bleibt dann länger stehen.
+const bikeReplan     = ref(false);
+const strengthReplan = ref(false);
+const PLAN_UPDATING  = 'Dein Plan wird angepasst, das dauert ein bis zwei Minuten.';
 
 async function saveBike() {
     bikeSaving.value = true;
     bikeError.value  = '';
     try {
-        await axios.post(route('onboarding.bike'), { ...bikeForm.value, ftp: bikeForm.value.ftp || null });
-        bikeSaved.value = true;
-        setTimeout(() => { bikeSaved.value = false; }, 2500);
+        const { data } = await axios.post(route('onboarding.bike'), { ...bikeForm.value, ftp: bikeForm.value.ftp || null });
+        bikeReplan.value = !!data?.plan_updating;
+        bikeSaved.value  = true;
+        setTimeout(() => { bikeSaved.value = false; }, bikeReplan.value ? 8000 : 2500);
     } catch (e) {
         bikeError.value = Object.values(e?.response?.data?.errors ?? {})[0]?.[0] ?? 'Speichern fehlgeschlagen.';
     } finally {
@@ -630,8 +636,9 @@ function toggleStrengthEquipment(value) {
 async function saveStrength() {
     strengthSaving.value = true;
     try {
-        await axios.post(route('onboarding.strength'), { ...strength.value });
-        strengthSaved.value = true;
+        const { data } = await axios.post(route('onboarding.strength'), { ...strength.value });
+        strengthReplan.value = !!data?.plan_updating;
+        strengthSaved.value  = true;
         setTimeout(() => { strengthSaved.value = false; }, 2500);
     } finally {
         strengthSaving.value = false;
@@ -659,6 +666,7 @@ const athleteTabSaved  = ref(false);
 async function saveAthleteTab() {
     athleteTabSaving.value = true;
     athleteTabSaved.value  = false;
+    strengthReplan.value   = false;
     try {
         if (snap(modelForm.value) !== athleteBase.value.model) {
             await saveModel();
@@ -675,7 +683,7 @@ async function saveAthleteTab() {
         // Zuletzt: Puls und Schwelle gehen über Inertia und laden die Zonen neu.
         if (athleteForm.isDirty) await submitAthlete();
         athleteTabSaved.value = !modelError.value && !availError.value && !Object.keys(athleteForm.errors).length;
-        if (athleteTabSaved.value) setTimeout(() => { athleteTabSaved.value = false; }, 2500);
+        if (athleteTabSaved.value) setTimeout(() => { athleteTabSaved.value = false; }, strengthReplan.value ? 8000 : 2500);
     } finally {
         athleteTabSaving.value = false;
     }
@@ -1110,7 +1118,7 @@ const inputClass = 'z-input';
 
                         <!-- Kraft & Core. Anker für „Kraft in den Plan nehmen“ aus der Einsteiger-Checkliste. -->
                         <section id="profil-kraft" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3">
-                            <FormGroup title="Kraft und Rumpf · gilt ab dem nächsten Wochenplan">
+                            <FormGroup title="Kraft und Rumpf · dein Plan passt sich an">
                                 <FormRow label="Im Plan" hint="Ergänzendes Kraft- und Rumpftraining">
                                     <Toggle v-model="strength.strength_enabled" label="Kraft und Rumpf im Plan" />
                                 </FormRow>
@@ -1143,7 +1151,7 @@ const inputClass = 'z-input';
                         <!-- Ein Knopf für die ganze Seite, unten fest über der Tab-Leiste. -->
                         <div v-if="athleteDirty || athleteTabSaving || athleteTabSaved"
                             class="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 -mx-4 space-y-2 bg-canvas/90 px-4 py-2 backdrop-blur-xl lg:bottom-0">
-                            <p v-if="athleteTabSaved" class="mx-4 text-[13px] text-success-ink">Gespeichert<template v-if="athleteSaved">, Zonen neu berechnet</template>.</p>
+                            <p v-if="athleteTabSaved" class="mx-4 text-[13px] text-success-ink" role="status">Gespeichert<template v-if="athleteSaved">, Zonen neu berechnet</template>.<template v-if="strengthReplan">{{ ' ' + PLAN_UPDATING }}</template></p>
                             <AppButton block :loading="athleteTabSaving" :disabled="!athleteDirty" @click="saveAthleteTab">Sichern</AppButton>
                         </div>
                     </template>
@@ -1358,7 +1366,7 @@ const inputClass = 'z-input';
                         </FormGroup>
 
                         <section id="profil-rad" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3">
-                            <h2 class="mx-4 -mb-1.5 text-[13px] text-ink-3">Rad / Zwift · gilt ab dem nächsten Wochenplan</h2>
+                            <h2 class="mx-4 -mb-1.5 text-[13px] text-ink-3">Rad / Zwift · dein Plan passt sich an</h2>
                             <!-- Ohne FTP, aber mit Vorschlag: nur der Vorschlag, nicht zusätzlich „Ohne FTP …“ (Befund N8). -->
                             <BikeFields v-model="bikeForm" :ftp-hint-elsewhere="!!ftpSuggestion && !ftpTaken" />
                             <div v-if="ftpSuggestion && !ftpTaken" class="rounded-card bg-warn-soft px-4 py-3">
@@ -1372,7 +1380,7 @@ const inputClass = 'z-input';
                                 </button>
                             </div>
                             <p v-if="bikeError" class="z-error mx-4">{{ bikeError }}</p>
-                            <p v-if="bikeSaved" class="mx-4 text-[13px] text-success-ink">Gespeichert.</p>
+                            <p v-if="bikeSaved" class="mx-4 text-[13px] text-success-ink" role="status">Gespeichert.<template v-if="bikeReplan">{{ ' ' + PLAN_UPDATING }}</template></p>
                             <AppButton block :loading="bikeSaving" @click="saveBike">Rad sichern</AppButton>
                         </section>
                     </template>

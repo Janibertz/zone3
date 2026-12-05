@@ -48,7 +48,7 @@ class Faq
                     ['q' => 'Wie entsteht mein Plan?',
                      'a' => 'Aus deinen Läufen der letzten Wochen, deinem Ziel und den Tagen, an denen du Zeit hast. Wie die Woche aussieht, legen feste Trainingsregeln fest: wie viel du steigern darfst, wann eine leichtere Woche kommt, wie lang der lange Lauf wird. Die KI wählt darin die passenden Einheiten aus und erklärt sie. Was sie schreibt, prüft Zone3 gegen diese Regeln, bevor es in deinen Plan kommt.'],
                     ['q' => 'Brauche ich ein Rennen als Ziel?',
-                     'a' => 'Nein. Ohne Rennen wählst du eine Richtung: Grundlage aufbauen, schneller werden über 5 oder 10 km oder Form halten. Zone3 plant dann in Blöcken von zwölf Wochen, auf Wunsch mit einem 5-km-Test am Ende. Trägst du später ein Rennen ein, übernimmt der Rennplan ab dem nächsten Montag.'],
+                     'a' => 'Nein. Ohne Rennen wählst du eine Richtung: schneller werden über 5 oder 10 km, fit bleiben oder wieder anfangen. Zone3 plant dann in Blöcken von zwölf Wochen, auf Wunsch mit einem 5-km-Test am Ende. Trägst du später ein Rennen ein, übernimmt der Rennplan ab dem nächsten Montag.'],
                     ['q' => 'Was passiert, wenn ich krank bin oder keine Zeit habe?',
                      'a' => 'Sag es dem Coach oder trag es in deiner Tagesform ein. Krank heißt Ruhetag, danach steigst du behutsam wieder ein. Fällt eine Einheit aus, rechnet Zone3 die Woche neu. Wie viel Zeit du hast, kannst du jede Woche neu angeben.'],
                     ['q' => 'Ändert der Coach meinen Plan einfach?',

@@ -75,9 +75,9 @@ export function goalFeedback(form, race) {
 }
 
 /**
- * Ziel ohne Rennen: was der Block bringt. Die Namen im Onboarding („Fit
- * bleiben“, „Wieder anfangen“) heißen im Plan „Form halten“ und „Grundlage
- * aufbauen“ — der Satz schlägt die Brücke.
+ * Ziel ohne Rennen: was der Block bringt. Hinter „Fit bleiben“ steht im Plan
+ * „Form halten“, hinter „Wieder anfangen“ „Grundlage aufbauen“ — der Satz
+ * schlägt die Brücke.
  */
 export function openGoalFeedback(goal) {
     const focus = {

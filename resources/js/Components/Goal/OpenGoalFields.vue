@@ -18,10 +18,11 @@ const props = defineProps({
 });
 const emit = defineEmits(['update:modelValue']);
 
+// Dieselben Namen und dieselbe Reihenfolge wie im Onboarding (Jan, 05.12.2026).
 const FOCI = [
-    { value: 'base',     label: 'Grundlage aufbauen', hint: 'Für den Einstieg: mehr Kilometer, viel locker, eine ruhige harte Einheit.' },
-    { value: 'speed',    label: 'Schneller werden',   hint: 'Schwelle und Intervalle auf 5 oder 10 km, der lange Lauf hält die Grundlage.' },
-    { value: 'maintain', label: 'Form halten',        hint: 'Gleicher Umfang Woche für Woche, genug Reize, damit nichts verloren geht.' },
+    { value: 'speed',    label: 'Schneller werden', hint: 'Schwelle und Intervalle auf 5 oder 10 km, der lange Lauf hält die Grundlage.' },
+    { value: 'maintain', label: 'Fit bleiben',      hint: 'Gleicher Umfang Woche für Woche, genug Reize, damit nichts verloren geht.' },
+    { value: 'base',     label: 'Wieder anfangen',  hint: 'Nach Pause, Krankheit oder ganz neu: mehr Kilometer, viel locker, eine ruhige harte Einheit.' },
 ];
 
 const set = (key, value) => emit('update:modelValue', { ...props.modelValue, [key]: value });

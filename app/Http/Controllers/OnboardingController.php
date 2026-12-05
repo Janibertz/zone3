@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\RegeneratePlanJob;
 use App\Models\Coach;
 use App\Models\Event;
 use App\Models\RunnerProfile;
@@ -470,13 +471,60 @@ class OnboardingController extends Controller
         $user    = Auth::user();
         $profile = $user->runnerProfile ?? new RunnerProfile(['user_id' => $user->id]);
         $profile->user_id                = $user->id;
+        $before = self::strengthInPlan($profile);
         $profile->strength_enabled       = $validated['strength_enabled'];
         $profile->strength_days_per_week = $validated['strength_days_per_week'] ?? 2;
         $profile->strength_equipment     = $validated['strength_equipment'] ?? [];
         $profile->strength_experience    = $validated['strength_experience'] ?? null;
         $profile->save();
 
-        return response()->json(['success' => true]);
+        return response()->json([
+            'success'       => true,
+            'plan_updating' => $this->replanIfChanged($user, $before, self::strengthInPlan($profile)),
+        ]);
+    }
+
+    /** Was der Plan von der Kraft-Einstellung liest: wie oft pro Woche. */
+    private static function strengthInPlan(RunnerProfile $profile): int
+    {
+        return $profile->strength_enabled ? (int) ($profile->strength_days_per_week ?? 2) : 0;
+    }
+
+    /**
+     * Was der Plan von der Rad-Einstellung liest. Die FTP gehört nicht dazu:
+     * sie ändert Wattzahlen, keinen Tag.
+     */
+    private static function bikeInPlan(RunnerProfile $profile): ?array
+    {
+        if (! $profile->bike_enabled) {
+            return null;
+        }
+
+        $days = array_values((array) ($profile->bike_preferred_days ?? []));
+        sort($days);
+
+        return [
+            $profile->bike_season,
+            $profile->bike_purpose,
+            (int) $profile->bike_max_per_week,
+            $days,
+        ];
+    }
+
+    /**
+     * Kraft oder Rad geändert, während ein Plan läuft: der Plan rechnet
+     * gleich neu (Jan, 05.12.2026). Vorher kam die Änderung erst mit dem
+     * Wochenplan am Sonntagabend an — wer am Montag Kraft einschaltete, sah
+     * eine Woche lang nichts davon. Nur wenn sich etwas geändert hat, das
+     * der Plan liest; passt die Woche schon, endet der Job ohne Modellaufruf.
+     */
+    private function replanIfChanged($user, mixed $before, mixed $after): bool
+    {
+        if ($before === $after || ! $user->onboarding_completed_at) {
+            return false;
+        }
+
+        return RegeneratePlanJob::request($user->id, RegeneratePlanJob::REASON_SETTINGS, delaySeconds: 20);
     }
 
     /**
@@ -532,12 +580,16 @@ class OnboardingController extends Controller
         $user    = Auth::user();
         $profile = $user->runnerProfile ?? new RunnerProfile(['user_id' => $user->id]);
         $profile->user_id = $user->id;
+        $before = self::bikeInPlan($profile);
         $profile->fill([
             ...$validated,
             'bike_preferred_days' => array_values(array_unique($validated['bike_preferred_days'] ?? [])),
         ])->save();
 
-        return response()->json(['success' => true]);
+        return response()->json([
+            'success'       => true,
+            'plan_updating' => $this->replanIfChanged($user, $before, self::bikeInPlan($profile)),
+        ]);
     }
 
     /**

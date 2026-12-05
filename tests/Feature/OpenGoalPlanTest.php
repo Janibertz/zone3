@@ -221,7 +221,7 @@ class OpenGoalPlanTest extends TestCase
 
         $event = $user->events()->first();
         $this->assertTrue($event->isOpen());
-        $this->assertSame('Form halten', $event->name);
+        $this->assertSame('Fit bleiben', $event->name);
         $this->assertFalse($event->open_test);
         $this->assertSame('2027-01-31', $event->event_date->toDateString());
     }

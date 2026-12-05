@@ -13,6 +13,7 @@ use App\Services\PlanContext;
 use App\Services\PlanContextBuilder;
 use App\Services\WebPushService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
@@ -110,15 +111,20 @@ class PartialRegenerationTest extends TestCase
      * Den Generator ersetzen. Er gibt für jedes angefragte Datum eine
      * erkennbar andere Einheit zurück und merkt sich den Kontext.
      */
-    private function fakeGenerator(?PlanContext &$seen = null, int &$calls = 0): void
+    private function fakeGenerator(?PlanContext &$seen = null, int &$calls = 0, ?\Closure $during = null): void
     {
-        $this->mock(TrainingPlanGenerator::class, function ($m) use (&$seen, &$calls) {
+        $this->mock(TrainingPlanGenerator::class, function ($m) use (&$seen, &$calls, $during) {
             $m->shouldReceive('withCoach')->andReturnSelf();
             $m->shouldReceive('forUser')->andReturnSelf();
             $m->shouldReceive('generateEventTrainingPlan')->andReturnUsing(
-                function (PlanContext $c) use (&$seen, &$calls) {
+                function (PlanContext $c) use (&$seen, &$calls, $during) {
                     $seen = $c;
                     $calls++;
+
+                    // Was passiert, während das Modell rechnet.
+                    if ($during) {
+                        $during();
+                    }
 
                     // Ein braves Modell: es haelt sich ans Geruest. Gaebe es
                     // einen anderen Typ zurueck, wuerde der Validator ihn
@@ -237,6 +243,83 @@ class PartialRegenerationTest extends TestCase
         );
     }
 
+    // ── Eine Anfrage, während der Job rechnet ────────────────────────────
+
+    private function openOneDay(): void
+    {
+        $skeleton = $this->skeleton();
+        $this->fillFromSkeleton($skeleton);
+
+        $gap = collect($skeleton['days'])
+            ->filter(fn ($d) => $d['available'] && ! empty($d['slots']))
+            ->keys()
+            ->first();
+
+        TrainingSession::where('user_id', $this->user->id)->whereDate('planned_date', $gap)->delete();
+    }
+
+    private function activePlan(): TrainingPlan
+    {
+        return TrainingPlan::where('user_id', $this->user->id)->where('is_active', true)->firstOrFail();
+    }
+
+    /**
+     * Kraft im Profil eingeschaltet, der Job fragt das Modell, in der Minute
+     * nimmt der Athlet das Rad dazu. Der Job hat das Profil am Anfang
+     * gelesen und schrieb den neuen Plan ohne Vormerkung: der Job der
+     * zweiten Anfrage fand nichts zu rechnen, das Rad kam erst am Sonntag.
+     */
+    public function test_a_request_during_the_run_leaves_the_new_plan_marked(): void
+    {
+        Queue::fake();
+        $this->openOneDay();
+        RegeneratePlanJob::request($this->user->id, RegeneratePlanJob::REASON_SETTINGS);
+
+        $calls = 0;
+        $this->fakeGenerator($seen, $calls, fn () => RegeneratePlanJob::request(
+            $this->user->id, RegeneratePlanJob::REASON_SETTINGS,
+        ));
+        $this->regenerate(RegeneratePlanJob::REASON_SETTINGS);
+
+        $this->assertSame(1, $calls);
+        $this->assertNotSame($this->plan->id, $this->activePlan()->id, 'Der Plan wurde neu geschrieben');
+        $this->assertTrue((bool) $this->activePlan()->needs_plan_update, 'Die zweite Anfrage ging verloren');
+
+        // Der Job der zweiten Anfrage findet den Plan vorgemerkt. Er hat
+        // nichts mehr zu schreiben und nimmt die Vormerkung zurück.
+        $this->regenerate(RegeneratePlanJob::REASON_SETTINGS);
+
+        $this->assertSame(1, $calls, 'Der Plan passt schon, kein zweiter Aufruf');
+        $this->assertFalse((bool) $this->activePlan()->needs_plan_update);
+    }
+
+    /** Ohne weitere Anfrage ist der neue Plan nicht vorgemerkt, wie bisher. */
+    public function test_a_request_from_before_the_run_is_settled_by_it(): void
+    {
+        Queue::fake();
+        $this->openOneDay();
+        RegeneratePlanJob::request($this->user->id, RegeneratePlanJob::REASON_SETTINGS);
+        RegeneratePlanJob::request($this->user->id, RegeneratePlanJob::REASON_SETTINGS);
+
+        $this->fakeGenerator();
+        $this->regenerate(RegeneratePlanJob::REASON_SETTINGS);
+
+        $this->assertFalse((bool) $this->activePlan()->needs_plan_update);
+    }
+
+    /** Dasselbe auf dem kurzen Weg, auf dem es nichts zu schreiben gibt. */
+    public function test_a_request_from_before_the_run_is_settled_when_nothing_changes(): void
+    {
+        Queue::fake();
+        $this->fillFromSkeleton($this->skeleton());
+        RegeneratePlanJob::request($this->user->id, RegeneratePlanJob::REASON_SETTINGS);
+
+        $this->fakeGenerator();
+        $this->regenerate(RegeneratePlanJob::REASON_SETTINGS);
+
+        $this->assertFalse((bool) $this->plan->refresh()->needs_plan_update);
+    }
+
     /** Das Modell bekommt die erhaltenen Tage als Kontext genannt. */
     public function test_the_model_is_told_which_days_stand(): void
     {
@@ -288,5 +371,28 @@ class PartialRegenerationTest extends TestCase
             ->count();
 
         $this->assertGreaterThan(0, $survivors, 'Eingefrorene Tage bleiben unangetastet');
+    }
+
+    /**
+     * Kraft oder Rad im Profil geändert: der Plan rechnet gleich neu, aber
+     * die Einheit von heute bleibt, wie sie ist. Ab morgen gilt das Gerüst.
+     */
+    public function test_a_change_in_the_profile_leaves_todays_session_alone(): void
+    {
+        $skeleton = $this->skeleton();
+        $this->fillFromSkeleton($skeleton);
+
+        // Heute und alle späteren Tage passen nicht mehr zum Gerüst.
+        TrainingSession::where('user_id', $this->user->id)
+            ->update(['type' => 'cross_training', 'title' => 'ALT']);
+
+        $this->fakeGenerator();
+        $this->regenerate(RegeneratePlanJob::REASON_SETTINGS);
+
+        $today = now()->toDateString();
+        $this->assertGreaterThan(0, TrainingSession::where('user_id', $this->user->id)
+            ->where('title', 'ALT')->whereDate('planned_date', $today)->count(), 'Heute bleibt');
+        $this->assertSame(0, TrainingSession::where('user_id', $this->user->id)
+            ->where('title', 'ALT')->whereDate('planned_date', '>', $today)->count(), 'Ab morgen gilt das Gerüst');
     }
 }
