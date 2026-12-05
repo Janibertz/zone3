@@ -45,7 +45,9 @@ class TrainingLoadService
         // Fetch 180 days of activities — enough to warm up the 42-day EMA.
         // Only the columns used by activityTSS() — skip large polyline/laps JSON.
         $activities = $this->activities($userId, Carbon::now()->subDays(180), $withoutStrava)
-            ->get(['id', 'type', 'start_date', 'moving_time', 'average_speed', 'distance', 'average_heartrate']);
+            ->get(['id', 'type', 'start_date', 'moving_time', 'elapsed_time', 'average_speed', 'distance', 'average_heartrate'])
+            ->reject(fn (Activity $a) => $a->isEveryday())
+            ->values();
 
         // Aggregate TSS per calendar day
         $dailyTSS = [];
@@ -62,6 +64,8 @@ class TrainingLoadService
         $chartCutoff = Carbon::now()->subDays(60)->toDateString();
         $cursor      = Carbon::now()->subDays(180);
         $today       = Carbon::now()->toDateString();
+        $compareDay  = Carbon::now()->subDays(self::TREND_DAYS)->toDateString();
+        $ctlBefore   = null;
 
         while ($cursor->toDateString() <= $today) {
             $dateStr = $cursor->toDateString();
@@ -69,6 +73,10 @@ class TrainingLoadService
 
             $ctl = $ctl + ($tss - $ctl) / 42;
             $atl = $atl + ($tss - $atl) / 7;
+
+            if ($dateStr === $compareDay) {
+                $ctlBefore = $ctl;
+            }
 
             if ($dateStr >= $chartCutoff) {
                 $history[] = [
@@ -99,8 +107,114 @@ class TrainingLoadService
             'form_color'  => $enoughData ? $this->formColor($tsb) : 'gray',
             'enough_data' => $enoughData,
             'history'     => $history,
+            // Was der Athlet liest (Statistik → Form): ganze Zahlen, die aufgehen, und ein Satz.
+            'card'        => $this->card($ctl, $atl, $ctlBefore, $enoughData),
         ];
     }
+
+    /** Die Fitness wird mit der von vor so vielen Tagen verglichen (Jan, 05.12.2026: vier Wochen). */
+    public const TREND_DAYS = 28;
+
+    /** Ab so vielen Punkten und so viel Anteil gilt die Fitness als gestiegen oder gesunken. */
+    private const TREND_MIN_POINTS = 2;
+    private const TREND_MIN_SHARE  = 0.05;
+
+    /**
+     * Die Form-Karte in Worten (seit 05.12.2026, Mockup „Form-Karte in
+     * Worten“, von Jan abgenommen). Vorher standen drei Zahlen da, jede
+     * einzeln gerundet (24 − 19 = „+6“), darüber ein Etikett, das niemand
+     * erklärte.
+     *
+     * - Die drei Zahlen gehen auf: Form = Fitness − Ermüdung, gerechnet aus
+     *   den gerundeten Werten, die dastehen.
+     * - Das Wort (Zustand) folgt der angezeigten Form.
+     * - Der Pfeil vergleicht die Fitness mit der von vor vier Wochen. Vier
+     *   Wochen, nicht eine: eine Entlastungswoche soll ihn nicht drehen.
+     * - Der Satz beschreibt nur. Am Plan ändert er nichts.
+     *
+     * @return array{fitness: int, fatigue: int, form: int, fitness_before: ?int, trend: ?string, state: ?string, word: string, form_word: ?string, tone: string, sentence: string}
+     */
+    private function card(float $ctl, float $atl, ?float $ctlBefore, bool $enoughData): array
+    {
+        $fitness = (int) round($ctl);
+        $fatigue = (int) round($atl);
+        $form    = $fitness - $fatigue;
+
+        if (! $enoughData || $ctlBefore === null) {
+            return [
+                'fitness' => $fitness, 'fatigue' => $fatigue, 'form' => $form,
+                'fitness_before' => null, 'trend' => null, 'state' => null,
+                'word'      => 'Noch zu wenig Daten',
+                'form_word' => null,
+                'tone'      => 'gray',
+                'sentence'  => 'Noch zu wenig Daten. Nach etwa vier Wochen Training sagt die Form etwas aus.',
+            ];
+        }
+
+        $before = (int) round($ctlBefore);
+        $delta  = $fitness - $before;
+        $counts = abs($delta) >= self::TREND_MIN_POINTS && abs($delta) >= self::TREND_MIN_SHARE * $before;
+        $trend  = ! $counts ? 'flat' : ($delta > 0 ? 'up' : 'down');
+
+        $state = match (true) {
+            $form < -30 => 'exhausted',
+            $form < -10 => 'loaded',
+            $form <= 5  => 'balanced',
+            $form <= 25 => 'fresh',
+            default     => 'rested',
+        };
+
+        return [
+            'fitness'        => $fitness,
+            'fatigue'        => $fatigue,
+            'form'           => $form,
+            'fitness_before' => $before,
+            'trend'          => $trend,
+            'state'          => $state,
+            'word'           => self::STATE_WORDS[$state][0],
+            'form_word'      => self::STATE_WORDS[$state][1],
+            'tone'           => self::STATE_WORDS[$state][2],
+            'sentence'       => self::SENTENCES[$state][$trend],
+        ];
+    }
+
+    /** Zustand → Wort oben rechts, Wort unter der Form-Zahl, Farbe. */
+    private const STATE_WORDS = [
+        'exhausted' => ['Sehr müde',        'sehr müde',    'red'],
+        'loaded'    => ['Im Training',      'im Training',  'orange'],
+        'balanced'  => ['Im Gleichgewicht', 'ausgeglichen', 'green'],
+        'fresh'     => ['Erholt',           'erholt',       'blue'],
+        'rested'    => ['Sehr ausgeruht',   'ausgeruht',    'gray'],
+    ];
+
+    /** Zustand × Verlauf der Fitness → der Satz der Karte. */
+    private const SENTENCES = [
+        'exhausted' => [
+            'up'   => 'Sehr müde: du hast in den letzten Tagen deutlich mehr trainiert als gewohnt.',
+            'flat' => 'Sehr müde: du hast in den letzten Tagen deutlich mehr trainiert als gewohnt.',
+            'down' => 'Sehr müde: du hast in den letzten Tagen deutlich mehr trainiert als gewohnt.',
+        ],
+        'loaded' => [
+            'up'   => 'Du steckst mitten im Training, und deine Fitness ist in vier Wochen gestiegen.',
+            'flat' => 'Du steckst mitten im Training, deine Fitness hält sich.',
+            'down' => 'Müde von den letzten Tagen. Deine Fitness liegt noch unter der von vor vier Wochen.',
+        ],
+        'balanced' => [
+            'up'   => 'Im Gleichgewicht, und deine Fitness ist in vier Wochen gestiegen.',
+            'flat' => 'Im Gleichgewicht, deine Fitness hält sich.',
+            'down' => 'Im Gleichgewicht, aber deine Fitness ist in vier Wochen gesunken.',
+        ],
+        'fresh' => [
+            'up'   => 'Erholt, und deine Fitness ist in vier Wochen gestiegen.',
+            'flat' => 'Erholt, deine Fitness hält sich.',
+            'down' => 'Erholt, aber deine Fitness ist in vier Wochen gesunken.',
+        ],
+        'rested' => [
+            'up'   => 'Sehr ausgeruht, und deine Fitness ist in vier Wochen gestiegen.',
+            'flat' => 'Sehr ausgeruht, deine Fitness hält sich.',
+            'down' => 'Sehr ausgeruht. Du hast zuletzt wenig trainiert, deine Fitness sinkt.',
+        ],
+    ];
 
     /**
      * Die Einheiten eines Tages mit Ende und TSS — für die Readiness über
@@ -118,6 +232,7 @@ class TrainingLoadService
         return $this->activities($userId, Carbon::parse($day)->startOfDay(), $withoutStrava)
             ->where('start_date', '<', Carbon::parse($day)->startOfDay()->addDay())
             ->get(['id', 'type', 'start_date', 'moving_time', 'elapsed_time', 'average_speed', 'distance', 'average_heartrate'])
+            ->reject(fn (Activity $a) => $a->isEveryday())
             ->map(fn (Activity $a) => [
                 'end' => \Carbon\CarbonImmutable::parse($a->start_date)->addSeconds((int) ($a->elapsed_time ?: $a->moving_time)),
                 'tss' => $this->activityTSS($a, $thresholdPaceSec, $thresholdHr),
@@ -129,6 +244,14 @@ class TrainingLoadService
 
     // ── Private helpers ───────────────────────────────────────────────────────
 
+    /**
+     * Die Aktivitäten, aus denen die Belastung gerechnet wird. Die Aufrufer
+     * nehmen danach den Alltag heraus ({@see Activity::isEveryday()}: Gehen,
+     * kurze Wanderungen, kurze Wege mit dem Rad) — seit 05.12.2026 (Jan).
+     * Vorher zählte jeder Spaziergang mit: bei Jan kamen 17 % der Belastung
+     * aus sechs Wochen vom Gehen, und die „Fitness“ sank langsamer, als das
+     * Training es hergab. Die Regel ist dieselbe wie in der Aktivitätenliste.
+     */
     private function activities(int $userId, Carbon $from, bool $withoutStrava): \Illuminate\Database\Eloquent\Builder
     {
         return Activity::where('user_id', $userId)
