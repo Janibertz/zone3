@@ -160,21 +160,44 @@ class WorkoutExecution
     }
 
     /**
-     * Die Schritte aufgefaltet — dieselbe Regel wie `stepBand()` im Frontend.
+     * Die Schritte aufgefaltet — dieselbe Regel wie `unfoldSteps()` im
+     * Frontend und wie die Uhren: aufeinanderfolgende Abschnitte mit
+     * derselben Wiederholungszahl sind eine Runde und laufen im Wechsel
+     * (Over-Under: 2 min, 1 min, 2 min, 1 min …). Eine Pause mit anderer
+     * Zahl hinter einer Belastung steht zwischen den Runden, nach der
+     * letzten nur, wenn sie mindestens so oft vorkommt.
      *
      * @return list<array<string, mixed>>
      */
     public function segments(array $steps): array
     {
-        $out = [];
-        for ($i = 0; $i < count($steps); $i++) {
-            $s     = $steps[$i];
-            $reps  = (int) ($s['repetitions'] ?? 1) > 1 ? (int) $s['repetitions'] : 1;
-            $pause = ($s['type'] ?? null) === 'work' && (($steps[$i + 1]['type'] ?? null) === 'rest') ? $steps[$i + 1] : null;
+        return self::unfold($steps);
+    }
 
-            for ($r = 0; $r < $reps; $r++) {
-                $out[] = $s;
-                if ($pause && ($reps > 1 ? $r < $reps - 1 || (int) ($pause['repetitions'] ?? 0) >= $reps : true)) {
+    /**
+     * @param  list<array<string, mixed>>  $steps
+     * @return list<array<string, mixed>>
+     */
+    public static function unfold(array $steps): array
+    {
+        $steps = array_values($steps);
+        $reps  = fn ($s) => (int) ($s['repetitions'] ?? 1) > 1 ? (int) $s['repetitions'] : 1;
+        $out   = [];
+
+        for ($i = 0; $i < count($steps); $i++) {
+            $n     = $reps($steps[$i]);
+            $group = [$steps[$i]];
+            while ($n > 1 && isset($steps[$i + 1]) && $reps($steps[$i + 1]) === $n) {
+                $group[] = $steps[++$i];
+            }
+
+            $last  = end($group);
+            $next  = $steps[$i + 1] ?? null;
+            $pause = $n > 1 && ($last['type'] ?? null) === 'work' && ($next['type'] ?? null) === 'rest' ? $next : null;
+
+            for ($r = 0; $r < $n; $r++) {
+                array_push($out, ...$group);
+                if ($pause && ($r < $n - 1 || $reps($pause) >= $n)) {
                     $out[] = $pause;
                 }
             }

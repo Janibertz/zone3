@@ -4,7 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
-import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, unfoldSteps, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
@@ -943,29 +943,7 @@ const stepColor = (s) => (s.type === 'work' && ZONE_BAR[Number(s.zone)]) || step
 // Bar height % by step type (bars grow from bottom)
 
 // Expand steps for bar chart — work+rest pairs are interleaved per repetition
-const stepsWithReps = computed(() => {
-    if (!aiSteps.value) return [];
-    const expanded = [];
-    let i = 0;
-    while (i < aiSteps.value.length) {
-        const s = aiSteps.value[i];
-        const reps = s.repetitions && s.repetitions > 1 ? s.repetitions : 1;
-        if (s.type === 'work' && reps > 1) {
-            const rest = aiSteps.value[i + 1]?.type === 'rest' ? aiSteps.value[i + 1] : null;
-            for (let r = 0; r < reps; r++) {
-                expanded.push(s);
-                if (rest) expanded.push(rest);
-            }
-            i += rest ? 2 : 1;
-        } else if (s.type === 'rest' && (s.repetitions || 1) > 1) {
-            i++; // already consumed by the preceding work block
-        } else {
-            for (let r = 0; r < reps; r++) expanded.push(s);
-            i++;
-        }
-    }
-    return expanded;
-});
+const stepsWithReps = computed(() => unfoldSteps(aiSteps.value ?? []));
 
 const totalStepDuration = computed(() =>
     stepsWithReps.value.reduce((sum, s) => sum + (s.duration_min || 0), 0)

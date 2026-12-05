@@ -232,16 +232,30 @@ export function stepBand(steps) {
     // Ein offener Abschnitt hat keine Länge; im Band steht er wie 10 min.
     const minutes = (s) => (s.open ? 10 : 0) || Number(s.duration_min) || (Number(s.distance_m) ? Number(s.distance_m) / 1000 * 5 : 0) || 1;
 
+    return unfoldSteps(steps).map((s) => ({ flex: minutes(s), kind: s.type, zone: Number(s.zone) || null }));
+}
+
+/**
+ * Die Schritte aufgefaltet, dieselbe Regel wie `WorkoutExecution::unfold()`
+ * und die Uhren: aufeinanderfolgende Abschnitte mit derselben
+ * Wiederholungszahl sind eine Runde und laufen im Wechsel (Over-Under:
+ * 2 min, 1 min, 2 min, 1 min …). Eine Pause mit anderer Zahl hinter einer
+ * Belastung steht zwischen den Runden, nach der letzten nur, wenn sie
+ * mindestens so oft vorkommt.
+ */
+export function unfoldSteps(steps) {
+    if (!Array.isArray(steps)) return [];
+    const reps = (s) => (Number(s?.repetitions) > 1 ? Number(s.repetitions) : 1);
     const out = [];
     for (let i = 0; i < steps.length; i++) {
-        const s = steps[i];
-        const reps = Number(s.repetitions) > 1 ? Number(s.repetitions) : 1;
-        const pause = s.type === 'work' && steps[i + 1]?.type === 'rest' ? steps[i + 1] : null;
-        for (let r = 0; r < reps; r++) {
-            out.push({ flex: minutes(s), kind: s.type, zone: Number(s.zone) || null });
-            if (pause && (reps > 1 ? r < reps - 1 || Number(pause.repetitions) >= reps : true)) {
-                out.push({ flex: minutes(pause), kind: 'rest', zone: Number(pause.zone) || null });
-            }
+        const n = reps(steps[i]);
+        const group = [steps[i]];
+        while (n > 1 && i + 1 < steps.length && reps(steps[i + 1]) === n) group.push(steps[++i]);
+        const last = group[group.length - 1];
+        const pause = n > 1 && last.type === 'work' && steps[i + 1]?.type === 'rest' ? steps[i + 1] : null;
+        for (let r = 0; r < n; r++) {
+            out.push(...group);
+            if (pause && (r < n - 1 || reps(pause) >= n)) out.push(pause);
         }
         if (pause) i++;
     }

@@ -426,24 +426,11 @@ class WidgetPayload
         $minutes = fn ($s) => (float) ($s['duration_min'] ?? 0)
             ?: ((float) ($s['distance_m'] ?? 0) ? (float) $s['distance_m'] / 1000 * 5 : 1.0);
 
-        $steps = array_values($steps);
-        $out   = [];
-        for ($i = 0; $i < count($steps); $i++) {
-            $s     = $steps[$i];
-            $reps  = (int) ($s['repetitions'] ?? 1) > 1 ? (int) $s['repetitions'] : 1;
-            $next  = $steps[$i + 1] ?? null;
-            $pause = ($s['type'] ?? null) === 'work' && ($next['type'] ?? null) === 'rest' ? $next : null;
-
-            for ($r = 0; $r < $reps; $r++) {
-                $out[] = ['f' => round($minutes($s), 2), 'z' => (int) ($s['zone'] ?? 0), 'w' => ($s['type'] ?? null) === 'work'];
-                if ($pause && ($reps > 1 ? $r < $reps - 1 || (int) ($pause['repetitions'] ?? 1) >= $reps : true)) {
-                    $out[] = ['f' => round($minutes($pause), 2), 'z' => 0, 'w' => false];
-                }
-            }
-            if ($pause) {
-                $i++;
-            }
-        }
+        $out = array_map(fn ($s) => [
+            'f' => round($minutes($s), 2),
+            'z' => ($s['type'] ?? null) === 'rest' ? 0 : (int) ($s['zone'] ?? 0),
+            'w' => ($s['type'] ?? null) === 'work',
+        ], \App\Services\Run\WorkoutExecution::unfold($steps));
 
         // Ein Band mit hundert Streifen ist im Widget nur Rauschen.
         return count($out) > 40 ? [] : $out;

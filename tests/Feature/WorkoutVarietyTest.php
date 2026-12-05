@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Services\AI\SessionContentService;
 use App\Services\Garmin\GarminWorkoutBuilder;
 use App\Services\Run\RunWorkouts;
+use App\Services\Run\WorkoutExecution;
+use App\Services\Widget\WidgetPayload;
 use App\Services\TrainingPlanValidator;
 use App\Services\WeeklyPatternService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -64,6 +66,37 @@ class WorkoutVarietyTest extends TestCase
     }
 
     /** 4 × (3 min schnell + 1 min all-out), 4 min Traben — all-out ist das R-Tempo. */
+    /** Over-Under und Wechseltempo laufen im Wechsel, nicht erst alle langen, dann alle kurzen. */
+    public function test_alternating_blocks_unfold_in_turn(): void
+    {
+        foreach (['over_under' => [2.0, 1.0], 'wechseltempo' => [3.0, 2.0]] as $v => [$long, $short]) {
+            $built = $this->catalog()->build('tempo_run', $v, ['minutes' => 60, 'hard_min' => 24, 'paces' => self::PACES]);
+            $work  = array_values(array_filter(
+                app(WorkoutExecution::class)->segments($built['steps']),
+                fn ($s) => $s['type'] === 'work',
+            ));
+            $reps = count($work) / 2;
+            $this->assertGreaterThan(1, $reps, $v);
+            foreach ($work as $k => $s) {
+                $this->assertEquals($k % 2 === 0 ? $long : $short, (float) $s['duration_min'], "$v Abschnitt $k");
+            }
+
+            $band = array_values(array_filter(WidgetPayload::band($built['steps']), fn ($b) => $b['w']));
+            $this->assertSame(array_map(fn ($s) => round((float) $s['duration_min'], 2), $work), array_column($band, 'f'), $v);
+        }
+    }
+
+    /** Eine Pause mit derselben Zahl folgt auch der letzten Runde, eine mit kleinerer nicht. */
+    public function test_pauses_keep_their_place(): void
+    {
+        $work = ['type' => 'work', 'duration_min' => 3, 'repetitions' => 3];
+        $same = WorkoutExecution::unfold([$work, ['type' => 'rest', 'duration_min' => 2, 'repetitions' => 3]]);
+        $this->assertSame(['work', 'rest', 'work', 'rest', 'work', 'rest'], array_column($same, 'type'));
+
+        $fewer = WorkoutExecution::unfold([$work, ['type' => 'rest', 'duration_min' => 2, 'repetitions' => 2]]);
+        $this->assertSame(['work', 'rest', 'work', 'rest', 'work'], array_column($fewer, 'type'));
+    }
+
     public function test_three_plus_one_runs_the_last_minute_at_repetition_pace(): void
     {
         $built = $this->catalog()->build('interval', 'vo2_3_1', ['minutes' => 60, 'paces' => self::PACES]);
