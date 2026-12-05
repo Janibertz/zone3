@@ -1,6 +1,7 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
@@ -58,11 +59,7 @@ function formatDate(d) {
             <!-- Coach header -->
             <div class="rounded-card overflow-hidden border" :class="colors.border">
                 <div class="flex items-center gap-5 p-6" :class="colors.light">
-                    <div class="h-16 w-16 rounded-card flex items-center justify-center text-xl font-bold text-white shadow-card shrink-0"
-                        :class="colors.bg"
-                    >
-                        {{ coach.avatar_initials }}
-                    </div>
+                    <CoachAvatar :coach="coach" class="h-16 w-16 text-xl" />
                     <div>
                         <div class="flex items-center gap-2">
                             <h1 class="text-xl font-bold text-ink">{{ coach.name }}</h1>

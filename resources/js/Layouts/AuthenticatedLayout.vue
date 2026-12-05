@@ -30,7 +30,7 @@ import WatchWorkoutSync from '@/Components/Native/WatchWorkoutSync.vue';
 import WidgetSync from '@/Components/Native/WidgetSync.vue';
 import AiConsentSheet from '@/Components/Consent/AiConsentSheet.vue';
 import { isIosApp, isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
-import { coachAvatarStyle, coachInitials } from '@/Composables/useCoachAvatar';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 
 const { updateReady, startVersionPolling, reload } = useVersionCheck();
 onMounted(() => { startVersionPolling(); startUsageReporting(); });
@@ -305,12 +305,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                     @click="openChat()"
                     class="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-[15px] font-medium text-accent transition duration-150 ease-out-strong hover:bg-accent-soft active:scale-[0.98]"
                 >
-                    <div
-                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[8px] font-bold text-white"
-                        :style="coachAvatarStyle(coach)"
-                    >
-                        {{ coachInitials(coach) }}
-                    </div>
+                    <CoachAvatar :coach="coach" class="h-7 w-7 text-[10px]" />
                     Chat mit {{ coach.name }}
                     <span class="ml-auto h-2 w-2 shrink-0 rounded-full bg-success" title="Online" />
                 </button>

@@ -336,6 +336,52 @@ class CoachVoiceTest extends TestCase
         }
     }
 
+    // ---- Gesichter ----------------------------------------------------------
+
+    public function test_every_coach_has_a_portrait(): void
+    {
+        $map = file_get_contents(resource_path('js/Composables/useCoachAvatar.js'));
+
+        foreach (array_keys(CoachVoice::COACHES) as $slug) {
+            $file = resource_path("images/coaches/{$slug}.svg");
+            $this->assertFileExists($file, "{$slug}: kein Porträt");
+            $this->assertStringContainsString('viewBox="0 0 120 120"', file_get_contents($file));
+            $this->assertStringContainsString("import {$slug} from '../../images/coaches/{$slug}.svg'", $map, "{$slug}: Porträt nicht in useCoachAvatar.js");
+        }
+    }
+
+    /** Ohne Slug findet die Seite das Porträt nicht und zeigt Initialen. */
+    public function test_every_page_gets_the_slug_of_the_coach(): void
+    {
+        $user = $this->athlete('sara');
+
+        $this->actingAs($user)->get('/dashboard')->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('coach.slug', 'sara'));
+
+        $this->actingAs($user)->get('/profile')->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('activeCoach.slug', 'sara')
+                ->where('coaches.0.slug', fn ($slug) => isset(CoachVoice::COACHES[$slug])));
+    }
+
+    /** Den Coach zeichnet `CoachAvatar`, keine Seite baut den Kreis selbst. */
+    public function test_only_the_avatar_component_draws_the_coach(): void
+    {
+        $own = [];
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('js')));
+
+        foreach ($files as $file) {
+            if ($file->getExtension() !== 'vue' || str_ends_with($file->getPathname(), 'Coach/CoachAvatar.vue')) {
+                continue;
+            }
+            if (preg_match('/coachAvatarStyle|coachInitials|\{\{\s*coach\??\.avatar_initials/', file_get_contents($file->getPathname()))) {
+                $own[] = $file->getFilename();
+            }
+        }
+
+        $this->assertSame([], $own, 'Eigene Coach-Kreise statt CoachAvatar');
+    }
+
     // ---- Admin: nur lesen ---------------------------------------------------
 
     public function test_the_admin_reads_the_texts_and_cannot_change_them(): void

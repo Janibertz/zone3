@@ -4,6 +4,7 @@ import { usePage, router } from '@inertiajs/vue3';
 import { useCoachChat } from '@/Composables/useCoachChat';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import AppButton from '@/Components/UI/AppButton.vue';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import axios from 'axios';
 
 /**
@@ -31,18 +32,6 @@ const inputEl    = ref(null);
 const panelEl    = ref(null);
 const pendingReload = ref(false);
 
-/* Die Coach-Farbe steht als Name in der Datenbank. Avatar wie bei Kontakten
- * in Nachrichten: senkrechter Verlauf in der Systemfarbe. */
-const avatarGradients = {
-    orange: 'linear-gradient(180deg,#FFAE45,#F28C0F)',
-    blue:   'linear-gradient(180deg,#5AA9FF,#0071E3)',
-    green:  'linear-gradient(180deg,#5BD27A,#248A3D)',
-    purple: 'linear-gradient(180deg,#B98AF0,#8A3FD1)',
-};
-const avatarStyle = computed(() => ({
-    background: avatarGradients[coach.value?.avatar_color] ?? avatarGradients.purple,
-}));
-const initials = computed(() => coach.value?.avatar_initials ?? 'CO');
 
 /* ── Schnell fragen (Plus-Knopf) ──────────────────────────────────────── */
 const quickPrompts = [
@@ -606,7 +595,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             <svg width="13" height="22" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2 2 11l9 9" /></svg>
                         </button>
                         <button class="flex flex-col items-center gap-[3px] pt-0.5 active:opacity-60" :aria-label="`${coachName}: Optionen`" @click="sheet = 'coach'">
-                            <span class="flex h-[46px] w-[46px] items-center justify-center rounded-full text-[18px] font-semibold text-white" :style="avatarStyle">{{ initials }}</span>
+                            <CoachAvatar :coach="coach" class="h-[48px] w-[48px] text-[18px]" />
                             <span class="flex items-center gap-0.5 text-[11px] text-ink">
                                 {{ coachName }}
                                 <svg width="6" height="10" viewBox="0 0 6 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" class="text-ink-3" aria-hidden="true"><path d="m1 1 4 4-4 4" /></svg>
@@ -617,7 +606,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
 
                     <div class="hidden h-16 items-center gap-3 pl-[18px] pr-3 sm:flex">
                         <button class="flex flex-1 items-center gap-2.5 text-left" :aria-label="`${coachName}: Optionen`" @click="sheet = 'coach'">
-                            <span class="flex h-9 w-9 items-center justify-center rounded-full text-[14px] font-semibold text-white" :style="avatarStyle">{{ initials }}</span>
+                            <CoachAvatar :coach="coach" class="h-10 w-10 text-[14px]" />
                             <span class="flex flex-col">
                                 <span class="text-[15px] font-semibold leading-tight text-ink">{{ coachName }}</span>
                                 <span class="text-[12px] text-ink-3">Dein Coach</span>
@@ -641,7 +630,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                 <!-- ── Erster Start ────────────────────────────────────── -->
                 <div v-if="isEmpty" class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-2">
                     <div class="mt-9 flex flex-col items-center text-center">
-                        <span class="flex h-[88px] w-[88px] items-center justify-center rounded-full text-[34px] font-semibold text-white" :style="avatarStyle">{{ initials }}</span>
+                        <CoachAvatar :coach="coach" class="h-[96px] w-[96px] text-[34px]" />
                         <h2 class="mt-3.5 text-[28px] font-extrabold tracking-[-0.03em] text-ink">{{ coachName }}</h2>
                         <p class="mt-1 text-[15px] text-ink-3">Dein Coach · antwortet meist in Sekunden</p>
                         <p class="mx-3 mt-[18px] max-w-sm text-[15px] leading-[21px] text-ink-2">
@@ -838,7 +827,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                     <section v-if="sheet === 'coach'" class="absolute inset-x-0 bottom-0 z-30 rounded-t-[14px] bg-surface px-4 pb-safe-chat pt-1.5 shadow-sheet" :aria-label="coachName">
                         <div class="mx-auto mb-4 h-[5px] w-9 rounded-full bg-line-strong" />
                         <div class="flex flex-col items-center text-center">
-                            <span class="flex h-16 w-16 items-center justify-center rounded-full text-[24px] font-semibold text-white" :style="avatarStyle">{{ initials }}</span>
+                            <CoachAvatar :coach="coach" class="h-[72px] w-[72px] text-[24px]" />
                             <p class="mt-2 text-[20px] font-bold text-ink">{{ coachName }}</p>
                             <p v-if="coach?.tagline" class="mt-0.5 text-[13px] text-ink-3">{{ coach.tagline }}</p>
                         </div>

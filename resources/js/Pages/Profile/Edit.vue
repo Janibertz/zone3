@@ -26,7 +26,7 @@ import Toggle from '@/Components/UI/Toggle.vue';
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import { clockInput, paceFromMinutes } from '@/Composables/useFormat';
-import { coachAvatarStyle, coachInitials } from '@/Composables/useCoachAvatar';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 
 const props = defineProps({
     mustVerifyEmail:       Boolean,
@@ -132,8 +132,6 @@ const selectedCoachId  = ref(props.activeCoach?.id ?? null);
 const coachSaving      = ref(false);
 const coachSaved       = ref(false);
 const savedCoachName   = ref(props.activeCoach?.name ?? null);
-const savedCoachColor  = ref(props.activeCoach?.avatar_color ?? null);
-const savedCoachInitials = ref(props.activeCoach?.avatar_initials ?? null);
 
 const selectedCoach = computed(() => props.coaches?.find(c => c.id === selectedCoachId.value));
 
@@ -153,8 +151,6 @@ async function saveCoach() {
     try {
         await axios.patch(route('profile.coach'), { coach_id: selectedCoachId.value });
         savedCoachName.value     = selectedCoach.value?.name ?? null;
-        savedCoachColor.value    = selectedCoach.value?.avatar_color ?? null;
-        savedCoachInitials.value = selectedCoach.value?.avatar_initials ?? null;
         coachSaved.value = true;
         setTimeout(() => coachSaved.value = false, 4000);
     } finally {
@@ -1020,8 +1016,7 @@ const inputClass = 'z-input';
                                 :aria-checked="selectedCoachId === coach.id" :disabled="coachSaving"
                                 class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"
                                 @click="chooseCoach(coach.id)">
-                                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-white"
-                                    :style="coachAvatarStyle(coach)" aria-hidden="true">{{ coachInitials(coach) }}</span>
+                                <CoachAvatar :coach="coach" class="h-[52px] w-[52px] text-[17px]" />
                                 <span class="min-w-0 flex-1">
                                     <span class="block text-[17px] text-ink">{{ coach.name }} <span class="text-ink-3">· {{ specialtyLabels[coach.specialty] ?? coach.specialty }}</span></span>
                                     <span class="block text-[13px] leading-snug text-ink-3">„{{ coach.tagline }}“</span>

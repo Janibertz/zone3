@@ -15,7 +15,7 @@ const flash = computed(() => page.props.flash ?? {});
 
 const form = useForm({ texts: Object.fromEntries(props.texts.map((t) => [t.key, t.text])) });
 
-const preview = { name: 'Max', avatar_initials: 'M', avatar_color: 'green' };
+const preview = { name: 'Max', slug: 'max', avatar_initials: 'MA', avatar_color: 'green' };
 
 function save() {
     form.put(route('admin.onboarding-texts.update'), { preserveScroll: true });

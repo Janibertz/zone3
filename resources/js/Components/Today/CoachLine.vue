@@ -1,12 +1,11 @@
 <script setup>
 /**
  * Ein Satz vom Coach, aus den Daten gerechnet (`App\Services\Today\TodayExtras`),
- * kein Modellaufruf. „Antworten“ öffnet den Coach-Chat. Der Coach steht als
- * Kreis mit Initialen in seiner Farbe davor (seit 04.12.2026, vorher der
- * erste Buchstabe in Akzent). Mit `review` hängt die Zeile zum
+ * kein Modellaufruf. „Antworten“ öffnet den Coach-Chat. Der Coach steht mit
+ * seinem Porträt davor (`CoachAvatar`, seit 05.12.2026, vorher Initialen). Mit `review` hängt die Zeile zum
  * Wochenrückblick daran (Sonntagabend bis Montagabend).
  */
-import { coachAvatarStyle, coachInitials } from '@/Composables/useCoachAvatar.js';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 
 defineProps({
     text:   { type: String, required: true },
@@ -19,10 +18,7 @@ defineEmits(['reply', 'review']);
 <template>
     <section aria-label="Coach" class="flex h-full flex-col gap-4 rounded-[20px] bg-surface p-[18px] lg:rounded-[24px] lg:p-7">
         <div class="flex items-start gap-3 lg:items-center">
-            <span aria-hidden="true" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[14px] font-extrabold tracking-[-0.01em] text-white lg:h-12 lg:w-12 lg:text-[16px]"
-                :style="coachAvatarStyle(coach)">
-                {{ coachInitials(coach) }}
-            </span>
+            <CoachAvatar :coach="coach" class="h-[52px] w-[52px] text-[17px] lg:h-14 lg:w-14 lg:text-[18px]" />
             <div class="min-w-0">
                 <p class="hidden text-[17px] font-bold text-ink lg:block">{{ coach?.name ?? 'Dein Coach' }}</p>
                 <p class="hidden text-[13px] text-ink-3 lg:block">dein Coach</p>

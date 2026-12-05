@@ -35,7 +35,7 @@ import IntervalsConnection from '@/Components/Settings/IntervalsConnection.vue';
 import RouvyConnection from '@/Components/Settings/RouvyConnection.vue';
 import { isIosApp } from '@/Composables/useNativeApp';
 import { clockInput } from '@/Composables/useFormat';
-import { coachAvatarStyle, coachInitials } from '@/Composables/useCoachAvatar';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AiConsentText from '@/Components/Consent/AiConsentText.vue';
 
 const props = defineProps({
@@ -977,8 +977,7 @@ const bar = computed(() => {
                         <button v-for="coach in coaches" :key="coach.id" type="button" role="radio" :aria-checked="selectedCoachId === coach.id"
                             class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"
                             @click="selectedCoachId = coach.id">
-                            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-white"
-                                :style="coachAvatarStyle(coach)" aria-hidden="true">{{ coachInitials(coach) }}</span>
+                            <CoachAvatar :coach="coach" class="h-[52px] w-[52px] text-[17px]" />
                             <span class="min-w-0 flex-1">
                                 <span class="block text-[17px]" :class="selectedCoachId === coach.id ? 'font-bold' : ''">{{ coach.name }} <span class="font-normal text-ink-3">· {{ SPECIALTY[coach.specialty] ?? coach.specialty }}</span></span>
                                 <span class="block text-[13px] leading-snug text-ink-3">„{{ coach.tagline }}“</span>

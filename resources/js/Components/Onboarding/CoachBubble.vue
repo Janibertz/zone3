@@ -10,7 +10,7 @@
  */
 import { computed } from 'vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
-import { coachAvatarStyle, coachInitials } from '@/Composables/useCoachAvatar';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 
 const props = defineProps({
     /** Ohne Coach spricht Zone3. */
@@ -27,9 +27,8 @@ const body = computed(() => (props.text ?? '')
 </script>
 
 <template>
-    <div v-if="body" class="flex items-start gap-2.5">
-        <span v-if="coach" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-white"
-            :style="coachAvatarStyle(coach)" aria-hidden="true">{{ coachInitials(coach) }}</span>
+    <div v-if="body" class="flex items-end gap-2.5">
+        <CoachAvatar v-if="coach" :coach="coach" class="h-11 w-11 text-[15px]" />
         <ZoneIcon v-else class="h-9 w-9 !rounded-full" />
         <p class="min-w-0 flex-1 rounded-[18px] rounded-bl-[4px] bg-surface px-3.5 py-3 text-[16px] leading-[1.4] text-ink">
             <span class="sr-only">{{ coach?.name ?? 'Zone3' }}: </span>{{ body }}

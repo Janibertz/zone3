@@ -55,6 +55,7 @@ class FirstPlanController extends Controller
             ],
             'coach' => $coach ? [
                 'name'            => $coach->name,
+                'slug'            => $coach->slug,
                 'avatar_color'    => $coach->avatar_color,
                 'avatar_initials' => $coach->avatar_initials,
             ] : null,

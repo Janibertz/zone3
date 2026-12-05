@@ -1,6 +1,7 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import { Head, Link } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -54,11 +55,7 @@ function formatTokens(n) {
                 >
                     <!-- Header -->
                     <div class="p-5 flex items-center gap-4" :class="coachColors[coach.avatar_color]?.light">
-                        <div class="h-14 w-14 rounded-card flex items-center justify-center text-lg font-bold text-white shadow-card shrink-0"
-                            :class="coachColors[coach.avatar_color]?.bg ?? 'bg-ink-3'"
-                        >
-                            {{ coach.avatar_initials }}
-                        </div>
+                        <CoachAvatar :coach="coach" class="h-14 w-14 text-lg" />
                         <div class="min-w-0">
                             <div class="flex items-center gap-2">
                                 <h2 class="text-lg font-bold text-ink">{{ coach.name }}</h2>

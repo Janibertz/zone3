@@ -125,6 +125,8 @@ class HandleInertiaRequests extends Middleware
                 return [
                     'id'              => $coach->id,
                     'name'            => $coach->name,
+                    // Über den Slug findet die Seite das Porträt (`useCoachAvatar.js`).
+                    'slug'            => $coach->slug,
                     'specialty'       => $coach->specialty,
                     'tagline'         => $coach->tagline,
                     'avatar_color'    => $coach->avatar_color,

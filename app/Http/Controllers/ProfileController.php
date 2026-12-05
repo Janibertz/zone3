@@ -146,6 +146,7 @@ class ProfileController extends Controller
             'activeCoach' => $user->coach ? [
                 'id'              => $user->coach->id,
                 'name'            => $user->coach->name,
+                'slug'            => $user->coach->slug,
                 'specialty'       => $user->coach->specialty,
                 'tagline'         => $user->coach->tagline,
                 'avatar_color'    => $user->coach->avatar_color,
