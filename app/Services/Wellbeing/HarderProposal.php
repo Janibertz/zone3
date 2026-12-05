@@ -122,6 +122,8 @@ class HarderProposal
             || $session->type !== 'easy_run'
             || ! empty($session->sport_type)
             || $session->pinned_at
+            // Der Kennenlernlauf bleibt locker, so gut die Tagesform auch ist.
+            || $session->isIntroRun()
             || (int) $session->duration_min < self::MIN_MINUTES
             || $session->isFixedAppointment()) {
             return null;

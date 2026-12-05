@@ -225,6 +225,9 @@ class PlanContextBuilder
             // Fenster lag (das Zielrennen des letzten Plans).
             $this->raceRecovery->forWindow($user, $windowFrom, $windowTo, $today),
             $this->weekSoFar($user, $windowFrom),
+            // Der Kennenlernlauf am ersten Tag des ersten Plans — ob und ab
+            // wann, sagt IntroRun; welcher Tag es wird, das Gerüst.
+            app(\App\Services\Plan\IntroRun::class)->forPlan($user, $event, $windowFrom, $windowTo, $comeback),
         );
 
         // Die Paces reisen mit dem Gerüst in den Validator: dort entsteht der

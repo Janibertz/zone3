@@ -56,6 +56,7 @@ class TrainingPlanValidator
 
         $sessions = $this->dropUnknownDates($sessions, $days, $raceDate);
         $sessions = $this->clearBikeDays($sessions, $days);
+        $sessions = $this->clearIntroDays($sessions, $days);
         $sessions = $this->fixTypes($sessions, $days);
         $sessions = $this->enforceAvailability($sessions, $days);
         $sessions = $this->assignParts($sessions, $days);
@@ -128,6 +129,14 @@ class TrainingPlanValidator
                 continue;
             }
 
+            // Der Kennenlernlauf: Dauer aus dem Gerüst, kein Wunsch des Modells.
+            $intro = ! empty($slot['intro']);
+            if ($intro) {
+                $s['duration_min'] = (int) ($slot['target_min'] ?? RunWorkouts::INTRO_MINUTES);
+                $s['distance_km']  = null;
+                unset($s['workout']);
+            }
+
             $built = $catalog->forSlot($s, $slot + ['hills' => $hills], $paces, $history);
             if ($built === null) {
                 continue;
@@ -144,6 +153,13 @@ class TrainingPlanValidator
             $s['intensity']    = $built['intensity'];
             // Der Prompt verbietet Zahlen in der Beschreibung; hier gilt es.
             $s['description']  = \App\Services\Run\SessionText::clean($s['description'] ?? null, $built['workout']);
+
+            // Titel und Text des Kennenlernlaufs stehen fest — überall derselbe
+            // Name, und der Satz sagt, was nach dem Lauf passiert.
+            if ($intro) {
+                $s['title']       = RunWorkouts::INTRO_TITLE;
+                $s['description'] = $slot['intro_text'] ?? RunWorkouts::PURPOSE[RunWorkouts::INTRO];
+            }
         }
         unset($s);
 
@@ -206,6 +222,27 @@ class TrainingPlanValidator
             if (in_array($s['type'] ?? '', self::RUN_TYPES, true)) {
                 $this->note("{$s['date']}: {$s['type']} an einem Radtag → durch die Radeinheit ersetzt");
             }
+
+            return false;
+        }));
+    }
+
+    /**
+     * Am Tag des Kennenlernlaufs steht nur der Lauf
+     * ({@see \App\Services\Plan\IntroRun}). Das Gerüst legt dort weder
+     * Kraft noch Rad dazu; was das Modell trotzdem danebenschreibt, fällt weg.
+     */
+    private function clearIntroDays(array $sessions, array $days): array
+    {
+        return array_values(array_filter($sessions, function ($s) use ($days) {
+            $intro = collect($days[$s['date']]['slots'] ?? [])->contains(fn ($slot) => ! empty($slot['intro']));
+            $type  = $s['type'] ?? '';
+
+            if (! $intro || $type === 'rest' || in_array($type, self::RUN_TYPES, true)) {
+                return true;
+            }
+
+            $this->note("{$s['date']}: {$type} am Tag des Kennenlernlaufs → entfernt");
 
             return false;
         }));

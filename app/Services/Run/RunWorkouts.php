@@ -79,7 +79,24 @@ class RunWorkouts
      * Die Grundform, die nie aus der Rotation fällt: die meisten lockeren
      * und langen Läufe sollen schlicht bleiben.
      */
-    public const PLAIN_VARIANTS = ['locker', 'lang_locker', 'steady'];
+    public const PLAIN_VARIANTS = ['locker', 'lang_locker', 'steady', self::INTRO];
+
+    /**
+     * Der Kennenlernlauf: der erste Lauf im ersten Plan (Jan, 04.12.2026 —
+     * „ein Ruhetag am ersten Tag nimmt den Schwung“). Ein kurzer lockerer
+     * Lauf, den das Gerüst setzt ({@see \App\Services\WeeklyPatternService},
+     * Slot mit `intro`). Bewusst nicht in {@see VARIANTS}: weder das Modell
+     * noch der Coach können ihn wählen. Die Einheit erkennt man an
+     * `training_sessions.workout_variant`.
+     */
+    public const INTRO = 'kennenlernlauf';
+
+    public const INTRO_TITLE = 'Kennenlernlauf';
+
+    /** So lang ist er, wenn der Tag es hergibt — und so kurz darf er werden. */
+    public const INTRO_MINUTES = 30;
+
+    public const INTRO_MIN_MINUTES = 20;
 
     /** So lange sperrt ein gelaufener Baustein sich selbst (Entscheidung von Jan). */
     public const ROTATION_DAYS = 21;
@@ -179,6 +196,7 @@ class RunWorkouts
         'sub_10min'           => 'Lange Blöcke knapp unter der Schwelle: kontrolliert, nie hart. Der Puls bleibt unter der Grenze.',
         'fast_200'            => 'Kurz und schnell mit lockerem Traben: flüssig und locker in den Schultern, nicht sprinten.',
         'steady'              => 'Gleichmäßig und locker am Stück, Zeit auf den Beinen zählt mehr als Tempo.',
+        self::INTRO           => 'Ganz locker, du kannst dabei reden. Dein Coach lernt dein Tempo kennen.',
     ];
 
     /** Ein- und Auslaufen einer harten Einheit, bevor Restzeit dazukommt. */
@@ -213,6 +231,11 @@ class RunWorkouts
     public static function variantsFor(array $slot): array
     {
         $type = $slot['type'] ?? '';
+
+        // Der Kennenlernlauf steht fest — hier wählt niemand.
+        if (! empty($slot['intro'])) {
+            return [self::INTRO];
+        }
 
         if (! empty($slot['fast'])) {
             return self::NORWEGIAN_VARIANTS['fast'];
@@ -426,6 +449,7 @@ class RunWorkouts
 
         $built = match ($variant) {
             'locker'              => $this->easy($minutes ?: 40, $paces, false),
+            self::INTRO           => $this->easy($minutes ?: self::INTRO_MINUTES, $paces, false),
             'locker_steigerungen' => $this->easy($minutes ?: 40, $paces, true),
             'schwelle_bloecke'    => $this->hard($minutes, $paces, $this->thresholdBlocks($hard, $paces)),
             'schwelle_dauer'      => $this->hard($minutes, $paces, $this->thresholdSteady($hard, $paces)),
@@ -483,7 +507,7 @@ class RunWorkouts
             'pace_target'  => $main['pace_target'] ?? null,
             'zone'         => (int) ($main['zone'] ?? 2),
             'intensity'    => match (true) {
-                in_array($variant, ['locker', 'locker_steigerungen', 'locker_bergsprints', 'locker_lauf_abc', 'lang_locker', 'lang_steigerungen', 'steady'], true) => 'low',
+                in_array($variant, ['locker', self::INTRO, 'locker_steigerungen', 'locker_bergsprints', 'locker_lauf_abc', 'lang_locker', 'lang_steigerungen', 'steady'], true) => 'low',
                 in_array($variant, ['lang_renntempo', 'lang_renntempo_bloecke', 'lang_progressiv', 'progressiv', 'progressiv_km', 'endbeschleunigung', 'sub_6min', 'sub_10min', 'sub_1000'], true) => 'medium',
                 default => 'high',
             },

@@ -47,6 +47,21 @@ class TrainingPlan extends Model
         'availability_overrides'  => 'array',
     ];
 
+    /**
+     * Mit dem ersten gespeicherten Plan ist das Konto kein neues mehr
+     * (`users.first_plan_at`) — egal welcher Weg ihn anlegt. Daran hängt der
+     * Kennenlernlauf ({@see \App\Services\Plan\IntroRun}). Scheitert das
+     * Speichern des Plans, rollt die Transaktion auch das zurück.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (TrainingPlan $plan) {
+            if ($plan->user_id) {
+                \App\Services\Plan\IntroRun::rememberFirstPlan((int) $plan->user_id);
+            }
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

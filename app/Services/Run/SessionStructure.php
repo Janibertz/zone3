@@ -71,6 +71,11 @@ class SessionStructure
 
         $slot    = ['type' => $session->type];
         $allowed = RunWorkouts::VARIANTS[$session->type] ?? RunWorkouts::variantsFor($slot);
+        // Der Kennenlernlauf bleibt, was er ist, solange niemand einen
+        // anderen Baustein verlangt (leichter, neue Dauer, Neuaufbau).
+        if ($variant === null && $session->isIntroRun()) {
+            $allowed = [RunWorkouts::INTRO];
+        }
         // Ohne Hang keine Bergeinheit — außer der Athlet verlangt sie ausdrücklich.
         if ($variant === null && $session->user?->runnerProfile?->hills_available === false) {
             $allowed = array_values(array_diff($allowed, RunWorkouts::HILL_VARIANTS));

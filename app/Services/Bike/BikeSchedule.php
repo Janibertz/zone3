@@ -174,7 +174,7 @@ class BikeSchedule
             $run = reset($others);
             if (! in_array($run['type'], ['easy_run', 'long_run'], true)
                 || ! empty($run['fixed']) || ! empty($run['race']) || isset($run['comeback'])
-                || ! empty($run['double']) || ! empty($run['hard'])) {
+                || ! empty($run['double']) || ! empty($run['hard']) || ! empty($run['intro'])) {
                 continue;
             }
 
@@ -247,6 +247,7 @@ class BikeSchedule
 
             foreach ($day['slots'] ?? [] as $i => $slot) {
                 if (! empty($slot['fixed']) || ! empty($slot['race']) || isset($slot['comeback'])
+                    || ! empty($slot['intro'])
                     || ! empty($slot['double']) || ! empty($slot['controlled']) || ! empty($slot['optional'])
                     || ! $fits($slot)) {
                     continue;

@@ -121,7 +121,20 @@ class GenerateSessionReviewJob implements ShouldQueue
             ->forUser($user->id)
             ->generateSessionReview($user, $label, $highlight, $context, $facts);
 
-        return $result ? [...$result, 'highlight' => $highlight['key']] : null;
+        if (! $result) {
+            return null;
+        }
+
+        // Nach dem Kennenlernlauf steht die Frage fest
+        // ({@see \App\Services\Plan\IntroRun}) — sie ist der Grund für den
+        // Lauf und hängt nicht daran, ob dem Modell eine einfällt.
+        if ($session->isIntroRun()) {
+            $result['review']   = \App\Services\Review\ReviewText::withoutTrailingQuestions($result['review']);
+            $result['question'] = \App\Services\Plan\IntroRun::QUESTION;
+            $result['options']  = \App\Services\Plan\IntroRun::OPTIONS;
+        }
+
+        return [...$result, 'highlight' => $highlight['key']];
     }
 
     /**
@@ -337,6 +350,7 @@ class GenerateSessionReviewJob implements ShouldQueue
             'sport'        => $s->sport_type,
             'unplanned'    => (bool) $s->was_unplanned,
             'rest_ignored' => ($snapshot['type'] ?? null) === 'rest',
+            'intro'        => $s->isIntroRun(),
         ];
 
         if ($s->type === 'race_prep' || ($snapshot['type'] ?? null) === 'race_prep') {

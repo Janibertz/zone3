@@ -51,6 +51,7 @@ class SessionHighlights
      *   run?: bool, type?: string, sport?: ?string,
      *   pb?: ?array{distance: string, time: string, previous: string},
      *   race?: ?string,
+     *   intro?: bool,
      *   comeback_days?: ?int, pause_ended?: bool,
      *   rest_ignored?: bool, unplanned?: bool,
      *   pace_off_s?: ?int, km_off_pct?: ?int, min_off_pct?: ?int, as_planned?: bool,
@@ -69,6 +70,12 @@ class SessionHighlights
 
         if (! empty($s['race'])) {
             $found[] = ['race', "Rennen: {$s['race']}. Gratuliere zum Rennen, frag nach dem Gefühl, sag etwas zur Erholung in den nächsten Tagen.", 'long', true];
+        }
+
+        // Der Kennenlernlauf — der erste Lauf im ersten Plan. Die Frage nach
+        // dem Tempo stellt der Code, nicht das Modell.
+        if (! empty($s['intro'])) {
+            $found[] = ['intro', 'Das war der Kennenlernlauf, der erste Lauf im neuen Plan. Heiß den Athleten im Training willkommen und sag in einem Satz, was du aus dem Lauf mitnimmst. Stell selbst keine Frage; die Frage nach dem Tempo kommt direkt danach vom System.', 'normal', false];
         }
 
         if (! empty($s['pb'])) {

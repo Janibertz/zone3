@@ -97,6 +97,7 @@ class User extends Authenticatable
             'beta_badge_at'                 => 'datetime',
             'moment_week_seen'              => 'date',
             'review_prompted_at'            => 'datetime',
+            'first_plan_at'                 => 'datetime',
             'apple_health_consent_at'       => 'datetime',
             'apple_health_synced_at'        => 'datetime',
             'apple_activities_synced_at'    => 'datetime',

@@ -99,6 +99,17 @@ class TrainingSession extends Model
         );
     }
 
+    /**
+     * Der Kennenlernlauf — der erste Lauf im ersten Plan
+     * ({@see \App\Services\Plan\IntroRun}). Ein lockerer Lauf mit eigenem
+     * Baustein; wird er getauscht oder zu etwas anderem gemacht, ist er keiner mehr.
+     */
+    public function isIntroRun(): bool
+    {
+        return $this->type === 'easy_run'
+            && $this->workout_variant === \App\Services\Run\RunWorkouts::INTRO;
+    }
+
     /** Eine Radeinheit mit Schritten in % FTP — nur die lässt sich als .zwo schreiben. */
     public function hasBikeSteps(): bool
     {

@@ -224,9 +224,50 @@ class TodayExtras
      */
     public function coachLine(User $user, array $week, ?array $race): ?string
     {
-        return $this->heartRateLine($user)
+        return $this->welcomeLine($user, $week)
+            ?? $this->heartRateLine($user)
             ?? $this->weekLine($week)
             ?? $this->raceLine($race);
+    }
+
+    /**
+     * Die erste Woche: solange der Kennenlernlauf
+     * ({@see \App\Services\Plan\IntroRun}) noch offen in dieser Woche steht,
+     * begrüßt der Coach und sagt, was die Woche verlangt — in Läufen, nicht
+     * in Kilometern. Danach gilt wieder der gewöhnliche Satz.
+     *
+     * @param  array<string, mixed>  $week  aus `TrainingWeek::week()`
+     */
+    private function welcomeLine(User $user, array $week): ?string
+    {
+        $today = CarbonImmutable::today()->toDateString();
+        $items = collect($week['days'] ?? [])->flatMap(fn ($d) => $d['items'])
+            ->filter(fn ($it) => $it['status'] === 'planned' && $it['type'] !== 'rest' && $it['date'] >= $today);
+
+        // Am Eintrag, nicht am Modell: die Seite reicht die Woche ohne Modelle weiter.
+        $intro = $items->contains(fn ($it) => ! empty($it['intro']));
+        if (! $intro) {
+            return null;
+        }
+
+        $runs  = $items->filter(fn ($it) => $it['run'])->count();
+        $other = $items->contains(fn ($it) => ! $it['run']);
+        $long  = $items->first(fn ($it) => $it['type'] === 'long_run');
+
+        $words = [1 => 'ein Lauf', 2 => 'zwei Läufe', 3 => 'drei Läufe', 4 => 'vier Läufe', 5 => 'fünf Läufe', 6 => 'sechs Läufe', 7 => 'sieben Läufe'];
+        $line  = 'Diese Woche ' . ($words[$runs] ?? "{$runs} Läufe");
+
+        if ($long && $runs > 1) {
+            $line .= ', ' . ($long['date'] === $today
+                ? 'heute'
+                : 'am ' . CarbonImmutable::parse($long['date'])->locale('de')->isoFormat('dddd')) . ' der erste lange';
+        }
+
+        $name = strtok(trim((string) $user->name), ' ') ?: null;
+
+        // „Mehr nicht“ nur, wenn es stimmt: steht daneben Kraft oder Rad,
+        // bleibt es bei der Zahl der Läufe.
+        return ($name ? "Willkommen, {$name}. " : 'Willkommen. ') . $line . '.' . ($other ? '' : ' Mehr nicht.');
     }
 
     /**

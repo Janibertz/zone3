@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Event;
 use App\Services\Bike\BikeSchedule;
 use App\Services\Plan\RaceRecovery;
+use App\Services\Run\RunWorkouts;
 use Carbon\CarbonImmutable;
 
 /**
@@ -189,8 +190,13 @@ class WeeklyPatternService
         ?array $strength = null,
         array $recovery = [],
         array $weekSoFar = [],
+        ?array $intro = null,
     ): array {
         $days      = $this->availabilityPerDate($from, $to, $weeklyAvailability, $overrides, $finalizedDates, $races, $recovery);
+
+        // Der Kennenlernlauf steht, bevor die Woche geplant wird: er zählt
+        // als ihr lockerer Lauf, und nichts Zweites kommt auf seinen Tag.
+        $this->placeIntroRun($days, $intro, $planningPaceSec);
         $norwegian = ($model['name'] ?? 'polarized') === 'norwegian';
         // Grundlage ohne Rennen: lang und locker vor Tempo, wie beim Backyard.
         $priority = $event->isOpen() && $event->open_focus === 'base'
@@ -433,6 +439,83 @@ class WeeklyPatternService
         }
 
         return $days;
+    }
+
+    /** Der Kennenlernlauf liegt in den ersten sieben Tagen ab seinem frühesten Tag — oder gar nicht. */
+    private const INTRO_WITHIN_DAYS = 7;
+
+    /**
+     * Der Kennenlernlauf: der erste Lauf im ersten Plan (Jan, 04.12.2026).
+     *
+     * Vorher stand an Tag 1 oft ein Ruhetag — der Tag mit der meisten Lust
+     * bekam nichts zu tun. Jetzt setzt das Gerüst dort einen kurzen lockeren
+     * Lauf. Ob es einen gibt und ab wann, entscheidet
+     * {@see \App\Services\PlanContextBuilder::introRun()}; hier fällt nur
+     * die Wahl des Tages:
+     *
+     *   · `on`   — er steht schon im Plan und bleibt an seinem Tag (eine
+     *              Neuberechnung würfelt ihn nicht weg). Geht der Tag nicht
+     *              mehr, entfällt er.
+     *   · `from` — erster Plan: der erste Tag ab da, an dem der Athlet Zeit
+     *              hat. Die Verfügbarkeit bleibt bindend: ein gesperrter Tag,
+     *              ein fester Termin, ein Rennen oder ein Tag, an dem schon
+     *              etwas steht (`skip`), wird übersprungen.
+     *
+     * Der Slot ist ein gewöhnlicher lockerer Lauf mit `intro`. Seine Länge
+     * steht fest ({@see RunWorkouts::INTRO_MINUTES}, an einem kürzeren Tag
+     * dessen Budget), darum trägt er sein Ziel schon — das Wochenbudget
+     * zieht ihn ab, statt ihn zu strecken.
+     *
+     * @param  array{on?: string, from?: string, skip?: list<string>, text?: string}|null  $intro
+     */
+    private function placeIntroRun(array &$days, ?array $intro, ?int $paceSec): void
+    {
+        if (! $intro) {
+            return;
+        }
+
+        $fits = fn (array $day) => $day['available']
+            && ! $day['finalized']
+            && empty($day['fixed'])
+            && $this->canFitUsefulRun($day);
+
+        $date = null;
+
+        if (isset($intro['on'])) {
+            $date = isset($days[$intro['on']]) && $fits($days[$intro['on']]) ? $intro['on'] : null;
+        } elseif (isset($intro['from'])) {
+            $skip = array_flip($intro['skip'] ?? []);
+            $last = CarbonImmutable::parse($intro['from'])->addDays(self::INTRO_WITHIN_DAYS - 1)->format('Y-m-d');
+
+            foreach ($days as $key => $day) {
+                if ($key < $intro['from'] || $key > $last || isset($skip[$key]) || ! $fits($day)) {
+                    continue;
+                }
+                $date = $key;
+                break;
+            }
+        }
+
+        if ($date === null) {
+            return;
+        }
+
+        $budget  = (int) $days[$date]['budget_min'];
+        $minutes = $budget > 0 ? min(RunWorkouts::INTRO_MINUTES, $budget) : RunWorkouts::INTRO_MINUTES;
+
+        $slot = [
+            'type'       => 'easy_run',
+            'hard'       => false,
+            'max_min'    => $minutes,
+            'intro'      => true,
+            'intro_text' => $intro['text'] ?? null,
+            'target_min' => $minutes,
+        ];
+        if ($paceSec > 0) {
+            $slot['target_km'] = round($minutes * 60 / $paceSec, 1);
+        }
+
+        $days[$date]['slots'][] = $slot;
     }
 
     /**
@@ -931,7 +1014,7 @@ class WeeklyPatternService
         foreach ($dates as $source) {
             foreach ($days[$source]['slots'] ?? [] as $i => $slot) {
                 if ($slot['type'] !== 'easy_run' || ! empty($slot['fixed']) || isset($slot['comeback'])
-                    || ! empty($slot['double']) || ! empty($slot['bike'])) {
+                    || ! empty($slot['double']) || ! empty($slot['bike']) || ! empty($slot['intro'])) {
                     continue;
                 }
 
@@ -1767,12 +1850,21 @@ class WeeklyPatternService
         }
     }
 
+    /**
+     * Hält der Tag Abstand zu jeder harten Einheit, die schon steht?
+     *
+     * Geprüft wird das ganze Fenster, nicht nur die laufende Woche: sonst
+     * stand am Sonntag einer angebrochenen ersten Woche die Schwelle und am
+     * Montag darauf das Intervall (05.12.2026, aufgefallen beim
+     * Kennenlernlauf — er nimmt den ersten Tag, und die harte Einheit rückt
+     * auf den letzten Tag der Woche).
+     */
     private function hasQualityGap(array $days, array $usable, string $candidate): bool
     {
-        foreach ($usable as $other) {
+        foreach ($days as $other => $day) {
             if ($other === $candidate) continue;
 
-            $hasHard = collect($days[$other]['slots'])->contains(fn ($s) => $s['hard']);
+            $hasHard = collect($day['slots'] ?? [])->contains(fn ($s) => ! empty($s['hard']));
             if (! $hasHard) continue;
 
             $gap = abs(CarbonImmutable::parse($candidate)->diffInDays(CarbonImmutable::parse($other)));
@@ -1963,7 +2055,8 @@ class WeeklyPatternService
                 }
 
                 $slot = $primary[0];
-                if ($slot['type'] === 'long_run' || ! empty($slot['race']) || ! empty($slot['double'])) {
+                // Am Tag des Kennenlernlaufs steht nur der Lauf.
+                if ($slot['type'] === 'long_run' || ! empty($slot['race']) || ! empty($slot['double']) || ! empty($slot['intro'])) {
                     continue;
                 }
 
@@ -2026,7 +2119,7 @@ class WeeklyPatternService
             // Auf den ersten beiden Stufen eines Wiedereinstiegs bleibt es bei
             // der einen lockeren Einheit. Wer gerade 30 Minuten laufen darf,
             // braucht keine Krafteinheit daneben.
-            if (($primary['comeback'] ?? 99) < 3) {
+            if (($primary['comeback'] ?? 99) < 3 || ! empty($primary['intro'])) {
                 continue;
             }
             $rest    = $days[$date]['budget_min'] - $this->estimateMinutes($primary['type'], $days[$date]['budget_min']);
@@ -2248,6 +2341,15 @@ class WeeklyPatternService
                         : '';
                     $parts[] = "type=\"{$slot['type']}\" — FESTER TERMIN: {$slot['label']}{$slotCap}{$rough}"
                         . ' — den Inhalt gibt der Termin vor (jede Woche anders): kein workout, kein Ablauf, keine Zahlen in der Beschreibung';
+                    continue;
+                }
+
+                // Der Kennenlernlauf steht fest wie eine Radeinheit, nur dass
+                // das Modell den Eintrag zurueckgibt (der Validator setzt
+                // Titel, Text und Ablauf).
+                if (! empty($slot['intro'])) {
+                    $parts[] = "type=\"easy_run\" — KENNENLERNLAUF (vom System gesetzt: {$slot['target_min']} min ganz locker, der erste Lauf im Plan)"
+                        . ' — Titel, Beschreibung und Ablauf setzt das System; an diesem Tag keine weitere Einheit';
                     continue;
                 }
 

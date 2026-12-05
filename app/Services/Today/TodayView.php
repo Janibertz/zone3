@@ -212,6 +212,8 @@ class TodayView
             'title'        => $s->title,
             'day_part'     => $s->dayPartLabel(),
             'description'  => $s->description,
+            // Der Kennenlernlauf zeigt seinen Satz auch am Telefon.
+            'intro'        => $s->status === 'planned' && $s->isIntroRun(),
             'steps'        => $s->steps,
             'distance_km'  => $s->distance_km,
             'duration_min' => $s->duration_min,

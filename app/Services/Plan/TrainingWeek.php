@@ -397,6 +397,8 @@ class TrainingWeek
             'unplanned'    => (bool) $s->was_unplanned,
             'planless'     => ! $s->training_plan_id,
             'appointment'  => false,
+            // Der Kennenlernlauf: der Coach-Satz begrüßt, solange er offen ist.
+            'intro'        => $s->isIntroRun(),
             'session'      => $s,
         ];
     }
@@ -419,6 +421,7 @@ class TrainingWeek
             'unplanned'    => false,
             'planless'     => true,
             'appointment'  => true,
+            'intro'        => false,
             'session'      => null,
             'raw'          => $a,
         ];
