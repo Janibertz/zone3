@@ -26,6 +26,7 @@ import Toggle from '@/Components/UI/Toggle.vue';
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import { clockInput, paceFromMinutes } from '@/Composables/useFormat';
+import { coachAvatarStyle, coachInitials } from '@/Composables/useCoachAvatar';
 
 const props = defineProps({
     mustVerifyEmail:       Boolean,
@@ -136,12 +137,6 @@ const savedCoachInitials = ref(props.activeCoach?.avatar_initials ?? null);
 
 const selectedCoach = computed(() => props.coaches?.find(c => c.id === selectedCoachId.value));
 
-const coachColors = {
-    orange: { bg: 'bg-warn', ring: 'ring-warn', light: 'bg-warn-soft', border: 'border-warn', badge: 'bg-warn-soft text-warn-ink' },
-    blue:   { bg: 'bg-info',   ring: 'ring-info',   light: 'bg-info-soft',   border: 'border-info',   badge: 'bg-info-soft text-info-ink'   },
-    green:  { bg: 'bg-success',  ring: 'ring-success',  light: 'bg-success-soft',  border: 'border-success',  badge: 'bg-success-soft text-success-ink'  },
-    purple: { bg: 'bg-accent', ring: 'ring-accent', light: 'bg-accent-soft', border: 'border-accent', badge: 'bg-accent-soft text-accent-ink' },
-};
 const specialtyLabels = { motivator: 'Motivator', strategist: 'Strategin', companion: 'Begleiter', ultra: 'Ultra' };
 
 // Wie in den iOS-Einstellungen: antippen heißt auswählen, ohne Sichern-Knopf.
@@ -1026,7 +1021,7 @@ const inputClass = 'z-input';
                                 class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-2"
                                 @click="chooseCoach(coach.id)">
                                 <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-bold text-white"
-                                    :class="coachColors[coach.avatar_color]?.bg ?? 'bg-accent'">{{ coach.avatar_initials }}</span>
+                                    :style="coachAvatarStyle(coach)" aria-hidden="true">{{ coachInitials(coach) }}</span>
                                 <span class="min-w-0 flex-1">
                                     <span class="block text-[17px] text-ink">{{ coach.name }} <span class="text-ink-3">· {{ specialtyLabels[coach.specialty] ?? coach.specialty }}</span></span>
                                     <span class="block text-[13px] leading-snug text-ink-3">„{{ coach.tagline }}“</span>
