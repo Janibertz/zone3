@@ -44,6 +44,7 @@ class TrainingPlan extends Model
         'context'                 => 'array',
         'is_active'               => 'boolean',
         'needs_plan_update'       => 'boolean',
+        'needs_plan_update_at'    => 'datetime',
         'availability_overrides'  => 'array',
     ];
 
@@ -55,6 +56,14 @@ class TrainingPlan extends Model
      */
     protected static function booted(): void
     {
+        // Seit wann der Plan vorgemerkt ist (/diagnose). Wege über den Query
+        // Builder setzen die Spalte selbst mit.
+        static::saving(function (TrainingPlan $plan) {
+            if ($plan->isDirty('needs_plan_update')) {
+                $plan->needs_plan_update_at = $plan->needs_plan_update ? now() : null;
+            }
+        });
+
         static::created(function (TrainingPlan $plan) {
             if ($plan->user_id) {
                 \App\Services\Plan\IntroRun::rememberFirstPlan((int) $plan->user_id);

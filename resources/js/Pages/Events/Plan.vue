@@ -23,7 +23,7 @@ import { useFinePointer } from '@/Composables/useFinePointer';
 import { useDragToDay } from '@/Composables/useDragToDay';
 import { completedActivityHref } from '@/Composables/useActivityLink';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { clock, fmtNum, pace as paceOf } from '@/Composables/useFormat';
 
 import axios from 'axios';
@@ -584,10 +584,34 @@ async function saveResult() {
 // ── Renntag-Strategie + Post-Race-Analyse ─────────────────────────────────────
 const raceStrategy        = ref(null);   // { pace, splits[], strategy_text }
 const raceStrategyLoading = ref(false);
+// „Dein Plan wird angepasst“: solange der Server neu rechnet, fragt die Seite
+// alle 10 s nach und zeigt danach den neuen Plan. Höchstens 20 Minuten, so
+// lange hält der Server die Anzeige auch selbst (RegeneratePlanJob::isUpdating()).
+let updatingTimer = null;
+let updatingPolls = 0;
+function pollPlanUpdate() {
+    clearTimeout(updatingTimer);
+    if (!currentPlan.value?.updating || updatingPolls >= 120) return;
+    updatingTimer = setTimeout(() => {
+        updatingPolls++;
+        router.reload({
+            only: ['plan', 'sessions', 'planlessSessions', 'week', 'pause'],
+            preserveScroll: true,
+            onSuccess: (page) => {
+                currentPlan.value = page.props.plan;
+                currentSessions.value = page.props.sessions ?? [];
+                pollPlanUpdate();
+            },
+        });
+    }, 10_000);
+}
+onBeforeUnmount(() => clearTimeout(updatingTimer));
+
 const raceAnalysis        = ref(null);   // { found, analysis_text, actual_time }
 const raceAnalysisLoading = ref(false);
 
 onMounted(() => {
+    pollPlanUpdate();
     // Resume polling if a plan generation is already running (e.g. started on another device).
     if (props.event.plan_generating) {
         pollGenerateStatus();
@@ -1100,18 +1124,19 @@ const lapHeightPct = computed(() => {
                     </div>
                 </Transition>
 
-                <div v-if="currentPlan?.needs_plan_update && !isPastEvent"
-                    class="flex flex-wrap items-start gap-3 rounded-card bg-warn-soft p-4 shadow-card">
-                    <span class="mt-0.5 shrink-0 text-xl leading-none">🔗</span>
+                <!-- Nur solange der Server wirklich neu rechnet. Eine bloße
+                     Vormerkung (z. B. aus „Deine Woche“, abgearbeitet am
+                     Sonntag) zeigt nichts mehr (Jan, 06.12.2026). -->
+                <div v-if="currentPlan?.updating && !generating && !isPastEvent"
+                    class="flex items-center gap-3 rounded-card bg-surface p-4 shadow-card" role="status">
+                    <svg class="h-5 w-5 shrink-0 animate-spin text-accent" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.25" stroke-width="3" />
+                        <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+                    </svg>
                     <div class="min-w-0 flex-1">
-                        <p class="text-sm font-semibold text-warn-ink">Neue Aktivität importiert</p>
-                        <p class="mt-0.5 text-[13px] text-ink-2">
-                            {{ coachName }} sollte den verbleibenden Plan neu berechnen.
-                        </p>
+                        <p class="text-[15px] font-semibold text-ink">Dein Plan wird angepasst</p>
+                        <p class="mt-0.5 text-[13px] text-ink-2">Das dauert ein bis zwei Minuten.</p>
                     </div>
-                    <AppButton variant="secondary" size="md" class="w-full sm:w-auto sm:shrink-0" :loading="generating" @click="generatePlan">
-                        Aktualisieren
-                    </AppButton>
                 </div>
 
                 <div v-if="errorMsg" class="rounded-card bg-danger-soft p-4 text-sm text-danger-ink shadow-card">

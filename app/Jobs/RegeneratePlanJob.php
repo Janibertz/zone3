@@ -115,13 +115,14 @@ class RegeneratePlanJob implements ShouldQueue
     {
         $flagged = TrainingPlan::where('user_id', $userId)
             ->where('is_active', true)
-            ->update(['needs_plan_update' => true]);
+            ->update(['needs_plan_update' => true, 'needs_plan_update_at' => now()]);
 
         if (! $flagged) {
             return false;
         }
 
         Cache::put(self::REQUEST_KEY.$userId, (string) Str::uuid(), now()->addHours(6));
+        Cache::put(self::UPDATING_KEY.$userId, true, now()->addMinutes(self::UPDATING_MINUTES));
 
         $job = self::dispatch($userId, $reason);
         if ($delaySeconds > 0) {
@@ -131,9 +132,28 @@ class RegeneratePlanJob implements ShouldQueue
         return true;
     }
 
-    /** Umgeht diese Neuberechnung die Sechs-Stunden-Sperre? */
     /** Marke der letzten Anfrage je Athlet, {@see request()}. */
     private const REQUEST_KEY = 'plan-replan-requested:';
+
+    /**
+     * Wird der Plan dieses Athleten gerade angepasst? Gesetzt von
+     * {@see request()} (der Job wartet in der Queue) und beim Start des Jobs,
+     * gelöscht an seinem Ende. Läuft nach UPDATING_MINUTES von selbst ab,
+     * falls der Prozess am Zeitlimit stirbt und kein Ende mehr erreicht.
+     *
+     * Die Planseite zeigt danach „Dein Plan wird angepasst“ — nur solange
+     * wirklich gerechnet wird. Vorher stand dort bei jeder Vormerkung „Neue
+     * Aktivität importiert“ mit einem Knopf, auch wenn die Vormerkung vom
+     * Wochenraster kam und erst am Sonntag abgearbeitet wird (Jan, 06.12.2026).
+     */
+    private const UPDATING_KEY = 'plan-replan-running:';
+
+    private const UPDATING_MINUTES = 20;
+
+    public static function isUpdating(int $userId): bool
+    {
+        return (bool) Cache::get(self::UPDATING_KEY.$userId);
+    }
 
     /**
      * Kam seit dem Start dieses Jobs eine weitere Anfrage?
@@ -174,6 +194,26 @@ class RegeneratePlanJob implements ShouldQueue
     }
 
     public function handle(
+        TrainingPlanGenerator $planner,
+        WebPushService $webPush,
+        PlanContextBuilder $contextBuilder,
+    ): void
+    {
+        $requestAtStart = Cache::get(self::REQUEST_KEY.$this->userId);
+        Cache::put(self::UPDATING_KEY.$this->userId, true, now()->addMinutes(self::UPDATING_MINUTES));
+
+        try {
+            $this->run($planner, $webPush, $contextBuilder);
+        } finally {
+            // Kam während des Laufs eine weitere Anfrage, wartet ihr Job
+            // schon in der Queue: dann bleibt die Anzeige stehen.
+            if (! $this->requestedSince($requestAtStart)) {
+                Cache::forget(self::UPDATING_KEY.$this->userId);
+            }
+        }
+    }
+
+    private function run(
         TrainingPlanGenerator $planner,
         WebPushService $webPush,
         PlanContextBuilder $contextBuilder,
@@ -363,7 +403,7 @@ class RegeneratePlanJob implements ShouldQueue
 
             DB::table('training_plans')
                 ->where('id', $newPlan->id)
-                ->update(['is_active' => true, 'needs_plan_update' => false]);
+                ->update(['is_active' => true, 'needs_plan_update' => false, 'needs_plan_update_at' => null]);
 
             // Der alte Plan ist geloescht; die gesetzten Einheiten haengen
             // sonst an einer Plan-ID, die es nicht mehr gibt — die Planseite
@@ -504,7 +544,7 @@ class RegeneratePlanJob implements ShouldQueue
         // Während dieses Laufs kam eine weitere Anfrage: der neue Plan bleibt
         // vorgemerkt, ihr Job rechnet gleich mit dem neuen Stand.
         if ($this->requestedSince($requestSeen)) {
-            TrainingPlan::where('id', $newPlan->id)->update(['needs_plan_update' => true]);
+            TrainingPlan::where('id', $newPlan->id)->update(['needs_plan_update' => true, 'needs_plan_update_at' => now()]);
         }
 
         // Clear cached coaching messages so the dashboard regenerates them with the new plan context
