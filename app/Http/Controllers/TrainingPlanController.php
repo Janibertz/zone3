@@ -6,6 +6,7 @@ use App\Jobs\GenerateEventTrainingPlanJob;
 use Carbon\CarbonImmutable;
 use App\Services\Plan\FixedAppointment;
 use App\Jobs\GenerateRacePredictionJob;
+use App\Jobs\RegeneratePlanJob;
 use App\Models\Activity;
 use App\Models\Event;
 use App\Models\RunnerProfile;
@@ -189,6 +190,9 @@ class TrainingPlanController extends Controller
                 'generated_at'                => $plan->created_at->format('d.m.Y H:i'),
                 'context'                     => $plan->context,
                 'needs_plan_update'           => $plan->needs_plan_update,
+                // Wird gerade wirklich neu gerechnet? Nur dann zeigt die
+                // Seite einen Hinweis (RegeneratePlanJob::isUpdating()).
+                'updating'                    => $plan->is_active && RegeneratePlanJob::isUpdating((int) $plan->user_id),
                 'actual_time_hours'           => $plan->actual_time_hours,
                 'actual_time_minutes'         => $plan->actual_time_minutes,
                 'overall_rating'              => $plan->overall_rating,

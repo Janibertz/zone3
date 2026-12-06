@@ -157,7 +157,7 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
 
             DB::table('training_plans')
                 ->where('id', $plan->id)
-                ->update(['is_active' => true, 'needs_plan_update' => false]);
+                ->update(['is_active' => true, 'needs_plan_update' => false, 'needs_plan_update_at' => null]);
 
             // Der alte Plan ist geloescht; die gesetzten Einheiten haengen
             // sonst an einer Plan-ID, die es nicht mehr gibt — die Planseite
