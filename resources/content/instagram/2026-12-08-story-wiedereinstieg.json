@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-08 10:15",
+  "type": "manual_story",
+  "media": [
+    "https://zone3.run/social/2026-50/st1.jpg"
+  ],
+  "sticker": {
+    "type": "poll",
+    "text": "Warst du diesen Winter schon krank?",
+    "options": [
+      "Ja, leider",
+      "Noch nicht"
+    ]
+  },
+  "note": "Umfrage-Sticker unten in die freie Fläche, dazu den neuen Post als Beitrag teilen oder erwähnen."
+}
