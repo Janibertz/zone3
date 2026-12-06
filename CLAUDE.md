@@ -198,6 +198,16 @@ Die eingebauten CSS-Kurven sind zu weich — ihnen fehlt der Anschub, der eine B
 
 **Nicht gemacht und warum:** kein Stagger auf den Dashboard-Listen. Die Regel knüpft Animation an die Häufigkeit — was man zehnmal am Tag sieht, wird reduziert, nicht verziert. Das Dashboard ist der Einstieg und wird am häufigsten geöffnet; eine Kaskade würde es langsamer *fühlen* lassen. Dauern über 300 ms sind ebenfalls geblieben, wo sie berechtigt sind: Ring-Füllung (`duration-500` auf `stroke-dasharray`), Live-Fortschrittsbalken (`duration-1000 ease-linear` — konstante Bewegung gehört auf `linear`).
 
+### Lade-Animation (seit 06.12.2026)
+
+Jan: „coole Loader-Animation für Ladezeiten“, Mockup „Zone3 Lade-Animation“ (B „Bahnrunde“ groß, A „Die 3 zeichnet sich“ klein, von Jan abgenommen). Vorher ~35 einzelne `animate-spin`-Kreise, ein grauer Inertia-Balken und beim App-Start schwarz.
+
+- **Groß (B):** `Components/Loader/ZoneLoader.vue` — Punkt läuft ums Oval, die Logo-3 in der Mitte. Steht im **Startbild** (`#boot-loader` in `app.blade.php`, reines CSS ohne Vite, blendet erst nach 150 ms ein, `app.js` nimmt es nach dem ersten Rendern weg, nach 15 s fällt es von selbst) und als Overlay beim **Neuladen nach der Rückkehr** (`Components/Loader/AppLoader.vue` im `AuthenticatedLayout`, gesteuert über `Composables/useAppLoader.js`: `showAppLoader()` / `hideAppLoader()`, mindestens 600 ms sichtbar, damit es nicht flackert; `useFreshOnReturn.js` ruft beides). Text „Dein Tag wird geladen“ auf Heute, sonst „Einen Moment“. Die Farben im Startbild stehen fest im Blade (es gibt dort noch kein `app.css`).
+- **Klein (A):** `Components/Loader/ZoneSpinner.vue` (Größe und Farbe über `class`, `currentColor`; `dot` = Punkt springt). **Neue Ladeanzeigen nehmen `ZoneSpinner`, nie wieder einen `animate-spin`-Kreis** (das drehende Aktualisieren-Symbol der Planseite und Pull-to-Refresh bleiben).
+- **KI-Warten:** `Components/Loader/CoachThinking.vue` — Porträt des Coaches im atmenden Ring und „{Coach} überlegt“ (Tagesvorschlag auf Heute, Rennstrategie, Rennanalyse).
+- **Seitenwechsel:** Inertia-Balken in Akzentblau (`#0071E3`, dunkel `#0A84FF` per CSS in `app.css`), 3 px, unter der Safe Area.
+- Keyframes `z3-*` stehen in `app.css` und laufen auch bei `prefers-reduced-motion` (ein Ladezeichen muss sich bewegen). Kein App-Build nötig. Browser-Test „Beim Neuladen steht der große Loader über der alten Ansicht“.
+
 ### Key Data Flow
 
 1. User creates an **Event** (race date + distance + target time)

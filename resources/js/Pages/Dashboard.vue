@@ -31,6 +31,8 @@ import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import { paceValue, sessionType, stepAmount, stepProfile } from '@/Composables/useSessionTypes';
 import StepProfile from '@/Components/UI/StepProfile.vue';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
+import CoachThinking from '@/Components/Loader/CoachThinking.vue';
 
 
 const props = defineProps({
@@ -990,7 +992,7 @@ async function saveWeek() {
                         <div v-if="item.proposal && item.readiness_rest" class="flex flex-wrap items-center gap-2.5">
                             <button type="button" @click="adjustRecommendation('harder')" :disabled="adjustingDirection !== null"
                                 class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
-                                <span v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                <ZoneSpinner v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5" />
                                 Trotzdem trainieren
                             </button>
                         </div>
@@ -998,17 +1000,17 @@ async function saveWeek() {
                         <div v-else-if="item.proposal && item.type !== 'rest'" class="flex flex-wrap items-center gap-2.5">
                             <button type="button" @click="acceptRecommendation()" :disabled="acceptingRecommendation || adjustingDirection !== null"
                                 class="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95 disabled:opacity-50">
-                                <span v-if="acceptingRecommendation" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                <ZoneSpinner v-if="acceptingRecommendation" class="h-4 w-4" />
                                 Einplanen
                             </button>
                             <button type="button" @click="adjustRecommendation('softer')" :disabled="adjustingDirection !== null || acceptingRecommendation"
                                 class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
-                                <span v-if="adjustingDirection === 'softer'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                <ZoneSpinner v-if="adjustingDirection === 'softer'" class="h-3.5 w-3.5" />
                                 Leichter
                             </button>
                             <button type="button" @click="adjustRecommendation('harder')" :disabled="adjustingDirection !== null || acceptingRecommendation"
                                 class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
-                                <span v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                <ZoneSpinner v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5" />
                                 Schwerer
                             </button>
                         </div>
@@ -1301,10 +1303,7 @@ async function saveWeek() {
                         </p>
                         <!-- Eine eingeplante Einheit oder ein Vorschlag stehen oben im Foto; hier nur, was davor kommt. -->
                         <AppCard v-if="recommendationLoading">
-                            <div class="flex items-center gap-3 py-3 text-[15px] text-ink-3">
-                                <svg class="h-5 w-5 animate-spin text-accent" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
-                                {{ coach ? coach.name + ' überlegt…' : 'Empfehlung wird geladen…' }}
-                            </div>
+                            <CoachThinking class="py-1" :coach="coach" :text="coach ? null : 'Empfehlung wird geladen'" />
                         </AppCard>
 
                         <AppCard v-else-if="recommendationError">
@@ -1572,7 +1571,7 @@ async function saveWeek() {
                 :class="wellbeingToast.type === 'ai'
                     ? 'bg-accent text-white'
                     : 'bg-success text-white'">
-                <svg v-if="wellbeingToast.type === 'ai'" class="h-4 w-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                <ZoneSpinner v-if="wellbeingToast.type === 'ai'" class="h-4 w-4 shrink-0" />
                 <svg v-else class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>
                 {{ wellbeingToast.message }}
             </div>

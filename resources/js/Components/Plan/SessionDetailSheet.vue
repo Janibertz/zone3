@@ -25,6 +25,7 @@ import StrengthSession from '@/Components/Strength/StrengthSession.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
 import { isMissed, paceValue, sessionType, stepAmount, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 const props = defineProps({
     /** Die ID der Einheit; null = zu. */
@@ -307,7 +308,7 @@ function onStrengthUpdated(updated) {
         </template>
 
         <div v-if="loading && !session" class="flex items-center gap-2 py-6 text-[15px] text-ink-3">
-            <span class="h-4 w-4 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+            <ZoneSpinner class="h-4 w-4 text-accent" />
             Einheit wird geladen…
         </div>
         <p v-else-if="error" class="py-6 text-[15px] text-danger">{{ error }}</p>

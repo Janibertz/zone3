@@ -11,6 +11,7 @@
  */
 import { computed } from 'vue';
 import PlanWeeksOverview from '@/Components/Plan/PlanWeeksOverview.vue';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 const props = defineProps({
     event:      { type: Object, required: true },
@@ -87,7 +88,7 @@ const segments = computed(() => (props.event.phase_segments || []).map((s, i) =>
                 class="absolute right-6 top-6 flex h-10 w-10 items-center justify-center rounded-full bg-white/20 backdrop-blur-md transition active:scale-90 disabled:opacity-60"
                 aria-label="Plan als Story teilen">
                 <svg v-if="!sharing" class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>
-                <svg v-else class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>
+                <ZoneSpinner v-else class="h-4 w-4" />
             </button>
 
             <div class="max-w-[540px]">

@@ -32,6 +32,7 @@ import WidgetSync from '@/Components/Native/WidgetSync.vue';
 import AiConsentSheet from '@/Components/Consent/AiConsentSheet.vue';
 import { isIosApp, isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
+import AppLoader from '@/Components/Loader/AppLoader.vue';
 
 const { updateReady, startVersionPolling, reload } = useVersionCheck();
 onMounted(() => { startVersionPolling(); startUsageReporting(); startFreshOnReturn(); });
@@ -244,6 +245,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
         </Transition>
 
         <NativePushPrompt v-if="nativeApp" />
+        <AppLoader />
         <AppleHealthSync v-if="iosApp && $page.props.auth?.appleHealth" />
         <WatchWorkoutSync v-if="iosApp && $page.props.auth?.appleWatch?.sync" />
         <WidgetSync v-if="iosApp" />

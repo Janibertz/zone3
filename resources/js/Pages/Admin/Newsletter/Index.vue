@@ -4,6 +4,7 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { ref, computed, onMounted } from 'vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 const props = defineProps({
     newsletters:     Array,
@@ -240,7 +241,7 @@ function formatDate(d) {
                     <div class="flex items-center justify-end gap-3 pt-2">
                         <button @click="saveDraft" :disabled="saving || !subject.trim()"
                             class="inline-flex items-center gap-2 rounded-field bg-surface-2 hover:bg-surface-3 text-ink-2 text-sm font-semibold px-4 py-2.5 disabled:opacity-40 transition-colors">
-                            <svg v-if="saving" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                            <ZoneSpinner v-if="saving" class="h-4 w-4" />
                             {{ editingId ? 'Änderungen speichern' : 'Als Entwurf speichern' }}
                         </button>
                     </div>

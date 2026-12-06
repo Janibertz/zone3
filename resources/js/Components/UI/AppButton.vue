@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 /**
  * Pill-Button nach iOS: `primary` ist mit der Akzentfarbe gefüllt,
@@ -54,10 +55,7 @@ const isDisabled = computed(() => props.disabled || props.loading);
         :disabled="href ? undefined : isDisabled"
         :class="classes"
     >
-        <svg v-if="loading" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
-            <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4z" />
-        </svg>
+        <ZoneSpinner v-if="loading" class="h-4 w-4" />
         <slot />
     </component>
 </template>

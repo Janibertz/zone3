@@ -10,6 +10,7 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import { DEFAULT_PHOTO, TEMPLATES, drawRunStory } from '@/Composables/useRunStory';
 import { shareStory } from '@/Composables/useStoryImage';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -94,10 +95,7 @@ const isSticker = computed(() => template.value === 'sticker');
                 :class="isSticker ? 'aspect-[27/16] w-[260px] bg-[repeating-conic-gradient(#3a3a3c_0_25%,#2c2c2e_0_50%)] bg-[length:14px_14px]' : 'aspect-[9/16] bg-surface-2'">
                 <img v-if="preview" :src="preview" alt="Vorschau des Story-Bilds" class="h-full w-full object-cover" />
                 <div v-if="busy" class="absolute inset-0 flex items-center justify-center bg-black/20">
-                    <svg class="h-6 w-6 animate-spin text-white" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <circle class="opacity-25" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" />
-                        <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-                    </svg>
+                    <ZoneSpinner class="h-6 w-6 text-white" />
                 </div>
             </div>
             <p v-if="isSticker" class="mt-3 max-w-xs text-center text-[13px] leading-snug text-ink-3">

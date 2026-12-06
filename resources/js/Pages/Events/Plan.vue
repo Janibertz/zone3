@@ -27,6 +27,8 @@ import { ref, computed, onMounted } from 'vue';
 import { clock, fmtNum, pace as paceOf } from '@/Composables/useFormat';
 
 import axios from 'axios';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
+import CoachThinking from '@/Components/Loader/CoachThinking.vue';
 
 const coach   = computed(() => usePage().props.coach ?? null);
 const flash   = computed(() => usePage().props.flash ?? {});
@@ -1432,13 +1434,8 @@ const lapHeightPct = computed(() => {
                                 title="Renntag-Strategie"
                                 :subtitle="`Pacing für ${event.target_time_formatted || 'dein Ziel'}`">
 
-                                <div v-if="raceStrategyLoading" class="flex items-center gap-2 py-3 text-[13px] text-ink-3">
-                                    <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                                    </svg>
-                                    Strategie wird erstellt…
-                                </div>
+                                <CoachThinking v-if="raceStrategyLoading" class="py-2" :coach="coach"
+                                    :text="coach ? `${coach.name} plant dein Rennen` : 'Strategie wird erstellt'" />
 
                                 <template v-else-if="raceStrategy">
                                     <div class="flex items-baseline gap-2">
@@ -1538,13 +1535,8 @@ const lapHeightPct = computed(() => {
                                 :title="`Analyse von ${coachName}`"
                                 :subtitle="raceAnalysis?.found ? `${raceAnalysis.source}-Lauf · ${raceAnalysis.actual_time}` : null">
 
-                                <div v-if="raceAnalysisLoading" class="flex items-center gap-2 py-3 text-[13px] text-ink-3">
-                                    <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                                    </svg>
-                                    Analyse wird erstellt…
-                                </div>
+                                <CoachThinking v-if="raceAnalysisLoading" class="py-2" :coach="coach"
+                                    :text="coach ? `${coach.name} schaut sich dein Rennen an` : 'Analyse wird erstellt'" />
                                 <p v-else-if="raceAnalysis?.found && raceAnalysis.analysis_text"
                                     class="whitespace-pre-line text-[13px] leading-relaxed text-ink-2">
                                     {{ raceAnalysis.analysis_text }}
@@ -1637,10 +1629,7 @@ const lapHeightPct = computed(() => {
             @close="workoutPickerModal = false"
         >
             <div v-if="workoutLibraryLoading" class="flex items-center gap-2 py-6 text-sm text-ink-3">
-                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                </svg>
+                <ZoneSpinner class="h-4 w-4" />
                 Workouts werden geladen…
             </div>
 
@@ -1761,10 +1750,7 @@ const lapHeightPct = computed(() => {
                         <h3 class="mb-3 text-[22px] font-bold tracking-tight text-ink">Ablauf</h3>
 
                         <div v-if="stepsLoading" class="flex items-center gap-2 py-4 text-[13px] text-ink-3">
-                            <svg class="h-4 w-4 shrink-0 animate-spin text-accent" viewBox="0 0 24 24" fill="none">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                            </svg>
+                            <ZoneSpinner class="h-4 w-4 shrink-0 text-accent" />
                             Struktur wird geladen…
                         </div>
 

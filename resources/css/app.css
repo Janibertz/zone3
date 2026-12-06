@@ -333,7 +333,8 @@
 
     /*
      * Keyframes einzeln, nicht pauschal. In Zone3 laufen drei:
-     * `animate-spin` (36×) ist ein Ladeanzeiger und MUSS sich drehen, sonst
+     * `animate-spin` ist ein Ladeanzeiger und MUSS sich drehen (wie die
+     * Zone3-Loader `z3-*` unten), sonst
      * sieht die App eingefroren aus — eine Drehung an derselben Stelle
      * verschiebt nichts. `animate-pulse` arbeitet ueber Deckkraft und darf
      * bleiben. `animate-bounce` ist reine Dekoration und verschiebt: weg.
@@ -362,3 +363,42 @@
   .z-prose th { @apply border-b border-line py-2 pr-3 text-left font-semibold text-ink; }
   .z-prose td { @apply border-b border-line py-2 pr-3; }
 }
+
+/*
+ * Lade-Animation (Mockup „Zone3 Lade-Animation“, Jan 06.12.2026).
+ * A „Die 3 zeichnet sich“ (ZoneSpinner), B „Bahnrunde“ (ZoneLoader),
+ * Coach überlegt (CoachThinking). Bleiben auch bei reduzierter Bewegung:
+ * ein Ladeanzeiger, der stillsteht, sieht aus wie eine eingefrorene App.
+ * Das Startbild in app.blade.php hat eine eigene Kopie von z3-lap (ohne Vite).
+ */
+@keyframes z3-draw {
+  0%   { stroke-dashoffset: 100; opacity: 1; }
+  55%  { stroke-dashoffset: 0;   opacity: 1; }
+  85%  { stroke-dashoffset: 0;   opacity: 1; }
+  100% { stroke-dashoffset: 0;   opacity: 0; }
+}
+@keyframes z3-pop {
+  0%, 50% { transform: scale(0);    opacity: 0; }
+  62%     { transform: scale(1.35); opacity: 1; }
+  72%     { transform: scale(1); }
+  85%     { transform: scale(1);    opacity: 1; }
+  100%    { transform: scale(1);    opacity: 0; }
+}
+@keyframes z3-lap     { to { stroke-dashoffset: -100; } }
+@keyframes z3-breathe { 0%, 100% { transform: scale(1); opacity: .55; } 50% { transform: scale(1.18); opacity: 0; } }
+@keyframes z3-dot     { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+.z3-draw   { stroke-dasharray: 100; animation: z3-draw 1.8s cubic-bezier(0.23, 1, 0.32, 1) infinite; }
+.z3-pop    { transform-box: fill-box; transform-origin: center; animation: z3-pop 1.8s cubic-bezier(0.23, 1, 0.32, 1) infinite; }
+.z3-lap    { animation: z3-lap 1.4s linear infinite; }
+.z3-lap-trail { animation-delay: -0.09s; }
+.z3-breathe { animation: z3-breathe 1.6s ease-out infinite; }
+.z3-dots > span { font-size: 0.6em; margin-left: 2px; vertical-align: 0.15em; animation: z3-dot 1.2s infinite; }
+.z3-dots > span:nth-child(2) { animation-delay: .2s; }
+.z3-dots > span:nth-child(3) { animation-delay: .4s; }
+
+/* Ladelinie beim Seitenwechsel (Inertia/NProgress): Akzent statt Grau,
+   im dunklen Thema das hellere Blau. Die Farbe in app.js gilt fürs helle. */
+html.dark #nprogress .bar { background: #0A84FF !important; }
+html.dark #nprogress .peg { box-shadow: 0 0 10px #0A84FF, 0 0 5px #0A84FF !important; }
+#nprogress .bar { height: 3px !important; border-radius: 0 3px 3px 0; top: env(safe-area-inset-top, 0) !important; }

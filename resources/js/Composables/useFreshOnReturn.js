@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/vue3';
 import { nativePlugin } from '@/Composables/useNativeApp';
 import { useCoachChat } from '@/Composables/useCoachChat';
+import { hideAppLoader, showAppLoader } from '@/Composables/useAppLoader';
 
 /**
  * Lädt die Seite neu, wenn man in die App (oder den Tab) zurückkommt
@@ -58,18 +59,25 @@ function onReturn() {
     const newDay = berlinDay() !== loadedDay;
     if (!newDay && awayMs < STALE_MINUTES * 60 * 1000) return;
 
+    // Großer Loader (B) sofort über die alte Ansicht, bis die neue steht —
+    // sonst sieht man bis zum Neuladen noch gestern (Jan, 06.12.2026:
+    // „großen Loader“ beim Neuladen nach dem Öffnen).
+    const reloadable = () => !useCoachChat().isOpen.value && READ_PAGES.includes(usePage().component);
+    if (reloadable()) showAppLoader();
+
     // Kurz warten: öffnet die Rückkehr eine Seite (Mitteilung, Universal
     // Link), lädt die schon neu.
     setTimeout(() => {
-        if (lastVisitAt >= returnedAt) return;
-        if (useCoachChat().isOpen.value) return;
-        const component = usePage().component;
-        if (!READ_PAGES.includes(component)) return;
+        if (lastVisitAt >= returnedAt || !reloadable()) {
+            hideAppLoader();
+            return;
+        }
 
         router.visit(window.location.href, {
             replace: true,
             preserveState: false,
             preserveScroll: !newDay,
+            onFinish: hideAppLoader,
         });
     }, 400);
 }

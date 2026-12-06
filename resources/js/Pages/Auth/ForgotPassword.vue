@@ -4,6 +4,7 @@ import InputError from '@/Components/InputError.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import Wordmark from '@/Components/Brand/Wordmark.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 defineProps({ status: String });
 
@@ -56,10 +57,7 @@ const submit = () => { form.post(route('password.email')); };
                         :disabled="form.processing"
                         class="inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-[17px] font-semibold text-white transition active:scale-[0.97] hover:opacity-90 disabled:opacity-40"
                     >
-                        <svg v-if="form.processing" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
-                        </svg>
+                        <ZoneSpinner v-if="form.processing" class="h-4 w-4" />
                         Reset-Link senden
                     </button>
                 </form>

@@ -61,7 +61,24 @@ createInertiaApp({
             .use(ZiggyVue)
             .mount(el);
     },
+    // Akzentblau statt Grau (Mockup „Zone3 Lade-Animation“); dunkel in app.css.
     progress: {
-        color: '#4B5563',
+        color: '#0071E3',
     },
-});
+}).then(hideBootLoader, hideBootLoader);
+
+/**
+ * Das Ladebild beim Start (app.blade.php) steht, bis Vue die erste Seite
+ * gezeichnet hat, dann blendet es aus.
+ */
+function hideBootLoader() {
+    const boot = document.getElementById('boot-loader');
+    if (!boot) return;
+    // Vom Einblenden (CSS-Animation) übernehmen, sonst springt es weg statt auszublenden.
+    boot.style.opacity = getComputedStyle(boot).opacity;
+    boot.style.animation = 'none';
+    boot.style.pointerEvents = 'none';
+    void boot.offsetHeight;
+    boot.style.opacity = '0';
+    setTimeout(() => boot.remove(), 350);
+}

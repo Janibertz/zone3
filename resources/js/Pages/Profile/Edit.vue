@@ -27,6 +27,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import axios from 'axios';
 import { clockInput, paceFromMinutes } from '@/Composables/useFormat';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 const props = defineProps({
     mustVerifyEmail:       Boolean,
@@ -887,7 +888,7 @@ const inputClass = 'z-input';
                                 <img v-if="avatarUrl" :src="avatarUrl" alt="" class="absolute inset-0 h-full w-full object-cover" @error="avatarImgError = true" />
                                 <span v-else class="select-none text-[26px] font-bold text-white">{{ initials }}</span>
                                 <span v-if="avatarUploading" class="absolute inset-0 flex items-center justify-center bg-black/50">
-                                    <svg class="h-6 w-6 animate-spin text-white" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                                    <ZoneSpinner class="h-6 w-6 text-white" />
                                 </span>
                             </button>
                             <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onAvatarChange" />
@@ -1164,7 +1165,7 @@ const inputClass = 'z-input';
                             <FormRow v-if="!pushSupported" label="Push" :hint="androidApp ? 'Mitteilungen kommen mit einem der nächsten Updates der Android-App.' : nativeApp ? 'Mitteilungen kommen mit der neuesten App aus TestFlight. Bitte dort aktualisieren.' : 'Dieser Browser unterstützt keine Mitteilungen. Auf dem iPhone geht es nur aus der Homescreen-App.'" />
                             <template v-else>
                                 <FormRow label="Mitteilungen" :hint="pushPermission === 'denied' ? (androidApp ? 'In den Android-Einstellungen aus (Apps → Zone3 → Benachrichtigungen)' : nativeApp ? 'In den iPhone-Einstellungen aus (Mitteilungen → Zone3)' : 'Im Browser blockiert') : (pushSubscribed ? 'Aktiv auf diesem Gerät' : 'Aus')">
-                                    <svg v-if="pushLoading" class="h-5 w-5 animate-spin text-ink-3" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                                    <ZoneSpinner v-if="pushLoading" class="h-5 w-5 text-ink-3" />
                                     <Toggle :model-value="pushSubscribed" label="Mitteilungen auf diesem Gerät" :disabled="pushLoading || pushPermission === 'denied'"
                                         @update:model-value="v => v ? subscribePush() : unsubscribePush()" />
                                 </FormRow>

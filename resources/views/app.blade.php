@@ -56,6 +56,25 @@
                 if (tag) tag.setAttribute('content', dark ? '#000000' : '#f2f2f7');
             })();
         </script>
+        {{-- Ladebild beim Start (Mockup „Zone3 Lade-Animation“, B „Bahnrunde“,
+             Jan 06.12.2026). Steht vor Vue im HTML, damit vom ersten Paint an
+             etwas läuft statt einer schwarzen Fläche; app.js blendet es aus,
+             sobald die erste Seite steht. Erscheint erst nach 150 ms, damit ein
+             schneller Start nicht flackert. Ohne Vite (eigene Kopie der
+             Bewegung aus app.css), Farben wie ZoneLoader.vue. --}}
+        <style>
+            #boot-loader{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:#f2f2f7;opacity:0;animation:z3-boot-in .2s ease-out .15s forwards;transition:opacity .3s cubic-bezier(.23,1,.32,1)}
+            html.dark #boot-loader{background:#000}
+            #boot-loader .t{stroke:#e9e9ee}html.dark #boot-loader .t{stroke:#2c2c2e}
+            #boot-loader .a{stroke:#0071e3}html.dark #boot-loader .a{stroke:#0a84ff}
+            #boot-loader .i{stroke:#000}html.dark #boot-loader .i{stroke:#fff}
+            #boot-loader .d{fill:#0071e3}html.dark #boot-loader .d{fill:#0a84ff}
+            #boot-loader .l{animation:z3-boot-lap 1.4s linear infinite}
+            #boot-loader .l2{animation-delay:-.09s}
+            #boot-loader p{margin:0;font:15px/1.4 "Inter Variable",-apple-system,system-ui,sans-serif;color:#6c6c70}html.dark #boot-loader p{color:#8e8e93}
+            @keyframes z3-boot-lap{to{stroke-dashoffset:-100}}
+            @keyframes z3-boot-in{to{opacity:1}}
+        </style>
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
         <meta name="apple-mobile-web-app-title" content="Zone3">
@@ -80,6 +99,16 @@
         @inertiaHead
     </head>
     <body class="font-sans antialiased">
+        <div id="boot-loader" role="status" aria-label="Zone3 lädt">
+            <span style="position:relative;display:block;width:200px;height:120px" aria-hidden="true">
+                <svg style="position:absolute;inset:0" width="200" height="120" viewBox="0 0 200 120"><rect class="t" x="6" y="6" width="188" height="108" rx="54" fill="none" stroke-width="6"/><rect class="a l l2" x="6" y="6" width="188" height="108" rx="54" pathLength="100" fill="none" stroke-opacity=".35" stroke-width="6" stroke-linecap="round" stroke-dasharray="14 86"/><rect class="a l" x="6" y="6" width="188" height="108" rx="54" pathLength="100" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="4 96"/></svg>
+                <svg style="position:absolute;left:80px;top:35px" width="40" height="50" viewBox="25 19 50 62"><g transform="translate(50 50) scale(0.88) translate(-54.5 -50.5)"><path class="i" d="M33 22 H48 A13.5 13.5 0 0 1 48 49 A15 15 0 0 1 48 79 H34" fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><circle class="d" cx="75" cy="78" r="6.5"/></g></svg>
+            </span>
+            <p>{{ ($page['component'] ?? null) === 'Dashboard' ? 'Dein Tag wird geladen' : 'Einen Moment' }}</p>
+        </div>
+        {{-- Notnagel: startet Vue gar nicht (Fehler im Bundle), soll das
+             Ladebild die Fehlermeldung nicht für immer verdecken. --}}
+        <script>setTimeout(function () { var b = document.getElementById('boot-loader'); if (b) b.remove(); }, 15000);</script>
         @inertia
 
         <script>

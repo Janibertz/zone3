@@ -9,6 +9,7 @@
  */
 import { computed } from 'vue';
 import { fmtNum } from '@/Composables/useFormat';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 const props = defineProps({
     progress:  { type: Object, default: null },
@@ -74,10 +75,7 @@ const steps = computed(() => {
                     :class="s.state === 'done' ? 'bg-success text-white'
                         : s.state === 'active' ? 'bg-accent/15 text-accent' : 'bg-surface-3 text-ink-3'">
                     <svg v-if="s.state === 'done'" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5" /></svg>
-                    <svg v-else-if="s.state === 'active'" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <circle class="opacity-25" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" />
-                        <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-                    </svg>
+                    <ZoneSpinner v-else-if="s.state === 'active'" class="h-4 w-4" />
                     <span v-else class="h-1.5 w-1.5 rounded-full bg-current" />
                 </span>
 

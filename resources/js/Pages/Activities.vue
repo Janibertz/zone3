@@ -9,6 +9,7 @@ import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import AppCard from '@/Components/UI/AppCard.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import EmptyState from '@/Components/UI/EmptyState.vue';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 /**
  * Aktivitäten als gruppierte Liste, Woche für Woche (Redesign 28.10.2026).
@@ -276,7 +277,7 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
                             class="inline-flex h-11 w-11 items-center justify-center rounded-full text-accent transition-transform active:scale-90 disabled:opacity-40"
                             @click="pickFile">
                             <svg v-if="!uploading" class="h-[22px] w-[22px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4" /><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" /></svg>
-                            <svg v-else class="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".25" stroke-width="3" /><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>
+                            <ZoneSpinner v-else class="h-5 w-5" />
                         </button>
                         <button type="button" :aria-label="searchOpen ? 'Suche schließen' : 'Suchen'"
                             class="flex h-11 w-11 items-center justify-center rounded-full text-accent transition-transform active:scale-90"

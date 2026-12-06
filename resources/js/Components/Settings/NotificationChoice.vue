@@ -13,6 +13,7 @@ import FormGroup from '@/Components/UI/FormGroup.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
 import { usePush } from '@/Composables/usePush';
 import { isAndroidApp, isNativeApp } from '@/Composables/useNativeApp';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 const props = defineProps({
     vapidPublicKey: { type: String, default: '' },
@@ -80,7 +81,7 @@ const pushHint = computed(() => {
                     <span class="block text-[17px] text-ink">Push-Mitteilungen</span>
                     <span class="block text-[13px] leading-snug text-ink-3">{{ pushHint }}</span>
                 </span>
-                <svg v-if="push.loading.value" class="h-5 w-5 animate-spin text-ink-3" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                <ZoneSpinner v-if="push.loading.value" class="h-5 w-5 text-ink-3" />
                 <Toggle v-if="push.supported.value" :model-value="push.subscribed.value" label="Push-Mitteilungen auf diesem Gerät"
                     :disabled="push.loading.value || push.permission.value === 'denied'" @update:model-value="togglePush" />
             </div>
