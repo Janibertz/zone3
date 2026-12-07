@@ -47,6 +47,8 @@ class DiagnoseController extends Controller
             'watchdog'       => $watchdog->findings(),
             'live_activities'=> $health->liveActivities(),
             'strava_webhook' => $health->webhookHits(),
+            // Coach Stufe 4 über alle Konten: lief der Sonntag, kam montags ein Vorschlag?
+            'coach_learning' => self::coachLearning(),
         ]));
     }
 
@@ -200,6 +202,8 @@ class DiagnoseController extends Controller
             'coach_memory' => \App\Services\Coach\CoachMemory::counts($user) + ['mode' => \App\Services\Coach\CoachMemory::enabled() ? 'v3' : 'notes'],
             'coach_turns' => \App\Models\CoachTurn::where('user_id', $user->id)->latest('id')->limit(10)->get()
                 ->map->only(['id', 'question_id', 'reply_id', 'channel', 'engine', 'steps', 'tools', 'changes', 'nudges', 'flagged', 'fallback', 'cost_eur', 'duration_ms', 'created_at']),
+            // Wochenrückblick, Einstellungsvorschläge, Aufräumen — nur Zahlen und Daten, kein Text.
+            'coach_learning' => self::coachLearning($user),
             'plan_revisions' => PlanRevision::where('user_id', $user->id)->latest('id')->limit(5)->get()
                 ->map->only(['id', 'triggered_by', 'corrections', 'created_at']),
             'ai_logs' => AiLog::where('user_id', $user->id)->latest('id')->limit(min(50, $request->integer('ai', 10)))->get()
@@ -287,5 +291,59 @@ class DiagnoseController extends Controller
         $extras = app(\App\Services\Today\TodayExtras::class);
 
         return $extras->coachLine($user, $week, $extras->raceCard($user));
+    }
+
+    /**
+     * Coach Stufe 4 in Zahlen (Jan, 07.12.2026): Wochenrückblicke,
+     * Einstellungsvorschläge und das Aufräumen des Gedächtnisses. Bewusst
+     * ohne Text — kein Rückblick, kein Gedächtniseintrag, keine Frage.
+     * Ohne Konto: die letzten sieben Tage über alle Konten.
+     */
+    private static function coachLearning(?User $user = null): array
+    {
+        $since = now()->subDays($user ? 30 : 7);
+        $scope = fn ($q) => $user ? $q->where('user_id', $user->id) : $q;
+
+        $cleaned = $scope(\App\Models\MemoryEntry::query())
+            ->where('cleaned_up_at', '>=', $since)
+            ->get(['user_id', 'cleaned_up_at']);
+
+        $calls = $scope(AiLog::query())
+            ->whereIn('call_type', ['weekly_review', 'memory_cleanup'])
+            ->where('created_at', '>=', $since)
+            ->get(['call_type', 'status'])
+            ->groupBy('call_type')
+            ->map(fn ($g) => $g->countBy(fn ($l) => $l->status ?? 'ok')->all());
+
+        if (! $user) {
+            $week = \App\Models\WeeklyReview::max('week_start');
+
+            return [
+                'latest_week_start'   => $week ? CarbonImmutable::parse($week)->toDateString() : null,
+                'reviews_latest_week' => $week ? \App\Models\WeeklyReview::whereDate('week_start', CarbonImmutable::parse($week)->toDateString())->count() : 0,
+                'proposals_7d'        => \App\Models\SettingProposal::where('created_at', '>=', $since)->get(['status'])->countBy('status')->all(),
+                'cleanup_7d'          => ['removed' => $cleaned->count(), 'users' => $cleaned->pluck('user_id')->unique()->count()],
+                'ai_calls_7d'         => $calls->all(),
+            ];
+        }
+
+        return [
+            'weekly_reviews' => \App\Models\WeeklyReview::where('user_id', $user->id)->latest('week_start')->limit(6)->get()
+                ->map(fn ($r) => ['week_start' => $r->week_start?->toDateString(), 'created_at' => $r->created_at?->toIso8601String()]),
+            'setting_proposals' => \App\Models\SettingProposal::where('user_id', $user->id)->latest('id')->limit(5)->get()
+                ->map(fn ($p) => [
+                    'id' => $p->id, 'kind' => $p->kind, 'status' => $p->status,
+                    'applies_from' => $p->applies_from?->toDateString(),
+                    'created_at'   => $p->created_at?->toIso8601String(),
+                    'responded_at' => $p->responded_at?->toIso8601String(),
+                    'applied_at'   => $p->applied_at?->toIso8601String(),
+                ]),
+            'memory_cleanup' => [
+                'last_checked_at' => $user->runnerProfile?->memory_reviewed_at?->toIso8601String(),
+                'removed_30d'     => $cleaned->count(),
+                'by_day'          => $cleaned->countBy(fn ($e) => $e->cleaned_up_at->toDateString())->sortKeys()->all(),
+            ],
+            'ai_calls_30d' => $calls->all(),
+        ];
     }
 }

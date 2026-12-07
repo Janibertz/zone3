@@ -195,9 +195,9 @@ class CoachMemory
     public static function retire(User $user, MemoryEntry $entry, ?int $keep = null): void
     {
         if ($keep && $keep !== $entry->id && self::active($user)->whereKey($keep)->exists()) {
-            $entry->update(['replaced_by' => $keep]);
+            $entry->update(['replaced_by' => $keep, 'cleaned_up_at' => now()]);
         } else {
-            $entry->update(['valid_until' => CarbonImmutable::yesterday()->toDateString()]);
+            $entry->update(['valid_until' => CarbonImmutable::yesterday()->toDateString(), 'cleaned_up_at' => now()]);
         }
         self::dropNotes($user, [$entry->text]);
     }

@@ -14,10 +14,11 @@ class MemoryEntry extends Model
 {
     protected $table = 'coach_memories';
 
-    protected $fillable = ['user_id', 'kind', 'text', 'source', 'coach_message_id', 'valid_until', 'replaced_by'];
+    protected $fillable = ['user_id', 'kind', 'text', 'source', 'coach_message_id', 'valid_until', 'replaced_by', 'cleaned_up_at'];
 
     protected $casts = [
         'valid_until' => 'date',
+        'cleaned_up_at' => 'datetime',
     ];
 
     public const KINDS = ['beschwerde', 'voruebergehend', 'vorliebe', 'lebensumstand', 'motivation', 'alt'];

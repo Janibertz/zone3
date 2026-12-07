@@ -95,4 +95,34 @@ class DiagnoseEndpointTest extends TestCase
         $this->assertStringContainsString('Erika', $report->getContent());
         $this->assertStringNotContainsString('Muster', $report->getContent());
     }
+
+    public function test_coach_learning_shows_counts_but_no_text(): void
+    {
+        config(['services.diagnose.token' => self::TOKEN]);
+        $user = User::factory()->onboarded()->create(['name' => 'Erika Muster']);
+        $h    = ['Authorization' => 'Bearer ' . self::TOKEN];
+
+        \App\Models\WeeklyReview::create(['user_id' => $user->id, 'week_start' => '2026-11-30', 'content' => 'GEHEIMER RÜCKBLICK']);
+        \App\Models\SettingProposal::create([
+            'user_id' => $user->id, 'kind' => \App\Models\SettingProposal::KIND_DROP_WEEKDAY,
+            'payload' => ['weekday' => 'mon'], 'question' => 'GEHEIME FRAGE', 'reason' => 'GEHEIMER GRUND',
+        ]);
+        $entry = \App\Models\MemoryEntry::create(['user_id' => $user->id, 'kind' => 'vorliebe', 'text' => 'GEHEIMER EINTRAG', 'source' => 'coach']);
+        \App\Services\Coach\CoachMemory::retire($user, $entry);
+        \App\Models\MemoryEntry::create(['user_id' => $user->id, 'kind' => 'vorliebe', 'text' => 'ANDERER', 'source' => 'coach', 'valid_until' => now()->subDays(2)->toDateString()]);
+
+        $one = $this->getJson("/diagnose/users/{$user->id}", $h)->assertOk();
+        $this->assertSame('2026-11-30', $one->json('coach_learning.weekly_reviews.0.week_start'));
+        $this->assertSame('pending', $one->json('coach_learning.setting_proposals.0.status'));
+        $this->assertSame(1, $one->json('coach_learning.memory_cleanup.removed_30d'), 'nur, was das Aufräumen entfernt hat');
+
+        $system = $this->getJson('/diagnose/system', $h)->assertOk();
+        $this->assertSame(1, $system->json('coach_learning.reviews_latest_week'));
+        $this->assertSame(['pending' => 1], $system->json('coach_learning.proposals_7d'));
+        $this->assertSame(['removed' => 1, 'users' => 1], $system->json('coach_learning.cleanup_7d'));
+
+        foreach ([$one, $system] as $r) {
+            $this->assertStringNotContainsString('GEHEIM', $r->json('coach_learning') ? json_encode($r->json('coach_learning')) : '');
+        }
+    }
 }
