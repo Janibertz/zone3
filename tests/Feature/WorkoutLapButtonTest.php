@@ -104,7 +104,8 @@ class WorkoutLapButtonTest extends TestCase
         $session = \App\Models\TrainingSession::create([
             'user_id' => $w->user_id, 'planned_date' => '2026-12-08', 'type' => 'interval', 'title' => 'Laufclub',
             'intensity' => 'high', 'status' => 'planned', 'sort_order' => 0, 'pinned_at' => now(),
-            'steps' => $old['steps'], 'duration_min' => $old['duration_min'], 'distance_km' => $old['distance_km'],
+            // MySQL speichert JSON mit sortierten Schlüsseln.
+            'steps' => array_map(function ($st) { ksort($st); return $st; }, $old['steps']), 'duration_min' => $old['duration_min'], 'distance_km' => $old['distance_km'],
         ]);
         $changed = \App\Models\TrainingSession::create([
             'user_id' => $w->user_id, 'planned_date' => '2026-12-09', 'type' => 'interval', 'title' => 'Laufclub',
@@ -112,7 +113,7 @@ class WorkoutLapButtonTest extends TestCase
             'steps' => array_slice($old['steps'], 1), 'duration_min' => 40,
         ]);
 
-        (require database_path('migrations/2026_12_08_070000_open_lap_ends_in_scheduled_workouts.php'))->up();
+        (require database_path('migrations/2026_12_08_073000_open_lap_ends_in_scheduled_workouts_again.php'))->up();
 
         $this->assertTrue($session->fresh()->steps[0]['open']);
         $this->assertLessThan($old['duration_min'], $session->fresh()->duration_min);
