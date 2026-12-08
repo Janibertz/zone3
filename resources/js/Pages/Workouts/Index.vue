@@ -30,8 +30,12 @@ const FILTERS = [
     { value: 'long_run',  label: 'Lang' },
     { value: 'easy_run',  label: 'Locker' },
     { value: 'bike',      label: 'Rad' },
+    { value: 'strength',  label: 'Kraft' },
     { value: 'public',    label: 'Geteilt' },
 ];
+
+const STRENGTH_TYPES = ['strength', 'core', 'mobility'];
+const isStrengthType = (t) => STRENGTH_TYPES.includes(t);
 
 const TEXT = { success: 'text-success', warn: 'text-warn', danger: 'text-danger', info: 'text-info', accent: 'text-accent', neutral: 'text-ink-3' };
 const typeText = (type) => TEXT[sessionType(type).accent] ?? 'text-ink-3';
@@ -39,6 +43,8 @@ const typeText = (type) => TEXT[sessionType(type).accent] ?? 'text-ink-3';
 const filteredWorkouts = computed(() => {
     let list = workouts.value;
     if (filterType.value === 'public') list = list.filter(w => w.is_public);
+    // „Kraft“ umfasst Kraft, Rumpf und Mobilität.
+    else if (filterType.value === 'strength') list = list.filter(w => STRENGTH_TYPES.includes(w.type));
     else if (filterType.value !== 'all') list = list.filter(w => w.type === filterType.value);
     if (searchQuery.value.trim()) {
         const q = searchQuery.value.toLowerCase();
@@ -156,6 +162,7 @@ let dayRequest = 0;
 
 const replaceableSessions = computed(() => daySessions.value.filter(s => s.replaceable && s.type !== 'rest'));
 const isBike = computed(() => scheduleWorkout.value?.type === 'bike');
+const isStrength = computed(() => isStrengthType(scheduleWorkout.value?.type));
 const restOnDay           = computed(() => daySessions.value.find(s => s.type === 'rest') ?? null);
 const fixedOnDay          = computed(() => daySessions.value.filter(s => !s.replaceable));
 const dayName = computed(() => {
@@ -189,6 +196,8 @@ async function loadDay() {
         const runs = data.sessions.filter(s => s.replaceable && s.type !== 'rest');
         // Rad kommt vorausgewählt zusätzlich (Jan): nur der Ruhetag macht Platz.
         if (data.bike) instead.value = runs.length ? null : (rest?.id ?? null);
+        // Kraft (Jan): „statt“ nur für Kraft, Rumpf oder Mobilität; sonst zusätzlich, ein Ruhetag macht Platz.
+        else if (data.strength) instead.value = data.instead ?? (runs.length ? null : (rest?.id ?? null));
         else instead.value = runs.length ? (data.instead && runs.some(s => s.id === data.instead) ? data.instead : runs[0].id) : (rest?.id ?? null);
     } catch {
         if (req === dayRequest) daySessions.value = [];
@@ -286,13 +295,16 @@ async function submitSchedule() {
                         </div>
                         <h3 class="mt-1.5 text-[20px] font-bold leading-snug text-ink">{{ w.name }}</h3>
                         <p class="mt-2 flex gap-4 font-rounded text-[17px] font-bold tabular-nums text-ink">
-                            <span v-if="w.type !== 'bike' && w.estimated_distance_km">{{ fmtNum(w.estimated_distance_km) }} km</span>
-                            <span v-if="formatDuration(w.estimated_duration_min)">{{ formatDuration(w.estimated_duration_min) }}</span>
+                            <span v-if="w.type !== 'bike' && !isStrengthType(w.type) && w.estimated_distance_km">{{ fmtNum(w.estimated_distance_km) }} km</span>
+                            <span v-if="formatDuration(w.estimated_duration_min)">{{ isStrengthType(w.type) ? '~' : '' }}{{ formatDuration(w.estimated_duration_min) }}</span>
+                            <span v-if="isStrengthType(w.type) && w.exercise_count">{{ w.exercise_count }} {{ w.exercise_count === 1 ? 'Übung' : 'Übungen' }}</span>
+                            <span v-if="isStrengthType(w.type) && w.set_count">{{ w.set_count }} Sätze</span>
                             <span v-if="w.type === 'bike' && w.if">IF {{ fmtIf(w.if) }}</span>
                             <span v-if="w.type === 'bike' && w.tss">{{ w.tss }} TSS</span>
                         </p>
                         <!-- Der Ablauf als Höhenprofil: Breite = Dauer, Höhe und Farbe = Zone -->
                         <StepProfile v-if="w.steps?.length" :steps="w.steps" :height="26" class="mt-3" />
+                        <p v-if="w.exercises?.length" class="mt-2 line-clamp-2 text-[13px] leading-5 text-ink-3">{{ w.exercises.map(x => x.name).join(' · ') }}</p>
                         <p v-if="!w.is_public && w.unpublished_reason" class="mt-2 text-[13px] text-warn">{{ w.unpublished_reason }}</p>
                     </button>
                 </div>
@@ -387,6 +399,7 @@ async function submitSchedule() {
                     <p v-else-if="!fixedOnDay.length" class="z-hint">{{ dayNameCap }} ist frei.</p>
                     <p v-if="!dayLoading && fixedOnDay.length" class="z-hint mt-2">{{ fixedOnDay.map(s => s.title).join(', ') }} bleibt stehen.</p>
                     <p v-if="isBike" class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen. Rad-Workouts gehen zu Zwift und ROUVY, wenn du sie verbunden hast, sonst als Datei für Zwift in den Details.</p>
+                    <p v-else-if="isStrength" class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen. Mit Garmin kommt es von selbst auf die Uhr. In der App führt „Training starten“ durch die Übungen.</p>
                     <p v-else class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen und gehen auf die Uhr.</p>
                 </div>
             </template>

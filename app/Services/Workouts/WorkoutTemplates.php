@@ -5,6 +5,8 @@ namespace App\Services\Workouts;
 use App\Models\RunnerProfile;
 use App\Models\Workout;
 use App\Services\Bike\BikeWorkoutResolver;
+use App\Services\Strength\StrengthCatalog;
+use App\Services\Strength\StrengthWorkoutResolver;
 use App\Services\WorkoutPaceResolver;
 
 /**
@@ -16,7 +18,7 @@ use App\Services\WorkoutPaceResolver;
  * ändert nur sein Workout. Die Tempi tragen Zone, Schwelle ± oder Renntempo,
  * also rechnen sie sich aus seiner Form wie jedes andere Workout.
  *
- * Laufen und Rad (Paket 2). Kraft und Schwimmen kommen mit ihren Paketen.
+ * Laufen, Rad (Paket 2) und Kraft (Paket 3). Schwimmen kommt mit seinem Paket.
  */
 class WorkoutTemplates
 {
@@ -152,6 +154,119 @@ class WorkoutTemplates
     private static function bikeRepeat(int $n, array $steps): array
     {
         return ['type' => 'repeat', 'label' => 'Intervalle', 'repetitions' => $n, 'steps' => $steps];
+    }
+
+    /**
+     * Kraft-Vorlagen (Jan, 08.12.2026: „Ja passt so“). Je Übung der Schlüssel
+     * aus dem Katalog, optional `fallback` (wenn das Equipment fehlt) und was
+     * von den Vorgaben der Übung abweicht. Pause gilt für jede Übung.
+     *
+     * @return list<array{key: string, name: string, type: string, rest: int, items: list<array<string, mixed>>}>
+     */
+    public static function strength(): array
+    {
+        return [
+            [
+                'key' => 'kraft_ganzkoerper', 'name' => 'Läuferkraft Ganzkörper', 'type' => 'strength', 'rest' => 60,
+                'items' => [
+                    ['key' => 'goblet_squat', 'fallback' => 'squat', 'reps' => 10],
+                    ['key' => 'reverse_lunge', 'reps' => 8],
+                    ['key' => 'single_leg_glute_bridge', 'reps' => 10],
+                    ['key' => 'single_leg_calf_raise', 'reps' => 12],
+                    ['key' => 'push_up', 'reps' => 10],
+                ],
+            ],
+            [
+                'key' => 'kraft_huefte', 'name' => 'Hüfte und Po', 'type' => 'strength', 'rest' => 45,
+                'items' => [
+                    ['key' => 'single_leg_deadlift', 'reps' => 8],
+                    ['key' => 'clamshell', 'reps' => 15],
+                    ['key' => 'side_lying_hip_abduction', 'reps' => 12],
+                    ['key' => 'step_up', 'reps' => 10],
+                    ['key' => 'single_leg_hip_thrust', 'reps' => 10],
+                ],
+            ],
+            [
+                'key' => 'kraft_waden', 'name' => 'Waden und Füße', 'type' => 'strength', 'rest' => 30,
+                'items' => [
+                    ['key' => 'single_leg_calf_raise', 'reps' => 15],
+                    ['key' => 'calf_raise_hold', 'seconds' => 30],
+                    ['key' => 'tandem_stance', 'seconds' => 30],
+                    ['key' => 'supported_single_leg_stand', 'seconds' => 30],
+                ],
+            ],
+            [
+                'key' => 'kraft_sprung', 'name' => 'Sprungkraft', 'type' => 'strength', 'rest' => 90,
+                'items' => [
+                    ['key' => 'jump_squat', 'reps' => 8],
+                    ['key' => 'plyo_lunge', 'reps' => 6],
+                    ['key' => 'box_jump', 'reps' => 6],
+                    ['key' => 'high_knees', 'seconds' => 20],
+                ],
+            ],
+            [
+                'key' => 'rumpf_15', 'name' => 'Rumpf 15 min', 'type' => 'core', 'rest' => 30,
+                'items' => [
+                    ['key' => 'plank', 'seconds' => 45],
+                    ['key' => 'side_plank', 'seconds' => 30],
+                    ['key' => 'dead_bug', 'reps' => 10],
+                    ['key' => 'bird_dog', 'reps' => 10],
+                ],
+            ],
+            [
+                'key' => 'mobilitaet_nach_lauf', 'name' => 'Mobilität nach dem Lauf', 'type' => 'mobility', 'rest' => 15,
+                'items' => [
+                    ['key' => 'hip_flexor_stretch', 'seconds' => 45],
+                    ['key' => 'pigeon_stretch', 'seconds' => 45],
+                    ['key' => 'calf_stretch', 'seconds' => 45],
+                    ['key' => 'worlds_greatest_stretch', 'reps' => 6],
+                    ['key' => 'cat_cow', 'reps' => 10],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Die Kraft-Vorlagen in Builder-Blöcken, passend zum Equipment im Profil
+     * (fehlt es, gilt `fallback`), mit Dauer, Übungen und Sätzen für die Karte.
+     */
+    public function strengthFor(?RunnerProfile $profile): array
+    {
+        $catalog = app(StrengthCatalog::class);
+        $resolver = app(StrengthWorkoutResolver::class);
+        $byKey = $resolver->pickable()->keyBy('key');
+        $have = $catalog->available($profile?->strength_equipment ?? [], 'advanced')->pluck('key')->flip();
+
+        return array_values(array_filter(array_map(function (array $t) use ($byKey, $have, $resolver) {
+            $blocks = [];
+            foreach ($t['items'] as $item) {
+                $key = isset($item['fallback']) && ! $have->has($item['key']) ? $item['fallback'] : $item['key'];
+                $e = $byKey->get($key);
+                if (! $e) {
+                    continue;
+                }
+                $b = StrengthWorkoutResolver::defaultsFor($e, $t['type']);
+                if (isset($item['reps'])) {
+                    $b = ['mode' => 'reps', 'reps' => $item['reps'], 'seconds' => null] + $b;
+                }
+                if (isset($item['seconds'])) {
+                    $b = ['mode' => 'time', 'seconds' => $item['seconds'], 'reps' => null] + $b;
+                }
+                $blocks[] = ['rest' => $t['rest']] + $b;
+            }
+            $blocks = $resolver->normalizeBlocks($blocks, $t['type']);
+            if ($blocks === []) {
+                return null;
+            }
+            $resolved = $resolver->resolve(new Workout(['type' => $t['type'], 'blocks' => $blocks]));
+
+            return ['key' => $t['key'], 'name' => $t['name'], 'type' => $t['type'], 'blocks' => $blocks] + [
+                'duration_min' => $resolved['duration_min'],
+                'exercises'    => $resolved['exercises'],
+                'sets'         => $resolved['sets'],
+                'items'        => $resolved['items'],
+            ];
+        }, self::strength())));
     }
 
     /** @return list<array{key: string, name: string, type: string, blocks: array}> */

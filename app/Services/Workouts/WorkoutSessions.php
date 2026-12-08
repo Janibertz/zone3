@@ -4,6 +4,7 @@ namespace App\Services\Workouts;
 
 use App\Models\TrainingSession;
 use App\Services\Bike\BikeWorkoutResolver;
+use App\Services\Strength\StrengthWorkoutResolver;
 use App\Models\User;
 use App\Models\Workout;
 use App\Services\WorkoutPaceResolver;
@@ -39,6 +40,17 @@ class WorkoutSessions
                 'workout_variant' => null,
                 'workout_id'      => $workout->id,
                 'exercises'       => null,
+                'nutrition_tips'  => null,
+                'pinned_at'       => now(),
+            ]);
+        }
+
+        if ($workout->isStrength()) {
+            return $session->fill(app(StrengthWorkoutResolver::class)->fill($session, $workout, $user) + [
+                'title'           => $workout->name,
+                'description'     => $workout->description ?? '',
+                'workout_variant' => null,
+                'workout_id'      => $workout->id,
                 'nutrition_tips'  => null,
                 'pinned_at'       => now(),
             ]);

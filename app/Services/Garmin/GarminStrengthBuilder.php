@@ -115,6 +115,10 @@ class GarminStrengthBuilder
         $garmin = $entry?->garmin_category && $entry->garmin_name;
         $name  = (string) ($ex['name'] ?? $entry?->name ?? 'Übung');
         $sets  = max(1, min(10, (int) ($ex['sets'] ?? 1)));
+        // Ein eigenes Workout bringt die Pause je Übung mit (Paket 3).
+        if (isset($ex['rest']) && is_numeric($ex['rest'])) {
+            $rest = max(0, min(600, (int) $ex['rest']));
+        }
 
         [$durationType, $durationValue] = self::amount($ex['reps'] ?? null);
         $kg = self::kilograms($ex['load'] ?? null);
@@ -152,6 +156,11 @@ class GarminStrengthBuilder
             'weightValue'       => $kg,
             'weightDisplayUnit' => $kg !== null ? 'KILOGRAM' : null,
         ];
+
+        if ($rest <= 0) {
+            // Ohne Pause kein Pausenschritt — 0 s nimmt Garmin womöglich nicht an.
+            return $repeat;
+        }
 
         $repeat['steps'][] = [
             'type'              => 'WorkoutStep',

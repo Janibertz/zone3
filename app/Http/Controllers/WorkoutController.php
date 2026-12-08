@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Workout;
 use App\Services\Bike\BikeWorkoutResolver;
+use App\Services\Strength\StrengthCatalog;
+use App\Services\Strength\StrengthWorkoutResolver;
+use App\Services\Strength\Muscles;
 use App\Services\WorkoutPaceResolver;
 use App\Services\Workouts\WorkoutTemplates;
 use App\Services\Workouts\WorkoutSessions;
@@ -55,7 +58,10 @@ class WorkoutController extends Controller
             // Rad (Paket 2): Vorlagen in % FTP, leer mit Ein- und Ausfahren.
             'bikeTemplates' => app(WorkoutTemplates::class)->cyclingFor(Auth::user()->runnerProfile),
             'bikeBlank'     => WorkoutTemplates::blankBike(),
+            // Kraft (Paket 3): Vorlagen mit Übungen, passend zum Equipment.
+            'strengthTemplates' => app(WorkoutTemplates::class)->strengthFor(Auth::user()->runnerProfile),
             ...$this->bikeProps(),
+            ...$this->strengthProps(),
         ]);
     }
 
@@ -70,7 +76,37 @@ class WorkoutController extends Controller
             'paceZones' => $paceZones,
             'tempo'     => app(WorkoutPaceResolver::class)->choices(Auth::user()->runnerProfile),
             ...$this->bikeProps(),
+            ...$this->strengthProps(),
         ]);
+    }
+
+    /** Für Kraft-Blöcke: Pause je Art, Equipment im Profil, Namen der Muskeln und Gruppen. */
+    private function strengthProps(): array
+    {
+        return [
+            'strengthRest'      => StrengthWorkoutResolver::REST,
+            'strengthEquipment' => Auth::user()->runnerProfile?->strength_equipment ?? [],
+            'muscleLabels'      => Muscles::LABELS,
+            'exerciseGroups'    => \App\Models\StrengthExercise::GROUPS,
+        ];
+    }
+
+    /**
+     * „Übung hinzufügen“: alle Übungen des Katalogs ohne Ausführung (Jan:
+     * alles durchsuchbar). Nachgeladen, sobald der Builder Kraft zeigt.
+     */
+    public function exercises(StrengthWorkoutResolver $resolver)
+    {
+        return response()->json(['exercises' => $resolver->catalog()]);
+    }
+
+    /** Eine Übung mit Ausführung, Schritten und Tipps (Tipp in der Auswahl). */
+    public function exercise(string $key, StrengthWorkoutResolver $resolver, StrengthCatalog $catalog)
+    {
+        $e = $resolver->pickable()->firstWhere('key', $key);
+        abort_unless($e, 404);
+
+        return response()->json(['exercise' => $catalog->describe($e)]);
     }
 
     /** Für Rad-Blöcke: FTP (Watt neben den Prozenten) und die Leistungszonen. */
@@ -89,8 +125,7 @@ class WorkoutController extends Controller
         $data = $this->validateWorkout($request);
 
         $blocks   = $this->normalize($data);
-        $distM    = Workout::computeDistanceM($blocks);
-        $durSec   = Workout::computeDurationSec($blocks);
+        [$distM, $durSec] = $this->estimate($data['type'], $blocks);
 
         $workout = Workout::create([
             'user_id'                => Auth::id(),
@@ -112,8 +147,7 @@ class WorkoutController extends Controller
 
         $data   = $this->validateWorkout($request);
         $blocks = $this->normalize($data);
-        $distM  = Workout::computeDistanceM($blocks);
-        $durSec = Workout::computeDurationSec($blocks);
+        [$distM, $durSec] = $this->estimate($data['type'], $blocks);
 
         $workout->update([
             'name'                   => $data['name'],
@@ -168,7 +202,9 @@ class WorkoutController extends Controller
             'workout' => ['nullable', 'integer'],
         ]);
         $user = $request->user();
-        $bike = ! empty($data['workout']) && Workout::whereKey($data['workout'])->value('type') === Workout::TYPE_BIKE;
+        $type = ! empty($data['workout']) ? Workout::whereKey($data['workout'])->value('type') : null;
+        $bike = $type === Workout::TYPE_BIKE;
+        $strength = in_array($type, Workout::STRENGTH_TYPES, true);
 
         $items = \App\Models\TrainingSession::currentFor($user)
             ->whereDate('planned_date', $data['date'])
@@ -180,18 +216,27 @@ class WorkoutController extends Controller
                 'title'       => $s->titleWithDayPart(),
                 'type'        => $s->type,
                 'type_label'  => \App\Models\TrainingSession::TYPE_LABELS[$s->type] ?? $s->type,
-                'replaceable' => self::replaceable($s) && (! $bike || self::bikeMayReplace($s)),
+                'replaceable' => self::replaceable($s)
+                    && (! $bike || self::bikeMayReplace($s))
+                    && (! $strength || self::strengthMayReplace($s)),
                 'run'         => $s->isRun() || $s->type === 'rest',
+                'strength'    => in_array($s->type, Workout::STRENGTH_TYPES, true),
             ])
             ->values();
 
-        // Rad kommt vorausgewählt zusätzlich (Jan, 08.12.2026).
-        $instead = $bike ? null : $items->first(fn ($i) => $i['replaceable'] && $i['run']);
+        // Rad kommt vorausgewählt zusätzlich (Jan, 08.12.2026). Kraft ersetzt
+        // vorausgewählt nur Kraft, Rumpf oder Mobilität, sonst zusätzlich.
+        $instead = match (true) {
+            $bike     => null,
+            $strength => $items->first(fn ($i) => $i['replaceable'] && $i['strength']),
+            default   => $items->first(fn ($i) => $i['replaceable'] && $i['run']),
+        };
 
         return response()->json([
             'sessions' => $items,
             'instead'  => $instead['id'] ?? null,
             'bike'     => $bike,
+            'strength' => $strength,
         ]);
     }
 
@@ -270,6 +315,8 @@ class WorkoutController extends Controller
             ? \App\Models\TrainingSession::where('user_id', $user->id)->find($request->integer('session'))
             : null;
         $withBike = ! $forSession || self::bikeMayReplace($forSession);
+        // Kraft nur statt Kraft, Rumpf, Mobilität oder eines Ruhetags (Jan, 08.12.2026).
+        $withStrength = ! $forSession || self::strengthMayReplace($forSession);
 
         $present = function (Workout $w) use ($profile, $user) {
             $resolved = $this->resolved($w, $profile);
@@ -289,6 +336,7 @@ class WorkoutController extends Controller
                 'steps'        => $resolved['steps'],
                 'if'           => $resolved['if'],
                 'tss'          => $resolved['tss'],
+                'exercises'    => $resolved['items'] ?? null,
             ];
         };
 
@@ -300,6 +348,7 @@ class WorkoutController extends Controller
             ->whereDoesntHave('reports', fn ($q) => $q->where('user_id', $user->id))
             ->with('user:id,name')
             ->when(! $withBike, fn ($q) => $q->where('type', '!=', Workout::TYPE_BIKE))
+            ->when(! $withStrength, fn ($q) => $q->whereNotIn('type', Workout::STRENGTH_TYPES))
             ->orderByDesc('times_used')
             ->orderBy('name')
             ->get()
@@ -308,6 +357,7 @@ class WorkoutController extends Controller
 
         $mine = Workout::where('user_id', $user->id)
             ->when(! $withBike, fn ($q) => $q->where('type', '!=', Workout::TYPE_BIKE))
+            ->when(! $withStrength, fn ($q) => $q->whereNotIn('type', Workout::STRENGTH_TYPES))
             ->orderByDesc('last_used_at')
             ->orderByDesc('updated_at')
             ->get()
@@ -317,7 +367,7 @@ class WorkoutController extends Controller
         return response()->json([
             'workouts' => $shared,
             'mine'     => $mine,
-            'types'    => \App\Models\TrainingSession::TYPE_LABELS + [Workout::TYPE_BIKE => 'Rad'],
+            'types'    => [Workout::TYPE_BIKE => 'Rad'] + \App\Models\TrainingSession::TYPE_LABELS,
             'ftp'      => $profile?->ftp,
             // Ohne Schwellenpace bleiben die Paces leer. Das gehoert gesagt,
             // statt „—" zu zeigen und den Athleten raten zu lassen.
@@ -348,6 +398,9 @@ class WorkoutController extends Controller
 
         if ($workout->isBike() && ! self::bikeMayReplace($session)) {
             return back()->with('error', 'Rad ersetzt nur einen lockeren Lauf.');
+        }
+        if ($workout->isStrength() && ! self::strengthMayReplace($session)) {
+            return back()->with('error', 'Kraft ersetzt keinen Lauf.');
         }
 
         app(WorkoutSessions::class)->schedule($request->user(), $workout, $session->planned_date->toDateString(), $session);
@@ -392,6 +445,7 @@ class WorkoutController extends Controller
         if (! empty($data['instead'])) {
             $instead = \App\Models\TrainingSession::currentFor($user)->whereKey($data['instead'])->first();
             if (! $instead || ! self::replaceable($instead) || ($workout->isBike() && ! self::bikeMayReplace($instead))
+                || ($workout->isStrength() && ! self::strengthMayReplace($instead))
                 || $instead->planned_date->toDateString() !== \Carbon\Carbon::parse($data['date'])->toDateString()) {
                 return response()->json(['message' => 'Diese Einheit lässt sich nicht ersetzen.'], 422);
             }
@@ -409,6 +463,7 @@ class WorkoutController extends Controller
             'session_id' => $session->id,
             // Rad geht nie zu Garmin, sondern zu Zwift (intervals.icu) und ROUVY.
             'garmin'     => ! $workout->isBike() && $user->syncsPlanToGarmin(),
+            'strength'   => $workout->isStrength(),
             'indoor'     => $workout->isBike() ? array_values(array_filter([
                 $user->intervalsConnection ? 'Zwift' : null,
                 $user->rouvyConnection ? 'ROUVY' : null,
@@ -433,15 +488,38 @@ class WorkoutController extends Controller
     /** Blöcke je Sportart aufräumen: Lauf in Tempo, Rad in % FTP. */
     private function normalize(array $data): array
     {
-        $blocks = $data['type'] === Workout::TYPE_BIKE
-            ? BikeWorkoutResolver::normalizeBlocks($data['blocks'])
-            : WorkoutPaceResolver::normalizeBlocks($data['blocks']);
+        $blocks = match (true) {
+            $data['type'] === Workout::TYPE_BIKE                       => BikeWorkoutResolver::normalizeBlocks($data['blocks']),
+            in_array($data['type'], Workout::STRENGTH_TYPES, true)     => app(StrengthWorkoutResolver::class)->normalizeBlocks($data['blocks'], $data['type']),
+            default                                                    => WorkoutPaceResolver::normalizeBlocks($data['blocks']),
+        };
 
         if (! $blocks) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['blocks' => 'Mindestens einen Abschnitt hinzufügen.']);
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'blocks' => in_array($data['type'], Workout::STRENGTH_TYPES, true) ? 'Mindestens eine Übung hinzufügen.' : 'Mindestens einen Abschnitt hinzufügen.',
+            ]);
         }
 
         return $blocks;
+    }
+
+    /** Strecke (m) und Dauer (s) für die Liste. Kraft hat keine Strecke. */
+    private function estimate(string $type, array $blocks): array
+    {
+        if (in_array($type, Workout::STRENGTH_TYPES, true)) {
+            return [0, StrengthWorkoutResolver::durationSec($blocks)];
+        }
+
+        return [Workout::computeDistanceM($blocks), Workout::computeDurationSec($blocks)];
+    }
+
+    /**
+     * Kraft statt einer Einheit nur für Kraft, Rumpf, Mobilität oder einen
+     * Ruhetag (Jan, 08.12.2026: „okay“) — nie statt eines Laufs.
+     */
+    private static function strengthMayReplace(\App\Models\TrainingSession $s): bool
+    {
+        return in_array($s->type, [...Workout::STRENGTH_TYPES, 'rest'], true);
     }
 
     /**
@@ -459,6 +537,9 @@ class WorkoutController extends Controller
     {
         if ($w->isBike()) {
             return app(BikeWorkoutResolver::class)->resolve($w, $profile?->ftp) + ['distance_km' => null, 'pace_target' => null];
+        }
+        if ($w->isStrength()) {
+            return app(StrengthWorkoutResolver::class)->resolve($w);
         }
 
         return app(WorkoutPaceResolver::class)->resolve($w, $profile) + ['if' => null, 'tss' => null];
@@ -490,6 +571,10 @@ class WorkoutController extends Controller
             // Rad: Intensität und Belastung statt km.
             'if'                     => $resolved['if'],
             'tss'                    => $resolved['tss'],
+            // Kraft: Übungen und Sätze statt km.
+            'exercise_count'         => $resolved['exercises'] ?? null,
+            'set_count'              => $resolved['sets'] ?? null,
+            'exercises'              => $resolved['items'] ?? null,
         ];
     }
 

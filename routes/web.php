@@ -630,6 +630,9 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/workouts/new',                    [\App\Http\Controllers\WorkoutController::class, 'create'])   ->name('workouts.create');
     Route::get('/workouts/list',                   [\App\Http\Controllers\WorkoutController::class, 'list'])     ->name('workouts.list');
     Route::get('/workouts/day',                    [\App\Http\Controllers\WorkoutController::class, 'day'])      ->name('workouts.day');
+    // Kraft (Paket 3): Übungsauswahl im Builder.
+    Route::get('/workouts/exercises',              [\App\Http\Controllers\WorkoutController::class, 'exercises'])->name('workouts.exercises');
+    Route::get('/workouts/exercises/{key}',        [\App\Http\Controllers\WorkoutController::class, 'exercise'])->name('workouts.exercise');
     // Geteilte Workouts: der Ersteller gibt frei, jeder darf anwenden.
     Route::get('/workouts/shared',                 [\App\Http\Controllers\WorkoutController::class, 'shared'])       ->name('workouts.shared');
     Route::post('/workouts/{workout}/report',      [\App\Http\Controllers\WorkoutReportController::class, 'store']) ->name('workouts.report');

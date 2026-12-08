@@ -302,8 +302,10 @@ const stepLabel = { warmup: 'Aufwärmen', work: 'Belastung', rest: 'Pause', cool
 
 /** „48 min · 9,4 km · 4:22 /km" — nur was gerechnet werden konnte. */
 function workoutSummary(w) {
+    const strength = Array.isArray(w.exercises);
     return [
-        w.duration_min ? `${w.duration_min} min` : null,
+        w.duration_min ? `${strength ? '~' : ''}${w.duration_min} min` : null,
+        strength && w.exercises.length ? `${w.exercises.length} ${w.exercises.length === 1 ? 'Übung' : 'Übungen'}` : null,
         w.distance_km ? `${w.distance_km} km` : null,
         w.pace_target ? `${w.pace_target} /km` : null,
         w.if ? `IF ${fmtIf(w.if)}` : null,
@@ -1705,6 +1707,16 @@ function weekSaved() {
                         </div>
                     </div>
 
+                    <!-- Kraft: die Übungen mit Sätzen statt Abschnitten. -->
+                    <div v-if="swapDetail.exercises?.length" class="space-y-1.5">
+                        <div v-for="x in swapDetail.exercises" :key="x.key"
+                            class="flex items-center gap-3 rounded-field bg-surface-2 px-3 py-2">
+                            <img v-if="x.image_url" :src="x.image_url" alt="" class="h-10 w-10 shrink-0 rounded-[8px] bg-[#D8F1FD] object-cover" loading="lazy" />
+                            <span class="min-w-0 flex-1 truncate text-[14px] text-ink">{{ x.name }}</span>
+                            <span class="shrink-0 text-[13px] text-ink-3">{{ x.label }}</span>
+                        </div>
+                    </div>
+
                     <div v-if="swapDetail.tags?.length" class="flex flex-wrap gap-1">
                         <span v-for="t in swapDetail.tags" :key="t"
                             class="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-ink-3">{{ t }}</span>
@@ -1770,6 +1782,7 @@ function weekSaved() {
 
                             <p class="mt-0.5 text-[13px] text-ink-2">{{ workoutSummary(w) }}</p>
                             <StepProfile v-if="w.steps?.length" :steps="w.steps" :height="18" class="mt-2" />
+                            <p v-if="w.exercises?.length" class="mt-1 line-clamp-2 text-[12px] text-ink-3">{{ w.exercises.map(x => x.name).join(' · ') }}</p>
                             <p v-if="w.description" class="mt-1 text-[12px] text-ink-3">{{ w.description }}</p>
 
                             <p v-if="w.steps?.length" class="mt-2 text-[12px] text-ink-3">

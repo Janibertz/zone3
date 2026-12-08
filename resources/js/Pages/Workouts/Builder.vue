@@ -11,6 +11,7 @@ import { fmtNum, pace } from '@/Composables/useFormat';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import TempoPicker from '@/Components/Workouts/TempoPicker.vue';
 import BikeBlocksEditor from '@/Components/Workouts/BikeBlocksEditor.vue';
+import StrengthBlocksEditor from '@/Components/Workouts/StrengthBlocksEditor.vue';
 import { tempoZone, tempoShort, tempoSeconds, tempoMode } from '@/Composables/useWorkoutTempo';
 
 const props = defineProps({
@@ -26,14 +27,25 @@ const props = defineProps({
     bikeBlank:     { type: Array, default: () => [] },
     ftp:           { type: Number, default: null },
     powerZones:    { type: Object, default: () => ({}) },
+    // Kraft (Paket 3): Vorlagen, Pause je Art, Equipment, Namen der Muskeln und Gruppen.
+    strengthTemplates: { type: Array, default: () => [] },
+    strengthRest:      { type: Object, default: () => ({ strength: 60, core: 30, mobility: 15 }) },
+    strengthEquipment: { type: Array, default: () => [] },
+    muscleLabels:      { type: Object, default: () => ({}) },
+    exerciseGroups:    { type: Object, default: () => ({}) },
 });
+
+const STRENGTH_KINDS = ['strength', 'core', 'mobility'];
 
 const isEdit = computed(() => !!props.workout);
 
 const name        = ref(props.workout?.name        ?? '');
 const type        = ref(props.workout?.type        ?? 'easy_run');
 // Laufen oder Rad: entscheidet, welcher Editor die Abschnitte zeigt.
-const sport       = ref(props.workout?.type === 'bike' ? 'bike' : 'run');
+const sport       = ref(props.workout?.type === 'bike' ? 'bike' : (STRENGTH_KINDS.includes(props.workout?.type) ? 'strength' : 'run'));
+// Art eines Kraft-Workouts (Kraft, Rumpf, Mobilität), schon im Wizard wählbar.
+const strengthKind = ref(STRENGTH_KINDS.includes(props.workout?.type) ? props.workout.type : 'strength');
+const KIND_LABELS = { strength: 'Kraft', core: 'Rumpf', mobility: 'Mobilität' };
 const ftpHref     = route('profile.edit', { section: 'connections' }) + '#profil-rad';
 const description = ref(props.workout?.description ?? '');
 const tags        = ref((props.workout?.tags ?? []).join(' '));
@@ -54,7 +66,7 @@ const wizard = ref(isEdit.value ? null : 'sport');
 const SPORTS = [
     { key: 'run',      name: 'Laufen',    hint: 'Tempo nach Zone, Renntempo oder deiner Schwelle', ready: true },
     { key: 'bike',     name: 'Rad',       hint: 'In % deiner FTP, geht zu Zwift und ROUVY', ready: true },
-    { key: 'strength', name: 'Kraft',     hint: 'Übungen aus dem Katalog, mit geführtem Training' },
+    { key: 'strength', name: 'Kraft',     hint: 'Übungen aus dem Katalog, mit geführtem Training', ready: true },
     { key: 'swim',     name: 'Schwimmen', hint: 'In Metern, Tempo je 100 m' },
 ];
 
@@ -68,13 +80,13 @@ function withIds(list) {
 
 function pickSport(key) {
     sport.value = key;
-    type.value = key === 'bike' ? 'bike' : 'easy_run';
+    type.value = key === 'bike' ? 'bike' : (key === 'strength' ? strengthKind.value : 'easy_run');
     wizard.value = 'start';
 }
-const startTemplates = computed(() => (sport.value === 'bike' ? props.bikeTemplates : props.templates));
+const startTemplates = computed(() => ({ bike: props.bikeTemplates, strength: props.strengthTemplates }[sport.value] ?? props.templates));
 
 function startBlank() {
-    blocks.value = withIds(sport.value === 'bike' ? props.bikeBlank : props.blank);
+    blocks.value = withIds({ bike: props.bikeBlank, strength: [] }[sport.value] ?? props.blank);
     wizard.value = null;
 }
 
@@ -82,8 +94,15 @@ function startFrom(t) {
     blocks.value = withIds(t.blocks);
     name.value = t.name;
     type.value = t.type;
+    if (STRENGTH_KINDS.includes(t.type)) strengthKind.value = t.type;
     wizard.value = null;
 }
+
+/** Die Art lebt im Typ des Workouts. */
+const kindModel = computed({
+    get: () => strengthKind.value,
+    set: (k) => { strengthKind.value = k; type.value = k; },
+});
 
 const ZONE_COLORS = {
     0: { dot: 'bg-ink-3',    bar: '#94a3b8', badge: 'bg-surface-2 text-ink-3',              border: 'border-line' },
@@ -342,7 +361,7 @@ async function finishRefill(apply) {
 
 async function save() {
     if (!name.value.trim()) { saveError.value = 'Name ist erforderlich.'; return; }
-    if (!blocks.value.length) { saveError.value = 'Mindestens einen Block hinzufügen.'; return; }
+    if (!blocks.value.length) { saveError.value = sport.value === 'strength' ? 'Mindestens eine Übung hinzufügen.' : 'Mindestens einen Block hinzufügen.'; return; }
     saving.value = true; saveError.value = '';
     try {
         const payload = { name: name.value.trim(), type: type.value, description: description.value, blocks: blocks.value, tags: tags.value.trim().split(/\s+/).filter(Boolean) };
@@ -380,16 +399,28 @@ async function save() {
                 <div class="mx-auto max-w-2xl px-4 pb-10 pt-2 lg:px-8">
                     <h1 class="mx-1 text-[28px] font-extrabold tracking-[-0.03em] text-ink">Was willst du bauen?</h1>
                     <div class="mt-5 space-y-3">
-                        <button v-for="s in SPORTS" :key="s.key" type="button" :disabled="!s.ready"
-                            class="flex w-full items-center gap-3 rounded-card bg-surface px-4 py-4 text-left active:bg-surface-2 disabled:active:bg-surface"
-                            @click="pickSport(s.key)">
-                            <span class="min-w-0 flex-1" :class="s.ready ? '' : 'opacity-50'">
-                                <span class="block text-[17px] font-semibold text-ink">{{ s.name }}</span>
-                                <span class="block text-[13px] text-ink-3">{{ s.hint }}</span>
-                            </span>
-                            <span v-if="s.ready" class="text-[20px] text-ink-3" aria-hidden="true">›</span>
-                            <span v-else class="rounded-full bg-surface-2 px-2.5 py-1 text-[13px] text-ink-3">Bald</span>
-                        </button>
+                        <div v-for="s in SPORTS" :key="s.key" class="overflow-hidden rounded-card bg-surface">
+                            <button type="button" :disabled="!s.ready"
+                                class="flex w-full items-center gap-3 px-4 py-4 text-left active:bg-surface-2 disabled:active:bg-surface"
+                                @click="pickSport(s.key)">
+                                <span class="min-w-0 flex-1" :class="s.ready ? '' : 'opacity-50'">
+                                    <span class="block text-[17px] font-semibold text-ink">{{ s.name }}</span>
+                                    <span class="block text-[13px] text-ink-3">{{ s.hint }}</span>
+                                </span>
+                                <span v-if="s.ready" class="text-[20px] text-ink-3" aria-hidden="true">›</span>
+                                <span v-else class="rounded-full bg-surface-2 px-2.5 py-1 text-[13px] text-ink-3">Bald</span>
+                            </button>
+                            <!-- Kraft: die Art wie im Plan -->
+                            <div v-if="s.key === 'strength'" class="px-4 pb-4">
+                                <div class="grid grid-cols-3 gap-1 rounded-[10px] bg-surface-2 p-0.5" role="radiogroup" aria-label="Art">
+                                    <button v-for="(label, k) in KIND_LABELS" :key="k" type="button" role="radio" :aria-checked="strengthKind === k"
+                                        class="h-8 rounded-[8px] text-[15px] font-semibold transition"
+                                        :class="strengthKind === k ? 'bg-surface text-ink shadow-sm' : 'text-ink-3'"
+                                        @click="strengthKind = k">{{ label }}</button>
+                                </div>
+                                <p class="mt-2 text-[13px] text-ink-3">Die Art bestimmt Farbe, Foto und die Pause, mit der die Übungen starten.</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </template>
@@ -406,7 +437,7 @@ async function save() {
                         <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-accent text-[20px] font-semibold text-white" aria-hidden="true">+</span>
                         <span class="min-w-0 flex-1">
                             <span class="block text-[17px] font-semibold text-ink">Leer beginnen</span>
-                            <span class="block text-[13px] text-ink-3">{{ sport === 'bike' ? 'Einfahren und Ausfahren stehen schon da' : 'Einlaufen und Auslaufen stehen schon da' }}</span>
+                            <span class="block text-[13px] text-ink-3">{{ { bike: 'Einfahren und Ausfahren stehen schon da', strength: 'Du wählst die Übungen selbst' }[sport] ?? 'Einlaufen und Auslaufen stehen schon da' }}</span>
                         </span>
                         <span class="text-[20px] text-ink-3" aria-hidden="true">›</span>
                     </button>
@@ -417,12 +448,15 @@ async function save() {
                             <button v-for="t in startTemplates" :key="t.key" type="button" class="block w-full px-4 py-3 text-left active:bg-surface-2" @click="startFrom(t)">
                                 <span class="flex items-baseline justify-between gap-3">
                                     <span class="truncate text-[17px] text-ink">{{ t.name }}</span>
-                                    <span class="shrink-0 text-[15px] text-ink-3">{{ fmtNum(t.duration_min, 0) }} min</span>
+                                    <span class="shrink-0 text-[15px] text-ink-3">{{ sport === 'strength' ? '~' : '' }}{{ fmtNum(t.duration_min, 0) }} min</span>
                                 </span>
                                 <StepProfile v-if="t.steps?.length" :steps="t.steps" :height="26" class="mt-2" />
+                                <span v-if="t.items?.length" class="mt-0.5 block text-[13px] leading-5 text-ink-3">
+                                    {{ KIND_LABELS[t.type] }} · {{ t.items.map((i) => i.name).join(', ') }}
+                                </span>
                             </button>
                         </div>
-                        <p class="mx-1 mt-3 text-[13px] leading-5 text-ink-3">Eine Vorlage ist eine Kopie: was du änderst, ändert nur dein Workout. {{ sport === 'bike' ? 'Die Leistung steht in % deiner FTP.' : 'Die Tempi rechnen sich aus deiner Form.' }}</p>
+                        <p class="mx-1 mt-3 text-[13px] leading-5 text-ink-3">Eine Vorlage ist eine Kopie: was du änderst, ändert nur dein Workout. {{ { bike: 'Die Leistung steht in % deiner FTP.', strength: 'Fehlt dir eine Hantel oder Kettlebell, steht eine passende Übung ohne da.' }[sport] ?? 'Die Tempi rechnen sich aus deiner Form.' }}</p>
                     </template>
                 </div>
             </template>
@@ -442,11 +476,14 @@ async function save() {
 
                 <div>
                     <label for="wname" class="mx-1 mb-1.5 block text-[13px] text-ink-3">Name</label>
-                    <input id="wname" v-model="name" type="text" :placeholder="sport === 'bike' ? 'z. B. Sweet Spot 3 × 12' : 'z. B. 6 × 800 m'"
+                    <input id="wname" v-model="name" type="text" :placeholder="{ bike: 'z. B. Sweet Spot 3 × 12', strength: 'z. B. Läuferkraft' }[sport] ?? 'z. B. 6 × 800 m'"
                         class="h-[54px] w-full rounded-card border-0 bg-surface px-4 text-[22px] font-bold text-ink placeholder:font-normal placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
                 </div>
 
                 <BikeBlocksEditor v-if="sport === 'bike'" v-model="blocks" :ftp="ftp" :power-zones="powerZones" :ftp-href="ftpHref" />
+
+                <StrengthBlocksEditor v-else-if="sport === 'strength'" v-model="blocks" v-model:kind="kindModel"
+                    :rest="strengthRest" :equipment="strengthEquipment" :labels="muscleLabels" :groups="exerciseGroups" />
 
                 <template v-else>
                 <!-- Zusammenfassung: Typ, drei Zahlen, das Band -->
@@ -692,7 +729,7 @@ async function save() {
                     </div>
                     <div>
                         <label for="wtags" class="mx-1 mb-1.5 block text-[13px] text-ink-3">Tags, mit Leerzeichen getrennt</label>
-                        <input id="wtags" v-model="tags" type="text" :placeholder="sport === 'bike' ? '#rad #zwift' : '#intervall #bahn'"
+                        <input id="wtags" v-model="tags" type="text" :placeholder="{ bike: '#rad #zwift', strength: '#kraft #hüfte' }[sport] ?? '#intervall #bahn'"
                             class="h-11 w-full rounded-card border-0 bg-surface px-4 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
                     </div>
                 </section>

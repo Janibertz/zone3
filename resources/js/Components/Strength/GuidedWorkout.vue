@@ -26,8 +26,12 @@ const emit = defineEmits(['close', 'finished']);
 
 const sounds = useWorkoutSounds();
 
-/** Pause wie auf der Garmin-Uhr (GarminStrengthBuilder). */
+/** Pause wie auf der Garmin-Uhr (GarminStrengthBuilder): ein eigenes Workout bringt sie je Übung mit. */
 const REST = { strength: 60, core: 30, mobility: 15 }[props.session.type] ?? 60;
+function restOf(e) {
+    const n = Number(e.rest);
+    return Number.isFinite(n) && e.rest !== null && e.rest !== undefined ? Math.max(0, Math.min(600, Math.round(n))) : REST;
+}
 
 /** „8 je Bein“ → 8 je Seite, „45 s“ → 45 s halten, „8–10“ → 10, „1 min“ → 60 s. */
 function parseReps(raw, hold) {
@@ -46,7 +50,7 @@ const plan = reactive(props.session.exercises.map((e) => {
     const target = parseReps(e.reps, e.hold);
     const sets = Math.max(1, Math.min(10, Number(e.sets) || 3));
     return {
-        key: e.key, name: e.name, image: e.image_url, imageEnd: e.image_end, load: e.load,
+        key: e.key, name: e.name, image: e.image_url, imageEnd: e.image_end, load: e.load, rest: restOf(e),
         timed: target.seconds != null, sides: target.sides,
         target: target.seconds ?? target.reps,
         sets: Array.from({ length: sets }, () => ({ value: target.seconds ?? target.reps, done: false })),
@@ -140,14 +144,25 @@ function startHold() {
     sounds.play('go');
     startCounter(currentSet.value.value, 'hold');
 }
+/** Pause nach einem Satz; ohne Pause (0 s) geht es gleich weiter. */
+function rest(seconds) {
+    if (seconds <= 0) {
+        state.phase = 'work';
+        state.total = 0;
+        sounds.play('go');
+        return;
+    }
+    sounds.play('rest');
+    startCounter(seconds, 'rest');
+}
 function completeSet() {
+    const restAfter = exercise.value.rest;
     currentSet.value.done = true;
     const nextOpen = exercise.value.sets.findIndex((s) => !s.done);
     state.side = 1;
     if (nextOpen >= 0) {
         state.set = nextOpen;
-        sounds.play('rest');
-        startCounter(REST, 'rest');
+        rest(restAfter);
         return;
     }
     // Übung fertig
@@ -159,8 +174,7 @@ function completeSet() {
     }
     state.ex = nextEx;
     state.set = exercise.value.sets.findIndex((s) => !s.done);
-    sounds.play('rest');
-    startCounter(REST, 'rest');
+    rest(restAfter);
 }
 function addRest() {
     state.until += 15000;

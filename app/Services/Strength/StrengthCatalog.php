@@ -286,7 +286,8 @@ class StrengthCatalog
         $old = $this->lookup($list[$index]);
         $keepNumbers = $old && ($old->force_type === 'static') === ($new->force_type === 'static');
 
-        $list[$index] = $this->entry($new, $keepNumbers ? $list[$index] : ['note' => $list[$index]['note'] ?? null]);
+        // Die Pause eines eigenen Workouts bleibt beim Tauschen (Paket 3).
+        $list[$index] = $this->entry($new, $keepNumbers ? $list[$index] : array_intersect_key($list[$index], ['note' => 1, 'rest' => 1]));
         if ($keepNumbers && $old && $old->unilateral !== $new->unilateral) {
             $list[$index]['reps'] = $new->default_reps;
         }
@@ -378,7 +379,7 @@ class StrengthCatalog
         $load = trim((string) ($raw['load'] ?? ''));
         $note = trim((string) ($raw['note'] ?? ''));
 
-        return [
+        $entry = [
             'key'  => $e->key,
             'name' => $e->name,
             'sets' => $sets >= 1 && $sets <= 10 ? $sets : $e->default_sets,
@@ -386,5 +387,13 @@ class StrengthCatalog
             'load' => $load !== '' ? Str::limit($load, 40, '') : $e->default_load,
             'note' => $note !== '' ? Str::limit($note, 140) : null,
         ];
+
+        // Pause je Übung aus einem eigenen Workout (Sekunden). Die Plan-Kraft
+        // hat keine, dort gilt die feste Pause je Art.
+        if (isset($raw['rest']) && is_numeric($raw['rest'])) {
+            $entry['rest'] = max(0, min(600, (int) $raw['rest']));
+        }
+
+        return $entry;
     }
 }

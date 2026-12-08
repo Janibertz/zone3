@@ -47,12 +47,20 @@ class Workout extends Model
     /** Rad-Workout (Paket 2): Blöcke in % FTP, die Einheit wird eine Radeinheit. */
     public const TYPE_BIKE = 'bike';
 
+    /** Kraft-Workouts (Paket 3): die Art ist die der Einheit, Blöcke sind Übungen. */
+    public const STRENGTH_TYPES = ['strength', 'core', 'mobility'];
+
     /** Was der Builder anlegen kann. */
-    public const TYPES = ['easy_run', 'tempo_run', 'interval', 'long_run', self::TYPE_BIKE];
+    public const TYPES = ['easy_run', 'tempo_run', 'interval', 'long_run', self::TYPE_BIKE, ...self::STRENGTH_TYPES];
 
     public function isBike(): bool
     {
         return $this->type === self::TYPE_BIKE;
+    }
+
+    public function isStrength(): bool
+    {
+        return in_array($this->type, self::STRENGTH_TYPES, true);
     }
 
     public function user()

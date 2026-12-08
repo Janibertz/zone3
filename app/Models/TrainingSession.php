@@ -206,7 +206,9 @@ class TrainingSession extends Model
             // Neue Tempi (PaceRefresh) oder ein anderer Tag ändern nichts.
             if ($session->workout_id && $session->exists && ! $session->fromWorkout && ! $session->isDirty('workout_id')
                 && ($session->isDirty('type') || $session->isDirty('title') || $session->isDirty('sport_type')
-                    || ($session->isDirty('steps') && self::stepShape($session->getOriginal('steps')) !== self::stepShape($session->steps)))) {
+                    || ($session->isDirty('steps') && self::stepShape($session->getOriginal('steps')) !== self::stepShape($session->steps))
+                    // Kraft: andere Übungen (Leichter/Schwerer getauscht) = nicht mehr das Workout.
+                    || ($session->isDirty('exercises') && self::exerciseKeys($session->getOriginal('exercises')) !== self::exerciseKeys($session->exercises)))) {
                 $session->workout_id = null;
             }
         });
@@ -230,6 +232,16 @@ class TrainingSession extends Model
             $st['repetitions'] ?? null,
             ! empty($st['open']),
         ] : $st, is_array($steps) ? array_values($steps) : []);
+    }
+
+    /** Die Schlüssel der Übungen einer Krafteinheit, in ihrer Reihenfolge. */
+    public static function exerciseKeys(mixed $exercises): array
+    {
+        if (is_string($exercises)) {
+            $exercises = json_decode($exercises, true);
+        }
+
+        return array_map(fn ($e) => is_array($e) ? ($e['key'] ?? $e['name'] ?? null) : $e, is_array($exercises) ? array_values($exercises) : []);
     }
 
     /** Das eigene Workout, aus dem die Einheit stammt. */
