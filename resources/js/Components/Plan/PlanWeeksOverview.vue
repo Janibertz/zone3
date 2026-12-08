@@ -26,8 +26,15 @@ const props = defineProps({
     week:     { type: Object, default: null },
     /** Die Trainingspause mit ihren Tagen (`TrainingWeek::pause()`), oder null. */
     pause:    { type: Object, default: null },
+    /** Erste Woche, die der Plan noch nicht kennt, oder null: dann keine Zeile „noch offen“. */
+    laterFrom: { type: String, default: null },
+    laterHint: { type: String, default: null },
 });
-const emit = defineEmits(['open']);
+const emit = defineEmits(['open', 'later']);
+
+const laterLabel = computed(() => props.laterFrom
+    ? new Date(props.laterFrom + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/^(\p{L}+)\./u, '$1')
+    : null);
 
 const fine = useFinePointer();
 
@@ -297,6 +304,15 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
                 Ein Abschnitt ist eine Einheit (Mo bis So), die Breite ihre Dauer. Rechts die Laufkilometer.
                 {{ fine ? 'Mit der Maus darauf zeigen' : 'Antippen' }} für Details.
             </p>
+            <!-- Wo die Wochen aufhören: die Zeit danach vorab eintragen (Jan, 08.12.2026). -->
+            <button v-if="laterFrom" type="button" data-later-weeks-overview @click="emit('later', laterFrom)"
+                class="mt-4 flex w-full items-center gap-3 rounded-field border border-dashed border-line px-4 py-3 text-left transition-colors hover:bg-surface-2 active:bg-surface-2">
+                <svg class="h-5 w-5 shrink-0 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                <span class="min-w-0 flex-1 text-[15px] text-ink-2">
+                    <b class="font-semibold text-ink">Ab {{ laterLabel }} noch offen.</b> {{ 'Urlaub oder volle Woche? Trag deine Zeit schon jetzt ein.' + (laterHint ? ` ${laterHint}.` : '') }}
+                </span>
+                <span class="shrink-0 text-[15px] font-semibold text-accent">Eintragen</span>
+            </button>
         </section>
     </div>
 </template>

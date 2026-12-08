@@ -568,9 +568,35 @@ const laterWeeksOpen = ref(false);
 const adjustedWeeks  = ref(props.plan?.adjusted_weeks ?? []);
 const laterWeeksHint = computed(() => {
     const n = adjustedWeeks.value.length;
-    if (!n) return 'Urlaub oder volle Wochen vorab eintragen';
-    return n === 1 ? '1 Woche angepasst' : `${n} Wochen angepasst`;
+    if (!n) return null;
+    return n === 1 ? '1 Woche schon angepasst' : `${n} Wochen schon angepasst`;
 });
+/** Welche Woche das Blatt zeigt (null = die nächste). */
+const laterWeeksStart = ref(null);
+function openLaterWeeks(week = null) {
+    laterWeeksStart.value = week;
+    laterWeeksOpen.value  = true;
+}
+/**
+ * Die erste Woche, die der Plan noch nicht kennt: der Montag nach der
+ * letzten Planeinheit, frühestens der nächste Montag. Liegt sie hinter dem
+ * Rennen, gibt es nichts mehr einzutragen (null). Jan, 08.12.2026: die Zeile
+ * ganz unten ging unter, also steht der Hinweis dort, wo der Plan aufhört.
+ */
+const laterFrom = computed(() => {
+    if (!isPlanTab.value) return null;
+    const plus7 = (d) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 7);
+        return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    const last = currentSessions.value.reduce((m, s) => (s.planned_date > m ? s.planned_date : m), today);
+    const afterPlan  = plus7(mondayOf(last));
+    const nextMonday = plus7(mondayOf(today));
+    const from = afterPlan > nextMonday ? afterPlan : nextMonday;
+    if (props.event.goal_type !== 'open' && props.event.event_date && from > props.event.event_date) return null;
+    return from;
+});
+const laterFromLabel = computed(() => laterFrom.value
+    ? new Date(laterFrom.value + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/^(\p{L}+)\./u, '$1')
+    : null);
 
 /** Die Karte unter dem Schalter klappt auf: Countdown, Prognosetext, Teilen. */
 const summaryOpen = ref(false);
@@ -1118,6 +1144,11 @@ const lapHeightPct = computed(() => {
                 <div class="-mx-4 -mt-4 lg:-mx-8 lg:-mt-6">
                     <PlanTabHeader v-if="isPlanTab" :event="event" active="week">
                         <template #action>
+                            <button type="button" data-later-weeks-header @click="openLaterWeeks()"
+                                class="flex h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong hover:opacity-70 active:scale-95"
+                                aria-label="Zeit für spätere Wochen eintragen" title="Zeit für spätere Wochen eintragen">
+                                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4" /></svg>
+                            </button>
                             <button type="button" :disabled="generating || refreshing || (currentPlan?.is_active && refreshBlocked)" @click="generatePlan()"
                                 class="hidden h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-95 disabled:opacity-50 lg:flex"
                                 aria-label="Plan aktualisieren" :title="currentPlan?.is_active && refreshBlocked ? 'Plan aktualisieren: morgen wieder möglich' : 'Plan aktualisieren'">
@@ -1227,7 +1258,8 @@ const lapHeightPct = computed(() => {
                     <!-- Am Desktop: Fotoband, diese Woche, nächste Wochen (Mockup „mehr Leben“, 10.11.2026). -->
                     <PlanDesktopOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
                         :prediction="backyard ? null : prediction" :is-open-goal="isOpenGoal" :sharing="sharingPlan"
-                        class="mb-8" @open="openDetail" @share="sharePlan" />
+                        :later-from="laterFrom" :later-hint="laterWeeksHint"
+                        class="mb-8" @open="openDetail" @share="sharePlan" @later="openLaterWeeks" />
                     <h2 v-if="!isPastEvent" class="mb-3 hidden text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:block">Alle Einheiten</h2>
                     <div class="grid grid-cols-1 gap-5">
                     <!--
@@ -1418,15 +1450,26 @@ const lapHeightPct = computed(() => {
                               </div>
                             </div>
 
+                            <!--
+                                Wo der Plan aufhört, steht die Frage nach den
+                                Wochen danach (Jan, 08.12.2026: die Zeile ganz
+                                unten ging unter). Am Desktop dieselbe Zeile
+                                unter „Die nächsten Wochen“.
+                            -->
+                            <button v-if="laterFrom" type="button" data-later-weeks @click="openLaterWeeks(laterFrom)"
+                                class="mt-4 flex w-full items-center gap-3 rounded-card border border-dashed border-line bg-surface px-4 py-3.5 text-left transition-colors active:bg-surface-2">
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent" aria-hidden="true">
+                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                                </span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-[15px] font-semibold text-ink">Ab {{ laterFromLabel }} noch offen</span>
+                                    <span class="block text-[13px] text-ink-3">{{ 'Urlaub oder volle Woche? Trag deine Zeit schon jetzt ein.' + (laterWeeksHint ? ` ${laterWeeksHint}.` : '') }}</span>
+                                </span>
+                                <span class="hidden shrink-0 text-[15px] font-semibold text-accent lg:inline">Eintragen</span>
+                                <svg class="h-3.5 w-2 shrink-0 text-ink-3 lg:hidden" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                            </button>
+
                             <div v-if="currentPlan" class="mt-6 divide-y divide-line overflow-hidden rounded-card bg-surface">
-                                <button v-if="isPlanTab" type="button" @click="laterWeeksOpen = true"
-                                    class="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-surface-2">
-                                    <span class="min-w-0 flex-1">
-                                        <span class="block text-[17px] text-ink">Spätere Wochen</span>
-                                        <span class="block text-[13px] text-ink-3">{{ laterWeeksHint }}</span>
-                                    </span>
-                                    <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
-                                </button>
                                 <button v-if="revisions.length" type="button" @click="revisionsOpen = true"
                                     class="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-surface-2">
                                     <span class="min-w-0 flex-1">
@@ -2113,7 +2156,7 @@ const lapHeightPct = computed(() => {
         </AppSheet>
 
         <WeekAvailabilitySheet v-if="isPlanTab" navigable
-            :show="laterWeeksOpen"
+            :show="laterWeeksOpen" :week="laterWeeksStart"
             @close="laterWeeksOpen = false"
             @saved="e => adjustedWeeks = e.adjusted" />
 

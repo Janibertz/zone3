@@ -11,6 +11,7 @@ import SwipeRow from '@/Components/SwipeRow.vue';
 import DragGhost from '@/Components/UI/DragGhost.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
+import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { useDragToDay } from '@/Composables/useDragToDay';
 import { activityHref, completedActivityHref } from '@/Composables/useActivityLink';
@@ -38,6 +39,9 @@ const props = defineProps({
  * seit Dezember 2026 die Monatsansicht des Plans.
  */
 const page = usePage();
+/** „Spätere Wochen“ auch im Monat: derselbe Knopf im Kopf wie auf der Planseite. */
+const laterWeeksOpen = ref(false);
+
 const planEvent = computed(() => {
     const id = page.props.activePlan?.event_id;
     return id ? props.events.find((e) => e.id === id) ?? null : null;
@@ -277,7 +281,15 @@ const LEGEND = [
     <Head title="Plan · Monat – Zone3" />
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <PlanTabHeader :event="planEvent" active="month" />
+            <PlanTabHeader :event="planEvent" active="month">
+                <template v-if="planEvent" #action>
+                    <button type="button" data-later-weeks-header @click="laterWeeksOpen = true"
+                        class="flex h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong hover:opacity-70 active:scale-95"
+                        aria-label="Zeit für spätere Wochen eintragen" title="Zeit für spätere Wochen eintragen">
+                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4" /></svg>
+                    </button>
+                </template>
+            </PlanTabHeader>
 
             <!-- Monat und Blättern stehen unter dem Schalter: der Titel der Seite ist „Plan“. -->
             <div class="flex items-center justify-between gap-3 px-5 pt-3 lg:px-9">
@@ -443,5 +455,6 @@ const LEGEND = [
         </div>
         <DragGhost :drag="drag" />
         <SessionDetailSheet :session-id="detailSessionId" @close="detailSessionId = null" @changed="reloadSessions" />
+        <WeekAvailabilitySheet v-if="planEvent" navigable :show="laterWeeksOpen" @close="laterWeeksOpen = false" />
     </AuthenticatedLayout>
 </template>

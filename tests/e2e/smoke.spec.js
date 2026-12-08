@@ -90,11 +90,17 @@ test('Plan wechselt zwischen Woche und Monat', async ({ page }) => {
     await expect(visible(page, 'Diese Woche')).toBeVisible();
 });
 
-// Urlaub vorab eintragen (Dezember 2026): Planseite → „Spätere Wochen“.
+// Urlaub vorab eintragen (Dezember 2026): wo der Plan aufhört, steht „Ab …
+// noch offen“; dazu ein Knopf im Kopf von Woche und Monat.
 // iPhone und Desktop laufen gegen dieselbe Datenbank, also je eine eigene Woche.
 test('Spätere Wochen lassen sich vorab eintragen', async ({ page }, testInfo) => {
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: 'Zeit für spätere Wochen eintragen' }).filter({ visible: true })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
     await page.goto('/plan');
-    await tapUntil(page, () => page.getByRole('button', { name: /Spätere Wochen/ }).filter({ visible: true }),
+    await expect(page.getByRole('button', { name: 'Zeit für spätere Wochen eintragen' }).filter({ visible: true })).toBeVisible();
+    await tapUntil(page, () => page.getByRole('button', { name: /noch offen/ }).filter({ visible: true }).first(),
         () => page.getByRole('dialog').filter({ visible: true }).first().isVisible());
     const sheet = page.getByRole('dialog').filter({ visible: true });
     await expect(sheet.getByText(/Wie im Wochenraster|Angepasst/)).toBeVisible();
