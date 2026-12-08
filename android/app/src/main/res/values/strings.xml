@@ -4,4 +4,6 @@
     <string name="title_activity_main">Zone3</string>
     <string name="package_name">run.zone3.app</string>
     <string name="custom_url_scheme">run.zone3.app</string>
+    <!-- Health Connect zeigt sie unter „Datenschutzerklärung“ (Rationale-Activity des Health-Plugins). -->
+    <string name="health_connect_privacy_policy_url">https://zone3.run/privacy</string>
 </resources>

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { syncAppleHealth, useAppleHealth } from '@/Composables/useAppleHealth';
+import { syncAppleHealth, useAppleHealth } from '@/Composables/usePhoneHealth';
 import { isIosApp } from '@/Composables/useNativeApp';
 import { fmtNum } from '@/Composables/useFormat';
 

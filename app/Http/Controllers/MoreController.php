@@ -204,6 +204,7 @@ class MoreController extends Controller
             // null = Strava für diesen Athleten nicht freigeschaltet.
             'strava'       => $user->canUseStrava() ? (bool) $user->stravaAccount : null,
             'apple_health' => $user->apple_health_consent_at !== null,
+            'health_connect' => $user->health_connect_consent_at !== null,
             // null = nicht angeboten (Plan geht automatisch auf die Garmin-Uhr).
             'apple_watch'  => $user->offersAppleWatch() ? (bool) ($user->apple_watch_sync ?? true) : null,
         ];

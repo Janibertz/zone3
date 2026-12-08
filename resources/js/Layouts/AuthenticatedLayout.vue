@@ -27,10 +27,11 @@ import Wordmark from '@/Components/Brand/Wordmark.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
 import NativePushPrompt from '@/Components/Native/NativePushPrompt.vue';
 import AppleHealthSync from '@/Components/Native/AppleHealthSync.vue';
+import HealthConnectSync from '@/Components/Native/HealthConnectSync.vue';
 import WatchWorkoutSync from '@/Components/Native/WatchWorkoutSync.vue';
 import WidgetSync from '@/Components/Native/WidgetSync.vue';
 import AiConsentSheet from '@/Components/Consent/AiConsentSheet.vue';
-import { isIosApp, isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
+import { isAndroidApp, isIosApp, isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AppLoader from '@/Components/Loader/AppLoader.vue';
 
@@ -55,6 +56,8 @@ const { isInstallable, isIOSHint, installApp, dismiss: dismissInstall } = useIns
 const nativeApp = isNativeApp();
 // Apple Health, Apple Watch und das Widget gibt es nur in der iOS-App.
 const iosApp = isIosApp();
+// Health Connect nur in der Android-App.
+const androidApp = isAndroidApp();
 onMounted(() => {
     const pushPlugin = nativePlugin('PushNotifications');
     if (!pushPlugin || window.__zone3PushTapListener) return;
@@ -247,6 +250,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
         <NativePushPrompt v-if="nativeApp" />
         <AppLoader />
         <AppleHealthSync v-if="iosApp && $page.props.auth?.appleHealth" />
+        <HealthConnectSync v-if="androidApp && $page.props.auth?.healthConnect" />
         <WatchWorkoutSync v-if="iosApp && $page.props.auth?.appleWatch?.sync" />
         <WidgetSync v-if="iosApp" />
         <!-- Eine Übernahme willigt nie im Namen des Athleten ein. -->

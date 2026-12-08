@@ -33,6 +33,7 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           node android/push-config.mjs
+          node android/health-config.mjs
           npx cap sync android
           node android/start-path.mjs
 

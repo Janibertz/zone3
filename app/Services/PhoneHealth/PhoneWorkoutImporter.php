@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Apple;
+namespace App\Services\PhoneHealth;
 
 use App\Models\Activity;
 use App\Models\IgnoredActivity;
@@ -12,24 +12,26 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Trainings aus Apple Health als Aktivitäten (08.11.2026, Jan: „Watch-Läufe
- * + Erholung“). Die fünfte Quelle neben Strava, Garmin, COROS und Datei.
+ * Trainings aus Apple Health (08.11.2026, Jan: „Watch-Läufe + Erholung“) und
+ * Health Connect (08.12.2026) als Aktivitäten.
  *
- * Die iOS-App liest die Trainings samt Herzfrequenz und Strecke und
- * schickt sie zusammengefasst (`POST /health/apple/workouts`): Summen,
- * Runden aus den Rundenmarken der Watch und für Läufe eine Zeitreihe
- * [Sekunden, Meter], aus der Zone3 die Bestzeiten selbst rechnet.
+ * Die App liest die Trainings samt Herzfrequenz und Strecke und schickt sie
+ * zusammengefasst (`POST /health/apple|connect/workouts`): Summen, Runden
+ * aus den Rundenmarken der Watch (nur Apple; Health Connect kennt keine) und
+ * für Läufe eine Zeitreihe [Sekunden, Meter], aus der Zone3 die Bestzeiten
+ * selbst rechnet.
  *
- * Was HealthKit hat, das Plugin aber nicht liefert: die GPS-Strecke und die
- * Laufdynamik. Eine Apple-Aktivität hat deshalb keine Karte.
+ * Was das Plugin nicht liefert: die GPS-Strecke und die Laufdynamik. Eine
+ * Aktivität vom Telefon hat deshalb keine Karte.
  *
- * Angenommen wird nur, wenn Apple Health die gewählte Quelle ist — sonst
- * stünde ein Lauf, den die Garmin-Uhr auch an Apple Health gibt, zweimal da.
+ * Angenommen wird nur, wenn die Plattform die gewählte Quelle ist — sonst
+ * stünde ein Lauf, den die Garmin-Uhr auch an Apple Health oder Health
+ * Connect gibt, zweimal da.
  * Wie bei COROS: was älter als `FRESH_HOURS` ist (Rückblick), wird nur
  * gespeichert, ohne Push, Review und Zuordnung zu längst vergangenen
  * Einheiten.
  */
-class AppleWorkoutImporter
+class PhoneWorkoutImporter
 {
     /** Abweichung der Streckenreihe von der Trainingsstrecke, ab der sie nicht zählt. */
     public const STREAM_TOLERANCE = 0.05;
@@ -42,12 +44,12 @@ class AppleWorkoutImporter
     ) {}
 
     /**
-     * @param  list<array<string, mixed>>  $workouts  wie `AppleHealthController::workouts()` sie prüft
+     * @param  list<array<string, mixed>>  $workouts  wie `PhoneHealthController::workouts()` sie prüft
      * @return array<string, int>|null je Ergebnis die Zahl; null = nicht angenommen
      */
-    public function store(User $user, array $workouts): ?array
+    public function store(Platform $platform, User $user, array $workouts): ?array
     {
-        if (! $user->apple_health_consent_at || $user->activitySource() !== Activity::SOURCE_APPLE) {
+        if (! $platform->consented($user) || $user->activitySource() !== $platform->activitySource) {
             return null;
         }
 
@@ -55,7 +57,7 @@ class AppleWorkoutImporter
         $freshNew = false;
 
         foreach ($workouts as $workout) {
-            $result = $this->importOne($user, $workout);
+            $result = $this->importOne($platform, $user, $workout);
             $outcomes[$result['result']]++;
             $freshNew = $freshNew || $result['fresh'];
         }
@@ -64,24 +66,25 @@ class AppleWorkoutImporter
             $this->activities->dispatchPlanRegenerationIfNeeded($user->id);
         }
 
-        $user->forceFill(['apple_activities_synced_at' => now()])->save();
+        $user->forceFill([$platform->activitiesSyncedColumn => now()])->save();
 
         return $outcomes;
     }
 
     /** @return array{result: string, fresh: bool} */
-    private function importOne(User $user, array $workout): array
+    private function importOne(Platform $platform, User $user, array $workout): array
     {
-        $start = Carbon::parse($workout['start'])->utc();
-        $id    = $start->timestamp;
+        $start  = Carbon::parse($workout['start'])->utc();
+        $id     = $start->timestamp;
+        $source = $platform->activitySource;
 
-        if (IgnoredActivity::blocks($user->id, Activity::SOURCE_APPLE, $id)) {
+        if (IgnoredActivity::blocks($user->id, $source, $id)) {
             return ['result' => 'tombstoned', 'fresh' => false];
         }
 
-        $known = Activity::where('user_id', $user->id)->where('apple_start', $id)->exists();
+        $known = Activity::where('user_id', $user->id)->where(Activity::ID_COLUMNS[$source], $id)->exists();
 
-        $activity = $this->activities->store($user->id, Activity::SOURCE_APPLE, $id, $this->attributes($workout));
+        $activity = $this->activities->store($user->id, $source, $id, $this->attributes($workout));
 
         if (! $activity->wasRecentlyCreated) {
             return ['result' => $known ? 'known' : 'attached', 'fresh' => false];
@@ -103,7 +106,7 @@ class AppleWorkoutImporter
             $this->bestEfforts->syncFromActivityData($activity, ['best_efforts' => $efforts]);
         }
 
-        Log::info('Apple-Health-Training importiert', [
+        Log::info("{$platform->label}: Training importiert", [
             'user_id'     => $user->id,
             'activity_id' => $activity->id,
             'type'        => $activity->type,
@@ -118,7 +121,7 @@ class AppleWorkoutImporter
     {
         $start    = Carbon::parse($workout['start'])->utc();
         $end      = Carbon::parse($workout['end'])->utc();
-        $type     = AppleWorkoutType::toInternal($workout['type'] ?? null);
+        $type     = PhoneWorkoutType::toInternal($workout['type'] ?? null);
         $moving   = (int) round($workout['duration_s'] ?? 0);
         $elapsed  = max($moving, $end->timestamp - $start->timestamp);
         $distance = round((float) ($workout['distance_m'] ?? 0), 1);
@@ -164,7 +167,7 @@ class AppleWorkoutImporter
     /**
      * Passt die Streckenreihe zur Strecke des Trainings?
      *
-     * Ältere App-Fassungen zählten die Distanz von iPhone und Watch
+     * Ältere iOS-Fassungen zählten die Distanz von iPhone und Watch
      * zusammen; die Reihe war dann doppelt so lang und erfand Bestzeiten
      * (5 km in 18:35 aus einem Lauf in 7:27/km, Saskia 03.12.2026). Weicht
      * sie mehr als {@see self::STREAM_TOLERANCE} ab, gibt es keine Bestzeiten.

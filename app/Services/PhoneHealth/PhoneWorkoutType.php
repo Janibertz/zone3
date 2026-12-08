@@ -1,16 +1,17 @@
 <?php
 
-namespace App\Services\Apple;
+namespace App\Services\PhoneHealth;
 
 /**
- * HealthKits Trainingsarten (wie `@capgo/capacitor-health` sie nennt) in
- * Zone3s Vokabular — Stravas `type`, wie bei `GarminActivityType`.
+ * Trainingsarten aus Apple Health und Health Connect (wie
+ * `@capgo/capacitor-health` sie auf beiden Plattformen nennt) in Zone3s
+ * Vokabular — Stravas `type`, wie bei `GarminActivityType`.
  *
  * Grob wie dort: Laufband und Bahn sind `Run`, jede Radart `Ride`, nur der
  * Hometrainer ist `VirtualRide` (Zwift fährt man darauf; erfüllt die
  * geplante Radeinheit genauso).
  */
-class AppleWorkoutType
+class PhoneWorkoutType
 {
     public static function toInternal(?string $type): string
     {

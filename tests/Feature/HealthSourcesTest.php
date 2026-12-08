@@ -9,7 +9,8 @@ use App\Models\PolarConnection;
 use App\Models\SuuntoConnection;
 use App\Models\User;
 use App\Models\WhoopConnection;
-use App\Services\Apple\AppleHealthImporter;
+use App\Services\PhoneHealth\PhoneHealthImporter;
+use App\Services\PhoneHealth\Platform;
 use App\Services\Coros\CorosHealthImporter;
 use App\Services\FatigueCheck;
 use App\Services\Garmin\GarminDisconnector;
@@ -73,6 +74,7 @@ class HealthSourcesTest extends TestCase
             'whoop'  => WhoopConnection::create(['user_id' => $id, 'whoop_user_id' => 10129, 'access_token' => 't', 'refresh_token' => 'r', 'expires_at' => now()->addHour(), 'ai_consent_at' => now()]),
             'polar'  => PolarConnection::create(['user_id' => $id, 'polar_user_id' => 1, 'access_token' => 't', 'ai_consent_at' => now()]),
             'apple'  => $this->user->forceFill(['apple_health_consent_at' => now()])->save(),
+            'health_connect' => $this->user->forceFill(['health_connect_consent_at' => now()])->save(),
         };
     }
 
@@ -81,7 +83,7 @@ class HealthSourcesTest extends TestCase
         return GarminDailyMetric::create(['user_id' => $this->user->id, 'date' => $date, 'source' => $source] + $values);
     }
 
-    public function test_the_order_is_garmin_coros_suunto_whoop_polar_then_apple(): void
+    public function test_the_order_is_garmin_coros_suunto_whoop_polar_then_apple_then_health_connect(): void
     {
         $this->assertNull(HealthSources::leading($this->user));
         $this->assertFalse($this->user->receivesHealthMetrics());
@@ -93,7 +95,7 @@ class HealthSourcesTest extends TestCase
 
             $this->assertSame($source, HealthSources::leading($user), "{$source} führt, sobald verbunden");
             $this->assertTrue($user->receivesHealthMetrics());
-            $this->assertSame($source !== 'apple', $user->receivesWatchHealthMetrics());
+            $this->assertSame(! in_array($source, HealthSources::PHONE, true), $user->receivesWatchHealthMetrics());
 
             // Genau ein Importer liest.
             $this->assertSame($source === 'suunto', app(SuuntoHealthImporter::class)->reads($user));
@@ -239,7 +241,7 @@ class HealthSourcesTest extends TestCase
         app(WhoopHealthImporter::class)->forget($this->user);
         $this->assertSame(['apple', 'garmin'], GarminDailyMetric::orderBy('source')->pluck('source')->all());
 
-        app(AppleHealthImporter::class)->forget($this->user);
+        app(PhoneHealthImporter::class)->forget(Platform::apple(), $this->user);
         $this->assertSame(['garmin'], GarminDailyMetric::pluck('source')->all());
         $this->assertSame(48.0, GarminDailyMetric::first()->hrv);
     }
@@ -285,7 +287,7 @@ class HealthSourcesTest extends TestCase
             'app/Services/Suunto/SuuntoHealthImporter.php',
             'app/Services/Whoop/WhoopHealthImporter.php',
             'app/Services/Polar/PolarHealthImporter.php',
-            'app/Services/Apple/AppleHealthImporter.php',
+            'app/Services/PhoneHealth/PhoneHealthImporter.php',
             // zeigt bewusst jede Zeile mit ihrer Quelle
             'app/Http/Controllers/Diagnose/DiagnoseController.php',
             // fragt nur, wer heute überhaupt Werte hat

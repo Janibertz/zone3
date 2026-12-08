@@ -12,6 +12,7 @@ import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import TrainingModelFields from '@/Components/Settings/TrainingModelFields.vue';
 import BikeFields from '@/Components/Settings/BikeFields.vue';
 import AppleHealthCard from '@/Components/Settings/AppleHealthCard.vue';
+import HealthConnectCard from '@/Components/Settings/HealthConnectCard.vue';
 import PolarConnection from '@/Components/Settings/PolarConnection.vue';
 import WhoopConnection from '@/Components/Settings/WhoopConnection.vue';
 import SuuntoConnection from '@/Components/Settings/SuuntoConnection.vue';
@@ -832,10 +833,11 @@ function toggleCorosWorkoutSync() {
 
 // ── Aktivitäten kommen von ───────────────────────────────────────────────────
 // Eine Quelle pro Athlet. Wählbar nur, wenn mindestens zwei liefern können
-// (Strava verbunden, Garmin mit Freigabe, COROS oder Apple Health mit Einwilligung).
+// (Strava verbunden, Garmin mit Freigabe, COROS, Apple Health oder Health Connect mit Einwilligung).
 const activitySourceOptions = computed(() => [
     { value: 'strava', label: 'Strava' }, { value: 'garmin', label: 'Garmin' }, { value: 'coros', label: 'COROS' },
     { value: 'suunto', label: 'Suunto' }, { value: 'polar', label: 'Polar' }, { value: 'whoop', label: 'WHOOP' }, { value: 'apple', label: 'Apple' },
+    { value: 'health_connect', label: 'Health Connect' },
 ].filter((o) => (props.activitySource?.usable ?? []).includes(o.value)));
 const activitySourceChoosable = computed(() => (props.activitySource?.usable ?? []).length > 1);
 const activitySourceValue = ref(props.activitySource?.current ?? 'strava');
@@ -1305,6 +1307,11 @@ const inputClass = 'z-input';
                                  Browser nicht); widerrufen geht auch hier. -->
                             <div id="conn-apple" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))]" />
                             <AppleHealthCard v-if="iosApp || props.appleHealth?.consent_at" :state="props.appleHealth"
+                                :activity-source="props.activitySource?.current" />
+
+                            <!-- Health Connect: das Gegenstück in der Android-App (08.12.2026). -->
+                            <div id="conn-health-connect" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))]" />
+                            <HealthConnectCard v-if="androidApp || props.healthConnect?.consent_at" :state="props.healthConnect"
                                 :activity-source="props.activitySource?.current" />
 
                             <!-- Apple Watch per WorkoutKit: nur in der iOS-App, nicht mit Garmin. -->

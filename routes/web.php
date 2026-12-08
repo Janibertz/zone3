@@ -191,12 +191,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/rouvy/connect', [\App\Http\Controllers\RouvyController::class, 'connect'])->name('rouvy.connect');
     Route::patch('/profile/activity-source', [ProfileController::class, 'updateActivitySource'])->name('profile.activity-source');
 
-    // Apple Health aus der iOS-App (08.11.2026): die App liest, der Server
-    // nimmt nur mit Einwilligung an. Freigeben geht schon im Verbinden-Schritt
-    // des Onboardings (09.11.2026), darum ohne die Onboarding-Pruefung.
-    Route::patch('/health/apple/consent', [\App\Http\Controllers\AppleHealthController::class, 'consent'])->name('apple-health.consent');
-    Route::post('/health/apple/metrics', [\App\Http\Controllers\AppleHealthController::class, 'metrics'])->name('apple-health.metrics');
-    Route::post('/health/apple/workouts', [\App\Http\Controllers\AppleHealthController::class, 'workouts'])->name('apple-health.workouts');
+    // Apple Health aus der iOS-App (08.11.2026) und Health Connect aus der
+    // Android-App (08.12.2026): die App liest, der Server nimmt nur mit
+    // Einwilligung an. Freigeben geht schon im Verbinden-Schritt des
+    // Onboardings (09.11.2026), darum ohne die Onboarding-Pruefung.
+    foreach (['apple' => ['apple', 'apple-health'], 'connect' => ['health_connect', 'health-connect']] as $path => [$platform, $name]) {
+        Route::patch("/health/{$path}/consent", [\App\Http\Controllers\PhoneHealthController::class, 'consent'])->defaults('platform', $platform)->name("{$name}.consent");
+        Route::post("/health/{$path}/metrics", [\App\Http\Controllers\PhoneHealthController::class, 'metrics'])->defaults('platform', $platform)->name("{$name}.metrics");
+        Route::post("/health/{$path}/workouts", [\App\Http\Controllers\PhoneHealthController::class, 'workouts'])->defaults('platform', $platform)->name("{$name}.workouts");
+    }
 
     // Der Verlauf als FIT-Dateien, im letzten Schritt des Onboardings (13.11.2026).
     Route::post('/activities/upload/history', [ActivityController::class, 'uploadHistory'])->middleware('throttle:120,1')->name('activities.upload-history');

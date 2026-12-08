@@ -1,19 +1,22 @@
 import { ref } from 'vue';
 import axios from 'axios';
-import { nativePlugin } from '@/Composables/useNativeApp';
+import { isAndroidApp, isIosApp, nativePlugin } from '@/Composables/useNativeApp';
 
 /**
- * Apple Health in der iOS-App (@capgo/capacitor-health, JS-Name „Health“).
+ * Die Gesundheitsdaten des Telefons: Apple Health in der iOS-App
+ * (08.11.2026) und Health Connect in der Android-App (08.12.2026), beide über
+ * dasselbe Plugin (@capgo/capacitor-health, JS-Name „Health“).
  *
  * Gelesen wird, was Jan freigegeben hat (08.11.2026, „Watch-Läufe +
- * Erholung“): Schlafdauer, HRV, Ruhepuls, VO2max, Blutsauerstoff,
- * Atemfrequenz — und die Trainings mit Herzfrequenz und Strecke. Kein
- * Gewicht, keine Schritte, nie Zyklusdaten; jede weitere Art steht im
- * iOS-Dialog und schreckt ab.
+ * Erholung“; für Health Connect dasselbe, 08.12.2026): Schlafdauer, HRV,
+ * Ruhepuls, VO2max, Blutsauerstoff, Atemfrequenz — und die Trainings mit
+ * Herzfrequenz und Strecke. Kein Gewicht, keine Schritte, keine Kalorien,
+ * nie Zyklusdaten; jede weitere Art steht im Dialog und schreckt ab.
  *
  * HealthKit verrät nie, ob Lesen erlaubt wurde (Datenschutz): eine
- * Ablehnung sieht aus wie „keine Daten“. Deshalb merkt sich die Seite nur,
- * dass gefragt wurde, und liest dann einfach.
+ * Ablehnung sieht aus wie „keine Daten“. Deshalb merkt sich die Seite dort
+ * nur, dass gefragt wurde, und liest dann einfach. Health Connect sagt, was
+ * erlaubt ist; dort gilt, was es sagt.
  */
 export const APPLE_HEALTH_TYPES = [
     'sleep', 'heartRateVariability', 'restingHeartRate', 'vo2Max',
@@ -21,14 +24,52 @@ export const APPLE_HEALTH_TYPES = [
     'workouts', 'heartRate', 'distance',
 ];
 
-// Mit jeder neuen Art eine neue Fassung: iOS fragt nur nach Arten, über die
-// noch nicht entschieden ist, und die Karte soll dann wieder „Freigeben“ zeigen.
-const ASKED_KEY = 'apple_health_asked_v2';
-const SYNC_KEY = 'apple_health_sent_at';
-// Rückblick der Trainings: einmal je Gerät 90 Tage, auch für Konten, die vor
-// dem 29.11.2026 nur 42 Tage bekommen haben. Erst gesetzt, wenn alles ankam.
-const BACKFILL_KEY = 'apple_health_workouts_back_v90';
-const BACKFILL_DAYS = 90;
+/**
+ * Health Connect: dieselben Arten. Im Manifest stehen genau ihre
+ * READ-Berechtigungen (android/app/src/main/AndroidManifest.xml); eine Art
+ * hier ohne Eintrag dort ließe den Dialog jedes Mal neu aufgehen.
+ */
+export const HEALTH_CONNECT_TYPES = APPLE_HEALTH_TYPES;
+
+/** Je Plattform, was sich unterscheidet. */
+export const PLATFORMS = {
+    apple: {
+        label: 'Apple Health',
+        types: APPLE_HEALTH_TYPES,
+        // Mit jeder neuen Art eine neue Fassung: iOS fragt nur nach Arten, über die
+        // noch nicht entschieden ist, und die Karte soll dann wieder „Freigeben“ zeigen.
+        askedKey: 'apple_health_asked_v2',
+        syncKey: 'apple_health_sent_at',
+        // Rückblick der Trainings: einmal je Gerät 90 Tage, auch für Konten, die vor
+        // dem 29.11.2026 nur 42 Tage bekommen haben. Erst gesetzt, wenn alles ankam.
+        backfillKey: 'apple_health_workouts_back_v90',
+        backfillDays: 90,
+        metricsDays: 30,
+        routes: { metrics: 'apple-health.metrics', workouts: 'apple-health.workouts' },
+        state: 'appleHealth',
+    },
+    connect: {
+        label: 'Health Connect',
+        types: HEALTH_CONNECT_TYPES,
+        askedKey: 'health_connect_asked_v1',
+        syncKey: 'health_connect_sent_at',
+        // Health Connect gibt ohne READ_HEALTH_DATA_HISTORY nur 30 Tage heraus
+        // (Jan, 08.12.2026: erst einmal ohne). Mehr zu fragen bringt nichts.
+        backfillKey: 'health_connect_workouts_back_v30',
+        backfillDays: 30,
+        metricsDays: 30,
+        routes: { metrics: 'health-connect.metrics', workouts: 'health-connect.workouts' },
+        state: 'healthConnect',
+    },
+};
+
+/** Die Plattform dieses Geräts, null im Browser. */
+export function phonePlatform() {
+    if (isIosApp()) return 'apple';
+    if (isAndroidApp()) return 'connect';
+    return null;
+}
+
 // Der Server nimmt höchstens 120 Trainings je Anfrage; mit Messpunkten sind
 // 25 je Anfrage eine handliche Grösse.
 const WORKOUT_CHUNK = 25;
@@ -46,13 +87,16 @@ function localDate(iso) {
  * Schlaf je Nacht in Minuten, dem Tag des Aufwachens zugeordnet (wie bei
  * Garmin). iPhone und Watch schreiben oft beide — die Abschnitte werden
  * deshalb vereinigt statt addiert, sonst zählte eine Nacht doppelt.
+ *
+ * Health Connect liefert eine Schlafsitzung ohne Phasen (`hasStageData`
+ * false), wenn die App keine schreibt; dann zählt die ganze Sitzung.
  */
 export function sleepMinutesByDay(samples) {
     const byDay = {};
     for (const s of samples) {
         const segments = s.stages?.length
             ? s.stages.filter((st) => ASLEEP.has(st.stage)).map((st) => [st.startDate, st.endDate])
-            : (ASLEEP.has(s.sleepState) ? [[s.startDate, s.endDate]] : []);
+            : (ASLEEP.has(s.sleepState) || s.hasStageData === false ? [[s.startDate, s.endDate]] : []);
         for (const [start, end] of segments) {
             const a = Date.parse(start);
             const b = Date.parse(end);
@@ -189,9 +233,41 @@ export function distanceSamplesFor(w, samples) {
 }
 
 /**
- * Ein Training aus HealthKit, so wie `POST /health/apple/workouts` es
- * erwartet: Summen, Herzfrequenz, Runden (aus den Rundenmarken) und für
- * Läufe die Streckenreihe.
+ * Health Connect nennt als Quelle das Paket der App, die das Training
+ * geschrieben hat. Bekannte Pakete bekommen ihren Namen, unbekannte keinen —
+ * „Aufgezeichnet mit com.example.app“ hilft niemandem.
+ */
+const ANDROID_APPS = {
+    'com.sec.android.app.shealth': 'Samsung Health',
+    'com.google.android.apps.fitness': 'Google Fit',
+    'com.fitbit.FitbitMobile': 'Fitbit',
+    'com.google.android.apps.healthdata': 'Health Connect',
+    'com.garmin.android.apps.connectmobile': 'Garmin Connect',
+    'com.huawei.health': 'Huawei Health',
+    'com.mi.health': 'Mi Fitness',
+    'com.xiaomi.wearable': 'Mi Fitness',
+    'com.coros.coros': 'COROS',
+    'com.polar.polarflow': 'Polar Flow',
+    'com.suunto.android': 'Suunto',
+    'com.stt.android.suunto': 'Suunto',
+    'com.withings.wiscale2': 'Withings',
+    'com.ouraring.oura': 'Oura',
+    'com.whoop.android': 'WHOOP',
+    'com.strava': 'Strava',
+    'com.zepp.android': 'Zepp',
+    'com.huami.watch.hmwatchmanager': 'Zepp',
+};
+
+export function sourceLabel(w) {
+    const name = w.sourceName ?? null;
+    if (name == null || name !== w.sourceId) return name;
+    return ANDROID_APPS[name] ?? null;
+}
+
+/**
+ * Ein Training, so wie `POST /health/apple|connect/workouts` es erwartet:
+ * Summen, Herzfrequenz, Runden (aus den Rundenmarken der Apple Watch; Health
+ * Connect kennt keine) und für Läufe die Streckenreihe.
  */
 export function workoutPayload(w, heartRate = [], distance = []) {
     const start = Date.parse(w.startDate);
@@ -216,37 +292,57 @@ export function workoutPayload(w, heartRate = [], distance = []) {
             };
         });
 
+    // Health Connect gibt die Gesamtstrecke nur zusammen mit den Kalorien
+    // heraus, und die liest Zone3 nicht (Jan). Dann zählt die Strecke der
+    // Quelle, die oben ausgewählt wurde — einmal, nicht je Gerät.
+    const sampled = distance.reduce((sum, s) => sum + (s.value > 0 ? s.value : 0), 0);
+    const total = w.totalDistance > 0 ? w.totalDistance : (sampled > 0 ? Math.round(sampled * 10) / 10 : null);
+
     return {
         start: new Date(start).toISOString(),
         end: new Date(end).toISOString(),
         type: w.workoutType,
         duration_s: Math.round(w.duration ?? (end - start) / 1000),
-        distance_m: w.totalDistance ?? null,
+        distance_m: total,
         avg_hr: hr.avg,
         max_hr: hr.max,
-        source_name: w.sourceName ?? null,
+        source_name: sourceLabel(w),
         laps,
         stream: isRun ? distanceStream(inWindow(distance, start, end + 1000), start) : [],
     };
 }
 
-export function useAppleHealth() {
+export function usePhoneHealth(key = phonePlatform() ?? 'apple') {
+    const cfg = PLATFORMS[key];
     const plugin = nativePlugin('Health');
     const supported = ref(!!plugin);
     const available = ref(false);
+    // Warum nicht verfügbar: Health Connect fehlt oder braucht ein Update
+    // (Android), sonst null.
+    const reason = ref(null);
     const asked = ref(false);
+    // Nur Health Connect sagt, welche Arten erlaubt sind; null = unbekannt.
+    const granted = ref(null);
     const busy = ref(false);
     const error = ref(null);
     const days = ref([]);
 
-    try { asked.value = !!localStorage.getItem(ASKED_KEY); } catch { /* privat */ }
+    try { asked.value = !!localStorage.getItem(cfg.askedKey); } catch { /* privat */ }
 
     async function check() {
         if (!plugin) return false;
         try {
-            available.value = !!(await plugin.isAvailable())?.available;
+            const res = await plugin.isAvailable();
+            available.value = !!res?.available;
+            reason.value = res?.available ? null : (res?.reason ?? null);
         } catch {
             available.value = false;
+        }
+        if (available.value && key === 'connect' && asked.value) {
+            try {
+                const res = await plugin.checkAuthorization({ read: cfg.types, write: [] });
+                granted.value = res?.readAuthorized ?? null;
+            } catch { /* unbekannt */ }
         }
         return available.value;
     }
@@ -344,24 +440,37 @@ export function useAppleHealth() {
             days.value = await readDays(n);
             return days.value;
         } catch (e) {
-            error.value = e?.message || 'Apple Health antwortet nicht.';
+            error.value = e?.message || `${cfg.label} antwortet nicht.`;
             return [];
         } finally {
             busy.value = false;
         }
     }
 
-    /** Zeigt den iOS-Dialog (nur beim ersten Mal; danach entscheiden die Einstellungen). */
+    /**
+     * Zeigt den Dialog. iOS fragt nur beim ersten Mal, danach entscheiden
+     * die Einstellungen; Health Connect fragt erneut, bis zweimal abgelehnt
+     * wurde, und sagt, was erlaubt ist.
+     */
     async function connect() {
         if (!plugin) return false;
         busy.value = true;
         error.value = null;
         try {
-            await plugin.requestAuthorization({ read: APPLE_HEALTH_TYPES, write: [] });
-            try { localStorage.setItem(ASKED_KEY, new Date().toISOString()); } catch { /* privat */ }
+            // Ohne Rückblick über 30 Tage (READ_HEALTH_DATA_HISTORY steht
+            // nicht im Manifest, Jan 08.12.2026).
+            const res = await plugin.requestAuthorization({ read: cfg.types, write: [], requestHistoryAccess: false });
+            try { localStorage.setItem(cfg.askedKey, new Date().toISOString()); } catch { /* privat */ }
             asked.value = true;
+            if (key === 'connect') {
+                granted.value = res?.readAuthorized ?? [];
+                if (!granted.value.length) {
+                    error.value = 'Health Connect hat nichts freigegeben. Du kannst es in den Health-Connect-Einstellungen ändern.';
+                    return false;
+                }
+            }
         } catch (e) {
-            error.value = e?.message || 'Apple Health hat die Anfrage abgelehnt.';
+            error.value = e?.message || `${cfg.label} hat die Anfrage abgelehnt.`;
             return false;
         } finally {
             busy.value = false;
@@ -370,7 +479,22 @@ export function useAppleHealth() {
         return true;
     }
 
-    return { supported, available, asked, busy, error, days, check, connect, load, readDays, readWorkouts };
+    /** Health Connect: Einstellungen öffnen (Freigaben ändern). */
+    async function openSettings() {
+        try { await plugin?.openHealthConnectSettings(); } catch { /* alter Build */ }
+    }
+
+    return { platform: cfg, supported, available, reason, asked, granted, busy, error, days, check, connect, openSettings, load, readDays, readWorkouts };
+}
+
+/** Apple Health (iOS), wie bisher. */
+export function useAppleHealth() {
+    return usePhoneHealth('apple');
+}
+
+/** Health Connect (Android). */
+export function useHealthConnect() {
+    return usePhoneHealth('connect');
 }
 
 /**
@@ -385,47 +509,56 @@ export function useAppleHealth() {
  */
 // Läuft schon ein Abgleich (Öffnen der App und Karte im Profil zugleich),
 // wartet der zweite auf ihn statt dieselben Tage noch einmal zu schicken.
-let running = null;
+const running = {};
 
-export function syncAppleHealth(state, options = {}) {
-    if (running) return running;
-    running = runAppleHealthSync(state, options).finally(() => { running = null; });
-    return running;
+export function syncPhoneHealth(key, state, options = {}) {
+    if (running[key]) return running[key];
+    running[key] = runPhoneHealthSync(key, state, options).finally(() => { running[key] = null; });
+    return running[key];
 }
 
-async function runAppleHealthSync(state, { force = false } = {}) {
+export function syncAppleHealth(state, options = {}) {
+    return syncPhoneHealth('apple', state, options);
+}
+
+export function syncHealthConnect(state, options = {}) {
+    return syncPhoneHealth('connect', state, options);
+}
+
+async function runPhoneHealthSync(key, state, { force = false } = {}) {
     if (!state || (!state.metrics && !state.workouts)) return null;
-    const health = useAppleHealth();
+    const health = usePhoneHealth(key);
+    const cfg = health.platform;
     if (!health.supported.value || !health.asked.value) return null;
 
     try {
-        const last = parseInt(localStorage.getItem(SYNC_KEY) ?? '0', 10);
+        const last = parseInt(localStorage.getItem(cfg.syncKey) ?? '0', 10);
         if (!force && Date.now() - last < 15 * 60 * 1000) return null;
-        localStorage.setItem(SYNC_KEY, String(Date.now()));
+        localStorage.setItem(cfg.syncKey, String(Date.now()));
     } catch { /* privat */ }
 
     if (!(await health.check())) return null;
 
     const result = {};
     if (state.metrics) {
-        const days = await health.readDays(state.metrics_synced ? 3 : 30);
-        result.metrics = (await axios.post(route('apple-health.metrics'), { days })).data;
+        const days = await health.readDays(state.metrics_synced ? 3 : cfg.metricsDays);
+        result.metrics = (await axios.post(route(cfg.routes.metrics), { days })).data;
     }
     if (state.workouts) {
         let backDone = false;
-        try { backDone = localStorage.getItem(BACKFILL_KEY) === '1'; } catch { /* privat */ }
+        try { backDone = localStorage.getItem(cfg.backfillKey) === '1'; } catch { /* privat */ }
         const full = !state.workouts_synced || !backDone;
-        const workouts = await health.readWorkouts(full ? BACKFILL_DAYS : 3);
+        const workouts = await health.readWorkouts(full ? cfg.backfillDays : 3);
         const outcomes = {};
         // Auch ohne Trainings einmal schicken: der Server merkt sich den Abgleich.
         for (let i = 0; i === 0 || i < workouts.length; i += WORKOUT_CHUNK) {
-            const { data } = await axios.post(route('apple-health.workouts'), { workouts: workouts.slice(i, i + WORKOUT_CHUNK) });
+            const { data } = await axios.post(route(cfg.routes.workouts), { workouts: workouts.slice(i, i + WORKOUT_CHUNK) });
             if (!data?.accepted) { result.workouts = data; return result; }
             for (const [k, v] of Object.entries(data.outcomes ?? {})) outcomes[k] = (outcomes[k] ?? 0) + v;
         }
         result.workouts = { accepted: true, outcomes };
         if (full) {
-            try { localStorage.setItem(BACKFILL_KEY, '1'); } catch { /* privat */ }
+            try { localStorage.setItem(cfg.backfillKey, '1'); } catch { /* privat */ }
         }
     }
     return result;

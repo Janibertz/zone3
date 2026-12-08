@@ -28,6 +28,7 @@ const props = defineProps({
     strava:      { type: Boolean, default: null },   // null = nicht freigeschaltet
     apple:       { type: Boolean, default: null },   // null = nicht angeboten (Browser)
     appleDetail: { type: String,  default: '' },
+    healthConnect: { type: Boolean, default: null }, // null = nicht angeboten (nur Android-App)
 });
 
 const connections = (anchor) => route('profile.edit', { section: 'connections' }) + '#' + anchor;
@@ -41,6 +42,7 @@ const tiles = computed(() => [
     ...(props.intervals !== null ? [{ key: 'intervals', logo: 22, name: 'intervals.icu', track: '', art: 'screen', on: props.intervals, detail: 'Zwift · ROUVY · MyWhoosh', href: connections('conn-intervals') }] : []),
     ...(props.rouvy !== null ? [{ key: 'rouvy', logo: 18, name: 'ROUVY', track: 'tracking-[0.1em]', art: 'screen', on: props.rouvy, detail: 'Indoor-Rad', href: connections('conn-rouvy') }] : []),
     ...(props.apple !== null ? [{ key: 'apple', name: 'Apple Watch', track: '', art: 'square', on: props.apple, detail: props.appleDetail, href: connections('conn-apple') }] : []),
+    ...(props.healthConnect !== null ? [{ key: 'health-connect', logo: 26, name: 'Health Connect', track: '', art: 'pulse', on: props.healthConnect, href: connections('conn-health-connect') }] : []),
     ...(props.strava !== null ? [{ key: 'strava', name: 'STRAVA', track: 'tracking-[0.1em]', art: 'phone', on: props.strava, href: connections('conn-strava') }] : []),
     { key: 'file', name: 'FIT-Datei', track: '', art: 'file', on: null, detail: 'Zwift & Co. hochladen', href: route('activities.index') },
 ]);
@@ -116,6 +118,14 @@ const tiles = computed(() => [
                 <text x="27" y="82" font-size="9" font-weight="700" fill="#FFFFFF">2,84 km</text>
             </svg>
 
+            <!-- Telefon mit Puls (Health Connect) -->
+            <svg v-else-if="t.art === 'pulse'" class="h-[104px] w-[86px]" viewBox="0 0 96 116" aria-hidden="true">
+                <rect x="24" y="8" width="48" height="100" rx="12" class="fill-line-strong" />
+                <rect x="28" y="14" width="40" height="88" rx="8" fill="#0B0B0C" />
+                <path d="M32 62h8l4-9 6 18 4-9h10" fill="none" stroke="#4285F4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                <text x="48" y="86" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">7:24 h</text>
+            </svg>
+
             <!-- Telefon mit Strecke -->
             <svg v-else-if="t.art === 'phone'" class="h-[104px] w-[86px]" viewBox="0 0 96 116" aria-hidden="true">
                 <rect x="24" y="8" width="48" height="100" rx="12" class="fill-line-strong" />
@@ -142,8 +152,8 @@ const tiles = computed(() => [
             </svg>
 
             <span v-if="t.logo" class="flex h-10 items-center justify-center gap-1.5">
-                <PartnerLogo :brand="t.key" :height="t.logo" :alt="t.key === 'intervals' ? '' : null" />
-                <span v-if="t.key === 'intervals'" class="text-[17px] font-bold text-ink">{{ t.name }}</span>
+                <PartnerLogo :brand="t.key" :height="t.logo" :alt="t.key === 'intervals' || t.key === 'health-connect' ? '' : null" />
+                <span v-if="t.key === 'intervals' || t.key === 'health-connect'" class="text-[17px] font-bold text-ink">{{ t.name }}</span>
             </span>
             <span v-else class="flex h-10 items-center text-[18px] font-extrabold text-ink" :class="t.track">{{ t.name }}</span>
             <span v-if="t.on === true" class="inline-flex items-center gap-1.5 text-[13px] font-semibold text-success-ink">

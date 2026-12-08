@@ -9,6 +9,7 @@
  * (Funktionen, keine Geräte), Apple Watch (Apple erlaubt nur das Abzeichen
  * „Works with Apple Health“). Polar und WHOOP: Logo in der App ja, in der
  * Werbung (Startseite) nur mit schriftlicher Zustimmung (Polar §7.3, WHOOP §5.2).
+ * Health Connect: Googles Zeichen auf hellem Grund (Health-Connect-UI-Richtlinien).
  */
 import { computed } from 'vue';
 
@@ -23,6 +24,9 @@ const BRANDS = {
     intervals:     { name: 'intervals.icu', dark: false },
     'apple-health': { name: 'Works with Apple Health', dark: false },
     mywhoosh:      { name: 'MyWhoosh',      dark: true, ext: 'png' },
+    // Nur das Zeichen (Googles Download, 192 px), Name daneben wie bei
+    // intervals.icu; dunkel die weiße Fassung von Google.
+    'health-connect': { name: 'Health Connect', dark: true, ext: 'png' },
 };
 
 const props = defineProps({

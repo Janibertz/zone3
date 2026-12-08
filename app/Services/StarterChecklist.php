@@ -114,7 +114,8 @@ class StarterChecklist
             || $user->polarConnection()->exists()
             || $user->suuntoConnection()->exists()
             || $user->whoopConnection()->exists()
-            || $user->apple_health_consent_at !== null;
+            || $user->apple_health_consent_at !== null
+            || $user->health_connect_consent_at !== null;
     }
 
     /**

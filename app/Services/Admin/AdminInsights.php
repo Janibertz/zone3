@@ -590,6 +590,7 @@ class AdminInsights
         $su = $u->suuntoConnection;
         $dev('Suunto', $su, $su ? $latest($lastActivity(Activity::SOURCE_SUUNTO), $lastMetric('suunto'), $su->guides_synced_at ? Carbon::parse($su->guides_synced_at) : null) : null, $su?->last_error);
         $dev('Apple Health', $u->apple_health_consent_at, $u->apple_health_consent_at ? $latest($u->apple_health_synced_at ? Carbon::parse($u->apple_health_synced_at) : null, $lastActivity(Activity::SOURCE_APPLE)) : null, null);
+        $dev('Health Connect', $u->health_connect_consent_at, $u->health_connect_consent_at ? $latest($u->health_connect_synced_at ? Carbon::parse($u->health_connect_synced_at) : null, $lastActivity(Activity::SOURCE_HEALTH_CONNECT)) : null, null);
         $i = $u->intervalsConnection;
         $dev('intervals.icu', $i, $i ? $latest($i->workouts_synced_at ? Carbon::parse($i->workouts_synced_at) : null, $i->activities_synced_at ? Carbon::parse($i->activities_synced_at) : null) : null, $i?->last_error);
         $r = $u->rouvyConnection;
@@ -639,6 +640,7 @@ class AdminInsights
             $u->intervalsConnection ? 'intervals.icu' : null,
             $u->rouvyConnection ? 'ROUVY' : null,
             $u->apple_health_consent_at ? 'Apple Health' : null,
+            $u->health_connect_consent_at ? 'Health Connect' : null,
             $u->stravaAccount ? 'Strava' : null,
         ]));
     }
@@ -816,6 +818,7 @@ class AdminInsights
             ['key' => 'coros', 'name' => 'COROS', 'count' => $count('coros_connections'), 'last' => $latest($max('coros_connections', 'activities_synced_at'), $max('coros_connections', 'health_synced_at')), 'errors' => $errors('coros_connections', 'refresh_error'), 'anchor' => null, 'what' => 'Abruf'],
             ['key' => 'strava', 'name' => 'Strava', 'count' => $count('strava_accounts'), 'last' => $latest($max('strava_webhook_events'), $max('strava_accounts', 'last_synced_at')), 'errors' => $errors('strava_accounts', 'sync_error'), 'anchor' => 'strava', 'what' => null],
             ['key' => 'apple', 'name' => 'Apple Health', 'count' => User::whereNotNull('apple_health_consent_at')->count(), 'last' => $latest(User::max('apple_health_synced_at'), User::max('apple_activities_synced_at')), 'errors' => 0, 'anchor' => null, 'what' => null],
+            ['key' => 'health_connect', 'name' => 'Health Connect', 'count' => User::whereNotNull('health_connect_consent_at')->count(), 'last' => $latest(User::max('health_connect_synced_at'), User::max('health_connect_activities_synced_at')), 'errors' => 0, 'anchor' => null, 'what' => null],
             ['key' => 'polar', 'name' => 'Polar', 'count' => $count('polar_connections'), 'last' => $latest($max('polar_webhook_events'), $max('polar_connections', 'activities_synced_at')), 'errors' => $errors('polar_connections', 'last_error'), 'anchor' => 'polar', 'what' => null],
             ['key' => 'whoop', 'name' => 'WHOOP', 'count' => $count('whoop_connections'), 'last' => $latest($max('whoop_webhook_events'), $max('whoop_connections', 'activities_synced_at'), $max('whoop_connections', 'health_synced_at')), 'errors' => $errors('whoop_connections', 'last_error'), 'anchor' => 'whoop', 'what' => null],
             ['key' => 'suunto', 'name' => 'Suunto', 'count' => $count('suunto_connections'), 'last' => $latest($max('suunto_webhook_events'), $max('suunto_connections', 'activities_synced_at'), $max('suunto_connections', 'health_synced_at')), 'errors' => $errors('suunto_connections', 'last_error'), 'anchor' => 'suunto', 'what' => null],

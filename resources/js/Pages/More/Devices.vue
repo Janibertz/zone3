@@ -37,7 +37,8 @@ const t = computed(() => status.value.tiles);
                     :rouvy="t.rouvy"
                     :strava="t.strava"
                     :apple="t.apple"
-                    :apple-detail="t.appleDetail" />
+                    :apple-detail="t.appleDetail"
+                    :health-connect="t.healthConnect" />
             </div>
         </div>
     </AuthenticatedLayout>

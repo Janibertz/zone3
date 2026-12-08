@@ -8,7 +8,7 @@ use App\Models\User;
 /**
  * Woher die Erholungswerte eines Athleten kommen — die eine Stelle für die
  * Rangfolge (Jan, 02.12.2026): Garmin → COROS → Suunto → WHOOP → Polar,
- * Apple Health weicht allen.
+ * Apple Health und Health Connect (08.12.2026) weichen allen.
  *
  * Bis 04.12.2026 stand die Rangfolge in jedem Importer als Kette von
  * „nicht, wenn …“, dazu in `User` und in der Dashboard-Route (Befund B12
@@ -31,9 +31,13 @@ final class HealthSources
     public const WHOOP  = 'whoop';
     public const POLAR  = 'polar';
     public const APPLE  = 'apple';
+    public const HEALTH_CONNECT = 'health_connect';
 
     /** Die Rangfolge, die führende Quelle zuerst. */
-    public const ORDER = [self::GARMIN, self::COROS, self::SUUNTO, self::WHOOP, self::POLAR, self::APPLE];
+    public const ORDER = [self::GARMIN, self::COROS, self::SUUNTO, self::WHOOP, self::POLAR, self::APPLE, self::HEALTH_CONNECT];
+
+    /** Die Gesundheitsdaten des Telefons: keine Uhr mit eigener Anbindung. */
+    public const PHONE = [self::APPLE, self::HEALTH_CONNECT];
 
     public const LABELS = [
         self::GARMIN => 'Garmin',
@@ -42,6 +46,7 @@ final class HealthSources
         self::WHOOP  => 'WHOOP',
         self::POLAR  => 'Polar',
         self::APPLE  => 'Apple Health',
+        self::HEALTH_CONNECT => 'Health Connect',
     ];
 
     /** Die Quelle, deren Werte für diesen Athleten gelten; null = keine. */
@@ -62,12 +67,12 @@ final class HealthSources
         return self::leading($user) === $source;
     }
 
-    /** Eine Uhr mit eigener Anbindung, also alles außer Apple Health. */
+    /** Eine Uhr mit eigener Anbindung, also alles außer Apple Health und Health Connect. */
     public static function watch(User $user): ?string
     {
         $source = self::leading($user);
 
-        return $source === self::APPLE ? null : $source;
+        return in_array($source, self::PHONE, true) ? null : $source;
     }
 
     public static function label(?string $source): ?string
@@ -85,6 +90,7 @@ final class HealthSources
             self::WHOOP  => (bool) $user->whoopConnection?->readsData(),
             self::POLAR  => (bool) $user->polarConnection?->readsData(),
             self::APPLE  => $user->apple_health_consent_at !== null,
+            self::HEALTH_CONNECT => $user->health_connect_consent_at !== null,
             default      => false,
         };
     }

@@ -111,6 +111,12 @@ class ProfileController extends Controller
                 'watch_metrics' => $user->receivesWatchHealthMetrics(),
                 'synced_at'     => $user->apple_health_synced_at?->toIso8601String(),
             ],
+            // Health Connect aus der Android-App: dieselbe Form.
+            'healthConnect'    => [
+                'consent_at'    => $user->health_connect_consent_at?->toIso8601String(),
+                'watch_metrics' => $user->receivesWatchHealthMetrics(),
+                'synced_at'     => $user->health_connect_synced_at?->toIso8601String(),
+            ],
             // Apple Watch per WorkoutKit aus der iOS-App (null mit Garmin).
             'appleWatch'       => \App\Http\Controllers\AppleWatchController::state($user),
             // Woher Aktivitäten kommen. Wählbar nur, wenn beide liefern können.

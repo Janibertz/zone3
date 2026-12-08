@@ -254,9 +254,9 @@ class AppleHealthImportTest extends TestCase
     {
         $stream = [[0, 0], [1800, 6150]];
 
-        $this->assertTrue(\App\Services\Apple\AppleWorkoutImporter::streamMatches($stream, 6000));
-        $this->assertFalse(\App\Services\Apple\AppleWorkoutImporter::streamMatches([[0, 0], [1800, 12000]], 6000));
-        $this->assertFalse(\App\Services\Apple\AppleWorkoutImporter::streamMatches($stream, 0));
+        $this->assertTrue(\App\Services\PhoneHealth\PhoneWorkoutImporter::streamMatches($stream, 6000));
+        $this->assertFalse(\App\Services\PhoneHealth\PhoneWorkoutImporter::streamMatches([[0, 0], [1800, 12000]], 6000));
+        $this->assertFalse(\App\Services\PhoneHealth\PhoneWorkoutImporter::streamMatches($stream, 0));
     }
 
     /** Die Migration vom 03.12.2026: falsche Apple-Bestzeiten weg, Schwelle neu, Paces neu. */

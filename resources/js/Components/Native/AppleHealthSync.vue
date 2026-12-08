@@ -9,7 +9,7 @@
  */
 import { onMounted, onBeforeUnmount } from 'vue';
 import { usePage } from '@inertiajs/vue3';
-import { syncAppleHealth } from '@/Composables/useAppleHealth';
+import { syncAppleHealth } from '@/Composables/usePhoneHealth';
 import { nativePlugin } from '@/Composables/useNativeApp';
 
 const page = usePage();

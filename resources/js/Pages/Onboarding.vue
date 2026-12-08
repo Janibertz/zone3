@@ -28,12 +28,13 @@ import CoachBubble from '@/Components/Onboarding/CoachBubble.vue';
 import StepBar from '@/Components/Onboarding/StepBar.vue';
 import { availabilityFeedback, goalFeedback, openGoalFeedback } from '@/Composables/useOnboardingFeedback';
 import AppleHealthCard from '@/Components/Settings/AppleHealthCard.vue';
+import HealthConnectCard from '@/Components/Settings/HealthConnectCard.vue';
 import PolarConnection from '@/Components/Settings/PolarConnection.vue';
 import WhoopConnection from '@/Components/Settings/WhoopConnection.vue';
 import SuuntoConnection from '@/Components/Settings/SuuntoConnection.vue';
 import IntervalsConnection from '@/Components/Settings/IntervalsConnection.vue';
 import RouvyConnection from '@/Components/Settings/RouvyConnection.vue';
-import { isIosApp } from '@/Composables/useNativeApp';
+import { isAndroidApp, isIosApp } from '@/Composables/useNativeApp';
 import { clockInput } from '@/Composables/useFormat';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AiConsentText from '@/Components/Consent/AiConsentText.vue';
@@ -353,7 +354,10 @@ const garminLinked = computed(() => !!props.connections?.garmin);
 // Apple Health gibt es nur in der iOS-App (HealthKit).
 const iosApp       = isIosApp();
 const appleConsent = computed(() => !!props.connections?.appleHealth?.consent_at);
-const anyLinked    = computed(() => stravaLinked.value || garminLinked.value || !!props.connections?.coros || !!props.connections?.polar || !!props.connections?.whoop || !!props.connections?.suunto || appleConsent.value);
+// Health Connect gibt es nur in der Android-App.
+const androidApp    = isAndroidApp();
+const connectConsent = computed(() => !!props.connections?.healthConnect?.consent_at);
+const anyLinked    = computed(() => stravaLinked.value || garminLinked.value || !!props.connections?.coros || !!props.connections?.polar || !!props.connections?.whoop || !!props.connections?.suunto || appleConsent.value || connectConsent.value);
 const garminGranted = computed(() => {
     const c = props.connections?.garmin;
     if (!c) return '';
@@ -399,6 +403,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshCo
 const sourceOptions    = computed(() => [
     { value: 'strava', label: 'Strava' }, { value: 'garmin', label: 'Garmin' }, { value: 'coros', label: 'COROS' },
     { value: 'suunto', label: 'Suunto' }, { value: 'polar', label: 'Polar' }, { value: 'whoop', label: 'WHOOP' }, { value: 'apple', label: 'Apple' },
+    { value: 'health_connect', label: 'Health Connect' },
 ].filter((o) => (props.connections?.source?.usable ?? []).includes(o.value)));
 const sourceChoosable  = computed(() => (props.connections?.source?.usable ?? []).length > 1);
 const sourceValue      = ref(props.connections?.source?.current ?? 'strava');
@@ -882,6 +887,9 @@ const bar = computed(() => {
                         <AppleHealthCard v-if="iosApp && connections.appleHealth" :state="connections.appleHealth"
                             :activity-source="connections.source?.current"
                             source-hint="Trainings aus Apple Health übernimmt Zone3, wenn du darunter bei „Neue Aktivitäten kommen von“ Apple wählst." />
+                        <HealthConnectCard v-if="androidApp && connections.healthConnect" :state="connections.healthConnect"
+                            :activity-source="connections.source?.current"
+                            source-hint="Trainings aus Health Connect übernimmt Zone3, wenn du darunter bei „Neue Aktivitäten kommen von“ Health Connect wählst." />
                         <template #footer>
                             <template v-if="garminLinked && !stravaLinked && stravaOffered">Garmin schickt nur neue Läufe. Verbinde zusätzlich Strava, damit Zone3 auch deine bisherigen kennt.</template>
                             <template v-else-if="garminLinked && !historyCovered">Garmin schickt nur neue Läufe. Deine bisherigen kannst du unten als FIT-Dateien laden.</template>

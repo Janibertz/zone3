@@ -104,9 +104,11 @@ class HandleInertiaRequests extends Middleware
                 'strava'         => (bool) $request->user()?->canUseStrava(),
                 // Irgendeine Garmin-Verbindung, unabhängig von den Freigaben.
                 'garminLinked'   => (bool) $request->user()?->garminConnection,
-                // Apple Health: was die iOS-App lesen und schicken soll (null =
-                // keine Einwilligung, dann liest sie nichts).
-                'appleHealth'    => \App\Http\Controllers\AppleHealthController::state($request->user()),
+                // Apple Health (iOS-App) und Health Connect (Android-App): was
+                // die App lesen und schicken soll (null = keine Einwilligung,
+                // dann liest sie nichts).
+                'appleHealth'    => \App\Http\Controllers\PhoneHealthController::state($request->user(), \App\Services\PhoneHealth\Platform::apple()),
+                'healthConnect'  => \App\Http\Controllers\PhoneHealthController::state($request->user(), \App\Services\PhoneHealth\Platform::healthConnect()),
                 // Apple Watch per WorkoutKit: null = keine Watch-Einheiten (Garmin
                 // ist verbunden), sonst ob die App die nächsten Tage selbst einplant.
                 'appleWatch'     => \App\Http\Controllers\AppleWatchController::state($request->user()),

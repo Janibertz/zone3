@@ -58,6 +58,11 @@ class Activity extends Model
      * `workoutKey` ist ein String (`suunto_workout_key`).
      */
     public const SOURCE_SUUNTO = 'suunto';
+    /**
+     * Trainings aus Health Connect, gelesen von der Android-App (08.12.2026).
+     * Kennung = Startzeit wie bei Apple Health.
+     */
+    public const SOURCE_HEALTH_CONNECT = 'health_connect';
 
     /** Je Quelle die Spalte mit ihrer ID. Eine Zeile kann beide tragen. */
     public const ID_COLUMNS = [
@@ -71,6 +76,7 @@ class Activity extends Model
         self::SOURCE_INTERVALS => 'intervals_start',
         self::SOURCE_ROUVY  => 'rouvy_start',
         self::SOURCE_SUUNTO => 'suunto_start',
+        self::SOURCE_HEALTH_CONNECT => 'health_connect_start',
     ];
 
     /**
@@ -114,6 +120,7 @@ class Activity extends Model
         self::SOURCE_INTERVALS => 'intervals.icu',
         self::SOURCE_ROUVY  => 'ROUVY',
         self::SOURCE_SUUNTO => 'Suunto',
+        self::SOURCE_HEALTH_CONNECT => 'Health Connect',
     ];
 
     /**
@@ -143,6 +150,7 @@ class Activity extends Model
         'rouvy_activity_id',
         'suunto_start',
         'suunto_workout_key',
+        'health_connect_start',
         'source',
         'device_name',
         'name',

@@ -2,54 +2,59 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Activity;
-use App\Services\Apple\AppleHealthImporter;
-use App\Services\Apple\AppleWorkoutImporter;
+use App\Models\User;
+use App\Services\PhoneHealth\PhoneHealthImporter;
+use App\Services\PhoneHealth\PhoneWorkoutImporter;
+use App\Services\PhoneHealth\Platform;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * Apple Health aus der iOS-App (Stufe 2, 08.11.2026).
+ * Apple Health aus der iOS-App (08.11.2026) und Health Connect aus der
+ * Android-App (08.12.2026). Welche der beiden, sagt die Route (`platform`).
  *
- * Der Server kann HealthKit nicht abfragen; die App liest auf dem iPhone und
- * schickt. Ohne Einwilligung (`users.apple_health_consent_at`) nimmt der
- * Server nichts an — die Werte gehen in die Prompts, und das verlangt einen
- * eigenen Haken (Apple-Richtlinie 5.1.3, Jans Entscheidung).
+ * Der Server kann keins von beiden abfragen; die App liest auf dem Telefon
+ * und schickt. Ohne Einwilligung (`users.apple_health_consent_at` bzw.
+ * `health_connect_consent_at`) nimmt der Server nichts an — die Werte gehen
+ * in die Prompts, und das verlangt einen eigenen Haken (Apple-Richtlinie
+ * 5.1.3, Googles Health-Connect-Richtlinie, Jans Entscheidung).
  */
-class AppleHealthController extends Controller
+class PhoneHealthController extends Controller
 {
     /** Höchstens so viele Tage bzw. Trainings je Anfrage (Rückblick 30 bzw. 90 Tage; die App schickt Trainings in Paketen zu 25). */
     public const MAX_DAYS = 60;
 
     public const MAX_WORKOUTS = 120;
 
-    /** Einwilligung geben oder widerrufen (Profil → Verbindungen → Apple Health). */
-    public function consent(Request $request, AppleHealthImporter $health): RedirectResponse
+    /** Einwilligung geben oder widerrufen (Profil → Verbindungen → Apple Health bzw. Health Connect). */
+    public function consent(Request $request, PhoneHealthImporter $health, string $platform): RedirectResponse
     {
+        $platform = Platform::from($platform);
         $request->validate(['enabled' => 'required|boolean']);
         $user = $request->user();
 
         if ($request->boolean('enabled')) {
             $request->validate(['ai_consent' => 'accepted']);
-            $user->forceFill(['apple_health_consent_at' => $user->apple_health_consent_at ?? now()])->save();
+            $user->forceFill([$platform->consentColumn => $user->{$platform->consentColumn} ?? now()])->save();
         } else {
             // Widerruf löscht die Erholungswerte. Aktivitäten bleiben wie bei
             // Garmin — sie sind Trainingshistorie, kein Gesundheitswert.
             $user->forceFill([
-                'apple_health_consent_at'    => null,
-                'apple_health_synced_at'     => null,
-                'apple_activities_synced_at' => null,
+                $platform->consentColumn          => null,
+                $platform->syncedColumn           => null,
+                $platform->activitiesSyncedColumn => null,
             ])->save();
-            $health->forget($user);
+            $health->forget($platform, $user);
         }
 
         return back();
     }
 
-    public function metrics(Request $request, AppleHealthImporter $health): JsonResponse
+    public function metrics(Request $request, PhoneHealthImporter $health, string $platform): JsonResponse
     {
+        $platform = Platform::from($platform);
         $data = $request->validate([
             'days'               => 'present|array|max:' . self::MAX_DAYS,
             'days.*.date'        => 'required|date_format:Y-m-d',
@@ -62,13 +67,14 @@ class AppleHealthController extends Controller
         ]);
 
         $user    = $request->user();
-        $written = self::oneAtATime($user->id, 'metrics', fn () => $health->store($user, $data['days']));
+        $written = self::oneAtATime($platform, $user->id, 'metrics', fn () => $health->store($platform, $user, $data['days']));
 
         return response()->json(['accepted' => $written !== null, 'written' => $written ?? []]);
     }
 
-    public function workouts(Request $request, AppleWorkoutImporter $workouts): JsonResponse
+    public function workouts(Request $request, PhoneWorkoutImporter $workouts, string $platform): JsonResponse
     {
+        $platform = Platform::from($platform);
         $data = $request->validate([
             'workouts'                   => 'present|array|max:' . self::MAX_WORKOUTS,
             'workouts.*.start'           => 'required|date',
@@ -90,7 +96,7 @@ class AppleHealthController extends Controller
         ]);
 
         $user     = $request->user();
-        $outcomes = self::oneAtATime($user->id, 'workouts', fn () => $workouts->store($user, $data['workouts']));
+        $outcomes = self::oneAtATime($platform, $user->id, 'workouts', fn () => $workouts->store($platform, $user, $data['workouts']));
 
         return response()->json(['accepted' => $outcomes !== null, 'outcomes' => $outcomes ?? []]);
     }
@@ -100,23 +106,31 @@ class AppleHealthController extends Controller
      * und die Karte im Profil mit „force“ — beide zugleich legten denselben
      * Tag doppelt an (29.11.2026, Duplicate entry auf user_id+date).
      */
-    private static function oneAtATime(int $userId, string $kind, \Closure $work): mixed
+    private static function oneAtATime(Platform $platform, int $userId, string $kind, \Closure $work): mixed
     {
-        return Cache::lock("apple-health:{$kind}:{$userId}", 120)->block(60, $work);
+        return Cache::lock("{$platform->key}-health:{$kind}:{$userId}", 120)->block(60, $work);
     }
 
-    /** Was die App wissen muss, um zu lesen und zu schicken. Geteilt als `auth.appleHealth`. */
-    public static function state(?\App\Models\User $user): ?array
+    /**
+     * Was die App wissen muss, um zu lesen und zu schicken. Geteilt als
+     * `auth.appleHealth` bzw. `auth.healthConnect`; null = keine Einwilligung.
+     */
+    public static function state(?User $user, ?Platform $platform = null): ?array
     {
-        if (! $user?->apple_health_consent_at) {
+        $platform ??= Platform::apple();
+
+        if (! $user || ! $platform->consented($user)) {
             return null;
         }
 
         return [
-            'metrics'          => ! $user->receivesWatchHealthMetrics(),
-            'workouts'         => $user->activitySource() === Activity::SOURCE_APPLE,
-            'metrics_synced'   => $user->apple_health_synced_at !== null,
-            'workouts_synced'  => $user->apple_activities_synced_at !== null,
+            // Nur die führende Quelle schreibt (HealthSources): jede Uhr mit
+            // eigener Anbindung geht vor, und hat jemand beide Telefone
+            // freigegeben, Apple Health vor Health Connect.
+            'metrics'          => \App\Services\Health\HealthSources::reads($user, $platform->healthSource),
+            'workouts'         => $user->activitySource() === $platform->activitySource,
+            'metrics_synced'   => $user->{$platform->syncedColumn} !== null,
+            'workouts_synced'  => $user->{$platform->activitiesSyncedColumn} !== null,
         ];
     }
 }

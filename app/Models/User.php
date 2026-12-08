@@ -25,6 +25,7 @@ use Illuminate\Notifications\Notifiable;
     'newsletter_opt_in', 'unsubscribe_token',
     'telegram_chat_id', 'telegram_link_token', 'telegram_linked_at', 'calendar_token', 'widget_token',
     'dashboard_layout', 'apple_health_consent_at', 'apple_health_synced_at', 'apple_activities_synced_at',
+    'health_connect_consent_at', 'health_connect_synced_at', 'health_connect_activities_synced_at',
     'moment_week_seen', 'moment_race_seen', 'review_prompted_at'])]
 #[Hidden(['password', 'remember_token', 'unsubscribe_token', 'apple_sub',
     'telegram_chat_id', 'telegram_link_token', 'calendar_token', 'widget_token'])]
@@ -101,6 +102,9 @@ class User extends Authenticatable
             'apple_health_consent_at'       => 'datetime',
             'apple_health_synced_at'        => 'datetime',
             'apple_activities_synced_at'    => 'datetime',
+            'health_connect_consent_at'     => 'datetime',
+            'health_connect_synced_at'      => 'datetime',
+            'health_connect_activities_synced_at' => 'datetime',
         ];
     }
 
@@ -211,8 +215,9 @@ class User extends Authenticatable
             $this->garminConnection?->allows(GarminConnection::ACTIVITY) ? Activity::SOURCE_GARMIN : null,
             // COROS liest nur mit Einwilligung (Schalter „Daten übernehmen“).
             $this->corosConnection?->readsData() ? Activity::SOURCE_COROS : null,
-            // Apple Health liest die iOS-App, mit Einwilligung.
+            // Apple Health liest die iOS-App, Health Connect die Android-App, je mit Einwilligung.
             $this->apple_health_consent_at ? Activity::SOURCE_APPLE : null,
+            $this->health_connect_consent_at ? Activity::SOURCE_HEALTH_CONNECT : null,
             // Polar: verbunden heisst eingewilligt (reines Lesen).
             $this->polarConnection?->readsData() ? Activity::SOURCE_POLAR : null,
             // WHOOP: verbunden heisst eingewilligt (reines Lesen).
@@ -223,9 +228,9 @@ class User extends Authenticatable
     }
 
     /**
-     * Kommen Erholungswerte an — von Garmin per Push (Health-Freigabe), von
-     * COROS per Abruf oder aus Apple Health über die iOS-App (beide mit
-     * Einwilligung). Alle schreiben in `garmin_daily_metrics`.
+     * Kommen Erholungswerte an — von einer Uhr oder vom Telefon (Apple Health,
+     * Health Connect, je mit Einwilligung). Alle schreiben in
+     * `garmin_daily_metrics`.
      */
     public function receivesHealthMetrics(): bool
     {
@@ -234,8 +239,8 @@ class User extends Authenticatable
 
     /**
      * Erholungswerte von einer Uhr mit eigener Anbindung (Garmin, COROS, Suunto, WHOOP, Polar).
-     * Die haben Vorrang vor Apple Health: zwei Quellen messen eine Nacht nie
-     * gleich, und Apple misst die HRV anders (SDNN statt RMSSD).
+     * Die haben Vorrang vor Apple Health und Health Connect: zwei Quellen
+     * messen eine Nacht nie gleich, und Apple misst die HRV anders (SDNN statt RMSSD).
      */
     public function receivesWatchHealthMetrics(): bool
     {

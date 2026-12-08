@@ -67,7 +67,7 @@ const empfaenger = [
     {
         name: 'OpenAI Ireland Ltd.',
         ort: 'Irland, USA',
-        zweck: 'Erzeugung von Trainingsplänen, Auswertungen und Antworten des Coachs. Übermittelt werden die dafür nötigen Trainingsdaten (Aktivitäten, Pace, Herzfrequenz, Ziele und Rennen, Trainingsprofil), deine Tagesform-Einträge, was sich der Coach über dich gemerkt hat (Gedächtnis) und deine Chat-Nachrichten sowie dein Name; Sprachnachrichten und Fotos, die du dem Coach über Telegram schickst (zum Umwandeln in Text, siehe Abschnitt 7). Hast du Garmin, Suunto, Polar oder WHOOP verbunden oder bei COROS oder Apple Health in die Datenübernahme eingewilligt, außerdem Wochenmittel und Tageswerte deiner Erholung (Schlaf, HRV, Ruhepuls, Stress, Body Battery, Blutsauerstoff, Atemfrequenz). Nicht zum Training von KI-Modellen, siehe Abschnitt 7. E-Mail-Adresse, Passwort und Zugangsdaten werden nicht übermittelt. OpenAI verarbeitet die Daten in unserem Auftrag (Vertrag nach Art. 28 DSGVO); gibt OpenAI Ireland sie an OpenAI in den USA weiter, gelten die EU-Standardvertragsklauseln.',
+        zweck: 'Erzeugung von Trainingsplänen, Auswertungen und Antworten des Coachs. Übermittelt werden die dafür nötigen Trainingsdaten (Aktivitäten, Pace, Herzfrequenz, Ziele und Rennen, Trainingsprofil), deine Tagesform-Einträge, was sich der Coach über dich gemerkt hat (Gedächtnis) und deine Chat-Nachrichten sowie dein Name; Sprachnachrichten und Fotos, die du dem Coach über Telegram schickst (zum Umwandeln in Text, siehe Abschnitt 7). Hast du Garmin, Suunto, Polar oder WHOOP verbunden oder bei COROS, Apple Health oder Health Connect in die Datenübernahme eingewilligt, außerdem Wochenmittel und Tageswerte deiner Erholung (Schlaf, HRV, Ruhepuls, Stress, Body Battery, Blutsauerstoff, Atemfrequenz). Nicht zum Training von KI-Modellen, siehe Abschnitt 7. E-Mail-Adresse, Passwort und Zugangsdaten werden nicht übermittelt. OpenAI verarbeitet die Daten in unserem Auftrag (Vertrag nach Art. 28 DSGVO); gibt OpenAI Ireland sie an OpenAI in den USA weiter, gelten die EU-Standardvertragsklauseln.',
     },
     {
         name: 'Telegram',
@@ -223,7 +223,7 @@ const empfaenger = [
             </section>
 
             <section>
-                <h2 class="mb-3 text-[22px] font-bold text-ink">6. Garmin, COROS, Suunto, Polar, WHOOP, intervals.icu, ROUVY und Apple Health</h2>
+                <h2 class="mb-3 text-[22px] font-bold text-ink">6. Garmin, COROS, Suunto, Polar, WHOOP, intervals.icu, ROUVY, Apple Health und Health Connect</h2>
                 <p>
                     Verbindest du dein Garmin-Konto, liest Zone3 die Daten, die du dabei freigibst: deine
                     Erholungswerte und, wenn du Garmin als Quelle für Aktivitäten wählst, deine Aktivitäten.
@@ -317,6 +317,23 @@ const empfaenger = [
                     Trainingshistorie stehen. Den Lesezugriff selbst nimmst du in den iPhone-Einstellungen unter
                     Health → Datenzugriff &amp; Geräte → Zone3 zurück.
                 </p>
+                <p class="mt-3">
+                    In der Android-App gilt dasselbe für Health Connect. Gelesen werden nur Schlaf, HRV,
+                    Ruhepuls, VO2max, Blutsauerstoff, Atemfrequenz und deine Trainings mit Herzfrequenz und Strecke,
+                    höchstens 30 Tage zurück; welche davon, entscheidest du im Dialog von Android. Zone3 schreibt nichts
+                    in Health Connect. Ohne deine zusätzliche Einwilligung (unter
+                    <strong class="text-ink">Profil → Verbindungen → Health Connect</strong>) bleiben die Werte auf
+                    deinem Telefon; mit ihr schickt die App sie beim Öffnen an Zone3, und sie werden wie die Daten aus
+                    Apple Health verwendet und an OpenAI übermittelt (Abschnitt 7). Trainings übernimmt Zone3 nur, wenn
+                    Health Connect deine Quelle für Aktivitäten ist. Daten aus Health Connect werden nicht für Werbung
+                    genutzt, nicht verkauft, nicht zum Training von KI-Modellen verwendet und nur an OpenAI als
+                    Auftragsverarbeiter weitergegeben, um dir Plan, Auswertungen und Coach zu liefern. Die Nutzung der
+                    Daten aus Health Connect hält sich an die Health-Connect-Berechtigungsrichtlinie von Google,
+                    einschließlich der Anforderungen zur eingeschränkten Nutzung („Limited Use“). „Übertragung beenden“
+                    widerruft die Einwilligung und löscht die übernommenen Erholungswerte; übernommene Trainings
+                    bleiben. Den Lesezugriff nimmst du in den Health-Connect-Einstellungen unter App-Berechtigungen →
+                    Zone3 zurück.
+                </p>
             </section>
 
             <section id="ki">
@@ -408,7 +425,8 @@ const empfaenger = [
                 </p>
                 <p class="mt-3">
                     Daten aus Apple Health gehen ebenfalls nur mit deiner gesonderten Einwilligung an OpenAI
-                    (<strong class="text-ink">Profil → Verbindungen → Apple Health</strong>). „Übertragung beenden“ widerruft sie.
+                    (<strong class="text-ink">Profil → Verbindungen → Apple Health</strong>), Daten aus Health Connect ebenso
+                    (<strong class="text-ink">Profil → Verbindungen → Health Connect</strong>). „Übertragung beenden“ widerruft sie.
                 </p>
             </section>
 

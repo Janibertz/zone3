@@ -204,6 +204,7 @@ class VdotService
             'vdot'  => (float) $metric->vo2max,
             'label' => match ($metric->source) {
                 'apple' => 'aus der VO2max von Apple Health vom ',
+                'health_connect' => 'aus der VO2max aus Health Connect vom ',
                 'coros' => 'aus der VO2max deiner COROS-Uhr vom ',
                 'polar' => 'aus der VO2max deiner Polar-Uhr vom ',
                 default => 'aus Garmins VO2max vom ',
