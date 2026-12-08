@@ -21,8 +21,11 @@ const props = defineProps({
     prediction: { type: Object, default: null },
     isOpenGoal: { type: Boolean, default: false },
     sharing:    { type: Boolean, default: false },
+    /** Erste Woche, die der Plan noch nicht kennt (siehe `Plan.vue`), oder null. */
+    laterFrom:  { type: String, default: null },
+    laterHint:  { type: String, default: null },
 });
-const emit = defineEmits(['open', 'share']);
+const emit = defineEmits(['open', 'share', 'later']);
 
 const PHASE_LABELS = { base: 'Grundlage', build: 'Aufbau', peak: 'Spitze', taper: 'Taper', race_week: 'Rennwoche' };
 
@@ -116,6 +119,7 @@ const segments = computed(() => (props.event.phase_segments || []).map((s, i) =>
             </div>
         </section>
 
-        <PlanWeeksOverview :event="event" :sessions="sessions" :week="week" :pause="pause" @open="emit('open', $event)" />
+        <PlanWeeksOverview :event="event" :sessions="sessions" :week="week" :pause="pause"
+            :later-from="laterFrom" :later-hint="laterHint" @open="emit('open', $event)" @later="emit('later', $event)" />
     </div>
 </template>

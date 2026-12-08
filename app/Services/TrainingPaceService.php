@@ -66,6 +66,18 @@ class TrainingPaceService
                 Vdot::paceAt($vdot, Vdot::THRESHOLD) + self::SUB_THRESHOLD_SEC[0],
                 Vdot::paceAt($vdot, Vdot::THRESHOLD) + self::SUB_THRESHOLD_SEC[1],
             ),
+            // Für eigene Workouts (Builder): die Zonen, wie der Builder sie
+            // meint ({@see Vdot::ZONE_TARGET}), und die Renntempi aus der
+            // heutigen Form (Jan, 08.12.2026). Über diese Schlüssel folgen
+            // eingeplante Workouts einer neuen Schwelle ({@see PaceRefresh}).
+            'zone1'      => $this->pace(Vdot::paceAt($vdot, Vdot::ZONE_TARGET[1])),
+            'zone2'      => $this->pace(Vdot::paceAt($vdot, Vdot::ZONE_TARGET[2])),
+            'zone3'      => $this->pace(Vdot::paceAt($vdot, Vdot::ZONE_TARGET[3])),
+            'zone4'      => $this->pace(Vdot::paceAt($vdot, Vdot::ZONE_TARGET[4])),
+            'zone5'      => $this->pace(Vdot::paceAt($vdot, Vdot::ZONE_TARGET[5])),
+            'form5k'     => $this->pace(Vdot::raceSeconds($vdot, 5000) / 5),
+            'form10k'    => $this->pace(Vdot::raceSeconds($vdot, 10000) / 10),
+            'form_half'  => $this->pace(Vdot::raceSeconds($vdot, 21097.5) / 21.0975),
             // Der numerische Wert für alles, was mit Distanzen rechnet —
             // die Leiter der langen Läufe zum Beispiel.
             'long_sec'   => (int) round(($long[0] + $long[1]) / 2),

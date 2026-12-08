@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Workout;
+use App\Services\WorkoutPaceResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -44,6 +45,7 @@ class WorkoutController extends Controller
         return Inertia::render('Workouts/Builder', [
             'workout'   => null,
             'paceZones' => $paceZones,
+            'tempo'     => app(WorkoutPaceResolver::class)->choices(Auth::user()->runnerProfile),
         ]);
     }
 
@@ -56,6 +58,7 @@ class WorkoutController extends Controller
         return Inertia::render('Workouts/Builder', [
             'workout'   => $this->formatWorkout($workout),
             'paceZones' => $paceZones,
+            'tempo'     => app(WorkoutPaceResolver::class)->choices(Auth::user()->runnerProfile),
         ]);
     }
 
@@ -65,7 +68,7 @@ class WorkoutController extends Controller
     {
         $data = $this->validateWorkout($request);
 
-        $blocks   = $data['blocks'];
+        $blocks   = WorkoutPaceResolver::normalizeBlocks($data['blocks']);
         $distM    = Workout::computeDistanceM($blocks);
         $durSec   = Workout::computeDurationSec($blocks);
 
@@ -88,7 +91,7 @@ class WorkoutController extends Controller
         abort_if($workout->user_id !== Auth::id(), 403);
 
         $data   = $this->validateWorkout($request);
-        $blocks = $data['blocks'];
+        $blocks = WorkoutPaceResolver::normalizeBlocks($data['blocks']);
         $distM  = Workout::computeDistanceM($blocks);
         $durSec = Workout::computeDurationSec($blocks);
 
