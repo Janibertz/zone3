@@ -180,7 +180,7 @@ class CorosWorkoutSync
         $overrides = $plan?->availability_overrides ?? [];
 
         return $sessions
-            ->reject(fn (TrainingSession $s) => GarminWorkoutSync::isFixedAppointment($s, $weekly, $overrides))
+            ->reject(fn (TrainingSession $s) => GarminWorkoutSync::staysOffWatch($s, $weekly, $overrides))
             ->filter(fn (TrainingSession $s) => CorosWorkoutBuilder::supports($s))
             ->mapWithKeys(function (TrainingSession $s) {
                 $course = $this->builder->forSession($s);

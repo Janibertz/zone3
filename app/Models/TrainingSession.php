@@ -100,6 +100,17 @@ class TrainingSession extends Model
     }
 
     /**
+     * Hat der Athlet (oder der Coach auf seinen Wunsch) der Einheit selbst
+     * einen Ablauf gegeben? Gepinnt und mit Abschnitten. Am festen Termin
+     * heißt das: nicht der Trainer, sondern dieses Workout gilt — es bleibt
+     * in den Details und geht auf die Uhr (Jan, 08.12.2026).
+     */
+    public function carriesOwnWorkout(): bool
+    {
+        return $this->pinned_at !== null && ! empty($this->steps);
+    }
+
+    /**
      * Der Kennenlernlauf — der erste Lauf im ersten Plan
      * ({@see \App\Services\Plan\IntroRun}). Ein lockerer Lauf mit eigenem
      * Baustein; wird er getauscht oder zu etwas anderem gemacht, ist er keiner mehr.

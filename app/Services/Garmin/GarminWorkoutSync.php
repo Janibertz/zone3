@@ -210,12 +210,23 @@ class GarminWorkoutSync
         return $window
             // Den Vereinstermin gibt der Trainer vor Ort vor; ein erfundenes
             // Workout auf der Uhr wäre falsch (Entscheidung von Jan).
-            ->reject(fn (TrainingSession $s) => self::isFixedAppointment($s, $weekly, $overrides))
+            ->reject(fn (TrainingSession $s) => self::staysOffWatch($s, $weekly, $overrides))
             ->merge($manual)
             ->unique('id')
             // Läufe und Kraft: Rennen nicht, Radeinheiten gehen zu Zwift.
             ->filter(fn (TrainingSession $s) => GarminWorkoutBuilder::supports($s))
             ->mapWithKeys(fn (TrainingSession $s) => [$s->id => $this->payload($s, manual: $manualIds->contains($s->id))]);
+    }
+
+    /**
+     * Der Laufclub bleibt von der Uhr — außer der Athlet hat den Termin
+     * selbst mit einem Ablauf gefüllt (eigenes Workout, Coach auf Wunsch):
+     * dann geht genau der auf die Uhr (Jan, 08.12.2026). Eine Stelle für
+     * Garmin, COROS, Suunto und Apple Watch.
+     */
+    public static function staysOffWatch(TrainingSession $session, array $weekly, array $overrides): bool
+    {
+        return self::isFixedAppointment($session, $weekly, $overrides) && ! $session->carriesOwnWorkout();
     }
 
     /**

@@ -147,7 +147,7 @@ class SuuntoGuideSync
             ->whereDate('planned_date', '<=', today()->addDays(self::DAYS_AHEAD - 1)->toDateString())
             ->orderBy('planned_date')->orderBy('sort_order')
             ->get()
-            ->reject(fn (TrainingSession $s) => GarminWorkoutSync::isFixedAppointment($s, $weekly, $overrides))
+            ->reject(fn (TrainingSession $s) => GarminWorkoutSync::staysOffWatch($s, $weekly, $overrides))
             ->filter(fn (TrainingSession $s) => SuuntoGuideBuilder::supports($s))
             ->mapWithKeys(function (TrainingSession $s) {
                 $guide = $this->builder->forSession($s);

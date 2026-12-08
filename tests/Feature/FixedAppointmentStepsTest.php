@@ -128,6 +128,25 @@ class FixedAppointmentStepsTest extends TestCase
             ->assertJsonPath('steps.1.label', '30 s schnell');
     }
 
+    /** Jan, 08.12.2026: ein eigenes Workout am Laufclub geht auf die Uhr, der Termin allein nicht. */
+    public function test_only_an_own_workout_on_the_club_goes_to_the_watch(): void
+    {
+        $weekly = $this->grid();
+        [, $club] = $this->athlete();
+        [, $own]  = $this->athlete(attributes: [
+            'steps' => [['type' => 'work', 'label' => '30 s schnell', 'duration_min' => 0.5, 'repetitions' => 8]],
+            'pinned_at' => now(),
+        ]);
+        [, $catalog] = $this->athlete(attributes: [
+            'steps' => [['type' => 'work', 'label' => '6×1000 m', 'duration_min' => 30]],
+        ]);
+
+        $this->assertTrue(\App\Services\Garmin\GarminWorkoutSync::staysOffWatch($club, $weekly, []));
+        $this->assertFalse(\App\Services\Garmin\GarminWorkoutSync::staysOffWatch($own, $weekly, []));
+        // Ein Ablauf ohne Pin hat niemand gewählt — der Termin bleibt von der Uhr.
+        $this->assertTrue(\App\Services\Garmin\GarminWorkoutSync::staysOffWatch($catalog, $weekly, []));
+    }
+
     /** Ein gepinnter Termin ohne eigenen Ablauf bleibt der Termin. */
     public function test_a_pinned_club_without_steps_still_says_the_club_decides(): void
     {

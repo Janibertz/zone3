@@ -48,7 +48,7 @@ class WorkoutKitPayload
         $overrides = $plan?->availability_overrides ?? [];
 
         return $sessions
-            ->reject(fn (TrainingSession $s) => GarminWorkoutSync::isFixedAppointment($s, $weekly, $overrides))
+            ->reject(fn (TrainingSession $s) => GarminWorkoutSync::staysOffWatch($s, $weekly, $overrides))
             ->filter(fn (TrainingSession $s) => AppleWorkoutWriter::supports($s))
             ->map(fn (TrainingSession $s) => $this->forSession($s))
             ->values()

@@ -32,7 +32,8 @@ class TrainingSessionController extends Controller
             'zwo_url'      => $session->hasBikeSteps() ? route('training-sessions.zwo', $session) : null,
             'watch_url'    => \App\Services\Watch\AppleWorkoutWriter::offered($session, ! $user->offersAppleWatch())
                 ? route('training-sessions.apple-workout', $session) : null,
-            'fixed'        => $session->isFixedAppointment(),
+            // Der Laufclub ohne eigenes Workout: kein Uhr-Knopf (Jan, 08.12.2026).
+            'fixed'        => $session->isFixedAppointment() && ! $session->carriesOwnWorkout(),
             'can_change'   => \App\Services\SessionScheduleService::canChange($session)
                 && $session->planned_date->toDateString() >= today()->toDateString(),
             // Eine verpasste Einheit lässt sich nachholen: auf heute oder später legen.
@@ -392,7 +393,7 @@ class TrainingSessionController extends Controller
         // mit ausdrücklichem Baustein), ist die Einheit gepinnt, und ihr
         // Ablauf bleibt: bis 08.12.2026 löschte das Öffnen der Details hier
         // Jans eigenes Workout für den Laufclub (Name blieb, Inhalt weg).
-        if ($session->isFixedAppointment() && $session->steps && $session->pinned_at) {
+        if ($session->isFixedAppointment() && $session->carriesOwnWorkout()) {
             return $this->stepsResponse($session);
         }
 
