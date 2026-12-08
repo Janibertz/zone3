@@ -21,7 +21,6 @@ class Event extends Model
      * falls inside the window.
      */
     public const PLAN_HORIZON_DAYS  = 14;
-    public const PLAN_REFRESH_DAYS   = 6;
 
     protected $appends = ['distance_label', 'target_time_formatted'];
 
@@ -393,23 +392,39 @@ class Event extends Model
     }
 
     /**
-     * Der letzte Tag des rollierenden Planfensters: mindestens
-     * {@see PLAN_HORIZON_DAYS} Tage ab dem Planstart, dann bis zum Sonntag
-     * dieser Woche, höchstens bis zum Renntag.
+     * Der letzte Tag des rollierenden Planfensters: ein Sonntag, höchstens
+     * der Renntag.
      *
      * Bis 14.11.2026 endete das Fenster nach genau 14 Tagen, meist mitten in
      * einer Woche. Die angeschnittene Woche bekam trotzdem einen eigenen
      * langen Lauf und eine harte Einheit — Sonntag lang, Montag wieder lang —
      * und weil das Ende jeden Tag einen Tag weiterrückte, wurde jeden Morgen
      * neu gerechnet. Jetzt plant das Fenster nur ganze Wochen.
+     *
+     * Seit 08.12.2026 plant das Fenster **nur die Wochen, nach denen gefragt
+     * wurde** (Jan). Sonntags um 18:00 fragt Zone3 nach der Verfügbarkeit der
+     * nächsten Woche, um 19:00 schreibt `plan:write-week` sie. Also:
+     *
+     * - in der ersten Planwoche (die Woche, in der der Plan beginnt, oder
+     *   davor) bis zum Ende der Woche danach — beim Anlegen hat Onboarding
+     *   oder Interview die Verfügbarkeit gerade erst gefragt;
+     * - sonst bis zum Ende der laufenden Woche, sonntags bis zum Ende der
+     *   nächsten.
+     *
+     * Vorher reichte es 14 Tage bis zum Sonntag: die übernächste Woche stand
+     * ungefragt im Plan, und weil das Ende dienstags eine Woche weitersprang,
+     * rechnete `plan:auto-update` jeden Plan dienstags ein zweites Mal per
+     * Modell neu. Jetzt springt es sonntags, und den Sonntagmorgen nimmt
+     * `plan:auto-update` aus (die neue Woche schreibt der Abend).
      */
     public function planWindowEnd(): \Carbon\CarbonImmutable
     {
-        $end = $this->planStartsOn()->addDays(self::PLAN_HORIZON_DAYS - 1);
+        $start     = $this->planStartsOn();
+        $firstWeek = app(\App\Services\PeriodizationService::class)->planBegan($this)->endOfWeek(\Carbon\CarbonInterface::SUNDAY)->startOfDay();
 
-        if (! $end->isSunday()) {
-            $end = $end->next(\Carbon\CarbonInterface::SUNDAY);
-        }
+        $end = $start->lte($firstWeek)
+            ? $firstWeek->addWeek()
+            : $start->addDay()->endOfWeek(\Carbon\CarbonInterface::SUNDAY)->startOfDay();
 
         $race = \Carbon\CarbonImmutable::parse($this->event_date->toDateString());
 

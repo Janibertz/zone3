@@ -43,7 +43,8 @@ class PlanContextBuilderTest extends TestCase
     }
 
     /**
-     * Das Fenster umfasst mindestens den Horizont und endet am Sonntag.
+     * Das Fenster endet am Sonntag. Ein neuer Plan reicht bis zum Ende der
+     * Woche nach seiner ersten (seit 08.12.2026, nur gefragte Wochen).
      *
      * Bis 14.11.2026 endete es nach genau 14 Tagen mitten in der Woche, und
      * die angeschnittene Woche bekam einen zweiten langen Lauf direkt hinter
@@ -61,7 +62,6 @@ class PlanContextBuilderTest extends TestCase
             $days = (int) $context->windowFrom->diffInDays($context->windowTo) + 1;
             $this->assertSame($expectedDays, $days);
             $this->assertTrue($context->windowTo->isSunday());
-            $this->assertGreaterThanOrEqual(Event::PLAN_HORIZON_DAYS, $days);
         } finally {
             \Carbon\Carbon::setTestNow();
         }
@@ -71,9 +71,9 @@ class PlanContextBuilderTest extends TestCase
     {
         return [
             'Montag'   => ['2026-11-16', 14],
-            'Dienstag' => ['2026-11-17', 20],
-            'Samstag'  => ['2026-11-14', 16],
-            'Sonntag'  => ['2026-11-15', 15],
+            'Dienstag' => ['2026-11-17', 13],
+            'Samstag'  => ['2026-11-14', 9],
+            'Sonntag'  => ['2026-11-15', 8],
         ];
     }
 

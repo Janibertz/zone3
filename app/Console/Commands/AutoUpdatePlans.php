@@ -24,8 +24,6 @@ class AutoUpdatePlans extends Command
         $todayStr = $today->toDateString();
         $userIds = $this->option('user');
 
-        $refresh = Event::PLAN_REFRESH_DAYS;
-
         // All active plans for upcoming races (no upper date bound — the rolling
         // window is slid forward over time, even for races months away).
         $query = TrainingPlan::where('is_active', true)
@@ -36,7 +34,7 @@ class AutoUpdatePlans extends Command
             $query->whereIn('user_id', $userIds);
         }
 
-        $query->chunk(50, function ($plans) use ($today, $todayStr, $refresh) {
+        $query->chunk(50, function ($plans) use ($today, $todayStr) {
             foreach ($plans as $plan) {
                 if (! $plan->event || ! $plan->user) continue;
 
@@ -78,6 +76,16 @@ class AutoUpdatePlans extends Command
                 $start      = \Illuminate\Support\Carbon::parse($plan->event->planStartsOn()->toDateString());
                 $windowDays = $plan->event->planWindowDays();
                 $windowEnd  = $start->copy()->addDays($windowDays - 1);
+
+                // Sonntags rückt das Fensterende eine Woche weiter
+                // ({@see Event::planWindowEnd()}). Die neue Woche schreibt
+                // `plan:write-week` um 19:00 — am Morgen ist sie noch keine
+                // Lücke, sonst rechnete jeder Plan zweimal am Tag.
+                if ($today->isSunday() && $start->isSameDay($today) && $windowDays > 7) {
+                    $windowEnd  = $windowEnd->copy()->subWeek();
+                    $windowDays -= 7;
+                }
+
                 $expected   = $windowDays; // one entry per day (incl. rest days)
 
                 // Distinct days actually covered within the window (any status)
@@ -89,16 +97,18 @@ class AutoUpdatePlans extends Command
 
                 // How many days ahead the plan reaches at all (for sliding the window)
                 $lastCovered  = TrainingSession::where('training_plan_id', $plan->id)->max('planned_date');
-                $reachesRace  = $lastCovered !== null && $lastCovered >= $eventDate->toDateString();
                 $coverageAhead = $lastCovered !== null
                     ? (int) $start->diffInDays(\Illuminate\Support\Carbon::parse($lastCovered)->startOfDay(), false)
                     : -1;
 
+                // Seit 08.12.2026 plant das Fenster nur die gefragten Wochen
+                // und endet donnerstags nach drei Tagen. „Fenster läuft aus"
+                // (weniger als PLAN_REFRESH_DAYS voraus) hätte dann jeden
+                // Tag neu gerechnet; das Fenster selbst ist jetzt die Regel.
                 $hasGap        = $coveredInWindow < $expected;          // missing day(s) inside the window
-                $windowLow     = ! $reachesRace && $coverageAhead < $refresh; // window running out, slide it
 
-                if ($hasGap || $windowLow) {
-                    $reason = $hasGap ? "gap {$coveredInWindow}/{$expected}" : "window low ({$coverageAhead}d ahead)";
+                if ($hasGap) {
+                    $reason = "gap {$coveredInWindow}/{$expected}";
                     $this->line("↻ Regen for user #{$plan->user_id} ({$plan->event->name}): {$reason}");
 
                     // Skip if plan was regenerated very recently (avoid hammering OpenAI)
