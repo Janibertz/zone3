@@ -200,11 +200,21 @@ class GenerateSessionReviewJob implements ShouldQueue
         } elseif ($snapshot) {
             $plannedType = $this->typeLabels()[$snapshot['type'] ?? ''] ?? ($snapshot['type'] ?? $typeLabel);
 
+            $structure = $this->structure($s);
             $planned = [];
             if (! empty($snapshot['distance_km']))  $planned[] = "{$snapshot['distance_km']} km";
             if (! empty($snapshot['duration_min'])) $planned[] = "{$snapshot['duration_min']} min";
-            if (! empty($snapshot['pace_target']))  $planned[] = "Pace {$snapshot['pace_target']}";
+            if (! empty($snapshot['pace_target'])) {
+                // Bei einem Ablauf mit Abschnitten ist das die Pace des
+                // härtesten Abschnitts, nicht die des ganzen Laufs.
+                $planned[] = $structure['structured']
+                    ? "Belastungsabschnitte in {$snapshot['pace_target']}"
+                    : "Pace {$snapshot['pace_target']}";
+            }
             if (! empty($snapshot['zone']))         $planned[] = "Zone {$snapshot['zone']}";
+            if ($structure['open']) {
+                $planned[] = 'Ein- oder Auslaufen bis Lap-Taste, in Strecke und Dauer nicht enthalten';
+            }
 
             $lines[] = 'Plan: geplante Einheit';
             $lines[] = 'Geplant war: ' . $plannedType . (empty($planned) ? '' : ' (' . implode(', ', $planned) . ')');
@@ -230,7 +240,11 @@ class GenerateSessionReviewJob implements ShouldQueue
                     : "{$km} km";
             }
             if ($min) $act[] = "{$min} min";
-            if ($pace) $act[] = "Ø-Pace {$pace} min/km";
+            if ($pace) {
+                $act[] = $this->structure($s)['structured']
+                    ? "Ø-Pace über alles mit Pausen {$pace} min/km"
+                    : "Ø-Pace {$pace} min/km";
+            }
             if ($activity->average_heartrate) $act[] = 'Ø-Puls ' . (int) $activity->average_heartrate . ' bpm';
             if ($activity->max_heartrate)     $act[] = 'Max-Puls ' . (int) $activity->max_heartrate . ' bpm';
             if ($activity->total_elevation_gain) $act[] = round($activity->total_elevation_gain) . ' hm';
@@ -240,10 +254,24 @@ class GenerateSessionReviewJob implements ShouldQueue
             // Sprachmodell, das "12,4 km" und "11 km" gegenueberstellt,
             // verrechnet sich zuverlaessig irgendwann.
             if (! $s->was_unplanned && $snapshot) {
-                $deltas = $this->planDeltas($snapshot, $km, $min, (float) $activity->average_speed);
-                $lines[] = $deltas
-                    ? 'Gegen den Plan: ' . implode(', ', $deltas)
-                    : 'Gegen den Plan: wie geplant umgesetzt';
+                $structure = $this->structure($s);
+                $deltas = $this->planDeltas($snapshot, $km, $min, (float) $activity->average_speed,
+                    comparePace: ! $structure['structured'], compareAmount: ! $structure['open']);
+                if ($structure['structured']) {
+                    // Die Abschnitte zählen, nicht der Schnitt über alles
+                    // (Jan, 08.12.2026: 10 × 30 s in der Pace, „83 s/km
+                    // langsamer als geplant“, weil 2 min Traben und das
+                    // Einlaufen im Schnitt steckten).
+                    $exec = $structure['exec'];
+                    $lines[] = $exec
+                        ? 'Abschnitte gegen den Plan: ' . trim($exec['sentence'] . ' ' . ($exec['easy'] ?? ''))
+                        : 'Abschnitte gegen den Plan: nicht einzeln auswertbar, die Runden passen nicht zum Ablauf. Über das Tempo der Abschnitte nichts behaupten.';
+                }
+                if ($deltas) {
+                    $lines[] = 'Gegen den Plan: ' . implode(', ', $deltas);
+                } elseif (! $structure['structured'] || $structure['exec']) {
+                    $lines[] = 'Gegen den Plan: wie geplant umgesetzt';
+                }
             }
 
             // Baseline: same session type over the last 90 days (excluding this one).
@@ -393,7 +421,18 @@ class GenerateSessionReviewJob implements ShouldQueue
         }
 
         if ($snapshot && ! $s->was_unplanned) {
-            $target = $this->paceRangeSeconds($snapshot['pace_target'] ?? null);
+            $structure = $this->structure($s);
+            $exec      = $structure['exec'];
+            $target    = $structure['structured'] ? null : $this->paceRangeSeconds($snapshot['pace_target'] ?? null);
+            if ($exec && $exec['blocks']) {
+                // Mittlere Abweichung der Blöcke; zu schnell zählt erst ab
+                // FAST_SLACK_SECONDS (Jans Regel vom 01.12.2026).
+                $offs = array_column($exec['blocks'], 'off');
+                $mean = array_sum($offs) / count($offs);
+                if ($mean > 0 || $mean < -\App\Services\Run\WorkoutExecution::FAST_SLACK_SECONDS) {
+                    $out['pace_off_s'] = (int) round($mean);
+                }
+            }
             if ($run && $target && $activity->average_speed > 0) {
                 $actual = 1000 / $activity->average_speed;
                 if ($actual < $target['min'] - 5) {
@@ -402,12 +441,19 @@ class GenerateSessionReviewJob implements ShouldQueue
                     $out['pace_off_s'] = (int) round($actual - $target['max']);
                 }
             }
-            if (($snapshot['distance_km'] ?? 0) > 0 && $km) {
+            if ($structure['open']) {
+                // Offenes Ein-/Auslaufen steckt nicht in den Planwerten —
+                // länger ist der Lauf dann immer.
+            } elseif (($snapshot['distance_km'] ?? 0) > 0 && $km) {
                 $out['km_off_pct'] = (int) round(($km - $snapshot['distance_km']) / $snapshot['distance_km'] * 100);
             } elseif (($snapshot['duration_min'] ?? 0) > 0 && $min) {
                 $out['min_off_pct'] = (int) round(($min - $snapshot['duration_min']) / $snapshot['duration_min'] * 100);
             }
-            $out['as_planned'] = ! $this->planDeltas($snapshot, $km ? round($km, 2) : null, $min, (float) $activity->average_speed);
+            $noDeltas = ! $this->planDeltas($snapshot, $km ? round($km, 2) : null, $min, (float) $activity->average_speed,
+                comparePace: ! $structure['structured'], compareAmount: ! $structure['open']);
+            $out['as_planned'] = $structure['structured']
+                ? $exec !== null && $exec['score'] >= \App\Services\Run\WorkoutExecution::DONE_SCORE && $noDeltas
+                : $noDeltas;
         }
 
         if ($w = $this->trendWindows($s)) {
@@ -558,11 +604,11 @@ class GenerateSessionReviewJob implements ShouldQueue
      *
      * @return list<string>
      */
-    private function planDeltas(array $snapshot, ?float $actualKm, ?int $actualMin, float $actualSpeed): array
+    private function planDeltas(array $snapshot, ?float $actualKm, ?int $actualMin, float $actualSpeed, bool $comparePace = true, bool $compareAmount = true): array
     {
         $out = [];
 
-        $planKm = $snapshot['distance_km'] ?? null;
+        $planKm = $compareAmount ? ($snapshot['distance_km'] ?? null) : null;
         if ($planKm > 0 && $actualKm) {
             $diff = $actualKm - $planKm;
             $pct  = ($diff / $planKm) * 100;
@@ -571,7 +617,7 @@ class GenerateSessionReviewJob implements ShouldQueue
             }
         }
 
-        $planMin = $snapshot['duration_min'] ?? null;
+        $planMin = $compareAmount ? ($snapshot['duration_min'] ?? null) : null;
         if ($planMin > 0 && $actualMin) {
             $diff = $actualMin - $planMin;
             $pct  = ($diff / $planMin) * 100;
@@ -581,7 +627,7 @@ class GenerateSessionReviewJob implements ShouldQueue
         }
 
         // Pace-Ziele stehen als "5:30" oder als Spanne "5:30-6:00" im Plan.
-        $target = $this->paceRangeSeconds($snapshot['pace_target'] ?? null);
+        $target = $comparePace ? $this->paceRangeSeconds($snapshot['pace_target'] ?? null) : null;
         if ($target && $actualSpeed > 0) {
             $actualSec = 1000 / $actualSpeed;
 
@@ -596,6 +642,46 @@ class GenerateSessionReviewJob implements ShouldQueue
 
         return $out;
     }
+
+    /**
+     * Hat die Einheit einen Ablauf mit mehreren Abschnitten, ist die Pace
+     * des Plans die des härtesten Abschnitts — gegen den Schnitt des ganzen
+     * Laufs verglichen, ist jedes Intervalltraining „zu langsam“. Dann zählt
+     * Soll/Ist je Abschnitt ({@see \App\Services\Run\WorkoutExecution},
+     * dieselbe Rechnung wie auf der Aktivitätsseite) und sonst gar nichts.
+     * Ein offenes Ein-/Auslaufen (bis Lap-Taste) steckt nicht in Strecke und
+     * Dauer des Plans.
+     *
+     * @return array{structured: bool, open: bool, exec: ?array}
+     */
+    private function structure(TrainingSession $s): array
+    {
+        if (isset($this->structureCache[$s->id])) {
+            return $this->structureCache[$s->id];
+        }
+
+        $steps    = is_array($s->steps) ? array_values($s->steps) : [];
+        $segments = $s->isRun() && $steps ? \App\Services\Run\WorkoutExecution::unfold($steps) : [];
+        $open     = (bool) array_filter($steps, fn ($st) => ! empty($st['open']));
+        $exec     = null;
+        if (count($segments) > 1 && $s->activity && ! $s->was_unplanned) {
+            $exec = app(\App\Services\Run\WorkoutExecution::class)->compare(
+                $steps,
+                $s->activity,
+                $s->user?->runnerProfile?->pace_zones,
+                $s->activity->stream?->data,
+            );
+        }
+
+        return $this->structureCache[$s->id] = [
+            'structured' => count($segments) > 1,
+            'open'       => $open,
+            'exec'       => $exec,
+        ];
+    }
+
+    /** @var array<int, array{structured: bool, open: bool, exec: ?array}> */
+    private array $structureCache = [];
 
     /**
      * "5:30" oder "5:30-6:00" in Sekunden je Kilometer.

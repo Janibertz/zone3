@@ -138,6 +138,7 @@ class WorkoutExecution
                     'label'   => $b['label'],
                     'score'   => $b['score'],
                     'status'  => $b['status'],
+                    'off'     => $b['off'],
                     'zone'    => $b['actual_zone'],
                     'target'  => $b['target'],
                     'actual'  => $b['actual'],
@@ -242,7 +243,10 @@ class WorkoutExecution
             $missingCooldown = true;
         }
 
-        if (count($laps) !== $segments) {
+        if (count($laps) > $segments) {
+            $laps = $this->absorbIntoOpen($laps, $segmentList);
+        }
+        if ($laps === null || count($laps) !== $segments) {
             return null;
         }
 
@@ -259,6 +263,93 @@ class WorkoutExecution
         }
 
         return $laps;
+    }
+
+    /**
+     * Ein offenes Ein- oder Auslaufen (bis Lap-Taste) endet erst mit der
+     * Taste, und bis dahin setzt die Uhr eigene Runden: Autolap nach 1 km,
+     * eine Runde nach einer Pause (Jan, 08.12.2026: Einlaufen als 1 km +
+     * 224 m, danach 10 × 30 s/2 min — 23 Runden gegen 22 Abschnitte, kein
+     * Soll/Ist). Die überzähligen Runden gehören dann zum offenen Abschnitt.
+     * Wie viele vorn und wie viele hinten, entscheidet, welche Aufteilung
+     * alle anderen Runden passen lässt; passen mehrere, gibt es kein Soll/Ist.
+     *
+     * @param  list<array<string, mixed>>  $laps
+     * @param  list<array<string, mixed>>  $segmentList
+     * @return list<array<string, mixed>>|null
+     */
+    private function absorbIntoOpen(array $laps, array $segmentList): ?array
+    {
+        $segments  = count($segmentList);
+        $extra     = count($laps) - $segments;
+        $firstOpen = ! empty($segmentList[0]['open']);
+        $lastOpen  = ! empty($segmentList[$segments - 1]['open']);
+        if ($extra <= 0 || $segments < 2 || (! $firstOpen && ! $lastOpen)) {
+            return null;
+        }
+
+        $found = null;
+        for ($front = 0; $front <= $extra; $front++) {
+            $back = $extra - $front;
+            if (($front > 0 && ! $firstOpen) || ($back > 0 && ! $lastOpen)) {
+                continue;
+            }
+
+            $middle    = array_slice($laps, $front + 1, count($laps) - $front - 1 - $back - 1);
+            $candidate = [
+                $this->mergeLaps(array_slice($laps, 0, $front + 1)),
+                ...$middle,
+                $this->mergeLaps(array_slice($laps, count($laps) - $back - 1)),
+            ];
+
+            $fits = true;
+            foreach ($segmentList as $i => $seg) {
+                if (! $this->fits($seg, $candidate[$i])) {
+                    $fits = false;
+                    break;
+                }
+            }
+            if ($fits) {
+                if ($found !== null) {
+                    return null;
+                }
+                $found = $candidate;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Mehrere Runden als eine: Zeiten und Strecke addiert, Puls nach
+     * Laufzeit gemittelt.
+     *
+     * @param  list<array<string, mixed>>  $laps
+     */
+    private function mergeLaps(array $laps): array
+    {
+        if (count($laps) === 1) {
+            return $laps[0];
+        }
+
+        $moving = 0.0;
+        $hrSum  = 0.0;
+        $hrTime = 0.0;
+        foreach ($laps as $lap) {
+            $t       = (float) ($lap['moving_time'] ?? 0) ?: (float) ($lap['elapsed_time'] ?? 0);
+            $moving += (float) ($lap['moving_time'] ?? 0);
+            if (! empty($lap['average_heartrate'])) {
+                $hrSum  += (float) $lap['average_heartrate'] * $t;
+                $hrTime += $t;
+            }
+        }
+
+        return [
+            'elapsed_time'      => array_sum(array_map(fn ($l) => (float) ($l['elapsed_time'] ?? 0), $laps)),
+            'moving_time'       => $moving,
+            'distance'          => array_sum(array_map(fn ($l) => (float) ($l['distance'] ?? 0), $laps)),
+            'average_heartrate' => $hrTime > 0 ? $hrSum / $hrTime : null,
+        ];
     }
 
     /**
