@@ -75,9 +75,9 @@ class TrainingPaceService
             'zone3'      => $this->pace(Vdot::paceAt($vdot, Vdot::ZONE_TARGET[3])),
             'zone4'      => $this->pace(Vdot::paceAt($vdot, Vdot::ZONE_TARGET[4])),
             'zone5'      => $this->pace(Vdot::paceAt($vdot, Vdot::ZONE_TARGET[5])),
-            'race5k'     => $this->pace(Vdot::raceSeconds($vdot, 5000) / 5),
-            'race10k'    => $this->pace(Vdot::raceSeconds($vdot, 10000) / 10),
-            'half'       => $this->pace(Vdot::raceSeconds($vdot, 21097.5) / 21.0975),
+            'form5k'     => $this->pace(Vdot::raceSeconds($vdot, 5000) / 5),
+            'form10k'    => $this->pace(Vdot::raceSeconds($vdot, 10000) / 10),
+            'form_half'  => $this->pace(Vdot::raceSeconds($vdot, 21097.5) / 21.0975),
             // Der numerische Wert für alles, was mit Distanzen rechnet —
             // die Leiter der langen Läufe zum Beispiel.
             'long_sec'   => (int) round(($long[0] + $long[1]) / 2),

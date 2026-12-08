@@ -25,9 +25,9 @@ class WorkoutPaceResolver
      * und Höhe im Profil.
      */
     public const RACES = [
-        '5k'       => ['key' => 'race5k',   'label' => '5 km',         'zone' => 5],
-        '10k'      => ['key' => 'race10k',  'label' => '10 km',        'zone' => 4],
-        'half'     => ['key' => 'half',     'label' => 'Halbmarathon', 'zone' => 4],
+        '5k'       => ['key' => 'form5k',   'label' => '5 km',         'zone' => 5],
+        '10k'      => ['key' => 'form10k',  'label' => '10 km',        'zone' => 4],
+        'half'     => ['key' => 'form_half','label' => 'Halbmarathon', 'zone' => 4],
         'marathon' => ['key' => 'marathon', 'label' => 'Marathon',     'zone' => 3],
     ];
 

@@ -99,7 +99,7 @@ class WorkoutTempoTest extends TestCase
         $vdot = $this->profile->fresh()->vdot();
         $step = $this->work($this->workout(['pace_mode' => 'race', 'race' => '10k']));
 
-        $this->assertSame('race10k', $step['pace_key']);
+        $this->assertSame('form10k', $step['pace_key']);
         $this->assertSame(PaceFormat::fromSeconds(Vdot::raceSeconds($vdot, 10000) / 10), $step['pace_target']);
         $this->assertSame(4, $step['zone']);
     }
