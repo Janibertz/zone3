@@ -10,7 +10,9 @@ name: Coach-Evals
 # ändert, startet den Lauf danach von Hand (Actions → Coach-Evals → Run
 # workflow, mit „only“ für einzelne Szenarien und „repeat“ 1 für einen
 # billigen Durchgang). Der Montag fängt ab, wenn OpenAI das Modell still
-# ändert.
+# ändert. Seit 08.12.2026 laufen Montag und Handstart mit 1 Wiederholung
+# (Jan: 3 × 45 Szenarien kosteten 1,19 € je Montag, rund 5 € im Monat);
+# 3 nur bewusst per Hand, wenn ein Ergebnis wackelt.
 #
 # Kostet Geld: rund 0,5 Cent je Szenario und Durchlauf, ein voller Lauf
 # (29 Szenarien × 3) rund 0,50 €; seit 05.12.2026 sind es 44 Szenarien,
@@ -29,7 +31,7 @@ on:
       repeat:
         description: 'Durchläufe je Szenario'
         required: false
-        default: '3'
+        default: '1'
 
 concurrency:
   group: coach-evals
@@ -42,7 +44,7 @@ jobs:
     env:
       COACH_EVAL_OPENAI_KEY: ${{ secrets.COACH_EVAL_OPENAI_KEY }}
       COACH_EVAL_ONLY: ${{ github.event.inputs.only }}
-      COACH_EVAL_REPEAT: ${{ github.event.inputs.repeat || '3' }}
+      COACH_EVAL_REPEAT: ${{ github.event.inputs.repeat || '1' }}
 
     steps:
       - name: Schlüssel vorhanden?
