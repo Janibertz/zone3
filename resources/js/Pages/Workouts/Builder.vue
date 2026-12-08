@@ -8,6 +8,7 @@ import AppButton from '@/Components/UI/AppButton.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtNum, pace } from '@/Composables/useFormat';
+import StepProfile from '@/Components/UI/StepProfile.vue';
 import TempoPicker from '@/Components/Workouts/TempoPicker.vue';
 import { tempoZone, tempoShort, tempoSeconds, tempoMode } from '@/Composables/useWorkoutTempo';
 
@@ -16,6 +17,9 @@ const props = defineProps({
     paceZones: Object,
     // Heutige Tempi (Sekunden je km): Schwelle, Zonen, Renntempi.
     tempo:     { type: Object, default: () => ({}) },
+    // Wizard (nur beim Anlegen): Vorlagen aus dem Katalog und „Leer beginnen“.
+    templates: { type: Array, default: () => [] },
+    blank:     { type: Array, default: () => [] },
 });
 
 const isEdit = computed(() => !!props.workout);
@@ -32,6 +36,38 @@ const expandedId = ref(null);
 
 let _idCounter = 1000;
 function uid() { return ++_idCounter; }
+
+// ── Wizard „Neues Workout“: 1 Sportart → 2 Vorlage oder leer → 3 Abschnitte ──
+// Nur beim Anlegen. Bisher nur Laufen; Rad, Kraft und Schwimmen kommen mit
+// ihren Paketen. Eine Vorlage ist eine Kopie: was der Athlet ändert, ändert
+// nur sein Workout.
+const wizard = ref(isEdit.value ? null : 'sport');
+const SPORTS = [
+    { key: 'run',      name: 'Laufen',    hint: 'Tempo nach Zone, Renntempo oder deiner Schwelle', ready: true },
+    { key: 'bike',     name: 'Rad',       hint: 'In % deiner FTP, geht zu Zwift und ROUVY' },
+    { key: 'strength', name: 'Kraft',     hint: 'Übungen aus dem Katalog, mit geführtem Training' },
+    { key: 'swim',     name: 'Schwimmen', hint: 'In Metern, Tempo je 100 m' },
+];
+
+function withIds(list) {
+    return JSON.parse(JSON.stringify(list)).map(b => {
+        b._id = uid();
+        if (b.type === 'repeat') (b.steps ?? []).forEach(st => { st._id = uid(); });
+        return b;
+    });
+}
+
+function startBlank() {
+    blocks.value = withIds(props.blank);
+    wizard.value = null;
+}
+
+function startFrom(t) {
+    blocks.value = withIds(t.blocks);
+    name.value = t.name;
+    type.value = t.type;
+    wizard.value = null;
+}
 
 const ZONE_COLORS = {
     0: { dot: 'bg-ink-3',    bar: '#94a3b8', badge: 'bg-surface-2 text-ink-3',              border: 'border-line' },
@@ -303,7 +339,10 @@ async function save() {
                 return;
             }
         } else {
-            await axios.post(route('workouts.store'), payload);
+            // Wizard Schritt 4: nach dem Anlegen gleich einplanen (Blatt öffnet sich in der Liste).
+            const { data } = await axios.post(route('workouts.store'), payload);
+            router.visit(route('workouts.index', { einplanen: data.workout?.id }));
+            return;
         }
         router.visit(route('workouts.index'));
     } catch(e) {
@@ -316,6 +355,63 @@ async function save() {
     <Head :title="isEdit ? 'Workout bearbeiten' : 'Neues Workout'" />
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
+            <!-- Wizard Schritt 1: Sportart -->
+            <template v-if="wizard === 'sport'">
+                <div class="mx-auto flex h-[52px] max-w-2xl items-center justify-between gap-3 px-4 lg:mt-4 lg:px-8">
+                    <Link :href="route('workouts.index')" class="text-[17px] text-accent active:opacity-60">Abbrechen</Link>
+                    <span class="text-[15px] text-ink-3">1 / 3</span>
+                </div>
+                <div class="mx-auto max-w-2xl px-4 pb-10 pt-2 lg:px-8">
+                    <h1 class="mx-1 text-[28px] font-extrabold tracking-[-0.03em] text-ink">Was willst du bauen?</h1>
+                    <div class="mt-5 space-y-3">
+                        <button v-for="s in SPORTS" :key="s.key" type="button" :disabled="!s.ready"
+                            class="flex w-full items-center gap-3 rounded-card bg-surface px-4 py-4 text-left active:bg-surface-2 disabled:active:bg-surface"
+                            @click="wizard = 'start'">
+                            <span class="min-w-0 flex-1" :class="s.ready ? '' : 'opacity-50'">
+                                <span class="block text-[17px] font-semibold text-ink">{{ s.name }}</span>
+                                <span class="block text-[13px] text-ink-3">{{ s.hint }}</span>
+                            </span>
+                            <span v-if="s.ready" class="text-[20px] text-ink-3" aria-hidden="true">›</span>
+                            <span v-else class="rounded-full bg-surface-2 px-2.5 py-1 text-[13px] text-ink-3">Bald</span>
+                        </button>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Wizard Schritt 2: Vorlage oder leer -->
+            <template v-else-if="wizard === 'start'">
+                <div class="mx-auto flex h-[52px] max-w-2xl items-center justify-between gap-3 px-4 lg:mt-4 lg:px-8">
+                    <button type="button" class="text-[17px] text-accent active:opacity-60" @click="wizard = 'sport'">‹ Zurück</button>
+                    <span class="text-[15px] text-ink-3">2 / 3</span>
+                </div>
+                <div class="mx-auto max-w-2xl px-4 pb-10 pt-2 lg:px-8">
+                    <h1 class="mx-1 text-[28px] font-extrabold tracking-[-0.03em] text-ink">Womit starten?</h1>
+                    <button type="button" class="mt-5 flex w-full items-center gap-3 rounded-card bg-surface px-4 py-4 text-left active:bg-surface-2" @click="startBlank">
+                        <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-accent text-[20px] font-semibold text-white" aria-hidden="true">+</span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-[17px] font-semibold text-ink">Leer beginnen</span>
+                            <span class="block text-[13px] text-ink-3">Einlaufen und Auslaufen stehen schon da</span>
+                        </span>
+                        <span class="text-[20px] text-ink-3" aria-hidden="true">›</span>
+                    </button>
+
+                    <template v-if="templates.length">
+                        <p class="mx-1 mb-1.5 mt-6 text-[13px] text-ink-3">Aus dem Zone3-Katalog, zum Anpassen</p>
+                        <div class="divide-y divide-line overflow-hidden rounded-card bg-surface">
+                            <button v-for="t in templates" :key="t.key" type="button" class="block w-full px-4 py-3 text-left active:bg-surface-2" @click="startFrom(t)">
+                                <span class="flex items-baseline justify-between gap-3">
+                                    <span class="truncate text-[17px] text-ink">{{ t.name }}</span>
+                                    <span class="shrink-0 text-[15px] text-ink-3">{{ fmtNum(t.duration_min, 0) }} min</span>
+                                </span>
+                                <StepProfile v-if="t.steps?.length" :steps="t.steps" :height="26" class="mt-2" />
+                            </button>
+                        </div>
+                        <p class="mx-1 mt-3 text-[13px] leading-5 text-ink-3">Eine Vorlage ist eine Kopie: was du änderst, ändert nur dein Workout. Die Tempi rechnen sich aus deiner Form.</p>
+                    </template>
+                </div>
+            </template>
+
+            <template v-else>
             <!-- Navigationsleiste wie ein iOS-Editor: Abbrechen · Titel · Sichern -->
             <div class="mx-auto flex h-[52px] max-w-2xl items-center justify-between gap-3 px-4 lg:mt-4 lg:px-8">
                 <Link :href="route('workouts.index')" class="text-[17px] text-accent active:opacity-60">Abbrechen</Link>
@@ -581,6 +677,7 @@ async function save() {
                     </div>
                 </section>
             </div>
+            </template>
         </div>
 
         <!-- Abschnitt wählen: eine Liste statt acht bunter Kacheln -->

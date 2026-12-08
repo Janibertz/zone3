@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Workout;
 use App\Services\WorkoutPaceResolver;
+use App\Services\Workouts\WorkoutTemplates;
 use App\Services\Workouts\WorkoutSessions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,6 +48,9 @@ class WorkoutController extends Controller
             'workout'   => null,
             'paceZones' => $paceZones,
             'tempo'     => app(WorkoutPaceResolver::class)->choices(Auth::user()->runnerProfile),
+            // Wizard Schritt 2 „Womit starten?“: leer oder eine Vorlage zum Anpassen.
+            'templates' => app(WorkoutTemplates::class)->forProfile(Auth::user()->runnerProfile),
+            'blank'     => WorkoutTemplates::blank(),
         ]);
     }
 

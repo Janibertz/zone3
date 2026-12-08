@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import axios from 'axios';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
@@ -206,6 +206,15 @@ function openSchedule(w) {
     scheduleDone.value    = null;
     pickDay(localToday());
 }
+
+// Nach dem Anlegen im Wizard: ?einplanen=<id> öffnet das Blatt Einplanen.
+onMounted(() => {
+    const id = Number(new URLSearchParams(window.location.search).get('einplanen'));
+    if (!id) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    const w = workouts.value.find(x => x.id === id);
+    if (w) openSchedule(w);
+});
 
 async function submitSchedule() {
     scheduling.value    = true;
