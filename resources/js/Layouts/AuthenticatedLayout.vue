@@ -49,7 +49,7 @@ const { pullDistance, refreshing, threshold: ptrThreshold } = usePullToRefresh()
 
 const { isInstallable, isIOSHint, installApp, dismiss: dismissInstall } = useInstallPrompt();
 
-// iOS-App: ein Tipp auf eine Mitteilung öffnet ihre Seite. Das Plugin hält
+// Apps: ein Tipp auf eine Mitteilung öffnet ihre Seite. Das Plugin hält
 // das Ereignis fest, bis jemand zuhört — auch beim Kaltstart aus der
 // Mitteilung heraus. Nur App-Pfade, nie eine fremde Adresse.
 const nativeApp = isNativeApp();

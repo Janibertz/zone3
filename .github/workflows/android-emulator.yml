@@ -28,8 +28,13 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npx cap sync android
-      - run: node android/start-path.mjs
+      - name: Capacitor synchronisieren
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          node android/push-config.mjs
+          npx cap sync android
+          node android/start-path.mjs
 
       - name: Debug-APK bauen
         working-directory: android

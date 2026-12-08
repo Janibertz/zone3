@@ -210,6 +210,19 @@ return [
         'production' => env('APNS_PRODUCTION', true),
     ],
 
+    // Push an die Android-App: Inhalt der Dienstkonto-JSON aus Firebase
+    // (Projekteinstellungen → Dienstkonten). Ohne bekommt Android keinen Push.
+    // Android App Links (/.well-known/assetlinks.json): SHA-256 des
+    // App-Signaturschlüssels aus der Play Console, mehrere mit Komma.
+    'android' => [
+        'package'     => 'run.zone3.app',
+        'cert_sha256' => env('ANDROID_CERT_SHA256', ''),
+    ],
+
+    'fcm' => [
+        'service_account' => env('FCM_SERVICE_ACCOUNT'),
+    ],
+
     // „Mit Apple fortfahren“. In der iOS-App gilt die Bundle-ID, im Browser
     // die Services-ID (Developer-Konto → Identifiers → Services IDs). Ohne
     // Services-ID gibt es den Knopf nur in der App. Ein Schlüssel ist nicht

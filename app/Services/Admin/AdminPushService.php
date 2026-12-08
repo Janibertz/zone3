@@ -39,7 +39,7 @@ class AdminPushService
         'apple'     => 'Apple Health',
         'strava'    => 'Strava',
         'telegram'  => 'Telegram',
-        'app'       => 'iPhone-App',
+        'app'       => 'App (iPhone, Android)',
         'no_plan'   => 'Ohne Plan',
         'quiet'     => 'Still geworden',
     ];
@@ -70,8 +70,11 @@ class AdminPushService
             'telegram' => 'über Telegram',
             'push'     => (function () use ($u) {
                 $subs = $u->pushSubscriptions()->get(['kind']);
-                $app  = $subs->where('kind', PushSubscription::KIND_APNS)->count();
-                $what = $app === $subs->count() ? 'die iPhone-App' : ($app === 0 ? 'den Browser' : 'App und Browser');
+                $ios     = $subs->where('kind', PushSubscription::KIND_APNS)->count();
+                $android = $subs->where('kind', PushSubscription::KIND_FCM)->count();
+                $app     = $ios + $android;
+                $appName = $ios && $android ? 'die Apps' : ($ios ? 'die iPhone-App' : 'die Android-App');
+                $what    = $app === $subs->count() ? $appName : ($app === 0 ? 'den Browser' : 'App und Browser');
 
                 return "über {$what} (" . ($subs->count() === 1 ? '1 Gerät' : $subs->count() . ' Geräte') . ')';
             })(),
@@ -128,7 +131,7 @@ class AdminPushService
             'apple'    => $base->whereNotNull('apple_health_consent_at')->get(),
             'strava'   => $base->whereHas('stravaAccount')->get(),
             'telegram' => $base->whereNotNull('telegram_chat_id')->get(),
-            'app'      => $base->whereHas('pushSubscriptions', fn ($q) => $q->where('kind', PushSubscription::KIND_APNS))->get(),
+            'app'      => $base->whereHas('pushSubscriptions', fn ($q) => $q->whereIn('kind', PushSubscription::APP_KINDS))->get(),
             'no_plan'  => $base->whereNotNull('onboarding_completed_at')->whereDoesntHave('trainingPlans', fn ($q) => $q->where('is_active', true))->get(),
             'quiet'    => User::whereIn('id', collect($this->insights->athleteRows())->where('quiet', true)->pluck('id'))->get(),
             default    => collect(),

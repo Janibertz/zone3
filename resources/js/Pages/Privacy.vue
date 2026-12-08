@@ -10,7 +10,7 @@ import { LEGAL } from '@/legal';
  * personenbezogene Daten bekommt, trägt ihn in `empfaenger` ein. Die Seite
  * ist eine Zusage an Fremde, keine Beschreibung von Absichten.
  */
-const STAND = '4. Dezember 2026';
+const STAND = '8. Dezember 2026';
 const MAIL = LEGAL.email;
 
 const empfaenger = [
@@ -98,6 +98,11 @@ const empfaenger = [
         name: 'Apple, Google, Mozilla',
         ort: 'je nach Browser',
         zweck: 'Nur wenn du Push-Mitteilungen erlaubst: Zustellung über den Push-Dienst deines Browsers. Der Inhalt ist Ende-zu-Ende verschlüsselt.',
+    },
+    {
+        name: 'Apple (Push-Dienst APNs), Google (Firebase Cloud Messaging)',
+        ort: 'USA',
+        zweck: 'Nur in der iPhone- bzw. Android-App und nur wenn du Mitteilungen erlaubst: Zustellung der Mitteilung an dein Gerät. Übertragen werden ein Gerätetoken sowie Titel und Text der Mitteilung, kein Name und keine E-Mail-Adresse.',
     },
 ];
 </script>

@@ -22,7 +22,48 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- App Links: dieselben Pfade wie die Universal Links der
+                 iOS-App (routes/web.php, apple-app-site-association und
+                 assetlinks.json). Alles andere auf zone3.run bleibt in Chrome. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="zone3.run" />
+                <data android:pathPrefix="/garmin/callback" />
+                <data android:pathPrefix="/coros/callback" />
+                <data android:pathPrefix="/polar/callback" />
+                <data android:pathPrefix="/whoop/callback" />
+                <data android:pathPrefix="/suunto/callback" />
+                <data android:pathPrefix="/intervals/callback" />
+                <data android:pathPrefix="/rouvy/callback" />
+                <data android:pathPrefix="/strava/callback" />
+                <data android:pathPrefix="/login/link/" />
+                <data android:path="/tagesform" />
+            </intent-filter>
+
+            <!-- zone3://tagesform aus Telegrams Browser (Zwischenseite /tagesform). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zone3" />
+            </intent-filter>
+
         </activity>
+
+        <!-- Push (Firebase): kleines Symbol in der Statusleiste, Farbe und
+             Kanal, wenn eine Mitteilung keinen nennt. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_zone3" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="zone3" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -38,4 +79,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Ab Android 13 fragt die App vor dem ersten Push (usePush.js). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

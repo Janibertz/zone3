@@ -5,12 +5,16 @@ namespace App\Services;
 use App\Models\PushSubscription;
 use App\Models\User;
 use App\Services\Push\ApnsClient;
+use App\Services\Push\FcmClient;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
 
 class WebPushService
 {
-    public function __construct(private readonly ApnsClient $apns)
+    public function __construct(
+        private readonly ApnsClient $apns,
+        private readonly FcmClient $fcm,
+    )
     {
     }
 
@@ -42,7 +46,14 @@ class WebPushService
             }
         }
 
-        $web = $subscriptions->where('kind', '!=', PushSubscription::KIND_APNS);
+        // Android-App: Firebase Cloud Messaging
+        foreach ($subscriptions->where('kind', PushSubscription::KIND_FCM) as $sub) {
+            if ($this->fcm->send($sub->endpoint, $title, $body, $url) === FcmClient::GONE) {
+                $stale[] = $sub->id;
+            }
+        }
+
+        $web = $subscriptions->whereNotIn('kind', PushSubscription::APP_KINDS);
         if ($web->isEmpty()) {
             if ($stale) PushSubscription::whereIn('id', $stale)->delete();
             return;

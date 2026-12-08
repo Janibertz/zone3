@@ -91,20 +91,50 @@ Route::get('/.well-known/apple-app-site-association', fn () => response()->json(
         ]],
     ],
 ]))->name('apple-app-site-association');
+
+// Android App Links: dieselben Pfade wie oben, festgelegt in den
+// Intent-Filtern von android/app/src/main/AndroidManifest.xml. Android prüft
+// beim Installieren, ob diese Datei den Signaturschlüssel der App nennt
+// (Play Console → App-Integrität → App-Signatur, SHA-256). Ohne Eintrag
+// öffnen die Links weiter Chrome.
+Route::get('/.well-known/assetlinks.json', fn () => response()->json(
+    collect(explode(',', (string) config('services.android.cert_sha256')))
+        ->map(fn ($f) => strtoupper(trim($f)))
+        ->filter(fn ($f) => preg_match('/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/', $f))
+        ->values()
+        ->whenNotEmpty(fn ($prints) => collect([[
+            'relation' => ['delegate_permission/common.handle_all_urls'],
+            'target'   => [
+                'namespace'                => 'android_app',
+                'package_name'             => config('services.android.package', 'run.zone3.app'),
+                'sha256_cert_fingerprints' => $prints->all(),
+            ],
+        ]]))
+        ->all()
+))->name('assetlinks');
 Route::permanentRedirect('/support', '/privacy')->name('support');
 // Eigener kurzer Pfad, damit nur dieser Knopf die App öffnet — /dashboard als
 // Universal Link würde jeden Link auf „Heute“ in die App ziehen (26.11.2026).
 // Telegram öffnet den Knopf in seinem eigenen Browser, dort greift kein
-// Universal Link. Auf dem iPhone darum eine Zwischenseite mit zone3:// (28.11.2026).
+// Universal Link. Auf dem iPhone darum eine Zwischenseite mit zone3:// (28.11.2026),
+// auf Android mit intent:// (08.12.2026).
 Route::get('/tagesform', function (\Illuminate\Http\Request $request) {
     $web = '/dashboard?tagesform=1';
-    if (! preg_match('/iPhone|iPod/', (string) $request->userAgent())) {
+    $agent = (string) $request->userAgent();
+    if (preg_match('/iPhone|iPod/', $agent)) {
+        $app = 'zone3://tagesform';
+    } elseif (str_contains($agent, 'Android')) {
+        // Chrome und Telegrams Browser öffnen damit die App; ohne App geht
+        // es im Browser weiter (seit 08.12.2026).
+        $app = 'intent://tagesform#Intent;scheme=zone3;package=run.zone3.app;S.browser_fallback_url='
+            . rawurlencode(url($web)) . ';end';
+    } else {
         return redirect($web);
     }
 
     return response()->view('open-in-app', [
         'title' => 'Tagesform eintragen',
-        'app'   => 'zone3://tagesform',
+        'app'   => $app,
         'web'   => $web,
     ])->header('Cache-Control', 'no-store');
 })->name('tagesform');

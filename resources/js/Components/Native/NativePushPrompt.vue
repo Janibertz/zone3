@@ -1,6 +1,6 @@
 <script setup>
 /**
- * In der iOS-App: einmal fragen, ob Mitteilungen an sollen. iOS zeigt seinen
+ * In den Apps (iOS, Android ab 13): einmal fragen, ob Mitteilungen an sollen. iOS zeigt seinen
  * eigenen Dialog nur ein einziges Mal; wer dort „Nicht erlauben“ tippt, muss
  * in die Einstellungen. Darum zuerst diese Karte mit dem Grund, und erst
  * „Einschalten“ löst den Systemdialog aus.

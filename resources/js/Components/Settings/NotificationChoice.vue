@@ -45,7 +45,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 
 const pushHint = computed(() => {
     if (!push.supported.value) return isAndroidApp() ? 'Kommt mit einem der nächsten App-Updates' : isNativeApp() ? 'Erst mit der neuesten App aus TestFlight' : 'Auf dem iPhone nur aus der Homescreen-App';
-    if (push.permission.value === 'denied') return push.native ? 'In den iPhone-Einstellungen aus' : 'Im Browser blockiert';
+    if (push.permission.value === 'denied') return push.native ? (isAndroidApp() ? 'In den Android-Einstellungen aus' : 'In den iPhone-Einstellungen aus') : 'Im Browser blockiert';
     return push.subscribed.value ? 'Aktiv auf diesem Gerät' : 'Mitteilungen auf diesem Gerät';
 });
 </script>

@@ -40,23 +40,33 @@ class PushSubscriptionController extends Controller
     }
 
     /**
-     * Gerätetoken aus der iOS-App (APNs). Dasselbe Token kann nach einem
-     * Kontowechsel auf dem Gerät einem anderen Athleten gehören — es wandert
-     * dann mit, statt beiden Pushs zu schicken.
+     * Gerätetoken aus einer App: iOS (APNs, Hex) oder Android (Firebase,
+     * `platform = android`). Ältere iOS-Builds schicken keine Plattform.
+     * Dasselbe Token kann nach einem Kontowechsel auf dem Gerät einem anderen
+     * Athleten gehören — es wandert dann mit, statt beiden Pushs zu schicken.
      */
     public function storeNative(Request $request)
     {
+        $android = $request->input('platform') === 'android';
+
         $request->validate([
-            'token' => ['required', 'string', 'max:200', 'regex:/^[0-9a-fA-F]+$/'],
+            'platform' => ['nullable', 'in:ios,android'],
+            'token'    => $android
+                // Firebase-Token: Buchstaben, Ziffern, ":", "-", "_"
+                ? ['required', 'string', 'min:20', 'max:512', 'regex:/^[A-Za-z0-9_:\-]+$/']
+                : ['required', 'string', 'max:200', 'regex:/^[0-9a-fA-F]+$/'],
         ]);
 
-        $user = Auth::user();
+        $user  = Auth::user();
+        // Ein APNs-Token ist Hex und wird klein gespeichert; ein
+        // Firebase-Token unterscheidet Groß und Klein.
+        $token = $android ? $request->token : strtolower($request->token);
 
         PushSubscription::updateOrCreate(
-            ['endpoint' => strtolower($request->token)],
+            ['endpoint' => $token],
             [
                 'user_id'    => $user->id,
-                'kind'       => PushSubscription::KIND_APNS,
+                'kind'       => $android ? PushSubscription::KIND_FCM : PushSubscription::KIND_APNS,
                 'public_key' => null,
                 'auth_token' => null,
                 'user_agent' => $request->userAgent(),

@@ -608,10 +608,12 @@ class AdminInsights
         }
         $subs = $u->pushSubscriptions()->get(['kind']);
         if ($subs->isNotEmpty()) {
-            $app = $subs->where('kind', \App\Models\PushSubscription::KIND_APNS)->count();
+            $ios     = $subs->where('kind', \App\Models\PushSubscription::KIND_APNS)->count();
+            $android = $subs->where('kind', \App\Models\PushSubscription::KIND_FCM)->count();
             $rows[] = ['name' => 'Push', 'kind' => 'channel', 'tone' => $u->push_notifications_enabled ? 'success' : 'plain', 'value' => collect([
-                $app ? 'iPhone-App' : null,
-                $subs->count() - $app ? 'Browser' : null,
+                $ios ? 'iPhone-App' : null,
+                $android ? 'Android-App' : null,
+                $subs->count() - $ios - $android ? 'Browser' : null,
             ])->filter()->implode(' + ') . ($u->push_notifications_enabled ? '' : ' · aus')];
         }
 

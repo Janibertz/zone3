@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zone3-Zeichen für die Statusleiste: nur Form, Android färbt selbst.
+     Aus resources/brand/zone3-zeichen-weiss.svg (ohne den blauen Punkt
+     als Farbe; der Punkt bleibt als Form). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="62"
+    android:viewportHeight="62">
+    <path
+        android:pathData="M12.08,5.92 H25.28 A11.88,11.88 0 0 1 25.28,29.68 A13.2,13.2 0 0 1 25.28,56.08 H12.96"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="9.68"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M49.04,55.2 m-5.72,0 a5.72,5.72 0 1,0 11.44,0 a5.72,5.72 0 1,0 -11.44,0"
+        android:fillColor="#FFFFFF" />
+</vector>

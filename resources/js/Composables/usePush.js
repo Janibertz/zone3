@@ -1,9 +1,9 @@
 import { ref, onMounted } from 'vue';
 import axios from 'axios';
-import { isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
+import { isAndroidApp, isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
 
 /**
- * iOS-App: Push über APNs. Das Plugin meldet das Gerätetoken über ein
+ * Apps: Push über APNs (iOS) bzw. Firebase (Android). Das Plugin meldet das Gerätetoken über ein
  * Ereignis; einmal registrieren reicht, danach schickt jeder Aufruf von
  * register() dasselbe Token (oder ein erneuertes) erneut.
  */
@@ -37,9 +37,19 @@ function useNativePush(plugin) {
     // blitzte bei jedem Seitenwechsel auf.
     const checked    = ref(false);
 
+    const android = isAndroidApp();
+
     async function sendToken() {
+        if (android) {
+            // Android 8+ zeigt nur Mitteilungen eines Kanals; der Server
+            // schickt an „zone3“ (FcmClient::CHANNEL). Anlegen ist idempotent.
+            await plugin.createChannel?.({
+                id: 'zone3', name: 'Zone3', description: 'Coach, Tagesform und Plan',
+                importance: 4, visibility: 1, vibration: true,
+            }).catch(() => {});
+        }
         const token = await nativeToken(plugin);
-        await axios.post(route('push.native'), { token });
+        await axios.post(route('push.native'), android ? { token, platform: 'android' } : { token });
         try { localStorage.setItem(NATIVE_TOKEN_KEY, token); } catch {}
         subscribed.value = true;
     }
@@ -65,7 +75,9 @@ function useNativePush(plugin) {
             const { receive } = await plugin.requestPermissions();
             permission.value = receive === 'granted' ? 'granted' : 'denied';
             if (receive !== 'granted') {
-                error.value = 'Mitteilungen sind für Zone3 aus. Einschalten unter Einstellungen → Mitteilungen → Zone3.';
+                error.value = android
+                    ? 'Mitteilungen sind für Zone3 aus. Einschalten unter Einstellungen → Apps → Zone3 → Benachrichtigungen.'
+                    : 'Mitteilungen sind für Zone3 aus. Einschalten unter Einstellungen → Mitteilungen → Zone3.';
                 return false;
             }
             await sendToken();
