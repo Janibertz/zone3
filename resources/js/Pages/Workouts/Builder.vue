@@ -143,6 +143,7 @@ function zonePaceLabel(zone) {
 const totalDistM = computed(() => {
     let d = 0;
     for (const b of blocks.value) {
+        if (b.lap_button) continue; // endet per Lap-Taste, zählt nicht mit
         if (b.duration_mode === 'distance' && b.distance_m) { d += Number(b.distance_m); continue; }
         const reps = b.repetitions ?? 1;
         for (const s of b.steps ?? []) {
@@ -155,6 +156,7 @@ const totalDistM = computed(() => {
 const totalDurSec = computed(() => {
     let s = 0;
     for (const b of blocks.value) {
+        if (b.lap_button) continue;
         if ((b.duration_mode ?? 'time') === 'time' && b.duration_sec) { s += Number(b.duration_sec); continue; }
         const reps = b.repetitions ?? 1;
         for (const step of b.steps ?? []) {
@@ -246,6 +248,7 @@ function rowFoot(b) {
 }
 
 function rowAmount(b) {
+    if (b.lap_button) return 'bis Lap';
     if (b.type === 'repeat') return `${b.repetitions ?? 1} ×`;
     if (b.type === 'ramp_up' || b.type === 'ramp_down') {
         const sec = (b.steps ?? []).reduce((a, st) => a + ((st.duration_mode ?? 'time') !== 'distance' ? (st.duration_sec ?? 0) : 0), 0);
@@ -369,7 +372,7 @@ async function save() {
 
                                 <!-- ── Simple blocks ── -->
                                 <template v-if="!block.steps">
-                                    <div class="grid grid-cols-2 gap-3">
+                                    <div v-if="!block.lap_button" class="grid grid-cols-2 gap-3">
                                         <div>
                                             <label class="block text-[13px] font-semibold text-ink-3 mb-1">Modus</label>
                                             <select v-model="block.duration_mode"
@@ -420,7 +423,7 @@ async function save() {
                                         <div>
                                             <p class="text-xs font-semibold text-info-ink">Lap-Taste aktivieren</p>
                                             <p class="text-[11px] text-info-ink/70 mt-0.5 leading-snug">
-                                                Block frühzeitig per Lap-Taste beenden und in den nächsten springen.
+                                                Ohne feste Länge: der Abschnitt läuft, bis du die Lap-Taste drückst.
                                             </p>
                                         </div>
                                     </div>

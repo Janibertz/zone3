@@ -61,6 +61,10 @@ class Workout extends Model
     {
         $total = 0;
         foreach ($blocks as $block) {
+            // Endet per Lap-Taste: keine feste Länge, zählt nicht mit.
+            if (! empty($block['lap_button'])) {
+                continue;
+            }
             $mode = $block['duration_mode'] ?? 'time';
             if ($mode === 'distance' && isset($block['distance_m'])) {
                 $total += (float) $block['distance_m'];
@@ -85,6 +89,10 @@ class Workout extends Model
     {
         $total = 0;
         foreach ($blocks as $block) {
+            // Endet per Lap-Taste: keine feste Länge, zählt nicht mit.
+            if (! empty($block['lap_button'])) {
+                continue;
+            }
             $mode = $block['duration_mode'] ?? 'time';
             if ($mode === 'time' && isset($block['duration_sec'])) {
                 $total += (int) $block['duration_sec'];

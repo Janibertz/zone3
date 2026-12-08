@@ -25,7 +25,7 @@ class WorkoutPaceResolver
      *
      * @return array{steps: list<array<string, mixed>>, duration_min: int, distance_km: float|null, pace_target: string|null, zone: int|null}
      */
-    public function resolve(Workout $workout, ?RunnerProfile $profile): array
+    public function resolve(Workout $workout, ?RunnerProfile $profile, bool $withLapButton = true): array
     {
         $steps    = [];
         $totalMin = 0.0;
@@ -44,6 +44,10 @@ class WorkoutPaceResolver
                 }
 
                 continue;
+            }
+
+            if (! $withLapButton) {
+                unset($block['lap_button']);
             }
 
             $steps[] = $this->step($block, $profile, 1, $totalMin, $totalKm, $block);
@@ -98,6 +102,23 @@ class WorkoutPaceResolver
 
         $stepType = $this->stepType($raw['type'] ?? $parent['type'] ?? 'active');
         $isRest   = $stepType === 'rest';
+
+        // „LAP" am Ein- oder Auslaufen: der Abschnitt endet per Rundentaste.
+        // Dieselbe Form wie SessionStructure::withOpenEnds() — ohne Dauer und
+        // Strecke, gezählt wird nur, was feststeht (Jan, 08.12.2026: im
+        // Workout eingestellt, auf Plan und Uhr standen 10 min).
+        if (! empty($raw['lap_button']) && in_array($stepType, ['warmup', 'cooldown'], true)) {
+            return [
+                'type'         => $stepType,
+                'label'        => $raw['label'] ?? $this->labelFor($stepType, 0),
+                'duration_min' => 0,
+                'distance_m'   => null,
+                'pace_target'  => PaceFormat::fromSeconds($paceSec ?: null),
+                'zone'         => $zone,
+                'repetitions'  => null,
+                'open'         => true,
+            ];
+        }
 
         $totalMin += ($minutes ?? 0) * $reps;
 
