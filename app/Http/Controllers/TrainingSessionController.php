@@ -487,7 +487,7 @@ class TrainingSessionController extends Controller
     private function sendViaTrainingApi(TrainingSession $session)
     {
         if (! \App\Services\Garmin\GarminWorkoutBuilder::supports($session)) {
-            return response()->json(['error' => 'Auf die Garmin-Uhr gehen Läufe und Krafteinheiten. Radeinheiten gehen zu Zwift.'], 422);
+            return response()->json(['error' => 'Auf die Garmin-Uhr gehen Läufe, Krafteinheiten und Beckenschwimmen. Radeinheiten gehen zu Zwift.'], 422);
         }
 
         try {

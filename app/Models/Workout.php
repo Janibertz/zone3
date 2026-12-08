@@ -13,6 +13,7 @@ class Workout extends Model
         'user_id',
         'name',
         'type',
+        'pool_length_m',
         'description',
         'blocks',
         'tags',
@@ -50,8 +51,16 @@ class Workout extends Model
     /** Kraft-Workouts (Paket 3): die Art ist die der Einheit, Blöcke sind Übungen. */
     public const STRENGTH_TYPES = ['strength', 'core', 'mobility'];
 
+    /** Schwimm-Workout (Paket 4): Meter, Tempo je 100 m, die Einheit wird Schwimmen. */
+    public const TYPE_SWIM = 'swim';
+
     /** Was der Builder anlegen kann. */
-    public const TYPES = ['easy_run', 'tempo_run', 'interval', 'long_run', self::TYPE_BIKE, ...self::STRENGTH_TYPES];
+    public const TYPES = ['easy_run', 'tempo_run', 'interval', 'long_run', self::TYPE_BIKE, ...self::STRENGTH_TYPES, self::TYPE_SWIM];
+
+    public function isSwim(): bool
+    {
+        return $this->type === self::TYPE_SWIM;
+    }
 
     public function isBike(): bool
     {

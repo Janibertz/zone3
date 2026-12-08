@@ -30,11 +30,14 @@ import AppCard from '@/Components/UI/AppCard.vue';
 import EmptyState from '@/Components/UI/EmptyState.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
-import { paceValue, sessionType, stepAmount, stepProfile } from '@/Composables/useSessionTypes';
+import { paceValue, sessionType, stepAmount, stepProfile, swimSummary } from '@/Composables/useSessionTypes';
 import { fmtIf } from '@/Composables/useFormat';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import CoachThinking from '@/Components/Loader/CoachThinking.vue';
+
+// Schwimmen geht nur als eigenes Workout mit Abschnitten auf die Garmin-Uhr (Paket 4).
+const swimOnWatch = (item) => !!swimSummary(item?.steps);
 
 
 const props = defineProps({
@@ -273,6 +276,10 @@ function applyWorkout(workout) {
  * Klammern, damit man die Einheit trotzdem einordnen kann.
  */
 function stepLine(step) {
+    // Schwimmen: Meter, Lage und Art, Tempo je 100 m.
+    if (step.swim) {
+        return [stepAmount(step), step.detail, step.pace_100m ? `${step.pace_100m} /100 m` : null].filter(Boolean).join(' · ');
+    }
     const byDistance = Number(step.distance_m ?? 0) > 0;
 
     return [
@@ -306,8 +313,10 @@ function workoutSummary(w) {
     return [
         w.duration_min ? `${strength ? '~' : ''}${w.duration_min} min` : null,
         strength && w.exercises.length ? `${w.exercises.length} ${w.exercises.length === 1 ? 'Übung' : 'Übungen'}` : null,
+        w.distance_m && !w.distance_km ? `${Number(w.distance_m).toLocaleString('de-DE')} m` : null,
         w.distance_km ? `${w.distance_km} km` : null,
         w.pace_target ? `${w.pace_target} /km` : null,
+        w.pace_100m ? `${w.pace_100m} /100 m` : null,
         w.if ? `IF ${fmtIf(w.if)}` : null,
         w.tss ? `${w.tss} TSS` : null,
     ].filter(Boolean).join(' · ');
@@ -1042,7 +1051,7 @@ function weekSaved() {
                                     class="inline-flex h-11 items-center rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95">
                                     Für Zwift
                                 </a>
-                                <span v-else-if="$page.props.auth.garminSync && item.status === 'planned'"
+                                <span v-else-if="$page.props.auth.garminSync && item.status === 'planned' && (item.sport_type !== 'Swim' || swimOnWatch(item))"
                                     class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md">
                                     <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3" /><path d="M9 6l.6-3h4.8L15 6M9 18l.6 3h4.8l.6-3" /></svg>
                                     Steht auf deiner Garmin
@@ -1681,6 +1690,12 @@ function weekSaved() {
                         <span v-if="swapDetail.pace_target">
                             <span class="font-semibold text-ink">{{ swapDetail.pace_target }}</span> /km
                         </span>
+                        <span v-if="swapDetail.distance_m && !swapDetail.distance_km">
+                            <span class="font-semibold text-ink">{{ Number(swapDetail.distance_m).toLocaleString('de-DE') }}</span> m
+                        </span>
+                        <span v-if="swapDetail.pace_100m">
+                            <span class="font-semibold text-ink">{{ swapDetail.pace_100m }}</span> /100 m
+                        </span>
                     </div>
 
                     <p v-if="swapDetail.description" class="whitespace-pre-line text-[14px] text-ink-2">
@@ -1696,7 +1711,7 @@ function weekSaved() {
                             class="flex items-baseline gap-2 rounded-field bg-surface px-3 py-2">
                             <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium"
                                 :class="stepTone[st.type] ?? 'bg-surface-2 text-ink-3'">
-                                {{ stepLabel[st.type] ?? st.type }}
+                                {{ (st.swim && { warmup: 'Einschwimmen', cooldown: 'Ausschwimmen' }[st.type]) || stepLabel[st.type] || st.type }}
                             </span>
                             <div class="min-w-0">
                                 <p class="text-[14px] text-ink">

@@ -6,6 +6,7 @@ use App\Models\Workout;
 use App\Services\Bike\BikeWorkoutResolver;
 use App\Services\Strength\StrengthCatalog;
 use App\Services\Strength\StrengthWorkoutResolver;
+use App\Services\Swim\SwimWorkoutResolver;
 use App\Services\Strength\Muscles;
 use App\Services\WorkoutPaceResolver;
 use App\Services\Workouts\WorkoutTemplates;
@@ -60,8 +61,12 @@ class WorkoutController extends Controller
             'bikeBlank'     => WorkoutTemplates::blankBike(),
             // Kraft (Paket 3): Vorlagen mit Übungen, passend zum Equipment.
             'strengthTemplates' => app(WorkoutTemplates::class)->strengthFor(Auth::user()->runnerProfile),
+            // Schwimmen (Paket 4): Vorlagen in Metern, leer mit Ein- und Ausschwimmen.
+            'swimTemplates' => app(WorkoutTemplates::class)->swimmingFor(Auth::user()),
+            'swimBlank'     => WorkoutTemplates::blankSwim(),
             ...$this->bikeProps(),
             ...$this->strengthProps(),
+            ...$this->swimProps(),
         ]);
     }
 
@@ -77,7 +82,25 @@ class WorkoutController extends Controller
             'tempo'     => app(WorkoutPaceResolver::class)->choices(Auth::user()->runnerProfile),
             ...$this->bikeProps(),
             ...$this->strengthProps(),
+            ...$this->swimProps(),
         ]);
+    }
+
+    /** Für Schwimm-Blöcke: Schwellentempo je Stufe, Lagen, Arten, Material. */
+    private function swimProps(): array
+    {
+        return [
+            'swimTempo'     => SwimWorkoutResolver::choices(Auth::user()),
+            'swimOptions'   => [
+                'strokes'     => SwimWorkoutResolver::STROKES,
+                'drills'      => SwimWorkoutResolver::DRILLS,
+                'equipment'   => SwimWorkoutResolver::EQUIPMENT,
+                'intensities' => SwimWorkoutResolver::INTENSITIES,
+                // Für die Schätzung der Dauer im Builder, dieselbe wie im Resolver.
+                'slow'        => SwimWorkoutResolver::SLOW_EXTRA,
+                'defaultCss'  => SwimWorkoutResolver::DEFAULT_CSS,
+            ],
+        ];
     }
 
     /** Für Kraft-Blöcke: Pause je Art, Equipment im Profil, Namen der Muskeln und Gruppen. */
@@ -125,12 +148,13 @@ class WorkoutController extends Controller
         $data = $this->validateWorkout($request);
 
         $blocks   = $this->normalize($data);
-        [$distM, $durSec] = $this->estimate($data['type'], $blocks);
+        [$distM, $durSec] = $this->estimate($data['type'], $blocks, $data['pool_length_m'] ?? 25);
 
         $workout = Workout::create([
             'user_id'                => Auth::id(),
             'name'                   => $data['name'],
             'type'                   => $data['type'],
+            'pool_length_m'          => $data['type'] === Workout::TYPE_SWIM ? SwimWorkoutResolver::pool($data['pool_length_m'] ?? 25) : null,
             'description'            => $data['description'] ?? null,
             'blocks'                 => $blocks,
             'tags'                   => $data['tags'] ?? [],
@@ -147,11 +171,12 @@ class WorkoutController extends Controller
 
         $data   = $this->validateWorkout($request);
         $blocks = $this->normalize($data);
-        [$distM, $durSec] = $this->estimate($data['type'], $blocks);
+        [$distM, $durSec] = $this->estimate($data['type'], $blocks, $data['pool_length_m'] ?? 25);
 
         $workout->update([
             'name'                   => $data['name'],
             'type'                   => $data['type'],
+            'pool_length_m'          => $data['type'] === Workout::TYPE_SWIM ? SwimWorkoutResolver::pool($data['pool_length_m'] ?? 25) : null,
             'description'            => $data['description'] ?? null,
             'blocks'                 => $blocks,
             'tags'                   => $data['tags'] ?? [],
@@ -203,7 +228,8 @@ class WorkoutController extends Controller
         ]);
         $user = $request->user();
         $type = ! empty($data['workout']) ? Workout::whereKey($data['workout'])->value('type') : null;
-        $bike = $type === Workout::TYPE_BIKE;
+        // Schwimmen folgt den Regeln des Rads (Jan, 08.12.2026: „ok“).
+        $bike = in_array($type, [Workout::TYPE_BIKE, Workout::TYPE_SWIM], true);
         $strength = in_array($type, Workout::STRENGTH_TYPES, true);
 
         $items = \App\Models\TrainingSession::currentFor($user)
@@ -236,6 +262,7 @@ class WorkoutController extends Controller
             'sessions' => $items,
             'instead'  => $instead['id'] ?? null,
             'bike'     => $bike,
+            'swim'     => $type === Workout::TYPE_SWIM,
             'strength' => $strength,
         ]);
     }
@@ -332,6 +359,8 @@ class WorkoutController extends Controller
                 'times_used'   => $w->times_used,
                 'duration_min' => $resolved['duration_min'],
                 'distance_km'  => $resolved['distance_km'],
+                'distance_m'   => $resolved['distance_m'] ?? null,
+                'pace_100m'    => $resolved['pace_100m'] ?? null,
                 'pace_target'  => $resolved['pace_target'],
                 'steps'        => $resolved['steps'],
                 'if'           => $resolved['if'],
@@ -347,7 +376,7 @@ class WorkoutController extends Controller
             // Was der Athlet gemeldet hat, sieht er nicht mehr.
             ->whereDoesntHave('reports', fn ($q) => $q->where('user_id', $user->id))
             ->with('user:id,name')
-            ->when(! $withBike, fn ($q) => $q->where('type', '!=', Workout::TYPE_BIKE))
+            ->when(! $withBike, fn ($q) => $q->whereNotIn('type', [Workout::TYPE_BIKE, Workout::TYPE_SWIM]))
             ->when(! $withStrength, fn ($q) => $q->whereNotIn('type', Workout::STRENGTH_TYPES))
             ->orderByDesc('times_used')
             ->orderBy('name')
@@ -356,7 +385,7 @@ class WorkoutController extends Controller
             ->groupBy('type');
 
         $mine = Workout::where('user_id', $user->id)
-            ->when(! $withBike, fn ($q) => $q->where('type', '!=', Workout::TYPE_BIKE))
+            ->when(! $withBike, fn ($q) => $q->whereNotIn('type', [Workout::TYPE_BIKE, Workout::TYPE_SWIM]))
             ->when(! $withStrength, fn ($q) => $q->whereNotIn('type', Workout::STRENGTH_TYPES))
             ->orderByDesc('last_used_at')
             ->orderByDesc('updated_at')
@@ -367,7 +396,7 @@ class WorkoutController extends Controller
         return response()->json([
             'workouts' => $shared,
             'mine'     => $mine,
-            'types'    => [Workout::TYPE_BIKE => 'Rad'] + \App\Models\TrainingSession::TYPE_LABELS,
+            'types'    => [Workout::TYPE_BIKE => 'Rad', Workout::TYPE_SWIM => 'Schwimmen'] + \App\Models\TrainingSession::TYPE_LABELS,
             'ftp'      => $profile?->ftp,
             // Ohne Schwellenpace bleiben die Paces leer. Das gehoert gesagt,
             // statt „—" zu zeigen und den Athleten raten zu lassen.
@@ -398,6 +427,9 @@ class WorkoutController extends Controller
 
         if ($workout->isBike() && ! self::bikeMayReplace($session)) {
             return back()->with('error', 'Rad ersetzt nur einen lockeren Lauf.');
+        }
+        if ($workout->isSwim() && ! self::bikeMayReplace($session)) {
+            return back()->with('error', 'Schwimmen ersetzt nur einen lockeren Lauf.');
         }
         if ($workout->isStrength() && ! self::strengthMayReplace($session)) {
             return back()->with('error', 'Kraft ersetzt keinen Lauf.');
@@ -444,7 +476,7 @@ class WorkoutController extends Controller
         $instead = null;
         if (! empty($data['instead'])) {
             $instead = \App\Models\TrainingSession::currentFor($user)->whereKey($data['instead'])->first();
-            if (! $instead || ! self::replaceable($instead) || ($workout->isBike() && ! self::bikeMayReplace($instead))
+            if (! $instead || ! self::replaceable($instead) || (($workout->isBike() || $workout->isSwim()) && ! self::bikeMayReplace($instead))
                 || ($workout->isStrength() && ! self::strengthMayReplace($instead))
                 || $instead->planned_date->toDateString() !== \Carbon\Carbon::parse($data['date'])->toDateString()) {
                 return response()->json(['message' => 'Diese Einheit lässt sich nicht ersetzen.'], 422);
@@ -462,8 +494,10 @@ class WorkoutController extends Controller
             'success'    => true,
             'session_id' => $session->id,
             // Rad geht nie zu Garmin, sondern zu Zwift (intervals.icu) und ROUVY.
+            // Schwimmen geht nur zu Garmin (Jan, 08.12.2026), wie Kraft.
             'garmin'     => ! $workout->isBike() && $user->syncsPlanToGarmin(),
             'strength'   => $workout->isStrength(),
+            'swim'       => $workout->isSwim(),
             'indoor'     => $workout->isBike() ? array_values(array_filter([
                 $user->intervalsConnection ? 'Zwift' : null,
                 $user->rouvyConnection ? 'ROUVY' : null,
@@ -480,6 +514,7 @@ class WorkoutController extends Controller
             'type'        => ['required', \Illuminate\Validation\Rule::in(Workout::TYPES)],
             'description' => 'nullable|string|max:2000',
             'blocks'      => 'required|array|min:1',
+            'pool_length_m' => ['nullable', 'integer', \Illuminate\Validation\Rule::in(SwimWorkoutResolver::POOLS)],
             'tags'        => 'nullable|array',
             'tags.*'      => 'string|max:40',
         ]);
@@ -490,6 +525,7 @@ class WorkoutController extends Controller
     {
         $blocks = match (true) {
             $data['type'] === Workout::TYPE_BIKE                       => BikeWorkoutResolver::normalizeBlocks($data['blocks']),
+            $data['type'] === Workout::TYPE_SWIM                       => SwimWorkoutResolver::normalizeBlocks($data['blocks'], (int) ($data['pool_length_m'] ?? 25)),
             in_array($data['type'], Workout::STRENGTH_TYPES, true)     => app(StrengthWorkoutResolver::class)->normalizeBlocks($data['blocks'], $data['type']),
             default                                                    => WorkoutPaceResolver::normalizeBlocks($data['blocks']),
         };
@@ -503,9 +539,17 @@ class WorkoutController extends Controller
         return $blocks;
     }
 
-    /** Strecke (m) und Dauer (s) für die Liste. Kraft hat keine Strecke. */
-    private function estimate(string $type, array $blocks): array
+    /**
+     * Strecke (m) und Dauer (s) für die Liste. Kraft hat keine Strecke,
+     * Schwimmen trägt seine Meter in den Schritten, nie als km (die Spalte
+     * liest sich als Laufstrecke).
+     */
+    private function estimate(string $type, array $blocks, int $pool = 25): array
     {
+        if ($type === Workout::TYPE_SWIM) {
+            return [0, app(SwimWorkoutResolver::class)->estimate($blocks, $pool, Auth::user())[1]];
+        }
+
         if (in_array($type, Workout::STRENGTH_TYPES, true)) {
             return [0, StrengthWorkoutResolver::durationSec($blocks)];
         }
@@ -541,6 +585,9 @@ class WorkoutController extends Controller
         if ($w->isStrength()) {
             return app(StrengthWorkoutResolver::class)->resolve($w);
         }
+        if ($w->isSwim()) {
+            return app(SwimWorkoutResolver::class)->resolve($w, Auth::user()) + ['distance_km' => null, 'pace_target' => null, 'if' => null, 'tss' => null];
+        }
 
         return app(WorkoutPaceResolver::class)->resolve($w, $profile) + ['if' => null, 'tss' => null];
     }
@@ -553,6 +600,7 @@ class WorkoutController extends Controller
             'id'                     => $w->id,
             'name'                   => $w->name,
             'type'                   => $w->type,
+            'pool_length_m'          => $w->pool_length_m,
             'description'            => $w->description,
             'blocks'                 => $w->blocks,
             'tags'                   => $w->tags ?? [],
@@ -575,6 +623,9 @@ class WorkoutController extends Controller
             'exercise_count'         => $resolved['exercises'] ?? null,
             'set_count'              => $resolved['sets'] ?? null,
             'exercises'              => $resolved['items'] ?? null,
+            // Schwimmen: Meter und das Tempo des Hauptteils je 100 m.
+            'distance_m'             => $resolved['distance_m'] ?? null,
+            'pace_100m'              => $resolved['pace_100m'] ?? null,
         ];
     }
 

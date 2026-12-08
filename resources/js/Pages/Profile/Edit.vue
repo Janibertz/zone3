@@ -26,7 +26,7 @@ import FormRow from '@/Components/UI/FormRow.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
-import { clockInput, paceFromMinutes } from '@/Composables/useFormat';
+import { clock, clockInput, paceFromMinutes } from '@/Composables/useFormat';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
@@ -38,6 +38,8 @@ const props = defineProps({
     vdot:                  Object,
     // Eine Fahrt der letzten sechs Wochen lag über der FTP.
     ftpSuggestion:         Object,
+    // Schwellentempo im Wasser (CSS) mit Herkunft, siehe SwimWorkoutResolver.
+    swimTempo:             Object,
     // Die Schwelle aus dem VDOT, mit Herkunft (Befund N10).
     thresholdDisplay:      Object,
     stravaConnected:       Boolean,
@@ -611,6 +613,67 @@ async function takeFtpSuggestion() {
     bikeForm.value.ftp = props.ftpSuggestion.estimate;
     await saveBike();
     if (!bikeError.value) ftpTaken.value = true;
+}
+
+// ── Schwimmen ────────────────────────────────────────────────────────────────
+// Schwellentempo je 100 m. Entweder direkt eingetragen oder aus einem Test
+// über 400 und 200 m; leer = aus den eigenen Schwimmeinheiten.
+const swimTempo = ref(props.swimTempo ?? null);
+const swimFromProfile = computed(() => swimTempo.value?.source === 'profile');
+const swimForm = ref({
+    css: swimFromProfile.value && swimTempo.value?.css ? clock(swimTempo.value.css) : '',
+    t400: '',
+    t200: '',
+});
+const swimSaving  = ref(false);
+const swimSaved   = ref('');
+const swimError   = ref('');
+const swimMode = ref('tempo');
+const swimUseTest = computed(() => swimMode.value === 'test');
+
+function toSeconds(text) {
+    const m = String(text ?? '').trim().match(/^(\d{1,2}):(\d{2})$/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+const swimSourceText = computed(() => {
+    const t = swimTempo.value;
+    if (!t?.css) return 'Noch keins. Ohne Schwellentempo zeigen Schwimm-Workouts keine Tempi, nur Meter und eine geschätzte Dauer.';
+    if (t.source === 'profile') return `${clock(t.css)} /100 m, von dir eingetragen.`;
+    return `${clock(t.css)} /100 m, geschätzt aus deinen letzten Schwimmeinheiten.`;
+});
+
+async function saveSwim(clear = false) {
+    swimSaving.value = true;
+    swimError.value  = '';
+    const payload = clear ? { css_sec: null }
+        : swimUseTest.value
+            ? { test_400: toSeconds(swimForm.value.t400), test_200: toSeconds(swimForm.value.t200) }
+            : { css_sec: toSeconds(swimForm.value.css) };
+    if (!clear && swimUseTest.value && (!payload.test_400 || !payload.test_200)) {
+        swimError.value = 'Bitte beide Zeiten als M:SS eintragen.';
+        swimSaving.value = false;
+        return;
+    }
+    if (!clear && !swimUseTest.value && swimForm.value.css && !payload.css_sec) {
+        swimError.value = 'Bitte das Tempo als M:SS eintragen, z. B. 1:52.';
+        swimSaving.value = false;
+        return;
+    }
+    try {
+        const { data } = await axios.post(route('profile.swim'), payload);
+        swimTempo.value = data.swimTempo;
+        swimForm.value  = { css: data.swimTempo?.source === 'profile' ? clock(data.swimTempo.css) : '', t400: '', t200: '' };
+        swimMode.value = 'tempo';
+        swimSaved.value = data.updated
+            ? `Gespeichert. ${data.updated === 1 ? 'Eine eingeplante Einheit hat' : `${data.updated} eingeplante Einheiten haben`} die neuen Tempi.`
+            : 'Gespeichert.';
+        setTimeout(() => { swimSaved.value = ''; }, 4000);
+    } catch (e) {
+        swimError.value = Object.values(e?.response?.data?.errors ?? {})[0]?.[0] ?? 'Speichern fehlgeschlagen.';
+    } finally {
+        swimSaving.value = false;
+    }
 }
 
 // ── Strength & core ──────────────────────────────────────────────────────────
@@ -1392,6 +1455,30 @@ const inputClass = 'z-input';
                             <p v-if="bikeError" class="z-error mx-4">{{ bikeError }}</p>
                             <p v-if="bikeSaved" class="mx-4 text-[13px] text-success-ink" role="status">Gespeichert.<template v-if="bikeReplan">{{ ' ' + PLAN_UPDATING }}</template></p>
                             <AppButton block :loading="bikeSaving" @click="saveBike">Rad sichern</AppButton>
+                        </section>
+
+                        <section id="profil-schwimmen" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3">
+                            <FormGroup title="Schwimmen · Schwellentempo" :footer="swimSourceText">
+                                <FormRow label="Eingabe">
+                                    <SegmentedControl v-model="swimMode" :options="[{ value: 'tempo', label: 'Tempo' }, { value: 'test', label: 'Test 400/200' }]" />
+                                </FormRow>
+                                <FormRow v-if="!swimUseTest" as="label" label="Je 100 m">
+                                    <input :value="swimForm.css" inputmode="numeric" placeholder="z. B. 1:52" class="z-inline w-1/2 tabular-nums" @input="swimForm.css = clockInput($event)" />
+                                </FormRow>
+                                <template v-else>
+                                    <FormRow as="label" label="400 m">
+                                        <input :value="swimForm.t400" inputmode="numeric" placeholder="z. B. 7:40" class="z-inline w-1/2 tabular-nums" @input="swimForm.t400 = clockInput($event)" />
+                                    </FormRow>
+                                    <FormRow as="label" label="200 m">
+                                        <input :value="swimForm.t200" inputmode="numeric" placeholder="z. B. 3:30" class="z-inline w-1/2 tabular-nums" @input="swimForm.t200 = clockInput($event)" />
+                                    </FormRow>
+                                </template>
+                            </FormGroup>
+                            <p v-if="swimUseTest" class="mx-4 text-[13px] text-ink-3">Erst 400 m so schnell wie gleichmäßig möglich, Pause, dann 200 m. Zone3 rechnet: (400 m − 200 m) ÷ 2.</p>
+                            <p v-if="swimError" class="z-error mx-4">{{ swimError }}</p>
+                            <p v-if="swimSaved" class="mx-4 text-[13px] text-success-ink" role="status">{{ swimSaved }}</p>
+                            <AppButton block :loading="swimSaving" @click="saveSwim()">Schwimmen sichern</AppButton>
+                            <button v-if="swimFromProfile" type="button" class="mx-4 text-[15px] text-accent active:opacity-60" @click="saveSwim(true)">Aus meinen Schwimmeinheiten schätzen</button>
                         </section>
                     </template>
 

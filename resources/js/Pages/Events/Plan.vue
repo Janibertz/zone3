@@ -4,7 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
-import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, unfoldSteps, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, swimSummary, unfoldSteps, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
@@ -374,11 +374,14 @@ const dayNum   = (d) => new Date(d + 'T00:00:00').getDate();
 
 /** Rechts in der Zeile: die Strecke, sonst die Dauer. */
 function rowPrimary(s) {
+    const swim = swimSummary(s.steps);
+    if (swim?.meters) return `${fmtNum(swim.meters, 0)} m`;
     if (s.distance_km) return `${fmtNum(s.distance_km)} km`;
     if (s.duration_min) return `${s.duration_min} min`;
     return '';
 }
 function rowSecondary(s) {
+    if (swimSummary(s.steps)?.meters) return s.duration_min ? `${s.duration_min} min` : '';
     if (s.distance_km && s.duration_min) {
         return s.duration_min >= 90 ? `${Math.floor(s.duration_min / 60)}:${String(s.duration_min % 60).padStart(2, '0')} h` : `${s.duration_min} min`;
     }
@@ -714,7 +717,8 @@ const skipReasons = ['Keine Zeit', 'Krank', 'Verletzt', 'Erschöpft', 'Sonstiges
 const detailSession      = ref(null);
 
 // Radeinheit: Watt, wenn die FTP bekannt ist, sonst der Anteil der FTP.
-const stepPower = (step) => step.watts
+// Schwimmen: das Tempo je 100 m steht an derselben Stelle wie Watt und Pace.
+const stepPower = (step) => (step.pace_100m ? `${step.pace_100m} /100 m` : null) ?? step.watts
     ?? (step.power_low != null ? `${Math.round(step.power_low * 100)}–${Math.round(step.power_high * 100)} % FTP` : null);
 
 const aiSteps        = ref(null);
@@ -829,6 +833,10 @@ const isRaceSession = computed(() => {
 });
 
 const detailIsStrength = computed(() => isStrengthType(detailSession.value?.type));
+// Schwimmen (Paket 4): Meter und Tempo je 100 m aus den Abschnitten, nur geplant.
+// Schwimmen geht nur als eigenes Workout und nur auf Garmin (Paket 4).
+const detailIsSwim = computed(() => detailSession.value?.sport_type === 'Swim');
+const detailSwim = computed(() => (detailSession.value?.status !== 'completed' ? swimSummary(aiSteps.value) : null));
 
 /** Oben groß: die Pace des Hauptteils, sonst die schnellste aus pace_target. */
 const detailPace = computed(() => {
@@ -1829,6 +1837,20 @@ const lapHeightPct = computed(() => {
                         <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSession.exercises.reduce((n, e) => n + (Number(e.sets) || 0), 0) }}</p>
                     </div>
                 </div>
+                <div v-else-if="detailSwim" class="flex flex-wrap gap-x-7 gap-y-2">
+                    <div>
+                        <p class="text-[13px] text-ink-3">Strecke</p>
+                        <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ fmtNum(detailSwim.meters, 0) }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">m</span></p>
+                    </div>
+                    <div v-if="detailSession.duration_min">
+                        <p class="text-[13px] text-ink-3">Dauer</p>
+                        <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">~{{ detailSession.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
+                    </div>
+                    <div v-if="detailSwim.pace">
+                        <p class="text-[13px] text-ink-3">Tempo</p>
+                        <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSwim.pace }}</span><span class="ml-1 text-[13px] font-semibold text-ink-3">/100 m</span></p>
+                    </div>
+                </div>
                 <div v-else class="grid grid-cols-[1fr_1fr_1.5fr] gap-3 sm:max-w-lg">
                     <div v-if="detailSession.distance_km" class="min-w-0">
                         <p class="text-[13px] text-ink-3">Distanz</p>
@@ -1919,7 +1941,7 @@ const lapHeightPct = computed(() => {
                                             <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="stepColor(step)" />
                                             <div class="min-w-0 flex-1">
                                                 <p class="text-[13px] text-ink-3">
-                                                    {{ stepLabel[step.type] ?? step.type }}<template v-if="step.type === 'work' && step.zone"> · Zone {{ step.zone }}</template>
+                                                    {{ stepLabel[step.type] ?? step.type }}<template v-if="step.swim && step.detail && step.detail !== step.label"> · {{ step.detail }}</template><template v-else-if="step.type === 'work' && step.zone && !step.swim"> · Zone {{ step.zone }}</template>
                                                 </p>
                                                 <p class="text-[13px] font-medium text-ink">{{ step.label }}</p>
                                             </div>
@@ -2124,12 +2146,12 @@ const lapHeightPct = computed(() => {
                     Tage schon auf der Uhr, ohne Garmin ist die Apple Watch der
                     Weg. „Zu Garmin senden“ bleibt für Tage hinter dem Fenster.
                 -->
-                <div v-else-if="!detailIsStrength && !isRaceSession" class="space-y-2">
+                <div v-else-if="!detailIsStrength && !isRaceSession && (!detailIsSwim || detailSwim)" class="space-y-2">
                     <div v-if="garminSync && detailOnWatchSoon" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
                         <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                     </div>
-                    <div v-else-if="corosSync && detailOnCorosSoon" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
+                    <div v-else-if="corosSync && detailOnCorosSoon && !detailIsSwim" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
                         <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         <p class="text-[15px] text-ink-2">Steht automatisch auf deiner COROS-Uhr.</p>
                     </div>

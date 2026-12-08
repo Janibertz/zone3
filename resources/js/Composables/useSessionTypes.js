@@ -41,6 +41,10 @@ export const SESSION_TYPES = {
     // eingeplante Radeinheit ist weiter cross_training mit sport_type.
     bike:              { label: 'Rad',                      accent: 'info',
         icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5.5 17.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm13 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5.5 14l4-6.5h5l4 6.5M9.5 7.5 12 14h-6.5M15 5h2" />` },
+    // Eigenes Schwimm-Workout aus dem Builder (Workout.type, Paket 4). Eine
+    // eingeplante Schwimmeinheit ist cross_training mit sport_type Swim.
+    swim:              { label: 'Schwimmen',                accent: 'info',
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15c1.5 0 1.5-1.5 3-1.5s1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5M2.25 19.5c1.5 0 1.5-1.5 3-1.5s1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5M8.25 11.25 12 7.5l3 2.25M15.75 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />` },
     cross_training:    { label: 'Alternativtraining',       accent: 'info',
         icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />` },
 };
@@ -134,6 +138,9 @@ export function stepAmount(step) {
 
     const meters = Number(step?.distance_m ?? 0);
 
+    // Schwimmen zählt in Metern, auch über 1.000 („1.500 m“, nicht „1,5 km“).
+    if (meters > 0 && step?.swim) return `${meters.toLocaleString('de-DE')} m`;
+
     if (meters > 0) {
         if (meters < 1000) return `${meters} m`;
 
@@ -192,12 +199,12 @@ export function stepRows(steps) {
                 kind: 'work',
                 zone: Number(s.zone) || null,
                 name: [prefix, s.label].filter(Boolean).join(' '),
-                value: paceValue(s.pace_target) ?? (reps > 1 ? null : amount),
+                value: paceValue(s.pace_target) ?? (s.pace_100m ? `${s.pace_100m} /100 m` : null) ?? (reps > 1 ? null : amount),
             });
             continue;
         }
 
-        rows.push({ kind: s.type, name: s.label ?? (s.type === 'warmup' ? 'Einlaufen' : 'Auslaufen'), value: amount });
+        rows.push({ kind: s.type, name: s.label ?? (s.type === 'warmup' ? (s.swim ? 'Einschwimmen' : 'Einlaufen') : (s.swim ? 'Ausschwimmen' : 'Auslaufen')), value: amount });
     }
 
     return rows;
@@ -320,4 +327,16 @@ export function plannedRunKm(sessions) {
     return sessions
         .filter((s) => s.status !== 'skipped' && isRunSession(s))
         .reduce((t, s) => t + plannedKmOf(s), 0);
+}
+
+/**
+ * Schwimmen (Paket 4): Meter und Haupttempo je 100 m aus den Schritten.
+ * Eine Schwimmeinheit trägt keine `distance_km` — die Meter stehen nur in
+ * den Abschnitten. Null, wenn die Schritte keine Schwimmschritte sind.
+ */
+export function swimSummary(steps) {
+    if (!Array.isArray(steps) || !steps.some(s => s?.swim)) return null;
+    const meters = steps.reduce((t, s) => t + Number(s.distance_m ?? 0) * (Number(s.repetitions) || 1), 0);
+    const main = steps.filter(s => s.type === 'work' && s.pace_100m).sort((a, b) => (b.zone ?? 0) - (a.zone ?? 0))[0];
+    return { meters, pace: main?.pace_100m ?? null };
 }

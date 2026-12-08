@@ -6,7 +6,7 @@
  * der Ablauf als Band in Zonenfarben. Knöpfe kommen über den Slot.
  */
 import { computed } from 'vue';
-import { paceValue, sessionType, stepBand, withDayPart, zoneSpan } from '@/Composables/useSessionTypes';
+import { paceValue, sessionType, stepBand, swimSummary, withDayPart, zoneSpan } from '@/Composables/useSessionTypes';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import { heroPhoto } from '@/Composables/useMomentPhotos';
 import { fmtNum } from '@/Composables/useFormat';
@@ -35,7 +35,7 @@ const chip = computed(() => {
     // Eine Trainingspause heißt „Pause“, nicht „Ruhetag“ (Jan, 04.12.2026).
     if (props.session.pause) return 'Pause';
     const label = withDayPart(props.session.activity_type ? activityType(props.session.activity_type).label
-        : ride.value ? 'Rad' : meta.value.label, props.session);
+        : ride.value ? 'Rad' : props.session.sport_type === 'Swim' ? 'Schwimmen' : meta.value.label, props.session);
     return zone && !rest.value ? `${label} · Zone ${zone}` : label;
 });
 
@@ -57,6 +57,14 @@ const numbers = computed(() => {
         if (p) out.push({ label: 'Pace', value: p, unit: '/km' });
         if (s.hr && out.length < 3) out.push({ label: 'Puls', value: String(s.hr), unit: 'bpm' });
         return out.slice(0, 3);
+    }
+    // Schwimmen (Paket 4): Meter und Tempo je 100 m aus den Abschnitten.
+    const swim = swimSummary(s.steps);
+    if (swim) {
+        if (swim.meters) out.push({ label: 'Strecke', value: fmtNum(swim.meters, 0), unit: 'm' });
+        if (s.duration_min) out.push({ label: 'Dauer', value: String(s.duration_min), unit: 'min' });
+        if (swim.pace) out.push({ label: 'Tempo', value: swim.pace, unit: '/100 m' });
+        return out;
     }
     if (s.distance_km && !ride.value) out.push({ label: 'Strecke', value: fmtNum(Number(s.distance_km)), unit: 'km' });
     if (s.duration_min) out.push({ label: 'Dauer', value: String(s.duration_min), unit: 'min' });

@@ -58,6 +58,8 @@ class ProfileController extends Controller
             'vdot'             => $user->runnerProfile?->vdotInfo(),
             'thresholdDisplay' => $user->runnerProfile?->thresholdDisplay(),
             'ftpSuggestion'    => app(\App\Services\Bike\FtpCheck::class)->suggestionFor($user),
+            // Schwellentempo im Wasser (CSS) und woher es kommt — für Schwimm-Workouts.
+            'swimTempo'        => \App\Services\Swim\SwimWorkoutResolver::choices($user),
             'norwegianReadiness' => app(\App\Services\TrainingModelService::class)->norwegianReadiness($user->runnerProfile, $user->id),
             'stravaConnected'  => (bool) $user->stravaAccount,
             // Offizielle Garmin-Verbindung. `available` ist false, solange
@@ -200,6 +202,45 @@ class ProfileController extends Controller
         $user->update(['avatar' => $path]);
 
         return Redirect::route('profile.edit')->with('status', 'avatar-updated');
+    }
+
+    /**
+     * Schwellentempo im Wasser (CSS, Sekunden je 100 m). Entweder direkt als
+     * Tempo oder aus einem Test über 400 und 200 m; leer heißt: aus den
+     * eigenen Schwimmeinheiten. Eingeplante Schwimm-Workouts ab heute ziehen
+     * die neuen Tempi nach.
+     */
+    public function updateSwim(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $data = $request->validate([
+            'css_sec'  => 'nullable|integer|min:50|max:300',
+            'test_400' => 'nullable|integer|min:120|max:1800',
+            'test_200' => 'nullable|integer|min:60|max:900',
+        ]);
+
+        $css = $data['css_sec'] ?? null;
+        if (! empty($data['test_400']) || ! empty($data['test_200'])) {
+            $css = \App\Services\Swim\SwimWorkoutResolver::cssFromTest((int) ($data['test_400'] ?? 0), (int) ($data['test_200'] ?? 0));
+            if (! $css) {
+                return response()->json(['errors' => ['test_400' => ['Aus diesen Zeiten ergibt sich kein Schwellentempo. Bitte beide Zeiten prüfen: die 400 m dauern länger als die 200 m.']]], 422);
+            }
+        }
+
+        $user    = Auth::user();
+        $profile = $user->runnerProfile ?? new \App\Models\RunnerProfile(['user_id' => $user->id]);
+        $profile->user_id      = $user->id;
+        $profile->swim_css_sec = $css;
+        $profile->save();
+        $user->setRelation('runnerProfile', $profile);
+
+        $updated = $profile->wasChanged('swim_css_sec') || $profile->wasRecentlyCreated
+            ? \App\Services\Swim\SwimWorkoutResolver::refreshPaces($user)
+            : 0;
+
+        return response()->json([
+            'swimTempo' => \App\Services\Swim\SwimWorkoutResolver::choices($user),
+            'updated'   => $updated,
+        ]);
     }
 
     public function updateCoach(Request $request): RedirectResponse

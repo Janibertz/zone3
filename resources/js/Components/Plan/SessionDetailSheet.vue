@@ -23,7 +23,7 @@ import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import StrengthSession from '@/Components/Strength/StrengthSession.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
-import { isMissed, paceValue, sessionType, stepAmount, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isMissed, paceValue, sessionType, stepAmount, swimSummary, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
@@ -126,8 +126,11 @@ const pace = computed(() => {
     return work ? paceValue(work.pace_target) : paceValue(session.value?.pace_target);
 });
 const showKm = computed(() => session.value?.distance_km && !['Ride', 'VirtualRide'].includes(session.value?.sport_type));
+// Schwimmen (Paket 4): Meter und Tempo je 100 m stehen in den Abschnitten.
+const swim = computed(() => swimSummary(steps.value));
 
 const STEP_NAME = { warmup: 'Einlaufen', work: 'Belastung', rest: 'Pause', cooldown: 'Auslaufen' };
+const SWIM_STEP_NAME = { warmup: 'Einschwimmen', cooldown: 'Ausschwimmen' };
 const stepPower = (s) => s.watts
     ?? (s.power_low != null ? `${Math.round(s.power_low * 100)}–${Math.round(s.power_high * 100)} % FTP` : null);
 const stepColor = (s) => (s.type === 'rest' ? 'bg-ink-3'
@@ -151,10 +154,10 @@ const rows = computed(() => {
     }
     return out.map(({ step, reps, rest }) => ({
         color: stepColor(step),
-        name: [reps > 1 ? `${reps} ×` : null, step.label || STEP_NAME[step.type]].filter(Boolean).join(' '),
-        sub: [step.zone ? `Zone ${step.zone}` : null, rest ? `Pause ${stepAmount(rest)}` : null].filter(Boolean).join(' · ') || null,
+        name: [reps > 1 ? `${reps} ×` : null, step.label || (step.swim ? SWIM_STEP_NAME[step.type] : null) || STEP_NAME[step.type]].filter(Boolean).join(' '),
+        sub: [step.swim ? (step.detail !== step.label ? step.detail : null) : (step.zone ? `Zone ${step.zone}` : null), rest ? `Pause ${stepAmount(rest)}` : null].filter(Boolean).join(' · ') || null,
         amount: step.open ? 'bis Lap-Taste' : stepAmount(step),
-        pace: paceValue(step.pace_target) ? `${paceValue(step.pace_target)} /km` : stepPower(step),
+        pace: step.pace_100m ? `${step.pace_100m} /100 m` : (paceValue(step.pace_target) ? `${paceValue(step.pace_target)} /km` : stepPower(step)),
     }));
 });
 
@@ -171,7 +174,10 @@ const daysAhead = computed(() => {
 // GarminWorkoutSync::DAYS_AHEAD (heute + 6), CorosWorkoutSync (heute + morgen)
 const onGarminSoon = computed(() => daysAhead.value !== null && daysAhead.value >= 0 && daysAhead.value <= 6);
 const onCorosSoon = computed(() => daysAhead.value !== null && daysAhead.value >= 0 && daysAhead.value <= 1);
-const watchable = computed(() => isOpen.value && session.value?.type !== 'rest' && session.value?.type !== 'race_prep' && !session.value?.fixed);
+// Schwimmen geht nur als eigenes Workout (mit Abschnitten) und nur auf Garmin (Paket 4).
+const isSwimSession = computed(() => session.value?.sport_type === 'Swim');
+const watchable = computed(() => isOpen.value && session.value?.type !== 'rest' && session.value?.type !== 'race_prep' && !session.value?.fixed
+    && (!isSwimSession.value || !!swim.value));
 
 const garminModal = ref(false);
 const garminSending = ref(false);
@@ -328,6 +334,20 @@ function onStrengthUpdated(updated) {
                     <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ strengthSets }}</p>
                 </div>
             </div>
+            <div v-else-if="swim" class="flex flex-wrap gap-x-7 gap-y-2">
+                <div>
+                    <p class="text-[13px] text-ink-3">Strecke</p>
+                    <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ fmtNum(swim.meters, 0) }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">m</span></p>
+                </div>
+                <div v-if="session.duration_min">
+                    <p class="text-[13px] text-ink-3">Dauer</p>
+                    <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">~{{ session.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
+                </div>
+                <div v-if="swim.pace">
+                    <p class="text-[13px] text-ink-3">Tempo</p>
+                    <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ swim.pace }}</span><span class="ml-1 text-[13px] font-semibold text-ink-3">/100 m</span></p>
+                </div>
+            </div>
             <div v-else-if="session.type !== 'rest'" class="grid grid-cols-[1fr_1fr_1.5fr] gap-3 sm:max-w-lg">
                 <div v-if="showKm" class="min-w-0">
                     <p class="text-[13px] text-ink-3">Distanz</p>
@@ -404,7 +424,7 @@ function onStrengthUpdated(updated) {
                         <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                     </div>
-                    <div v-else-if="corosSync && onCorosSoon" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
+                    <div v-else-if="corosSync && onCorosSoon && !isSwimSession" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
                         <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         <p class="text-[15px] text-ink-2">Steht automatisch auf deiner COROS-Uhr.</p>
                     </div>

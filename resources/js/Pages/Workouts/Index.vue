@@ -31,6 +31,7 @@ const FILTERS = [
     { value: 'easy_run',  label: 'Locker' },
     { value: 'bike',      label: 'Rad' },
     { value: 'strength',  label: 'Kraft' },
+    { value: 'swim',      label: 'Schwimmen' },
     { value: 'public',    label: 'Geteilt' },
 ];
 
@@ -162,6 +163,7 @@ let dayRequest = 0;
 
 const replaceableSessions = computed(() => daySessions.value.filter(s => s.replaceable && s.type !== 'rest'));
 const isBike = computed(() => scheduleWorkout.value?.type === 'bike');
+const isSwim = computed(() => scheduleWorkout.value?.type === 'swim');
 const isStrength = computed(() => isStrengthType(scheduleWorkout.value?.type));
 const restOnDay           = computed(() => daySessions.value.find(s => s.type === 'rest') ?? null);
 const fixedOnDay          = computed(() => daySessions.value.filter(s => !s.replaceable));
@@ -194,7 +196,7 @@ async function loadDay() {
         // Vorwahl des Servers (der erste Lauf des Tages).
         const rest = data.sessions.find(s => s.type === 'rest' && s.replaceable);
         const runs = data.sessions.filter(s => s.replaceable && s.type !== 'rest');
-        // Rad kommt vorausgewählt zusätzlich (Jan): nur der Ruhetag macht Platz.
+        // Rad und Schwimmen kommen vorausgewählt zusätzlich (Jan): nur der Ruhetag macht Platz.
         if (data.bike) instead.value = runs.length ? null : (rest?.id ?? null);
         // Kraft (Jan): „statt“ nur für Kraft, Rumpf oder Mobilität; sonst zusätzlich, ein Ruhetag macht Platz.
         else if (data.strength) instead.value = data.instead ?? (runs.length ? null : (rest?.id ?? null));
@@ -295,8 +297,10 @@ async function submitSchedule() {
                         </div>
                         <h3 class="mt-1.5 text-[20px] font-bold leading-snug text-ink">{{ w.name }}</h3>
                         <p class="mt-2 flex gap-4 font-rounded text-[17px] font-bold tabular-nums text-ink">
-                            <span v-if="w.type !== 'bike' && !isStrengthType(w.type) && w.estimated_distance_km">{{ fmtNum(w.estimated_distance_km) }} km</span>
-                            <span v-if="formatDuration(w.estimated_duration_min)">{{ isStrengthType(w.type) ? '~' : '' }}{{ formatDuration(w.estimated_duration_min) }}</span>
+                            <span v-if="w.type !== 'bike' && w.type !== 'swim' && !isStrengthType(w.type) && w.estimated_distance_km">{{ fmtNum(w.estimated_distance_km) }} km</span>
+                            <span v-if="w.type === 'swim' && w.distance_m">{{ fmtNum(w.distance_m, 0) }} m</span>
+                            <span v-if="formatDuration(w.estimated_duration_min)">{{ isStrengthType(w.type) || w.type === 'swim' ? '~' : '' }}{{ formatDuration(w.estimated_duration_min) }}</span>
+                            <span v-if="w.type === 'swim' && w.pace_100m">{{ w.pace_100m }} /100</span>
                             <span v-if="isStrengthType(w.type) && w.exercise_count">{{ w.exercise_count }} {{ w.exercise_count === 1 ? 'Übung' : 'Übungen' }}</span>
                             <span v-if="isStrengthType(w.type) && w.set_count">{{ w.set_count }} Sätze</span>
                             <span v-if="w.type === 'bike' && w.if">IF {{ fmtIf(w.if) }}</span>
@@ -399,6 +403,7 @@ async function submitSchedule() {
                     <p v-else-if="!fixedOnDay.length" class="z-hint">{{ dayNameCap }} ist frei.</p>
                     <p v-if="!dayLoading && fixedOnDay.length" class="z-hint mt-2">{{ fixedOnDay.map(s => s.title).join(', ') }} bleibt stehen.</p>
                     <p v-if="isBike" class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen. Rad-Workouts gehen zu Zwift und ROUVY, wenn du sie verbunden hast, sonst als Datei für Zwift in den Details.</p>
+                    <p v-else-if="isSwim" class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen. Mit Garmin kommt es als Beckenschwimmen von selbst auf die Uhr.</p>
                     <p v-else-if="isStrength" class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen. Mit Garmin kommt es von selbst auf die Uhr. In der App führt „Training starten“ durch die Übungen.</p>
                     <p v-else class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen und gehen auf die Uhr.</p>
                 </div>

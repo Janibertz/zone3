@@ -424,6 +424,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('/profile/avatar', [ProfileController::class, 'updateAvatar'])->name('profile.avatar');
     Route::patch('/profile/coach', [ProfileController::class, 'updateCoach'])->name('profile.coach');
+    Route::post('/profile/swim', [ProfileController::class, 'updateSwim'])->name('profile.swim');
     Route::post('/starter-checklist/dismiss', function (\Illuminate\Http\Request $request) {
         // Schliessen geht erst, wenn alles erledigt ist — sonst wäre „fest
         // oben“ nur eine Bitte.

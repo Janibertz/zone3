@@ -313,13 +313,14 @@ class WidgetPayload
             'title'  => $withDayPart ? $s->titleWithDayPart() : $s->title,
             'km'     => $s->distance_km && ! $ride ? round((float) $s->distance_km, 1) : null,
             'min'    => $s->duration_min ? (int) $s->duration_min : null,
-            'pace'   => $ride ? null : self::paceValue($s->pace_target, $steps),
+            // Schwimmen hat kein Tempo je km; das Widget kennt nur /km.
+            'pace'   => $ride || $swim ? null : self::paceValue($s->pace_target, $steps),
             'zone'   => $s->type === 'rest' ? null : self::zoneSpan($steps, $s->zone),
             'band'   => self::band($steps),
             'status' => $s->status,
             'actual' => $act ? [
                 'km'   => $act->distance ? round($act->distance / 1000, 1) : null,
-                'pace' => $act->average_speed > 0 && ! $ride ? PaceFormat::fromSpeed((float) $act->average_speed) : null,
+                'pace' => $act->average_speed > 0 && ! $ride && ! $swim ? PaceFormat::fromSpeed((float) $act->average_speed) : null,
                 'min'  => $act->moving_time ? (int) round($act->moving_time / 60) : null,
             ] : null,
             'url'    => $url,

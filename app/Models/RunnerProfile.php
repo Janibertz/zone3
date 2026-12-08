@@ -52,6 +52,7 @@ class RunnerProfile extends Model
         'illness_pause_from',
         'illness_pause_until',
         'ftp',
+        'swim_css_sec',
         'training_model',
         'training_model_next',
         'training_model_next_from',
@@ -117,6 +118,7 @@ class RunnerProfile extends Model
         'starting_weekly_km'         => 'integer',
         'starting_weekly_km_on'      => 'date',
         'ftp'                        => 'integer',
+        'swim_css_sec'               => 'integer',
     ];
 
     public function user()

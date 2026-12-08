@@ -12,6 +12,7 @@ import StepProfile from '@/Components/UI/StepProfile.vue';
 import TempoPicker from '@/Components/Workouts/TempoPicker.vue';
 import BikeBlocksEditor from '@/Components/Workouts/BikeBlocksEditor.vue';
 import StrengthBlocksEditor from '@/Components/Workouts/StrengthBlocksEditor.vue';
+import SwimBlocksEditor from '@/Components/Workouts/SwimBlocksEditor.vue';
 import { tempoZone, tempoShort, tempoSeconds, tempoMode } from '@/Composables/useWorkoutTempo';
 
 const props = defineProps({
@@ -33,6 +34,11 @@ const props = defineProps({
     strengthEquipment: { type: Array, default: () => [] },
     muscleLabels:      { type: Object, default: () => ({}) },
     exerciseGroups:    { type: Object, default: () => ({}) },
+    // Schwimmen (Paket 4): Vorlagen, leerer Start, Tempi aus dem Schwellentempo, Auswahl je Abschnitt.
+    swimTemplates: { type: Array, default: () => [] },
+    swimBlank:     { type: Array, default: () => [] },
+    swimTempo:     { type: Object, default: () => ({}) },
+    swimOptions:   { type: Object, default: () => ({}) },
 });
 
 const STRENGTH_KINDS = ['strength', 'core', 'mobility'];
@@ -42,11 +48,14 @@ const isEdit = computed(() => !!props.workout);
 const name        = ref(props.workout?.name        ?? '');
 const type        = ref(props.workout?.type        ?? 'easy_run');
 // Laufen oder Rad: entscheidet, welcher Editor die Abschnitte zeigt.
-const sport       = ref(props.workout?.type === 'bike' ? 'bike' : (STRENGTH_KINDS.includes(props.workout?.type) ? 'strength' : 'run'));
+const sport       = ref({ bike: 'bike', swim: 'swim' }[props.workout?.type] ?? (STRENGTH_KINDS.includes(props.workout?.type) ? 'strength' : 'run'));
 // Art eines Kraft-Workouts (Kraft, Rumpf, Mobilität), schon im Wizard wählbar.
 const strengthKind = ref(STRENGTH_KINDS.includes(props.workout?.type) ? props.workout.type : 'strength');
 const KIND_LABELS = { strength: 'Kraft', core: 'Rumpf', mobility: 'Mobilität' };
 const ftpHref     = route('profile.edit', { section: 'connections' }) + '#profil-rad';
+const cssHref     = route('profile.edit', { section: 'connections' }) + '#profil-schwimmen';
+// Bahnlänge eines Schwimm-Workouts (25 oder 50 m).
+const poolLength  = ref(props.workout?.pool_length_m ?? 25);
 const description = ref(props.workout?.description ?? '');
 const tags        = ref((props.workout?.tags ?? []).join(' '));
 const saving      = ref(false);
@@ -67,7 +76,7 @@ const SPORTS = [
     { key: 'run',      name: 'Laufen',    hint: 'Tempo nach Zone, Renntempo oder deiner Schwelle', ready: true },
     { key: 'bike',     name: 'Rad',       hint: 'In % deiner FTP, geht zu Zwift und ROUVY', ready: true },
     { key: 'strength', name: 'Kraft',     hint: 'Übungen aus dem Katalog, mit geführtem Training', ready: true },
-    { key: 'swim',     name: 'Schwimmen', hint: 'In Metern, Tempo je 100 m' },
+    { key: 'swim',     name: 'Schwimmen', hint: 'In Metern, Tempo je 100 m aus deinem Schwellentempo', ready: true },
 ];
 
 function withIds(list) {
@@ -80,13 +89,13 @@ function withIds(list) {
 
 function pickSport(key) {
     sport.value = key;
-    type.value = key === 'bike' ? 'bike' : (key === 'strength' ? strengthKind.value : 'easy_run');
+    type.value = { bike: 'bike', swim: 'swim', strength: strengthKind.value }[key] ?? 'easy_run';
     wizard.value = 'start';
 }
-const startTemplates = computed(() => ({ bike: props.bikeTemplates, strength: props.strengthTemplates }[sport.value] ?? props.templates));
+const startTemplates = computed(() => ({ bike: props.bikeTemplates, strength: props.strengthTemplates, swim: props.swimTemplates }[sport.value] ?? props.templates));
 
 function startBlank() {
-    blocks.value = withIds({ bike: props.bikeBlank, strength: [] }[sport.value] ?? props.blank);
+    blocks.value = withIds({ bike: props.bikeBlank, strength: [], swim: props.swimBlank }[sport.value] ?? props.blank);
     wizard.value = null;
 }
 
@@ -95,6 +104,8 @@ function startFrom(t) {
     name.value = t.name;
     type.value = t.type;
     if (STRENGTH_KINDS.includes(t.type)) strengthKind.value = t.type;
+    if (t.pool_length_m) poolLength.value = t.pool_length_m;
+    if (t.description) description.value = t.description;
     wizard.value = null;
 }
 
@@ -365,6 +376,7 @@ async function save() {
     saving.value = true; saveError.value = '';
     try {
         const payload = { name: name.value.trim(), type: type.value, description: description.value, blocks: blocks.value, tags: tags.value.trim().split(/\s+/).filter(Boolean) };
+        if (sport.value === 'swim') payload.pool_length_m = poolLength.value;
         if (isEdit.value) {
             const { data } = await axios.put(route('workouts.update', props.workout.id), payload);
             // Eingeplante Einheiten aus diesem Workout: fragen, ob sie
@@ -437,7 +449,7 @@ async function save() {
                         <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-accent text-[20px] font-semibold text-white" aria-hidden="true">+</span>
                         <span class="min-w-0 flex-1">
                             <span class="block text-[17px] font-semibold text-ink">Leer beginnen</span>
-                            <span class="block text-[13px] text-ink-3">{{ { bike: 'Einfahren und Ausfahren stehen schon da', strength: 'Du wählst die Übungen selbst' }[sport] ?? 'Einlaufen und Auslaufen stehen schon da' }}</span>
+                            <span class="block text-[13px] text-ink-3">{{ { bike: 'Einfahren und Ausfahren stehen schon da', strength: 'Du wählst die Übungen selbst', swim: 'Einschwimmen und Ausschwimmen stehen schon da' }[sport] ?? 'Einlaufen und Auslaufen stehen schon da' }}</span>
                         </span>
                         <span class="text-[20px] text-ink-3" aria-hidden="true">›</span>
                     </button>
@@ -448,7 +460,7 @@ async function save() {
                             <button v-for="t in startTemplates" :key="t.key" type="button" class="block w-full px-4 py-3 text-left active:bg-surface-2" @click="startFrom(t)">
                                 <span class="flex items-baseline justify-between gap-3">
                                     <span class="truncate text-[17px] text-ink">{{ t.name }}</span>
-                                    <span class="shrink-0 text-[15px] text-ink-3">{{ sport === 'strength' ? '~' : '' }}{{ fmtNum(t.duration_min, 0) }} min</span>
+                                    <span class="shrink-0 text-[15px] text-ink-3"><template v-if="t.distance_m">{{ fmtNum(t.distance_m, 0) }} m · </template>{{ ['strength', 'swim'].includes(sport) ? '~' : '' }}{{ fmtNum(t.duration_min, 0) }} min</span>
                                 </span>
                                 <StepProfile v-if="t.steps?.length" :steps="t.steps" :height="26" class="mt-2" />
                                 <span v-if="t.items?.length" class="mt-0.5 block text-[13px] leading-5 text-ink-3">
@@ -456,7 +468,7 @@ async function save() {
                                 </span>
                             </button>
                         </div>
-                        <p class="mx-1 mt-3 text-[13px] leading-5 text-ink-3">Eine Vorlage ist eine Kopie: was du änderst, ändert nur dein Workout. {{ { bike: 'Die Leistung steht in % deiner FTP.', strength: 'Fehlt dir eine Hantel oder Kettlebell, steht eine passende Übung ohne da.' }[sport] ?? 'Die Tempi rechnen sich aus deiner Form.' }}</p>
+                        <p class="mx-1 mt-3 text-[13px] leading-5 text-ink-3">Eine Vorlage ist eine Kopie: was du änderst, ändert nur dein Workout. {{ { bike: 'Die Leistung steht in % deiner FTP.', strength: 'Fehlt dir eine Hantel oder Kettlebell, steht eine passende Übung ohne da.', swim: 'Die Tempi rechnen sich aus deinem Schwellentempo je 100 m.' }[sport] ?? 'Die Tempi rechnen sich aus deiner Form.' }}</p>
                     </template>
                 </div>
             </template>
@@ -476,11 +488,14 @@ async function save() {
 
                 <div>
                     <label for="wname" class="mx-1 mb-1.5 block text-[13px] text-ink-3">Name</label>
-                    <input id="wname" v-model="name" type="text" :placeholder="{ bike: 'z. B. Sweet Spot 3 × 12', strength: 'z. B. Läuferkraft' }[sport] ?? 'z. B. 6 × 800 m'"
+                    <input id="wname" v-model="name" type="text" :placeholder="{ bike: 'z. B. Sweet Spot 3 × 12', strength: 'z. B. Läuferkraft', swim: 'z. B. 10 × 100 Schwelle' }[sport] ?? 'z. B. 6 × 800 m'"
                         class="h-[54px] w-full rounded-card border-0 bg-surface px-4 text-[22px] font-bold text-ink placeholder:font-normal placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
                 </div>
 
                 <BikeBlocksEditor v-if="sport === 'bike'" v-model="blocks" :ftp="ftp" :power-zones="powerZones" :ftp-href="ftpHref" />
+
+                <SwimBlocksEditor v-else-if="sport === 'swim'" v-model="blocks" v-model:pool="poolLength"
+                    :tempo="swimTempo" :options="swimOptions" :css-href="cssHref" />
 
                 <StrengthBlocksEditor v-else-if="sport === 'strength'" v-model="blocks" v-model:kind="kindModel"
                     :rest="strengthRest" :equipment="strengthEquipment" :labels="muscleLabels" :groups="exerciseGroups" />
@@ -729,7 +744,7 @@ async function save() {
                     </div>
                     <div>
                         <label for="wtags" class="mx-1 mb-1.5 block text-[13px] text-ink-3">Tags, mit Leerzeichen getrennt</label>
-                        <input id="wtags" v-model="tags" type="text" :placeholder="{ bike: '#rad #zwift', strength: '#kraft #hüfte' }[sport] ?? '#intervall #bahn'"
+                        <input id="wtags" v-model="tags" type="text" :placeholder="{ bike: '#rad #zwift', strength: '#kraft #hüfte', swim: '#schwimmen #becken' }[sport] ?? '#intervall #bahn'"
                             class="h-11 w-full rounded-card border-0 bg-surface px-4 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
                     </div>
                 </section>

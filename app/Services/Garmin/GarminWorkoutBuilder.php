@@ -35,16 +35,19 @@ class GarminWorkoutBuilder
     public function __construct(
         private readonly AppleWorkoutWriter $steps,
         private readonly GarminStrengthBuilder $strength,
+        private readonly GarminSwimBuilder $swim,
     ) {}
 
     /**
      * Was auf die Garmin-Uhr darf: Läufe (ohne Rennen und Rad, siehe
-     * `AppleWorkoutWriter::supports()`) und Kraft/Rumpf/Mobilität mit
-     * Übungen aus dem Katalog.
+     * `AppleWorkoutWriter::supports()`), Kraft/Rumpf/Mobilität mit
+     * Übungen aus dem Katalog und Beckenschwimmen aus einem eigenen Workout.
      */
     public static function supports(TrainingSession $session): bool
     {
-        return AppleWorkoutWriter::supports($session) || GarminStrengthBuilder::supports($session);
+        return AppleWorkoutWriter::supports($session)
+            || GarminStrengthBuilder::supports($session)
+            || GarminSwimBuilder::supports($session);
     }
 
     /** @return array<string, mixed> */
@@ -52,6 +55,9 @@ class GarminWorkoutBuilder
     {
         if (GarminStrengthBuilder::supports($session)) {
             return $this->strength->forSession($session);
+        }
+        if (GarminSwimBuilder::supports($session)) {
+            return $this->swim->forSession($session);
         }
 
         return $this->build(

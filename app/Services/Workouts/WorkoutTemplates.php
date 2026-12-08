@@ -7,6 +7,7 @@ use App\Models\Workout;
 use App\Services\Bike\BikeWorkoutResolver;
 use App\Services\Strength\StrengthCatalog;
 use App\Services\Strength\StrengthWorkoutResolver;
+use App\Services\Swim\SwimWorkoutResolver;
 use App\Services\WorkoutPaceResolver;
 
 /**
@@ -18,7 +19,7 @@ use App\Services\WorkoutPaceResolver;
  * ändert nur sein Workout. Die Tempi tragen Zone, Schwelle ± oder Renntempo,
  * also rechnen sie sich aus seiner Form wie jedes andere Workout.
  *
- * Laufen, Rad (Paket 2) und Kraft (Paket 3). Schwimmen kommt mit seinem Paket.
+ * Laufen, Rad (Paket 2), Kraft (Paket 3) und Schwimmen (Paket 4).
  */
 class WorkoutTemplates
 {
@@ -134,6 +135,97 @@ class WorkoutTemplates
                 'tss'          => $resolved['tss'],
             ];
         }, self::cycling());
+    }
+
+    /** Leer beginnen im Becken: 200 m ein, 100 m aus. */
+    public static function blankSwim(): array
+    {
+        return [self::swim('warmup', 200, 'easy', label: 'Einschwimmen'), self::swim('cooldown', 100, 'easy', label: 'Ausschwimmen')];
+    }
+
+    /**
+     * Schwimm-Vorlagen (Jan, 08.12.2026: „passt“). Strecken in 25-m-Bahnen,
+     * Tempo als Stufe ({@see SwimWorkoutResolver}).
+     *
+     * @return list<array{key: string, name: string, type: string, pool_length_m: int, description?: string, blocks: array}>
+     */
+    public static function swimming(): array
+    {
+        $t = Workout::TYPE_SWIM;
+        $in  = fn (int $m) => self::swim('warmup', $m, 'easy', label: 'Einschwimmen');
+        $out = fn (int $m, string $stroke = 'free') => self::swim('cooldown', $m, 'easy', stroke: $stroke, label: 'Ausschwimmen');
+
+        return [
+            ['key' => 'swim_grundlage', 'name' => 'Grundlage 1.500', 'type' => $t, 'pool_length_m' => 25, 'blocks' => [
+                $in(300),
+                self::swim('active', 300, 'easy', reps: 3, rest: 30),
+                $out(300),
+            ]],
+            ['key' => 'swim_technik', 'name' => 'Technik 1.200', 'type' => $t, 'pool_length_m' => 25, 'blocks' => [
+                $in(200),
+                self::swim('active', 50, 'easy', reps: 8, rest: 20, drill: 'drill'),
+                self::swim('active', 100, 'moderate', reps: 4, rest: 20, drill: 'pull', equipment: ['pull_buoy']),
+                $out(200),
+            ]],
+            ['key' => 'swim_schwelle', 'name' => 'Schwelle 10 × 100', 'type' => $t, 'pool_length_m' => 25, 'blocks' => [
+                $in(400),
+                self::swim('active', 50, 'easy', reps: 4, rest: 20, drill: 'drill'),
+                self::swim('active', 100, 'threshold', reps: 10, rest: 15),
+                self::swim('active', 50, 'easy', reps: 4, rest: 20, drill: 'kick', equipment: ['kickboard']),
+                $out(200, 'back'),
+            ]],
+            ['key' => 'swim_pyramide', 'name' => 'Pyramide 1.800', 'type' => $t, 'pool_length_m' => 25, 'blocks' => [
+                $in(400),
+                self::swim('active', 50, 'easy', reps: 4, rest: 20, drill: 'drill'),
+                self::swim('active', 100, 'threshold', rest: 20),
+                self::swim('active', 200, 'moderate', rest: 20),
+                self::swim('active', 300, 'moderate', rest: 30),
+                self::swim('active', 200, 'moderate', rest: 20),
+                self::swim('active', 100, 'threshold', rest: 20),
+                $out(300),
+            ]],
+            ['key' => 'swim_sprints', 'name' => 'Sprints 12 × 25', 'type' => $t, 'pool_length_m' => 25, 'blocks' => [
+                $in(400),
+                self::swim('active', 50, 'easy', reps: 4, rest: 20, drill: 'drill'),
+                self::swim('active', 25, 'fast', reps: 12, rest: 30),
+                self::swim('active', 200, 'moderate', rest: 30),
+                $out(200),
+            ]],
+            ['key' => 'swim_test', 'name' => 'Tempotest 400 + 200', 'type' => $t, 'pool_length_m' => 25,
+                'description' => 'Beide Strecken so schnell, wie du sie gleichmäßig halten kannst. Die Zeiten trägst du im Profil ein, daraus rechnet Zone3 dein Schwellentempo.',
+                'blocks' => [
+                    $in(400),
+                    self::swim('active', 50, 'moderate', reps: 4, rest: 20),
+                    self::swim('active', 400, 'fast', rest: 300, label: 'Test 400 m'),
+                    self::swim('active', 200, 'fast', rest: 60, label: 'Test 200 m'),
+                    $out(200),
+                ]],
+        ];
+    }
+
+    /** Schwimm-Vorlagen mit Ablauf, Metern und Dauer für diesen Athleten. */
+    public function swimmingFor(?\App\Models\User $user): array
+    {
+        $resolver = app(SwimWorkoutResolver::class);
+
+        return array_map(function (array $t) use ($user, $resolver) {
+            $resolved = $resolver->resolve(new Workout(['type' => $t['type'], 'blocks' => $t['blocks'], 'pool_length_m' => $t['pool_length_m']]), $user);
+
+            return $t + [
+                'steps'        => $resolved['steps'],
+                'duration_min' => $resolved['duration_min'],
+                'distance_m'   => $resolved['distance_m'],
+            ];
+        }, self::swimming());
+    }
+
+    private static function swim(string $type, int $m, string $intensity, int $reps = 1, int $rest = 0, string $stroke = 'free',
+        string $drill = 'full', array $equipment = [], string $label = ''): array
+    {
+        return [
+            'type' => $type, 'label' => $label, 'repetitions' => $reps, 'distance_m' => $m, 'rest_sec' => $rest,
+            'stroke' => $stroke, 'drill' => $drill, 'intensity' => $intensity, 'equipment' => $equipment,
+        ];
     }
 
     private static function bikeWarmup(int $sec): array
