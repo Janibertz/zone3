@@ -216,7 +216,7 @@ return [
     // App-Signaturschlüssels aus der Play Console, mehrere mit Komma.
     'android' => [
         'package'     => 'run.zone3.app',
-        'cert_sha256' => env('ANDROID_CERT_SHA256', ''),
+        'cert_sha256' => env('ANDROID_CERT_SHA256', 'B1:D3:26:4D:C6:06:3A:3A:0E:52:AD:F3:98:5E:39:1D:92:3A:18:75:8A:74:E7:ED:6A:B6:4D:31:95:3D:3D:17'),
     ],
 
     'fcm' => [
