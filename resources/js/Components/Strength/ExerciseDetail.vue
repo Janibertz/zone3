@@ -39,6 +39,7 @@ const chips = computed(() => {
 });
 
 const alternatives = computed(() => [
+    ...(props.exercise.replacements ?? []).map((a) => ({ ...a, label: a.level ? `Ersatz · ${a.level}` : 'Ersatz' })),
     ...(props.exercise.easier ?? []).map((a) => ({ ...a, label: 'leichter' })),
     ...(props.exercise.harder ?? []).map((a) => ({ ...a, label: 'schwerer' })),
 ]);
@@ -99,7 +100,8 @@ const hasMuscles = computed(() => muscles.value.primary.length || muscles.value.
             </template>
 
             <template v-if="canSwap && alternatives.length">
-                <p class="mb-1.5 ml-1 mt-4 text-[13px] text-ink-3">Leichter · Schwerer</p>
+                <p class="mb-1.5 ml-1 mt-4 text-[13px] text-ink-3">{{ exercise.retired ? 'Ersatz' : 'Leichter · Schwerer' }}</p>
+                <p v-if="exercise.retired" class="mb-2 ml-1 text-[13px] leading-snug text-ink-3">Diese Übung ist nicht mehr im Katalog. Tausch sie hier gegen eine andere.</p>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2">
                     <button v-for="a in alternatives" :key="a.key" type="button"
                         class="grid grid-cols-[40px_1fr] items-center gap-2 rounded-xl p-2 text-left text-[13px] leading-tight text-ink transition active:scale-[0.98] disabled:opacity-50"

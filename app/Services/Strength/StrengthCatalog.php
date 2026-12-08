@@ -184,9 +184,20 @@ class StrengthCatalog
                 return $ex;
             }
 
-            return array_merge($ex, $this->describe($e), $pool === null ? [] : [
+            if ($pool === null) {
+                return array_merge($ex, $this->describe($e));
+            }
+
+            // Eine ausgeschaltete Übung (alter Katalog ohne RepDB-Gegenstück,
+            // ohne Bild) bekommt Ersatz aus dem aktiven Katalog, egal welche
+            // Stufe — sonst steht sie ohne Ausweg in der Einheit (08.12.2026,
+            // Face Pull mit Band).
+            return array_merge($ex, $this->describe($e), $e->active ? [
                 'easier' => $this->alternatives($e, $pool, -1),
                 'harder' => $this->alternatives($e, $pool, 1),
+            ] : [
+                'retired'      => true,
+                'replacements' => $this->replacements($e, $pool),
             ]);
         }, $exercises));
     }
@@ -263,6 +274,38 @@ class StrengthCatalog
             ->reject(fn ($x) => $family->contains('key', $x->key));
 
         return $family->concat($related)->take(2)->map(fn (StrengthExercise $x) => [
+            'key'       => $x->key,
+            'name'      => $x->name,
+            'level'     => StrengthExercise::LEVELS[$x->level] ?? null,
+            'image_url' => $x->images()['start'],
+        ])->values()->all();
+    }
+
+    /**
+     * Ersatz für eine ausgeschaltete Übung: bis zu drei aktive aus derselben
+     * Gruppe mit gemeinsamem Hauptmuskel, die nächste Stufe zuerst. Ohne
+     * gemeinsamen Hauptmuskel zählt ein gemeinsamer Muskel überhaupt, zuletzt
+     * die Gruppe allein.
+     *
+     * @return list<array{key: string, name: string, level: ?string, image_url: ?string}>
+     */
+    public function replacements(StrengthExercise $e, Collection $pool): array
+    {
+        $rank = self::LEVEL_RANK[$e->level] ?? 1;
+        $primary = $e->muscles['primary'] ?? [];
+        $all = array_merge($primary, $e->muscles['secondary'] ?? []);
+        $mine = fn (StrengthExercise $x) => array_merge($x->muscles['primary'] ?? [], $x->muscles['secondary'] ?? []);
+
+        $candidates = $pool
+            ->reject(fn (StrengthExercise $x) => $x->key === $e->key || ! $x->active)
+            ->filter(fn (StrengthExercise $x) => $x->group === $e->group)
+            ->sortBy(fn (StrengthExercise $x) => [
+                array_intersect($x->muscles['primary'] ?? [], $primary) !== [] ? 0 : (array_intersect($mine($x), $all) !== [] ? 1 : 2),
+                abs((self::LEVEL_RANK[$x->level] ?? 1) - $rank),
+                $x->sort,
+            ]);
+
+        return $candidates->take(3)->map(fn (StrengthExercise $x) => [
             'key'       => $x->key,
             'name'      => $x->name,
             'level'     => StrengthExercise::LEVELS[$x->level] ?? null,
