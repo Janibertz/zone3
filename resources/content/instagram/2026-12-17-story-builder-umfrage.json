@@ -1,0 +1,18 @@
+{
+  "at": "2026-12-17 10:00",
+  "type": "manual_story",
+  "media": [
+    "https://zone3.run/social/2026-51/builder-st2.jpg"
+  ],
+  "sticker": {
+    "type": "poll",
+    "text": "Was baust du zuerst?",
+    "options": [
+      "Laufen",
+      "Rad",
+      "Kraft",
+      "Schwimmen"
+    ]
+  },
+  "note": "Umfrage-Sticker unten in die freie Fläche (Instagram erlaubt bis zu 4 Antworten)."
+}
