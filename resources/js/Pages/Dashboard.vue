@@ -185,21 +185,31 @@ const swapGroups  = ref({});
 const swapTypes   = ref({});
 const swapHasPaces = ref(true);
 const swapCategory = ref(null);
+// „Meine Workouts“ | „Geteilt“ (Jan, 08.12.2026): eigene zuerst, wenn es welche gibt.
+const swapMine     = ref({});
+const swapSharedGroups = ref({});
+const swapSource   = ref('mine');
+
+function setSwapSource(src) {
+    swapSource.value   = src;
+    swapGroups.value   = src === 'mine' ? swapMine.value : swapSharedGroups.value;
+    swapCategory.value = Object.keys(swapGroups.value)[0] ?? null;
+}
 
 async function openSwap() {
     swapOpen.value = true;
     swapDetail.value = null;
     reportedName.value = null;
 
-    if (Object.keys(swapGroups.value).length) return;
-
     swapLoading.value = true;
     try {
         const { data } = await axios.get(route('workouts.shared'));
-        swapGroups.value   = data.workouts ?? {};
-        swapTypes.value    = data.types ?? {};
-        swapHasPaces.value = data.has_paces;
-        swapCategory.value = Object.keys(swapGroups.value)[0] ?? null;
+        // Ein leeres PHP-Array kommt als [] an, nicht als {}.
+        swapSharedGroups.value = Array.isArray(data.workouts) ? {} : (data.workouts ?? {});
+        swapMine.value         = Array.isArray(data.mine) ? {} : (data.mine ?? {});
+        swapTypes.value        = data.types ?? {};
+        swapHasPaces.value     = data.has_paces;
+        setSwapSource(Object.keys(swapMine.value).length ? 'mine' : 'shared');
     } finally {
         swapLoading.value = false;
     }
@@ -228,10 +238,12 @@ async function reportWorkout(workout) {
     reportBusy.value = true;
     try {
         await axios.post(route('workouts.report', workout.id), { reason: reportReason.value || null });
-        for (const type of Object.keys(swapGroups.value)) {
-            swapGroups.value[type] = swapGroups.value[type].filter((w) => w.id !== workout.id);
-            if (!swapGroups.value[type].length) delete swapGroups.value[type];
+        const groups = swapSharedGroups.value;
+        for (const type of Object.keys(groups)) {
+            groups[type] = groups[type].filter((w) => w.id !== workout.id);
+            if (!groups[type].length) delete groups[type];
         }
+        if (swapSource.value === 'shared') setSwapSource('shared');
         reportedName.value = workout.name;
         swapDetail.value = null;
     } finally {
@@ -1605,8 +1617,18 @@ function weekSaved() {
              Struktur; die Paces stehen für DEINE Schwellenpace. -->
         <AppSheet :show="swapOpen" title="Einheit tauschen" @close="swapOpen = false">
             <div class="space-y-4">
-                <p class="text-[13px] text-ink-3">
-                    Workouts, die andere Athleten freigegeben haben. Die Paces sind für dich gerechnet.
+                <p v-if="mainSlide?.title" class="text-[13px] text-ink-3">Heute steht: {{ mainSlide.title }}</p>
+
+                <div v-if="!swapDetail" class="grid grid-cols-2 gap-1 rounded-[10px] bg-surface-2 p-0.5" role="tablist">
+                    <button v-for="src in [['mine', 'Meine Workouts'], ['shared', 'Geteilt']]" :key="src[0]" type="button" role="tab"
+                        :aria-selected="swapSource === src[0]"
+                        class="h-8 rounded-[8px] text-[13px] font-semibold transition-colors"
+                        :class="swapSource === src[0] ? 'bg-surface text-ink shadow-sm' : 'text-ink-2'"
+                        @click="setSwapSource(src[0])">{{ src[1] }}</button>
+                </div>
+
+                <p v-if="!swapDetail" class="text-[13px] text-ink-3">
+                    {{ swapSource === 'mine' ? 'Deine Workouts. Die Paces richten sich nach deiner Schwelle.' : 'Von anderen Athleten freigegeben. Die Paces sind für dich gerechnet.' }}
                 </p>
 
                 <p v-if="!swapHasPaces" class="rounded-field bg-warn-soft px-3 py-2 text-[13px] text-warn-ink">
@@ -1616,9 +1638,9 @@ function weekSaved() {
 
                 <p v-if="swapLoading" class="text-[13px] text-ink-3">Wird geladen …</p>
 
-                <p v-else-if="!Object.keys(swapGroups).length" class="text-[13px] text-ink-3">
-                    Noch hat niemand ein Workout freigegeben. Unter „Workouts" kannst du eines bauen und
-                    für alle sichtbar machen.
+                <p v-else-if="!swapDetail && !Object.keys(swapGroups).length" class="text-[13px] text-ink-3">
+                    <template v-if="swapSource === 'mine'">Du hast noch kein eigenes Workout. Unter „Ich → Workouts“ baust du eins.</template>
+                    <template v-else>Noch hat niemand ein Workout freigegeben.</template>
                 </p>
 
                 <!-- ── Detailansicht: erst ansehen, dann entscheiden ── -->
@@ -1630,7 +1652,7 @@ function weekSaved() {
                     <div>
                         <h3 class="text-[17px] font-semibold text-ink">{{ swapDetail.name }}</h3>
                         <p class="mt-0.5 text-[13px] text-ink-3">
-                            {{ swapTypes[swapDetail.type] ?? swapDetail.type }} · von {{ swapDetail.author }}
+                            {{ swapTypes[swapDetail.type] ?? swapDetail.type }}<template v-if="!swapDetail.is_mine"> · von {{ swapDetail.author }}</template>
                             <span v-if="swapDetail.times_used"> · {{ swapDetail.times_used }}× genutzt</span>
                         </p>
                     </div>
@@ -1676,11 +1698,11 @@ function weekSaved() {
                             class="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-ink-3">{{ t }}</span>
                     </div>
 
-                    <div class="flex gap-2 pt-1">
-                        <AppButton :disabled="swapBusy !== null" @click="applyWorkout(swapDetail)">
-                            Für heute übernehmen
+                    <div class="flex flex-col gap-2 pt-1">
+                        <AppButton block :disabled="swapBusy !== null" @click="applyWorkout(swapDetail)">
+                            Heute statt {{ mainSlide?.title }}
                         </AppButton>
-                        <AppButton variant="secondary" :disabled="swapBusy !== null" @click="swapDetail = null">
+                        <AppButton variant="plain" block :disabled="swapBusy !== null" @click="swapDetail = null">
                             Doch nicht
                         </AppButton>
                     </div>
@@ -1731,7 +1753,7 @@ function weekSaved() {
                             @click="swapDetail = w">
                             <div class="flex items-baseline justify-between gap-2">
                                 <span class="text-[15px] font-medium text-ink">{{ w.name }}</span>
-                                <span class="shrink-0 text-[12px] text-ink-3">von {{ w.author }}</span>
+                                <span v-if="!w.is_mine" class="shrink-0 text-[12px] text-ink-3">von {{ w.author }}</span>
                             </div>
 
                             <p class="mt-0.5 text-[13px] text-ink-2">{{ workoutSummary(w) }}</p>

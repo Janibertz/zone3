@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Workout;
 use App\Services\WorkoutPaceResolver;
+use App\Services\Workouts\WorkoutSessions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -105,7 +106,78 @@ class WorkoutController extends Controller
             'estimated_duration_min' => $durSec > 0 ? (int) ceil($durSec / 60)  : null,
         ]);
 
-        return response()->json(['workout' => $this->formatWorkout($workout->fresh())]);
+        // Eingeplante Einheiten aus diesem Workout: der Builder fragt, ob sie
+        // mitziehen sollen (Jan, 08.12.2026: alle vorausgewählt, einzeln
+        // abwählbar).
+        $scheduled = app(WorkoutSessions::class)->scheduled($workout, $request->user())
+            ->map(fn ($s) => WorkoutSessions::present($s))->values();
+
+        return response()->json([
+            'workout'   => $this->formatWorkout($workout->fresh()),
+            'scheduled' => $scheduled,
+        ]);
+    }
+
+    /** Die ausgewählten eingeplanten Einheiten mit dem geänderten Workout füllen. */
+    public function refill(Request $request, Workout $workout, WorkoutSessions $sessions)
+    {
+        abort_if($workout->user_id !== Auth::id(), 403);
+
+        $data = $request->validate([
+            'sessions'   => ['present', 'array', 'max:100'],
+            'sessions.*' => ['integer'],
+        ]);
+
+        $count = $sessions->refill($workout, $request->user(), $data['sessions']);
+
+        Log::info('Eingeplante Einheiten an geändertes Workout angepasst', [
+            'user_id' => Auth::id(), 'workout_id' => $workout->id, 'sessions' => $count,
+        ]);
+
+        return response()->json(['updated' => $count]);
+    }
+
+    /**
+     * Was an einem Tag steht — für „statt oder zusätzlich“ beim Einplanen.
+     * `instead` ist die Einheit, die der Builder vorschlägt zu ersetzen
+     * (Jan, 08.12.2026: steht dort schon ein Lauf, ist „statt“ vorausgewählt).
+     */
+    public function day(Request $request)
+    {
+        $data = $request->validate(['date' => ['required', 'date', 'after_or_equal:today']]);
+        $user = $request->user();
+
+        $items = \App\Models\TrainingSession::currentFor($user)
+            ->whereDate('planned_date', $data['date'])
+            ->where('status', 'planned')
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn ($s) => [
+                'id'          => $s->id,
+                'title'       => $s->titleWithDayPart(),
+                'type'        => $s->type,
+                'type_label'  => \App\Models\TrainingSession::TYPE_LABELS[$s->type] ?? $s->type,
+                'replaceable' => self::replaceable($s),
+                'run'         => $s->isRun() || $s->type === 'rest',
+            ])
+            ->values();
+
+        $instead = $items->first(fn ($i) => $i['replaceable'] && $i['run']);
+
+        return response()->json([
+            'sessions' => $items,
+            'instead'  => $instead['id'] ?? null,
+        ]);
+    }
+
+    /**
+     * Darf ein Workout diese Einheit ersetzen? Offen und kein Rennen. Ein
+     * fester Termin (Laufclub) schon: das eigene Workout dort bleibt stehen
+     * und geht auf die Uhr (Jan, 08.12.2026).
+     */
+    private static function replaceable(\App\Models\TrainingSession $s): bool
+    {
+        return $s->status === 'planned' && $s->type !== 'race_prep';
     }
 
     public function destroy(Workout $workout)
@@ -165,35 +237,50 @@ class WorkoutController extends Controller
     {
         $profile = $request->user()->runnerProfile;
 
+        $user = $request->user();
+
+        $present = function (Workout $w) use ($resolver, $profile, $user) {
+            $resolved = $resolver->resolve($w, $profile);
+
+            return [
+                'id'           => $w->id,
+                'name'         => $w->name,
+                'description'  => $w->description,
+                'type'         => $w->type,
+                'tags'         => $w->tags ?? [],
+                'author'       => $w->user_id === $user->id ? 'dir' : ($w->user?->name ?? 'Zone3'),
+                'is_mine'      => $w->user_id === $user->id,
+                'times_used'   => $w->times_used,
+                'duration_min' => $resolved['duration_min'],
+                'distance_km'  => $resolved['distance_km'],
+                'pace_target'  => $resolved['pace_target'],
+                'steps'        => $resolved['steps'],
+            ];
+        };
+
+        // Geteilt: was andere freigegeben haben. Die eigenen stehen unter
+        // „Meine Workouts“, freigegeben oder nicht (Jan, 08.12.2026).
         $shared = Workout::shared()
+            ->where('user_id', '!=', $user->id)
             // Was der Athlet gemeldet hat, sieht er nicht mehr.
-            ->whereDoesntHave('reports', fn ($q) => $q->where('user_id', $request->user()->id))
+            ->whereDoesntHave('reports', fn ($q) => $q->where('user_id', $user->id))
             ->with('user:id,name')
             ->orderByDesc('times_used')
             ->orderBy('name')
             ->get()
-            ->map(function (Workout $w) use ($resolver, $profile, $request) {
-                $resolved = $resolver->resolve($w, $profile);
+            ->map($present)
+            ->groupBy('type');
 
-                return [
-                    'id'           => $w->id,
-                    'name'         => $w->name,
-                    'description'  => $w->description,
-                    'type'         => $w->type,
-                    'tags'         => $w->tags ?? [],
-                    'author'       => $w->user?->name ?? 'Zone3',
-                    'is_mine'      => $w->user_id === $request->user()->id,
-                    'times_used'   => $w->times_used,
-                    'duration_min' => $resolved['duration_min'],
-                    'distance_km'  => $resolved['distance_km'],
-                    'pace_target'  => $resolved['pace_target'],
-                    'steps'        => $resolved['steps'],
-                ];
-            })
+        $mine = Workout::where('user_id', $user->id)
+            ->orderByDesc('last_used_at')
+            ->orderByDesc('updated_at')
+            ->get()
+            ->map($present)
             ->groupBy('type');
 
         return response()->json([
             'workouts' => $shared,
+            'mine'     => $mine,
             'types'    => \App\Models\TrainingSession::TYPE_LABELS,
             // Ohne Schwellenpace bleiben die Paces leer. Das gehoert gesagt,
             // statt „—" zu zeigen und den Athleten raten zu lassen.
@@ -222,25 +309,7 @@ class WorkoutController extends Controller
             return back()->with('error', 'Diese Einheit ist schon abgeschlossen.');
         }
 
-        $resolved = $resolver->resolve($workout, $request->user()->runnerProfile);
-
-        $session->update([
-            'type'         => $workout->type,
-            'title'        => $workout->name,
-            'description'  => $workout->description ?? '',
-            'duration_min' => $resolved['duration_min'] ?: $session->duration_min,
-            'distance_km'  => $resolved['distance_km'],
-            'pace_target'  => $resolved['pace_target'],
-            'zone'         => $resolved['zone'],
-            // Die Struktur kommt aus dem Workout — sie muss nicht erst von
-            // einem Modell erfunden werden.
-            'steps'          => $resolved['steps'],
-            'nutrition_tips' => null,
-            'pinned_at'      => now(),
-        ]);
-
-        $workout->increment('times_used');
-        $workout->forceFill(['last_used_at' => now()])->save();
+        app(WorkoutSessions::class)->schedule($request->user(), $workout, $session->planned_date->toDateString(), $session);
 
         Log::info('Workout auf Einheit angewendet', [
             'user_id'    => Auth::id(),
@@ -267,47 +336,30 @@ class WorkoutController extends Controller
      * nur Einheiten ihrer Plaene, und der Planer sieht den Tag nicht als
      * belegt. Ohne laufenden Plan geht es genauso.
      */
-    public function schedule(Request $request, Workout $workout, \App\Services\WorkoutPaceResolver $resolver)
+    public function schedule(Request $request, Workout $workout, WorkoutSessions $sessions)
     {
         abort_unless($workout->is_public || $workout->user_id === Auth::id(), 403);
 
         $data = $request->validate([
-            'date' => ['required', 'date', 'after_or_equal:today'],
+            'date'    => ['required', 'date', 'after_or_equal:today'],
+            // Statt dieser Einheit; ohne kommt das Workout zusätzlich.
+            'instead' => ['nullable', 'integer'],
         ]);
 
-        $user     = $request->user();
-        $resolved = $resolver->resolve($workout, $user->runnerProfile);
+        $user    = $request->user();
+        $instead = null;
+        if (! empty($data['instead'])) {
+            $instead = \App\Models\TrainingSession::currentFor($user)->whereKey($data['instead'])->first();
+            if (! $instead || ! self::replaceable($instead) || $instead->planned_date->toDateString() !== \Carbon\Carbon::parse($data['date'])->toDateString()) {
+                return response()->json(['message' => 'Diese Einheit lässt sich nicht ersetzen.'], 422);
+            }
+        }
 
-        $session = \App\Models\TrainingSession::create([
-            'user_id'          => $user->id,
-            'training_plan_id' => null,
-            'event_id'         => null,
-            'planned_date'     => $data['date'],
-            'type'             => $workout->type,
-            'title'            => $workout->name,
-            'description'      => $workout->description ?? '',
-            'duration_min'     => $resolved['duration_min'] ?: null,
-            'distance_km'      => $resolved['distance_km'],
-            'pace_target'      => $resolved['pace_target'],
-            'zone'             => $resolved['zone'],
-            'steps'            => $resolved['steps'],
-            'intensity'        => match (true) {
-                in_array($workout->type, ['interval', 'tempo_run'], true) => 'high',
-                ($resolved['zone'] ?? 2) >= 3                             => 'medium',
-                default                                                   => 'low',
-            },
-            'status'           => 'planned',
-            'pinned_at'        => now(),
-            // Hinter alles, was an dem Tag schon steht.
-            'sort_order'       => (int) \App\Models\TrainingSession::where('user_id', $user->id)
-                ->whereDate('planned_date', $data['date'])->max('sort_order') + 1,
-        ]);
-
-        $workout->increment('times_used');
-        $workout->forceFill(['last_used_at' => now()])->save();
+        $session = $sessions->schedule($user, $workout, \Carbon\Carbon::parse($data['date'])->toDateString(), $instead);
 
         Log::info('Workout eingeplant', [
             'user_id' => $user->id, 'workout_id' => $workout->id, 'session_id' => $session->id, 'date' => $data['date'],
+            'statt'   => $instead?->id,
         ]);
 
         return response()->json([

@@ -629,6 +629,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/workouts',                        [\App\Http\Controllers\WorkoutController::class, 'index'])    ->name('workouts.index');
     Route::get('/workouts/new',                    [\App\Http\Controllers\WorkoutController::class, 'create'])   ->name('workouts.create');
     Route::get('/workouts/list',                   [\App\Http\Controllers\WorkoutController::class, 'list'])     ->name('workouts.list');
+    Route::get('/workouts/day',                    [\App\Http\Controllers\WorkoutController::class, 'day'])      ->name('workouts.day');
     // Geteilte Workouts: der Ersteller gibt frei, jeder darf anwenden.
     Route::get('/workouts/shared',                 [\App\Http\Controllers\WorkoutController::class, 'shared'])       ->name('workouts.shared');
     Route::post('/workouts/{workout}/report',      [\App\Http\Controllers\WorkoutReportController::class, 'store']) ->name('workouts.report');
@@ -640,6 +641,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::delete('/workouts/{workout}',           [\App\Http\Controllers\WorkoutController::class, 'destroy'])  ->name('workouts.destroy');
     Route::post('/workouts/{workout}/duplicate',   [\App\Http\Controllers\WorkoutController::class, 'duplicate'])->name('workouts.duplicate');
     Route::post('/workouts/{workout}/schedule',       [\App\Http\Controllers\WorkoutController::class, 'schedule'])->name('workouts.schedule');
+    Route::post('/workouts/{workout}/refill',         [\App\Http\Controllers\WorkoutController::class, 'refill'])->name('workouts.refill');
 
     // Runner Profile Routes (GET redirects to merged profile page)
     Route::get('/profile/runner', fn() => redirect()->route('profile.edit'))->name('runner.profile.show');

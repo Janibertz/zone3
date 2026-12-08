@@ -536,36 +536,9 @@ class TrainingSessionController extends Controller
         $workout = \App\Models\Workout::findOrFail($request->workout_id);
         abort_if($workout->user_id !== Auth::id(), 403);
 
-        $resolved = $resolver->resolve($workout, Auth::user()->runnerProfile);
-
-        $session->update([
-            'title'        => $workout->name,
-            'description'  => $workout->description,
-            'type'         => $workout->type,
-            'distance_km'  => $resolved['distance_km'] ?? $workout->estimated_distance_km,
-            'duration_min' => $resolved['duration_min'] ?: $workout->estimated_duration_min,
-            'pace_target'  => $resolved['pace_target'],
-            'zone'         => $resolved['zone'],
-            'steps'        => $resolved['steps'],
-            // Wie beim Einplanen aus dem Builder: aus einem lockeren Lauf
-            // wird mit einem Intervall-Workout keine lockere Einheit.
-            'intensity'    => match (true) {
-                in_array($workout->type, ['interval', 'tempo_run'], true) => 'high',
-                ($resolved['zone'] ?? 2) >= 3                             => 'medium',
-                default                                                   => 'low',
-            },
-            // Der Katalog-Baustein gehoerte zur alten Einheit. Stehen
-            // gelassen, zaehlte er in der Rotation als gelaufen.
-            'workout_variant' => null,
-            // Die Verpflegungstipps beschrieben die alte Einheit.
-            'nutrition_tips' => null,
-            // Der Athlet hat sich das ausgesucht — eine Neuberechnung des
-            // Plans darf es nicht stillschweigend wieder wegnehmen.
-            'pinned_at'      => now(),
-        ]);
-
-        $workout->increment('times_used');
-        $workout->update(['last_used_at' => now()]);
+        // Dieselbe Stelle wie Einplanen und „Einheit tauschen“.
+        app(\App\Services\Workouts\WorkoutSessions::class)
+            ->schedule(Auth::user(), $workout, $session->planned_date->toDateString(), $session);
 
         return response()->json(['session' => $this->formatSession($session->fresh())]);
     }

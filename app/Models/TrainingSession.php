@@ -199,7 +199,43 @@ class TrainingSession extends Model
             if ($session->type === 'rest' && $session->day_part !== null) {
                 $session->day_part = null;
             }
+
+            // Macht jemand anderes (Coach, Plan, Tagesform) aus der Einheit
+            // etwas anderes, stammt sie nicht mehr aus dem Workout — eine
+            // spätere Änderung am Workout darf sie dann nicht überschreiben.
+            // Neue Tempi (PaceRefresh) oder ein anderer Tag ändern nichts.
+            if ($session->workout_id && $session->exists && ! $session->fromWorkout && ! $session->isDirty('workout_id')
+                && ($session->isDirty('type') || $session->isDirty('title') || $session->isDirty('sport_type')
+                    || ($session->isDirty('steps') && self::stepShape($session->getOriginal('steps')) !== self::stepShape($session->steps)))) {
+                $session->workout_id = null;
+            }
         });
+    }
+
+    /**
+     * Der Ablauf ohne Tempi: was gelaufen wird, nicht wie schnell. Bei
+     * einem Abschnitt nach Strecke zählt die Strecke, nicht die geschätzte
+     * Dauer.
+     */
+    public static function stepShape(mixed $steps): array
+    {
+        if (is_string($steps)) {
+            $steps = json_decode($steps, true);
+        }
+
+        return array_map(fn ($st) => is_array($st) ? [
+            $st['type'] ?? null,
+            empty($st['distance_m']) ? (float) ($st['duration_min'] ?? 0) : null,
+            $st['distance_m'] ?? null,
+            $st['repetitions'] ?? null,
+            ! empty($st['open']),
+        ] : $st, is_array($steps) ? array_values($steps) : []);
+    }
+
+    /** Das eigene Workout, aus dem die Einheit stammt. */
+    public function workout()
+    {
+        return $this->belongsTo(Workout::class);
     }
 
     /** „Morgens“ / „Abends“, oder null. */
@@ -354,6 +390,9 @@ class TrainingSession extends Model
             ->where(fn ($q) => $q->whereNull('sport_type')->orWhereIn('sport_type', self::RUN_SPORTS));
     }
 
+    /** Gesetzt von {@see \App\Services\Workouts\WorkoutSessions::fill()}: diese Änderung kommt aus dem Workout. */
+    public bool $fromWorkout = false;
+
     protected $fillable = [
         'user_id',
         'training_plan_id',
@@ -367,6 +406,7 @@ class TrainingSession extends Model
         'description',
         'distance_km',
         'workout_variant',
+        'workout_id',
         'duration_min',
         'pace_target',
         'zone',

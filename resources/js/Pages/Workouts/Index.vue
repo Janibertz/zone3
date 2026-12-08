@@ -171,34 +171,107 @@ async function duplicateWorkout(w) {
 }
 
 // ── Einplanen ─────────────────────────────────────────────────────────────────
-// Das Workout wird eine Einheit in Zone3, zusaetzlich zum Plan. Wer Garmin
-// verbunden hat, bekommt sie von dort aus auf die Uhr — verschieben oder
-// loeschen in Zone3 erreicht sie dann auch.
-function localToday() {
-    const d = new Date();
+// Ein Weg für alle: an einem Tag mit Lauf fragt das Blatt „Statt … oder
+// zusätzlich?“ (Statt vorgewählt, Jan 08.12.2026), an einem freien Tag nicht.
+// Die Einheit merkt sich ihr Workout; eine spätere Änderung am Workout fragt,
+// ob sie mitgehen soll.
+const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+
+function isoOf(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+function localToday() {
+    return isoOf(new Date());
+}
+function dateOf(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d);
+}
+
+const scheduleDays = computed(() => {
+    const out = [];
+    const d = new Date();
+    for (let i = 0; i < 14; i++) {
+        out.push({ iso: isoOf(d), wd: WEEKDAYS[d.getDay()], day: d.getDate() });
+        d.setDate(d.getDate() + 1);
+    }
+    return out;
+});
 
 const scheduleWorkout = ref(null);
 const scheduleDate    = ref(localToday());
 const scheduling      = ref(false);
 const scheduleError   = ref('');
 const scheduleDone    = ref(null);
+const daySessions     = ref([]);
+const dayLoading      = ref(false);
+const instead         = ref(null);   // ID der Einheit, die ersetzt wird; null = zusätzlich
+let dayRequest = 0;
+
+const replaceableSessions = computed(() => daySessions.value.filter(s => s.replaceable && s.type !== 'rest'));
+const restOnDay           = computed(() => daySessions.value.find(s => s.type === 'rest') ?? null);
+const fixedOnDay          = computed(() => daySessions.value.filter(s => !s.replaceable));
+const dayName = computed(() => {
+    if (!scheduleDate.value) return '';
+    if (scheduleDate.value === localToday()) return 'heute';
+    return `am ${WEEKDAYS_LONG[dateOf(scheduleDate.value).getDay()]}`;
+});
+const dayNameCap = computed(() => dayName.value.charAt(0).toUpperCase() + dayName.value.slice(1));
+const scheduleLabel = computed(() => {
+    if (!scheduleDate.value) return 'Einplanen';
+    const d = dateOf(scheduleDate.value);
+    const within = scheduleDays.value.some(x => x.iso === scheduleDate.value);
+    return within && scheduleDate.value !== localToday()
+        ? `Am ${WEEKDAYS_LONG[d.getDay()]} einplanen`
+        : (scheduleDate.value === localToday() ? 'Heute einplanen' : `Am ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}. einplanen`);
+});
+
+async function loadDay() {
+    const req = ++dayRequest;
+    daySessions.value = [];
+    instead.value = null;
+    if (!scheduleDate.value) return;
+    dayLoading.value = true;
+    try {
+        const { data } = await axios.get(route('workouts.day'), { params: { date: scheduleDate.value } });
+        if (req !== dayRequest) return;
+        daySessions.value = data.sessions;
+        // Ein Ruhetag macht dem Workout Platz, ohne Frage; sonst gilt die
+        // Vorwahl des Servers (der erste Lauf des Tages).
+        const rest = data.sessions.find(s => s.type === 'rest' && s.replaceable);
+        const runs = data.sessions.filter(s => s.replaceable && s.type !== 'rest');
+        instead.value = runs.length ? (data.instead && runs.some(s => s.id === data.instead) ? data.instead : runs[0].id) : (rest?.id ?? null);
+    } catch {
+        if (req === dayRequest) daySessions.value = [];
+    } finally {
+        if (req === dayRequest) dayLoading.value = false;
+    }
+}
+
+function pickDay(iso) {
+    scheduleDate.value = iso;
+    scheduleError.value = '';
+    loadDay();
+}
 
 function openSchedule(w) {
     actions.value = null;
     scheduleWorkout.value = w;
-    scheduleDate.value    = localToday();
     scheduleError.value   = '';
     scheduleDone.value    = null;
+    pickDay(localToday());
 }
 
 async function submitSchedule() {
     scheduling.value    = true;
     scheduleError.value = '';
     try {
-        const { data } = await axios.post(route('workouts.schedule', scheduleWorkout.value.id), { date: scheduleDate.value });
-        scheduleDone.value = data;
+        const { data } = await axios.post(route('workouts.schedule', scheduleWorkout.value.id), {
+            date: scheduleDate.value,
+            instead: instead.value,
+        });
+        scheduleDone.value = { ...data, replaced: daySessions.value.find(s => s.id === instead.value)?.title ?? null, replacedRun: daySessions.value.find(s => s.id === instead.value)?.type !== 'rest' };
         setTimeout(() => { scheduleWorkout.value = null; }, 2500);
     } catch (e) {
         scheduleError.value = e.response?.data?.message || 'Einplanen hat nicht geklappt.';
@@ -300,22 +373,67 @@ async function submitSchedule() {
             <div v-if="scheduleDone" class="rounded-card bg-success-soft p-5 text-center">
                 <p class="text-sm font-semibold text-success-ink">Eingeplant</p>
                 <p class="mt-1 text-xs text-success-ink/80">
-                    Steht jetzt im Kalender{{ scheduleDone.garmin ? ' und kommt in den nächsten Minuten auf deine Garmin-Uhr' : '' }}.
+                    <template v-if="scheduleDone.replaced && scheduleDone.replacedRun">Statt {{ scheduleDone.replaced }}. </template>Steht jetzt im Kalender{{ scheduleDone.garmin ? ' und kommt in den nächsten Minuten auf deine Garmin-Uhr' : '' }}.
                 </p>
             </div>
             <template v-else>
                 <div v-if="scheduleError" class="mb-4 rounded-card bg-danger-soft p-3">
                     <p class="text-sm text-danger-ink">{{ scheduleError }}</p>
                 </div>
-                <label class="z-label">Datum</label>
-                <input v-model="scheduleDate" type="date" :min="localToday()" class="z-input" />
-                <p class="z-hint mt-2">Kommt zusätzlich zu dem, was an dem Tag im Plan steht.</p>
+
+                <!-- Die nächsten 14 Tage als Chips, dahinter ein Datum für später -->
+                <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" role="radiogroup" aria-label="Tag">
+                    <button v-for="d in scheduleDays" :key="d.iso" type="button" role="radio" :aria-checked="scheduleDate === d.iso"
+                        class="flex h-14 w-11 shrink-0 flex-col items-center justify-center rounded-xl transition-colors"
+                        :class="scheduleDate === d.iso ? 'bg-accent text-white' : 'bg-surface-2 text-ink active:bg-line'"
+                        @click="pickDay(d.iso)">
+                        <span class="text-[12px] font-semibold" :class="scheduleDate === d.iso ? 'text-white/80' : 'text-ink-3'">{{ d.wd }}</span>
+                        <span class="font-rounded text-[17px] font-bold tabular-nums">{{ d.day }}</span>
+                    </button>
+                </div>
+                <label class="mt-3 flex items-center justify-between gap-3 text-[15px] text-ink-2">
+                    <span>Anderes Datum</span>
+                    <input :value="scheduleDate" type="date" :min="localToday()" class="z-input !h-9 !w-auto !py-0 text-[15px]"
+                        @change="e => e.target.value && pickDay(e.target.value)" />
+                </label>
+
+                <div class="mt-4 min-h-[3rem]">
+                    <p v-if="dayLoading" class="text-[13px] text-ink-3">Einen Moment …</p>
+                    <template v-else-if="replaceableSessions.length">
+                        <p class="mb-2 text-[13px] font-semibold uppercase tracking-wide text-ink-3">{{ dayNameCap }} steht schon</p>
+                        <div class="divide-y divide-line overflow-hidden rounded-card bg-surface-2/60" role="radiogroup" aria-label="Statt oder zusätzlich">
+                            <button v-for="s in replaceableSessions" :key="s.id" type="button" role="radio" :aria-checked="instead === s.id"
+                                class="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-line/60" @click="instead = s.id">
+                                <span class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2"
+                                    :class="instead === s.id ? 'border-accent bg-accent' : 'border-line'">
+                                    <span v-if="instead === s.id" class="h-2 w-2 rounded-full bg-white" />
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="block truncate text-[17px] font-semibold text-ink">Statt {{ s.title }}</span>
+                                    <span class="block text-[13px] text-ink-3">{{ s.type_label }} fällt weg, der Rest der Woche bleibt</span>
+                                </span>
+                            </button>
+                            <button type="button" role="radio" :aria-checked="instead === null"
+                                class="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-line/60" @click="instead = null">
+                                <span class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2"
+                                    :class="instead === null ? 'border-accent bg-accent' : 'border-line'">
+                                    <span v-if="instead === null" class="h-2 w-2 rounded-full bg-white" />
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="block text-[17px] font-semibold text-ink">Zusätzlich</span>
+                                    <span class="block text-[13px] text-ink-3">Dann trainierst du {{ dayName }} zweimal</span>
+                                </span>
+                            </button>
+                        </div>
+                    </template>
+                    <p v-else-if="restOnDay" class="z-hint">{{ dayNameCap }} ist Ruhetag. Das Workout tritt an seine Stelle.</p>
+                    <p v-else-if="!fixedOnDay.length" class="z-hint">{{ dayNameCap }} ist frei.</p>
+                    <p v-if="!dayLoading && fixedOnDay.length" class="z-hint mt-2">{{ fixedOnDay.map(s => s.title).join(', ') }} bleibt stehen.</p>
+                    <p class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen und gehen auf die Uhr.</p>
+                </div>
             </template>
             <template v-if="!scheduleDone" #footer>
-                <div class="flex gap-3">
-                    <AppButton variant="secondary" block @click="scheduleWorkout = null">Abbrechen</AppButton>
-                    <AppButton block :loading="scheduling" :disabled="!scheduleDate" @click="submitSchedule">Einplanen</AppButton>
-                </div>
+                <AppButton block :loading="scheduling" :disabled="!scheduleDate || dayLoading" @click="submitSchedule">{{ scheduleLabel }}</AppButton>
             </template>
         </AppSheet>
 

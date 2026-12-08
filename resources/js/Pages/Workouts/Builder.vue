@@ -264,14 +264,47 @@ function rowAmount(b) {
     return amountOf(b);
 }
 
+// ── Nach dem Sichern: eingeplante Einheiten mitnehmen? ──────────────────
+const refill     = ref(null);
+const refilling  = ref(false);
+
+function togglePick(id) {
+    const p = refill.value.picked;
+    refill.value.picked = p.includes(id) ? p.filter(x => x !== id) : [...p, id];
+}
+
+async function finishRefill(apply) {
+    if (apply && refill.value.picked.length) {
+        refilling.value = true;
+        try {
+            await axios.post(route('workouts.refill', props.workout.id), { sessions: refill.value.picked });
+        } catch (e) {
+            saveError.value = 'Das Workout ist gesichert, die eingeplanten Einheiten blieben aber, wie sie waren.';
+            refilling.value = false;
+            refill.value = null;
+            return;
+        }
+    }
+    router.visit(route('workouts.index'));
+}
+
 async function save() {
     if (!name.value.trim()) { saveError.value = 'Name ist erforderlich.'; return; }
     if (!blocks.value.length) { saveError.value = 'Mindestens einen Block hinzufügen.'; return; }
     saving.value = true; saveError.value = '';
     try {
         const payload = { name: name.value.trim(), type: type.value, description: description.value, blocks: blocks.value, tags: tags.value.trim().split(/\s+/).filter(Boolean) };
-        if (isEdit.value) { await axios.put(route('workouts.update', props.workout.id), payload); }
-        else              { await axios.post(route('workouts.store'), payload); }
+        if (isEdit.value) {
+            const { data } = await axios.put(route('workouts.update', props.workout.id), payload);
+            // Eingeplante Einheiten aus diesem Workout: fragen, ob sie
+            // mitziehen (Jan, 08.12.2026: alle vorausgewählt).
+            if (data.scheduled?.length) {
+                refill.value = { sessions: data.scheduled, picked: data.scheduled.map(x => x.id) };
+                return;
+            }
+        } else {
+            await axios.post(route('workouts.store'), payload);
+        }
         router.visit(route('workouts.index'));
     } catch(e) {
         saveError.value = e.response?.data?.message ?? 'Fehler beim Speichern.';
@@ -565,6 +598,34 @@ async function save() {
                     </span>
                 </button>
             </div>
+        </AppSheet>
+        <AppSheet dialog :show="!!refill" :closeable="false" title="Auch in den eingeplanten Einheiten ändern?">
+            <template v-if="refill">
+                <p class="text-[15px] leading-6 text-ink-2">
+                    „{{ name }}“ steht noch {{ refill.sessions.length === 1 ? 'einmal' : refill.sessions.length + '-mal' }} im Plan, mit dem alten Ablauf.
+                </p>
+                <div class="mt-4 divide-y divide-line overflow-hidden rounded-card bg-surface-2/60">
+                    <button v-for="x in refill.sessions" :key="x.id" type="button"
+                        class="flex w-full items-center justify-between px-4 py-3 text-left active:bg-surface-2"
+                        :aria-pressed="refill.picked.includes(x.id)" @click="togglePick(x.id)">
+                        <span>
+                            <span class="block text-[17px] text-ink">{{ x.label }}</span>
+                            <span class="block text-[13px] text-ink-3">{{ x.in_plan ? 'Im Plan' : 'Eingeplant' }}</span>
+                        </span>
+                        <span class="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2"
+                            :class="refill.picked.includes(x.id) ? 'border-accent bg-accent' : 'border-line'">
+                            <svg v-if="refill.picked.includes(x.id)" class="h-3.5 w-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4L19 7" /></svg>
+                        </span>
+                    </button>
+                </div>
+                <p class="mt-3 text-[13px] leading-5 text-ink-3">Erledigte und vergangene Einheiten bleiben, wie du sie gelaufen bist. Die Uhr bekommt den neuen Ablauf von selbst.</p>
+                <div class="mt-5 space-y-2">
+                    <AppButton block :disabled="refilling || !refill.picked.length" @click="finishRefill(true)">
+                        {{ refilling ? 'Ändert…' : (refill.picked.length === 1 ? 'In 1 Einheit ändern' : `In ${refill.picked.length} Einheiten ändern`) }}
+                    </AppButton>
+                    <AppButton block variant="plain" :disabled="refilling" @click="finishRefill(false)">Nur das Workout sichern</AppButton>
+                </div>
+            </template>
         </AppSheet>
     </AuthenticatedLayout>
 </template>

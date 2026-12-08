@@ -129,7 +129,9 @@ class SharedWorkoutTest extends TestCase
         $paceOf = function (User $u) use ($workout) {
             $data = $this->actingAs($u)->getJson(route('workouts.shared'))->json();
 
-            return collect($data['workouts']['interval'])->firstWhere('id', $workout->id)['pace_target'];
+            // Der Ersteller findet es unter „Meine Workouts“, alle anderen unter „Geteilt“.
+            return collect([...($data['workouts']['interval'] ?? []), ...($data['mine']['interval'] ?? [])])
+                ->firstWhere('id', $workout->id)['pace_target'];
         };
 
         $fastPace = $paceOf($fast);
@@ -157,6 +159,12 @@ class SharedWorkoutTest extends TestCase
 
         $this->assertTrue($ids->contains($shared->id));
         $this->assertSame(1, $ids->count(), 'Nicht freigegebene bleiben privat');
+        $this->assertSame([], $data['mine']);
+
+        // Der Ersteller sieht beide unter „Meine Workouts“, unter „Geteilt“ keins.
+        $own = $this->actingAs($owner)->getJson(route('workouts.shared'))->json();
+        $this->assertSame([], $own['workouts']);
+        $this->assertCount(2, collect($own['mine'])->flatten(1));
     }
 
     // ── Anwenden ─────────────────────────────────────────────────────────
