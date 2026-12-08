@@ -15,6 +15,7 @@ import { isIosApp, nativePlugin } from '@/Composables/useNativeApp';
 import { reloadWidget } from '@/Composables/useWidget';
 import UpcomingSessions from '@/Components/Plan/UpcomingSessions.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
+import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import TodayHero from '@/Components/Today/TodayHero.vue';
 import SnapSlider from '@/Components/UI/SnapSlider.vue';
 import RaceCard from '@/Components/Today/RaceCard.vue';
@@ -907,19 +908,6 @@ onMounted(() => {
 const weekCheck        = ref(props.weekCheck);
 const weekSheet        = ref(false);
 const weekSaving       = ref(false);
-const weekDays         = ref([]);
-const weekError        = ref('');
-
-function openWeekSheet() {
-    weekDays.value = (weekCheck.value?.days ?? []).map(d => ({ ...d }));
-    weekSheet.value = true;
-}
-
-function toggleWeekDay(day) {
-    day.available = !day.available;
-    if (!day.available) day.duration_min = 0;
-    else if (!day.duration_min) day.duration_min = 60;
-}
 
 async function confirmWeek() {
     weekSaving.value = true;
@@ -931,18 +919,9 @@ async function confirmWeek() {
     }
 }
 
-async function saveWeek() {
-    weekSaving.value = true;
-    try {
-        await axios.post(route('week-availability.store'), { days: weekDays.value });
-        weekSheet.value = false;
-        weekCheck.value = null;
-        weekError.value = '';
-    } catch (e) {
-        weekError.value = e?.response?.data?.error ?? 'Speichern fehlgeschlagen.';
-    } finally {
-        weekSaving.value = false;
-    }
+function weekSaved() {
+    weekSheet.value = false;
+    weekCheck.value = null;
 }
 </script>
 
@@ -1137,7 +1116,10 @@ async function saveWeek() {
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div class="min-w-0 flex-1">
                             <h2 class="text-[17px] font-semibold text-ink">Passt deine kommende Woche?</h2>
-                            <p class="mt-1 text-[13px] leading-relaxed text-ink-3">
+                            <p v-if="weekCheck.adjusted" class="mt-1 text-[13px] leading-relaxed text-ink-3">
+                                Für diese Woche hast du schon etwas eingetragen. Der Plan richtet sich danach.
+                            </p>
+                            <p v-else class="mt-1 text-[13px] leading-relaxed text-ink-3">
                                 Der Plan geht von deinem üblichen Wochenraster aus. Urlaub, Schichten oder
                                 eine volle Woche kannst du hier einmalig eintragen.
                             </p>
@@ -1145,10 +1127,10 @@ async function saveWeek() {
                         <!-- Volle Breite auf dem Telefon, 44 Pixel hoch statt 36. -->
                         <div class="flex w-full gap-2 sm:w-auto sm:shrink-0">
                             <AppButton variant="ghost" size="md" class="flex-1 sm:flex-none" :loading="weekSaving" @click="confirmWeek">
-                                Wie immer
+                                {{ weekCheck.adjusted ? 'Passt so' : 'Wie immer' }}
                             </AppButton>
-                            <AppButton variant="secondary" size="md" class="flex-1 sm:flex-none" @click="openWeekSheet">
-                                Anpassen
+                            <AppButton variant="secondary" size="md" class="flex-1 sm:flex-none" @click="weekSheet = true">
+                                {{ weekCheck.adjusted ? 'Ansehen' : 'Anpassen' }}
                             </AppButton>
                         </div>
                     </div>
@@ -1608,48 +1590,12 @@ async function saveWeek() {
         <!-- ══════════════════════════════════════════════════
              WOCHE ANPASSEN
              ══════════════════════════════════════════════════ -->
-        <AppSheet dialog :show="weekSheet" title="Deine Woche" subtitle="Nur für diese eine Woche" @close="weekSheet = false">
-            <p class="z-hint mb-4">
-                Änderungen gelten einmalig und überschreiben dein Wochenraster im Profil nicht.
-            </p>
-
-            <div class="space-y-2">
-                <div v-for="day in weekDays" :key="day.date" class="rounded-card bg-surface-2 p-3.5">
-                    <div class="flex items-center gap-3">
-                        <button type="button"
-                            class="flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors"
-                            :class="day.available ? 'bg-accent' : 'bg-surface-3'"
-                            :aria-pressed="day.available"
-                            @click="toggleWeekDay(day)">
-                            <span class="h-5 w-5 rounded-full bg-white transition-transform"
-                                :class="day.available ? 'translate-x-5' : ''" />
-                        </button>
-
-                        <div class="min-w-0 flex-1">
-                            <p class="text-[15px] font-medium text-ink">{{ day.label }}</p>
-                            <p v-if="day.fixed" class="text-[12px] text-accent-ink">{{ day.fixed }}</p>
-                        </div>
-
-                        <span v-if="!day.available" class="text-[13px] text-ink-3">keine Zeit</span>
-                    </div>
-
-                    <div v-if="day.available" class="mt-2.5 flex flex-wrap gap-1.5 pl-14">
-                        <button v-for="dur in [30, 45, 60, 90, 120, 180]" :key="dur" type="button"
-                            class="rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors"
-                            :class="day.duration_min === dur ? 'bg-accent text-white' : 'bg-surface text-ink-3 hover:text-ink-2'"
-                            @click="day.duration_min = dur">
-                            {{ dur }} min
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <p v-if="weekError" class="z-error">{{ weekError }}</p>
-
-            <template #footer>
-                <AppButton block :loading="weekSaving" @click="saveWeek">Woche übernehmen</AppButton>
-            </template>
-        </AppSheet>
+        <WeekAvailabilitySheet
+            :show="weekSheet"
+            :week="weekCheck?.weekStart ?? null"
+            :days="weekCheck?.days ?? null"
+            @close="weekSheet = false"
+            @saved="weekSaved" />
 
 
         <!-- ══════════════════════════════════════════════════

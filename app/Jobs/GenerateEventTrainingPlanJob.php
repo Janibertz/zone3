@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Event;
 use App\Models\TrainingPlan;
+use App\Services\Plan\WeekAvailability;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AI\TrainingPlanGenerator;
@@ -60,7 +61,15 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
             ->latest()
             ->first();
 
-        $context  = $contextBuilder->build($user, $event, $existingPlan?->availability_overrides ?? []);
+        // Tagesausnahmen (Sonntagsfrage, „Spätere Wochen“, Coach) hängen am
+        // Plan. Sie gehören dem Athleten, nicht dem Plan: auch die des
+        // laufenden Plans eines anderen Ziels (Übergabe vom Ziel ohne Rennen)
+        // gelten weiter.
+        $overridePlanIds = TrainingPlan::where('user_id', $user->id)
+            ->where(fn ($q) => $q->where('event_id', $event->id)->orWhere('is_active', true))
+            ->pluck('id');
+
+        $context  = $contextBuilder->build($user, $event, WeekAvailability::carryOver($overridePlanIds) ?? []);
         $skeleton = $context->skeleton;
 
         // Für die Schritt-Anzeige auf der Planseite (PlanBuildProgress).
@@ -123,6 +132,10 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
         try {
             // Ein laufendes Ziel ohne Rennen uebergibt an das Rennen: die
             // laufende Woche bleibt, ab Montag gilt dieser Plan.
+            // Vor allem anderen und frisch gelesen: eine Eingabe während des
+            // Modellaufrufs soll nicht verloren gehen.
+            $carriedOverrides = WeekAvailability::carryOver($overridePlanIds);
+
             if (! $event->isOpen() && ($open = \App\Services\Plan\OpenGoalHandover::activeOpenPlan($user->id, $event->id))) {
                 app(\App\Services\Plan\OpenGoalHandover::class)->handOver($open, $event);
             }
@@ -143,6 +156,7 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
                 'user_id'  => $user->id,
                 'event_id' => $event->id,
                 'sessions' => $aiSessions,
+                'availability_overrides' => $carriedOverrides,
                 'context'  => [
                     'activities_used'    => count($context->recentActivities),
                     'wellbeing_entries'  => count($context->wellbeing),

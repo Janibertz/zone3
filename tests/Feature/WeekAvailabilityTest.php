@@ -170,4 +170,96 @@ class WeekAvailabilityTest extends TestCase
         $this->assertArrayNotHasKey('2026-08-20', $overrides);
         $this->assertSame(90, $overrides['2026-08-21']['duration_min']);
     }
+
+    // ── Spätere Wochen (seit 08.12.2026) ─────────────────────────────────
+
+    /** Weihnachten vorab: landet als Ausnahme, rechnet aber nichts neu. */
+    public function test_a_later_week_is_stored_without_a_rebuild(): void
+    {
+        [$user, $plan] = $this->athleteWithPlan();
+
+        $this->actingAs($user)->postJson(route('week-availability.store'), [
+            'week' => '2026-09-07',
+            'days' => [
+                ['date' => '2026-09-08', 'available' => false],
+                ['date' => '2026-09-01', 'available' => false],   // andere Woche
+            ],
+        ])->assertOk()->assertJsonPath('adjusted', ['2026-09-07']);
+
+        $plan->refresh();
+        $this->assertFalse($plan->availability_overrides['2026-09-08']['available']);
+        $this->assertArrayNotHasKey('2026-09-01', $plan->availability_overrides);
+        $this->assertFalse((bool) $plan->needs_plan_update);
+        $this->assertNull($user->refresh()->runnerProfile->week_check_week);
+    }
+
+    /** Vergangene Wochen und mehr als ein halbes Jahr voraus gehen nicht. */
+    public function test_weeks_outside_the_range_are_refused(): void
+    {
+        Carbon::setTestNow('2026-08-19 08:00:00');
+        CarbonImmutable::setTestNow('2026-08-19 08:00:00');
+        [$user, $plan] = $this->athleteWithPlan();
+
+        foreach (['2026-08-10', '2027-03-01'] as $week) {
+            $this->actingAs($user)->postJson(route('week-availability.store'), [
+                'week' => $week,
+                'days' => [['date' => $week, 'available' => false]],
+            ])->assertStatus(422);
+        }
+
+        $this->assertEmpty($plan->refresh()->availability_overrides ?? []);
+    }
+
+    public function test_show_returns_the_week_as_it_applies(): void
+    {
+        [$user, $plan] = $this->athleteWithPlan();
+        $user->runnerProfile->update(['weekly_availability' => [
+            'tuesday' => ['available' => true, 'duration_min' => 60, 'fixed' => ['type' => 'interval', 'label' => 'Laufclub']],
+        ]]);
+        $plan->update(['availability_overrides' => ['2026-09-08' => ['available' => false, 'duration_min' => 0]]]);
+
+        $this->actingAs($user)->getJson(route('week-availability.show', ['week' => '2026-09-09']))
+            ->assertOk()
+            ->assertJsonPath('week_start', '2026-09-07')
+            ->assertJsonPath('first', '2026-08-24')
+            ->assertJsonPath('adjusted', ['2026-09-07'])
+            ->assertJsonPath('days.1.available', false)
+            ->assertJsonPath('days.1.changed', true)
+            ->assertJsonPath('days.1.fixed', 'Laufclub')
+            ->assertJsonPath('days.1.grid.duration_min', 60);
+
+        // Ohne Woche: die nächste.
+        $this->actingAs($user)->getJson(route('week-availability.show'))
+            ->assertJsonPath('week_start', '2026-08-24')
+            ->assertJsonPath('days.1.available', true)
+            ->assertJsonPath('days.1.changed', false);
+    }
+
+    /** Am Sonntag steht vorbefüllt da, was vorab eingetragen wurde. */
+    public function test_the_sunday_question_shows_what_was_entered_ahead(): void
+    {
+        Carbon::setTestNow('2026-08-23 18:00:00');
+        CarbonImmutable::setTestNow('2026-08-23 18:00:00');
+        [$user, $plan] = $this->athleteWithPlan();
+        $plan->update(['availability_overrides' => ['2026-08-26' => ['available' => false, 'duration_min' => 0]]]);
+
+        $this->actingAs($user)->get('/dashboard')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('weekCheck.weekStart', '2026-08-24')
+                ->where('weekCheck.adjusted', true)
+                ->where('weekCheck.days.2.available', false));
+    }
+
+    /** Die Sonntagsantwort mit `week` verhält sich wie bisher. */
+    public function test_the_asked_week_with_week_still_marks_the_plan(): void
+    {
+        [$user, $plan] = $this->athleteWithPlan();
+
+        $this->actingAs($user)->postJson(route('week-availability.store'), [
+            'week' => '2026-08-17',
+            'days' => [['date' => '2026-08-18', 'available' => false]],
+        ])->assertOk();
+
+        $this->assertTrue((bool) $plan->refresh()->needs_plan_update);
+        $this->assertSame('2026-W34', $user->refresh()->runnerProfile->week_check_week);
+    }
 }

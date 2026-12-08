@@ -15,6 +15,7 @@ import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PlanDesktopOverview from '@/Components/Plan/PlanDesktopOverview.vue';
 import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
+import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
 import SwipeRow from '@/Components/SwipeRow.vue';
@@ -561,6 +562,15 @@ const visibleSessions = computed(() =>
 
 /** Der aktive Plan ist die Wurzel des Plan-Tabs: Kopf mit „Woche | Monat“. */
 const isPlanTab = computed(() => !!currentPlan.value?.is_active && !props.isPastEvent);
+
+// „Spätere Wochen“: Urlaub oder volle Wochen vorab eintragen (seit 08.12.2026).
+const laterWeeksOpen = ref(false);
+const adjustedWeeks  = ref(props.plan?.adjusted_weeks ?? []);
+const laterWeeksHint = computed(() => {
+    const n = adjustedWeeks.value.length;
+    if (!n) return 'Urlaub oder volle Wochen vorab eintragen';
+    return n === 1 ? '1 Woche angepasst' : `${n} Wochen angepasst`;
+});
 
 /** Die Karte unter dem Schalter klappt auf: Countdown, Prognosetext, Teilen. */
 const summaryOpen = ref(false);
@@ -1409,6 +1419,14 @@ const lapHeightPct = computed(() => {
                             </div>
 
                             <div v-if="currentPlan" class="mt-6 divide-y divide-line overflow-hidden rounded-card bg-surface">
+                                <button v-if="isPlanTab" type="button" @click="laterWeeksOpen = true"
+                                    class="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-surface-2">
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-[17px] text-ink">Spätere Wochen</span>
+                                        <span class="block text-[13px] text-ink-3">{{ laterWeeksHint }}</span>
+                                    </span>
+                                    <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                                </button>
                                 <button v-if="revisions.length" type="button" @click="revisionsOpen = true"
                                     class="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-surface-2">
                                     <span class="min-w-0 flex-1">
@@ -2093,6 +2111,11 @@ const lapHeightPct = computed(() => {
                 </div>
             </template>
         </AppSheet>
+
+        <WeekAvailabilitySheet v-if="isPlanTab" navigable
+            :show="laterWeeksOpen"
+            @close="laterWeeksOpen = false"
+            @saved="e => adjustedWeeks = e.adjusted" />
 
         <!-- Plan abbrechen -->
         <ConfirmSheet

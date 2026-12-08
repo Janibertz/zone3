@@ -195,6 +195,8 @@ class TrainingPlanController extends Controller
                 'updating'                    => $plan->is_active && RegeneratePlanJob::isUpdating((int) $plan->user_id),
                 // Wie oft „Plan aktualisieren“ heute noch geht (null = unbegrenzt).
                 'manual_left'                 => \App\Services\Plan\ManualReplan::left(Auth::user()),
+                // „Spätere Wochen“: für welche Wochen schon etwas eingetragen ist.
+                'adjusted_weeks'              => $plan->is_active ? \App\Services\Plan\WeekAvailability::adjustedWeeks($plan) : [],
                 'actual_time_hours'           => $plan->actual_time_hours,
                 'actual_time_minutes'         => $plan->actual_time_minutes,
                 'overall_rating'              => $plan->overall_rating,

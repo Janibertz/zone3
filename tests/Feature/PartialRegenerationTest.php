@@ -395,4 +395,41 @@ class PartialRegenerationTest extends TestCase
         $this->assertSame(0, TrainingSession::where('user_id', $this->user->id)
             ->where('title', 'ALT')->whereDate('planned_date', '>', $today)->count(), 'Ab morgen gilt das Gerüst');
     }
+
+    // ── Tagesausnahmen ziehen mit ────────────────────────────────────────
+
+    /**
+     * Jeder Neubau legt einen neuen Plan an. Bis 08.12.2026 blieben die
+     * Ausnahmen (Sonntagsantwort, „Spätere Wochen“, Coach-Ruhetag) am alten
+     * Plan und waren danach weg. Auch eine Eingabe während des Modellaufrufs
+     * bleibt; was vor der laufenden Woche liegt, fällt weg.
+     */
+    public function test_day_overrides_survive_a_rebuild(): void
+    {
+        $later = now()->startOfWeek()->addWeeks(5)->toDateString();
+        $past  = now()->startOfWeek()->subWeek()->toDateString();
+        $this->plan->update(['availability_overrides' => [
+            $past  => ['available' => false, 'duration_min' => 0],
+            $later => ['available' => false, 'duration_min' => 0],
+        ]]);
+        $this->openOneDay();
+
+        $during = now()->startOfWeek()->addWeeks(6)->toDateString();
+        $calls  = 0;
+        $this->fakeGenerator($seen, $calls, function () use ($during) {
+            $o = $this->plan->fresh()->availability_overrides;
+            $o[$during] = ['available' => true, 'duration_min' => 30];
+            $this->plan->fresh()->update(['availability_overrides' => $o]);
+        });
+        $this->regenerate();
+
+        $this->assertSame(1, $calls);
+        $active = TrainingPlan::where('user_id', $this->user->id)->where('is_active', true)->sole();
+        $this->assertNotSame($this->plan->id, $active->id, 'Der Neubau legt einen neuen Plan an');
+
+        $overrides = $active->availability_overrides;
+        $this->assertFalse($overrides[$later]['available']);
+        $this->assertSame(30, $overrides[$during]['duration_min']);
+        $this->assertArrayNotHasKey($past, $overrides);
+    }
 }

@@ -509,6 +509,17 @@ A regeneration deletes every `planned` session and has the model invent them aga
 
 `REASON_WEEKLY` freezes nothing: this is the agreed moment at which the week *may* change, and a freeze would block exactly the days it exists to write. It stays cheap because partial regeneration skips the model entirely when nothing is stale, and its push says "Deine Woche steht" rather than "wurde neu berechnet".
 
+### Spätere Wochen vorab eintragen (seit 08.12.2026)
+
+Jan: am Sonntag wird nur nach der nächsten Woche gefragt, Weihnachten will man aber früher eintragen. **Planseite → unten „Spätere Wochen“** öffnet `Components/Plan/WeekAvailabilitySheet.vue` (blätterbar, ab der nächsten Woche bis `WeekAvailability::MAX_WEEKS_AHEAD` = 26 Wochen, je Tag an/aus und Minuten, „Zurück auf mein Wochenraster“, „Angepasst“ je Woche). Dasselbe Blatt ist die Sonntagsfrage auf Heute (feste Woche, vorbefüllt).
+
+- **`App\Services\Plan\WeekAvailability`** ist die eine Stelle: `days()` (was gilt: Ausnahme sonst Raster, mit `changed` und `grid`), `save()` (ein Tag wie im Raster ist keine Ausnahme; ein `fixed_off` des Coaches bleibt), `adjustedWeeks()`, `carryOver()`. Gespeichert wird wie bisher in `training_plans.availability_overrides`.
+- **`GET week-availability.show?week=`** liest, **`POST week-availability.store`** mit `week` schreibt. Die Woche der Sonntagsfrage (`upcomingWeekStart()`) verhält sich wie bisher (`needs_plan_update`, `week_check_week`); **eine spätere Woche merkt nur vor, ohne Neuberechnung** — der Sonntagslauf (`plan:write-week`) liest die Ausnahmen, wenn er die Woche schreibt. Vergangene Wochen und mehr als 26 voraus: 422. Die laufende Woche gibt es dort nicht (außer als Sonntagsfrage am Montag): dafür ist der Coach da.
+- **Die Sonntagsfrage zeigt, was vorab eingetragen ist** (`weekCheck.days` aus `days()`, `weekCheck.adjusted` → „Für diese Woche hast du schon etwas eingetragen“, Knöpfe „Passt so“ / „Ansehen“).
+- **Ausnahmen ziehen bei jedem Neubau mit** (`carryOver()` in beiden Plan-Jobs, frisch in der Transaktion gelesen, ab dem Montag der laufenden Woche). Bis 08.12.2026 legte jeder Neubau einen neuen Plan **ohne** Ausnahmen an: die Sonntagsantwort, ein Ruhetag vom Coach (`set_rest_day`) und ein abgesagter Laufclub (`fixed_off`) waren nach dem nächsten Neubau weg. `GenerateEventTrainingPlanJob` nimmt auch die des laufenden Plans eines anderen Ziels mit (Übergabe vom Ziel ohne Rennen).
+- Der Coach hat dafür kein Werkzeug; `ZoneFacts` nennt ihm den Weg.
+- Tests: `WeekAvailabilityTest` (feste Gegenwart), `PartialRegenerationTest::test_day_overrides_survive_a_rebuild`, Browser-Test „Spätere Wochen lassen sich vorab eintragen“.
+
 ### Partial regeneration
 
 The skeleton is deterministic — it follows from availability, race distance, comeback step and the long-run ladder, none of which drift on their own. `PlanDeltaService::split()` compares it against the sessions already in the database and returns `keep` / `stale`:

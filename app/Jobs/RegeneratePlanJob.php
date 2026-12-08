@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Event;
 use App\Models\TrainingPlan;
+use App\Services\Plan\WeekAvailability;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AI\TrainingPlanGenerator;
@@ -404,6 +405,11 @@ class RegeneratePlanJob implements ShouldQueue
         DB::beginTransaction();
         try {
             // $oldPlanIds already computed above (before AI call)
+            // Tagesausnahmen hängen am Plan und zogen bis 08.12.2026 nicht
+            // mit: die Sonntagsantwort, ein Ruhetag vom Coach, ein abgesagter
+            // Laufclub waren nach dem nächsten Neubau weg. Frisch gelesen,
+            // damit eine Eingabe während des Modellaufrufs bleibt.
+            $carriedOverrides = WeekAvailability::carryOver($oldPlanIds);
             // Was der Athlet selbst gesetzt hat, ueberlebt die Neuberechnung.
             // Ohne diese Ausnahme verschwand ein im Chat bestellter Longrun
             // beim naechsten Durchlauf still wieder.
@@ -424,6 +430,7 @@ class RegeneratePlanJob implements ShouldQueue
                 'user_id'  => $user->id,
                 'event_id' => $event->id,
                 'sessions' => $aiSessions,
+                'availability_overrides' => $carriedOverrides,
                 'context'  => [
                     'activities_used'    => count($context->recentActivities),
                     'wellbeing_entries'  => count($context->wellbeing),

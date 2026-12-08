@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\TrainingPlan;
+use App\Services\Plan\WeekAvailability;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,84 +29,118 @@ class WeekAvailabilityController extends Controller
     }
 
     /**
-     * Abweichungen fuer einzelne Tage der kommenden Woche hinterlegen.
-     * Sie landen als Ausnahmen am aktiven Plan und loesen eine
-     * Neuberechnung aus.
+     * Die Tage einer Woche zum Eintragen: was gilt (Ausnahme oder Raster).
+     * Ohne `week` die nächste Woche ({@see WeekAvailability::firstWeek()}).
+     */
+    public function show(Request $request): JsonResponse
+    {
+        $request->validate(['week' => 'nullable|date_format:Y-m-d']);
+
+        $user   = Auth::user();
+        $plan   = TrainingPlan::where('user_id', $user->id)->where('is_active', true)->first();
+        $monday = self::weekFrom($request->input('week'))
+            ?? WeekAvailability::firstWeek();
+
+        return response()->json([
+            'week_start' => $monday->toDateString(),
+            'label'      => self::weekLabel($monday),
+            'first'      => WeekAvailability::firstWeek()->toDateString(),
+            'last'       => WeekAvailability::lastWeek()->toDateString(),
+            'days'       => WeekAvailability::days($user, $monday, $plan),
+            'adjusted'   => WeekAvailability::adjustedWeeks($plan),
+            'has_plan'   => $plan !== null,
+        ]);
+    }
+
+    /**
+     * Abweichungen fuer einzelne Tage einer Woche hinterlegen. Sie landen
+     * als Ausnahmen am aktiven Plan. Ohne `week` die Woche der
+     * Sonntagsfrage; mit `week` eine spaetere Woche (Planseite, „Spätere
+     * Wochen“). Neu gerechnet wird in beiden Faellen erst am Sonntag, wenn
+     * `plan:write-week` die Woche schreibt.
      */
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
+            'week'                 => 'nullable|date_format:Y-m-d',
             'days'                 => 'required|array|min:1|max:7',
             'days.*.date'          => 'required|date_format:Y-m-d',
             'days.*.available'     => 'required|boolean',
             'days.*.duration_min'  => 'nullable|integer|min:0|max:300',
         ]);
 
-        $user  = Auth::user();
-        $start = self::upcomingWeekStart();
-        $end   = $start->addDays(6);
+        $user     = Auth::user();
+        $upcoming = self::upcomingWeekStart();
+        $start    = $upcoming;
+
+        if (! empty($data['week'])) {
+            $start = self::weekFrom($data['week']);
+            if (! $start) {
+                return response()->json(['error' => 'Diese Woche lässt sich hier nicht eintragen.'], 422);
+            }
+        }
 
         $plan = TrainingPlan::where('user_id', $user->id)->where('is_active', true)->first();
         if (! $plan) {
             return response()->json(['error' => 'Kein aktiver Plan vorhanden.'], 422);
         }
 
-        $overrides = $plan->availability_overrides ?? [];
-        $weekly    = $user->runnerProfile?->weekly_availability ?? [];
+        $overrides = WeekAvailability::save(
+            $plan, $user->runnerProfile?->weekly_availability ?? [], $start, $data['days'],
+        );
 
-        foreach ($data['days'] as $day) {
-            $date = CarbonImmutable::parse($day['date']);
-
-            // Nur die kommende Woche — sonst liessen sich beliebige Tage
-            // ueber diesen Weg umschreiben.
-            if ($date->lt($start) || $date->gt($end)) {
-                continue;
-            }
-
-            $override = [
-                'available'    => (bool) $day['available'],
-                'duration_min' => $day['available'] ? (int) ($day['duration_min'] ?? 60) : 0,
-            ];
-
-            // Das Blatt schickt alle sieben Tage, auch die unveraenderten.
-            // Eine Ausnahme, die dem Raster gleicht, ist keine — und sie
-            // kostet den festen Termin: jede Ausnahme an einem Tag laesst den
-            // Laufclub ausfallen (Gerüst, Uhr, Tagesvorschlag). Gemeldet am
-            // 15.11.2026: „Woche übernehmen" ohne Änderung, und der Dienstag
-            // war die ganze Woche kein Laufclub mehr.
-            if (self::matchesGrid($weekly, $date, $override)) {
-                unset($overrides[$day['date']]);
-            } else {
-                $overrides[$day['date']] = $override;
-            }
+        // Die Woche der Sonntagsfrage: beantwortet. Eine spaetere Woche
+        // merkt nur vor — der Sonntagslauf liest die Ausnahmen ohnehin.
+        $asked = $start->equalTo($upcoming);
+        $plan->update($asked
+            ? ['availability_overrides' => $overrides ?: null, 'needs_plan_update' => true]
+            : ['availability_overrides' => $overrides ?: null]);
+        if ($asked) {
+            $user->runnerProfile?->update(['week_check_week' => self::upcomingWeekKey()]);
         }
 
-        $plan->update(['availability_overrides' => $overrides, 'needs_plan_update' => true]);
-        $user->runnerProfile?->update(['week_check_week' => self::upcomingWeekKey()]);
-
-        return response()->json(['success' => true, 'overrides' => $overrides]);
+        return response()->json([
+            'success'   => true,
+            'overrides' => $overrides,
+            'adjusted'  => WeekAvailability::adjustedWeeks($plan->fresh()),
+        ]);
     }
 
     /**
-     * Gleicht der Tag dem Wochenraster? Ohne Raster gibt es nichts zu
-     * vergleichen, dann gilt jede Angabe als Ausnahme.
-     *
-     * @param  array<string, mixed>  $weekly
-     * @param  array{available: bool, duration_min: int}  $override
+     * Der Montag zu einem Datum, wenn die Woche eintragbar ist: die Woche der
+     * Sonntagsfrage oder eine von „Spätere Wochen“.
      */
+    private static function weekFrom(?string $date): ?CarbonImmutable
+    {
+        if (! $date) {
+            return null;
+        }
+
+        $monday = CarbonImmutable::parse($date)->startOfWeek();
+        if ($monday->equalTo(self::upcomingWeekStart())) {
+            return $monday;
+        }
+
+        return $monday->betweenIncluded(WeekAvailability::firstWeek(), WeekAvailability::lastWeek())
+            ? $monday
+            : null;
+    }
+
+    /** „21.–27. Dez.“, über den Monat „28. Dez. – 3. Jan.“ */
+    public static function weekLabel(CarbonImmutable $monday): string
+    {
+        $sunday = $monday->addDays(6);
+        if ($monday->month === $sunday->month) {
+            return $monday->format('j.') . '–' . $sunday->locale('de')->isoFormat('D. MMM');
+        }
+
+        return $monday->locale('de')->isoFormat('D. MMM') . ' – ' . $sunday->locale('de')->isoFormat('D. MMM');
+    }
+
+    /** @see WeekAvailability::matchesGrid() */
     public static function matchesGrid(array $weekly, CarbonImmutable $date, array $override): bool
     {
-        $slot = $weekly[strtolower($date->englishDayOfWeek)] ?? null;
-        if (! is_array($slot)) {
-            return false;
-        }
-
-        $available = (bool) ($slot['available'] ?? false);
-        if ($available !== $override['available']) {
-            return false;
-        }
-
-        return ! $available || (int) ($slot['duration_min'] ?? 0) === $override['duration_min'];
+        return WeekAvailability::matchesGrid($weekly, $date, $override);
     }
 
     /**

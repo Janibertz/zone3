@@ -90,6 +90,27 @@ test('Plan wechselt zwischen Woche und Monat', async ({ page }) => {
     await expect(visible(page, 'Diese Woche')).toBeVisible();
 });
 
+// Urlaub vorab eintragen (Dezember 2026): Planseite → „Spätere Wochen“.
+// iPhone und Desktop laufen gegen dieselbe Datenbank, also je eine eigene Woche.
+test('Spätere Wochen lassen sich vorab eintragen', async ({ page }, testInfo) => {
+    await page.goto('/plan');
+    await tapUntil(page, () => page.getByRole('button', { name: /Spätere Wochen/ }).filter({ visible: true }),
+        () => page.getByRole('dialog').filter({ visible: true }).first().isVisible());
+    const sheet = page.getByRole('dialog').filter({ visible: true });
+    await expect(sheet.getByText(/Wie im Wochenraster|Angepasst/)).toBeVisible();
+
+    const ahead = testInfo.project.name.toLowerCase().includes('iphone') ? 2 : 3;
+    for (let i = 0; i < ahead; i++) {
+        await sheet.getByRole('button', { name: 'Woche danach' }).click();
+        await page.waitForLoadState('networkidle');
+    }
+
+    await sheet.getByRole('button', { pressed: true }).first().click();
+    await sheet.getByRole('button', { name: 'Woche speichern' }).click();
+    await expect(sheet.getByText('Angepasst', { exact: true })).toBeVisible();
+    await expect(sheet.getByText(/^Gespeichert/)).toBeVisible();
+});
+
 // Vier Tabs: Heute, Plan, Aktivitäten, Ich. „Kalender“ und „Mehr“ gibt es
 // als Tab nicht mehr.
 test('Die Leiste hat vier Tabs', async ({ page }) => {

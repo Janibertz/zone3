@@ -350,26 +350,16 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
                 return null;
             }
 
-            $start   = \App\Http\Controllers\WeekAvailabilityController::upcomingWeekStart();
-            $weekly  = $profile?->weekly_availability ?? [];
-            $isoKeys = [1 => 'monday', 2 => 'tuesday', 3 => 'wednesday', 4 => 'thursday',
-                        5 => 'friday', 6 => 'saturday', 7 => 'sunday'];
+            // Was schon eingetragen ist (vorab über „Spätere Wochen“ oder
+            // eine frühere Antwort), steht vorbefüllt da — sonst das Raster.
+            $start = \App\Http\Controllers\WeekAvailabilityController::upcomingWeekStart();
+            $days  = \App\Services\Plan\WeekAvailability::days($user, $start);
 
-            $days = [];
-            for ($i = 0; $i < 7; $i++) {
-                $date = $start->addDays($i);
-                $slot = $weekly[$isoKeys[$date->isoWeekday()]] ?? null;
-
-                $days[] = [
-                    'date'         => $date->format('Y-m-d'),
-                    'label'        => $date->locale('de')->isoFormat('dd, D. MMM'),
-                    'available'    => (bool) ($slot['available'] ?? false),
-                    'duration_min' => (int) ($slot['duration_min'] ?? 0),
-                    'fixed'        => $slot['fixed']['label'] ?? null,
-                ];
-            }
-
-            return ['weekStart' => $start->format('Y-m-d'), 'days' => $days];
+            return [
+                'weekStart' => $start->format('Y-m-d'),
+                'days'      => $days,
+                'adjusted'  => collect($days)->contains('changed', true),
+            ];
         })(),
 
     ]);
@@ -634,6 +624,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::post('/api/goal-check/adjust',  [\App\Http\Controllers\GoalCheckController::class, 'adjust'])->name('goal-check.adjust');
     Route::post('/api/goal-check/discuss', [\App\Http\Controllers\GoalCheckController::class, 'discuss'])->name('goal-check.discuss');
 
+    Route::get('/api/week-availability',          [\App\Http\Controllers\WeekAvailabilityController::class, 'show'])->name('week-availability.show');
     Route::post('/api/week-availability/confirm', [\App\Http\Controllers\WeekAvailabilityController::class, 'confirm'])->name('week-availability.confirm');
     Route::post('/api/week-availability',         [\App\Http\Controllers\WeekAvailabilityController::class, 'store'])->name('week-availability.store');
 
