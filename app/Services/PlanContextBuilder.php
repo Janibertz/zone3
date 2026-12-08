@@ -562,10 +562,35 @@ class PlanContextBuilder
      */
     private function rampRacePace(array &$skeleton, Event $event, ?array $paces): void
     {
+        foreach ($skeleton['days'] as $date => $day) {
+            $pace = self::racePaceOn($event, $date, $paces);
+            if ($pace === null) {
+                return;
+            }
+
+            foreach ($day['slots'] as $i => $slot) {
+                $skeleton['days'][$date]['slots'][$i]['race_pace'] = $pace;
+            }
+        }
+    }
+
+    /**
+     * Das Renntempo an einem Tag auf dem Weg von der Form zum Ziel, oder
+     * null, wenn es keine Rampe gibt (keine Zielzeit, kein VDOT, oder die
+     * Form ist schon schneller als das Ziel — dann gilt das Ziel selbst).
+     *
+     * Die eine Formel für den Planbau ({@see rampRacePace()}) und für
+     * {@see \App\Services\Run\RacePaceRefresh}, das die geplanten Läufe
+     * nach einer neuen Zielzeit nachzieht.
+     *
+     * @param  array|null  $paces  Tabelle aus TrainingPaceService::forEvent()
+     */
+    public static function racePaceOn(Event $event, string $date, ?array $paces): ?string
+    {
         $target    = $paces['target_sec'] ?? null;
         $predicted = $paces['predicted_sec'] ?? null;
-        if (! $target || ! $predicted || $predicted <= $target) {
-            return;
+        if (! $target || ! $predicted || $predicted <= $target || ! $event->event_date) {
+            return null;
         }
 
         $peak = PeriodizationService::peakWeek(
@@ -573,15 +598,10 @@ class PlanContextBuilder
             LongRunPlanService::taperDays($event->race_distance),
         );
 
-        foreach ($skeleton['days'] as $date => $day) {
-            $weeksToPeak = max(0, (int) round(CarbonImmutable::parse($date)->startOfWeek()->diffInDays($peak, false) / 7));
-            $progress    = max(0.0, min(1.0, 1 - $weeksToPeak / self::RACE_PACE_RAMP_WEEKS));
-            $pace        = PaceFormat::target($predicted - ($predicted - $target) * $progress);
+        $weeksToPeak = max(0, (int) round(CarbonImmutable::parse($date)->startOfWeek()->diffInDays($peak, false) / 7));
+        $progress    = max(0.0, min(1.0, 1 - $weeksToPeak / self::RACE_PACE_RAMP_WEEKS));
 
-            foreach ($day['slots'] as $i => $slot) {
-                $skeleton['days'][$date]['slots'][$i]['race_pace'] = $pace;
-            }
-        }
+        return PaceFormat::target($predicted - ($predicted - $target) * $progress);
     }
 
     /**

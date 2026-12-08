@@ -358,7 +358,8 @@ class PaceRefreshTest extends TestCase
         );
 
         $this->assertSame('4:47', $built['steps'][1]['pace_target']);
-        $this->assertArrayNotHasKey('pace_key', $built['steps'][1]);
+        // Die Tabelle kennt `race` nicht — nur eine neue Zielzeit rechnet es nach.
+        $this->assertSame(\App\Services\Run\PaceKeys::RACE, $built['steps'][1]['pace_key']);
         $this->assertSame('long', $built['steps'][0]['pace_key']);
 
         $session = TrainingSession::create([

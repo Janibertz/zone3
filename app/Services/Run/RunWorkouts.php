@@ -425,8 +425,10 @@ class RunWorkouts
         if (! empty($slot['race_pace']) && $paces !== null) {
             $paces['target_pace'] = $slot['race_pace'];
             // Die Rampe gehört zur Woche, nicht zur Tabelle: sie folgt
-            // keiner neuen Schwelle, erst der nächsten Neuberechnung.
-            $fixed = ['target_pace'];
+            // keiner neuen Schwelle. Die Abschnitte tragen dafür den
+            // Schlüssel `race` ({@see PaceKeys::RACE}), den nur
+            // RacePaceRefresh nach einer neuen Zielzeit nachrechnet.
+            $fixed = [PaceKeys::RACE];
         }
 
         return $this->build($type, $variant, [

@@ -124,6 +124,22 @@ class Event extends Model
         return $query->where('goal_type', '!=', 'open');
     }
 
+    /**
+     * Ein neues Ziel (Zeit, Distanz, Datum) zieht das Renntempo der
+     * geplanten Läufe nach — ohne Modell, ohne Neubau
+     * ({@see \App\Services\Run\RacePaceRefresh}). Eine neue Distanz oder
+     * ein neues Datum ändert außerdem das Gerüst; das schreibt erst die
+     * nächste Neuberechnung um.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Event $event) {
+            if ($event->wasChanged(['target_time_hours', 'target_time_minutes', 'race_distance', 'distance_km', 'event_date'])) {
+                app(\App\Services\Run\RacePaceRefresh::class)->forEvent($event);
+            }
+        });
+    }
+
     public function isOpen(): bool
     {
         return $this->goal_type === 'open';

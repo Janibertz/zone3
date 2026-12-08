@@ -22,6 +22,15 @@ use App\Services\PaceFormat;
 final class PaceKeys
 {
     /**
+     * Ein Renntempo-Abschnitt auf der Rampe von der Form zum Ziel
+     * (PlanContextBuilder::racePaceOn()). Die Tabelle kennt den Schlüssel
+     * nicht, also folgt er keiner neuen Schwelle; nur eine neue Zielzeit
+     * rechnet ihn nach ({@see RacePaceRefresh}). In `fixed` beim Bauen
+     * heißt er: aus `target_pace` wird `race`, statt den Schlüssel zu nehmen.
+     */
+    public const RACE = 'race';
+
+    /**
      * Das Tempo zu einem Schlüssel, oder null, wenn die Tabelle es nicht
      * hergibt.
      *
@@ -120,7 +129,9 @@ final class PaceKeys
 
         foreach ($steps as $i => $step) {
             $key = $step['pace_key'] ?? null;
-            if ($key !== null && array_intersect(self::bases($key), $fixed)) {
+            if ($key === 'target_pace' && in_array(self::RACE, $fixed, true)) {
+                $steps[$i]['pace_key'] = self::RACE;
+            } elseif ($key !== null && array_intersect(self::bases($key), $fixed)) {
                 unset($steps[$i]['pace_key']);
             }
         }
