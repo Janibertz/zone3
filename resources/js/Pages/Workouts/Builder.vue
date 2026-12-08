@@ -7,11 +7,15 @@ import axios from 'axios';
 import AppButton from '@/Components/UI/AppButton.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
-import { fmtNum, clockInput } from '@/Composables/useFormat';
+import { fmtNum, pace } from '@/Composables/useFormat';
+import TempoPicker from '@/Components/Workouts/TempoPicker.vue';
+import { tempoZone, tempoShort, tempoSeconds, tempoMode } from '@/Composables/useWorkoutTempo';
 
 const props = defineProps({
     workout:   Object,
     paceZones: Object,
+    // Heutige Tempi (Sekunden je km): Schwelle, Zonen, Renntempi.
+    tempo:     { type: Object, default: () => ({}) },
 });
 
 const isEdit = computed(() => !!props.workout);
@@ -81,22 +85,22 @@ function addBlock(def) {
     const block = {
         _id: id, type: def.type, label: def.label,
         duration_mode: 'time', duration_sec: def.type === 'rest' ? 120 : 600,
-        distance_m: null, pace_zone: def.zone, pace: '',
+        distance_m: null, pace_zone: def.zone,
         ...(def.type === 'warmup' || def.type === 'cooldown' ? { lap_button: false } : {}),
     };
     if (def.hasRampSteps) {
         block.steps = def.type === 'ramp_down'
             ? [4,3,2,1].map(z => ({ zone: z, duration_mode: 'time', duration_sec: 120, distance_m: null }))
             : [1,2,3,4].map(z => ({ zone: z, duration_mode: 'time', duration_sec: 120, distance_m: null }));
-        delete block.duration_sec; delete block.distance_m; delete block.duration_mode; delete block.pace_zone; delete block.pace;
+        delete block.duration_sec; delete block.distance_m; delete block.duration_mode; delete block.pace_zone;
     }
     if (def.hasRepeatSteps) {
         block.repetitions = 4;
         block.steps = [
-            { _id: uid(), type: 'work', label: 'Intervall', duration_mode: 'distance', distance_m: 1000, duration_sec: null, pace_zone: 4, pace: '' },
-            { _id: uid(), type: 'rest', label: 'Pause',     duration_mode: 'distance', distance_m:  200, duration_sec: null, pace_zone: 1, pace: '' },
+            { _id: uid(), type: 'work', label: 'Intervall', duration_mode: 'distance', distance_m: 1000, duration_sec: null, pace_zone: 4 },
+            { _id: uid(), type: 'rest', label: 'Pause',     duration_mode: 'distance', distance_m:  200, duration_sec: null, pace_zone: 1 },
         ];
-        delete block.duration_sec; delete block.distance_m; delete block.duration_mode; delete block.pace_zone; delete block.pace;
+        delete block.duration_sec; delete block.distance_m; delete block.duration_mode; delete block.pace_zone;
     }
     blocks.value.push(block);
     expandedId.value = id;
@@ -113,7 +117,7 @@ function addRampStep(block) {
     block.steps.push({ zone: Math.min(5, lastZone + 1), duration_mode: 'time', duration_sec: 120, distance_m: null });
 }
 function removeRampStep(block, idx)   { if (block.steps.length > 2) block.steps.splice(idx, 1); }
-function addRepeatStep(block)         { block.steps.push({ _id: uid(), type: 'rest', label: 'Schritt', duration_mode: 'distance', distance_m: 200, duration_sec: null, pace_zone: 1, pace: '' }); }
+function addRepeatStep(block)         { block.steps.push({ _id: uid(), type: 'rest', label: 'Schritt', duration_mode: 'distance', distance_m: 200, duration_sec: null, pace_zone: 1 }); }
 function removeRepeatStep(block, idx) { if (block.steps.length > 2) block.steps.splice(idx, 1); }
 
 function fmtDur(sec) {
@@ -182,7 +186,7 @@ const barSegments = computed(() => {
             const reps = b.repetitions ?? 1;
             for (let i = 0; i < reps; i++) {
                 for (const s of b.steps ?? []) {
-                    addSeg(s.pace_zone ?? 0, s.duration_mode === 'distance' ? (s.distance_m || 0) * 0.3 : (s.duration_sec || 0));
+                    addSeg(tempoZone(s), s.duration_mode === 'distance' ? (s.distance_m || 0) * 0.3 : (s.duration_sec || 0));
                 }
             }
         } else if (b.type === 'ramp_up' || b.type === 'ramp_down') {
@@ -190,7 +194,7 @@ const barSegments = computed(() => {
                 addSeg(step.zone ?? 1, step.duration_mode === 'distance' ? (step.distance_m || 0) * 0.3 : (step.duration_sec ?? 120));
             }
         } else {
-            addSeg(b.pace_zone ?? def.zone, b.duration_mode === 'distance' ? (b.distance_m || 0) * 0.3 : (b.duration_sec || 0));
+            addSeg(b.pace_zone == null && !b.pace_mode ? def.zone : tempoZone(b), b.duration_mode === 'distance' ? (b.distance_m || 0) * 0.3 : (b.duration_sec || 0));
         }
     }
     if (!totalW) return [];
@@ -226,25 +230,27 @@ function amountOf(x) {
 function rowColor(b) {
     if (b.type === 'repeat') {
         const work = b.steps?.find(st => st.type === 'work') ?? b.steps?.[0];
-        return ZONE_BG[work?.pace_zone ?? 4];
+        return ZONE_BG[work ? tempoZone(work) : 4];
     }
     if (b.type === 'ramp_up' || b.type === 'ramp_down') {
         return ZONE_BG[Math.max(...(b.steps ?? []).map(st => st.zone ?? 1))];
     }
-    return ZONE_BG[b.pace_zone ?? defFor(b.type).zone] ?? ZONE_BG[0];
+    return ZONE_BG[b.pace_zone == null && !b.pace_mode ? defFor(b.type).zone : tempoZone(b)] ?? ZONE_BG[0];
 }
 
 /** „800 m · Zone 5 + 400 m · Zone 1" — was ein Durchgang ist. */
 function rowFoot(b) {
     if (b.type === 'repeat') {
-        return (b.steps ?? []).map(st => [amountOf(st), st.pace_zone ? `Zone ${st.pace_zone}` : null].filter(Boolean).join(' · ')).join(' + ');
+        return (b.steps ?? []).map(st => [amountOf(st), tempoMode(st) !== 'zone' || st.pace_zone ? tempoShort(st) : null].filter(Boolean).join(' · ')).join(' + ');
     }
     if (b.type === 'ramp_up' || b.type === 'ramp_down') {
         const zones = (b.steps ?? []).map(st => st.zone);
         return `${b.steps?.length ?? 0} Stufen · Zone ${zones[0]} bis ${zones[zones.length - 1]}`;
     }
-    const zone = b.pace_zone ?? defFor(b.type).zone;
-    return zone > 0 ? (zonePaceLabel(zone) ?? `Zone ${zone}`) : 'ohne Zone';
+    if (b.pace_zone == null && !b.pace_mode) return zonePaceLabel(defFor(b.type).zone);
+    const sec = tempoSeconds(b, props.tempo);
+    const label = tempoShort(b);
+    return sec && label !== 'ohne Zone' ? `${label} · ${pace(sec)} /km` : label;
 }
 
 function rowAmount(b) {
@@ -395,21 +401,7 @@ async function save() {
                                                 class="w-full rounded-field border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent/40" />
                                         </div>
                                     </div>
-                                    <div v-if="block.type !== 'rest'" class="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <label class="block text-[13px] font-semibold text-ink-3 mb-1">Zone</label>
-                                            <select v-model.number="block.pace_zone"
-                                                class="w-full rounded-field border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent/40">
-                                                <option :value="0">— keine —</option>
-                                                <option v-for="z in [1,2,3,4,5]" :key="z" :value="z">Zone {{ z }}{{ paceZones?.['z'+z] ? ' · ' + zonePaceLabel(z) : '' }}</option>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label class="block text-[13px] font-semibold text-ink-3 mb-1">Pace-Ziel (MM:SS)</label>
-                                            <input :value="block.pace" @input="block.pace = clockInput($event)" type="text" inputmode="numeric" autocomplete="off" placeholder="z.B. 5:30"
-                                                class="w-full rounded-field border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent/40" />
-                                        </div>
-                                    </div>
+                                    <TempoPicker v-if="block.type !== 'rest'" :item="block" :tempo="tempo" />
 
                                     <!-- Lap-Taste (nur Aufwärmen + Auslaufen) -->
                                     <div v-if="block.type === 'warmup' || block.type === 'cooldown'"
@@ -519,13 +511,9 @@ async function save() {
                                                     @change="step.duration_sec = hmsToSec($event.target.value)"
                                                     type="text" placeholder="MM:SS"
                                                     class="rounded-field border border-line bg-surface-2 px-2 py-1.5 text-xs text-ink focus:outline-none" />
-                                                <select v-model.number="step.pace_zone"
-                                                    class="rounded-field border border-line bg-surface-2 px-2 py-1.5 text-xs text-ink focus:outline-none">
-                                                    <option :value="0">— keine Zone —</option>
-                                                    <option v-for="z in [1,2,3,4,5]" :key="z" :value="z">Z{{ z }}{{ paceZones?.['z'+z] ? ' · ' + zonePaceLabel(z) : '' }}</option>
-                                                </select>
-                                                <input :value="step.pace" @input="step.pace = clockInput($event)" type="text" inputmode="numeric" autocomplete="off" placeholder="Pace (opt.)"
-                                                    class="rounded-field border border-line bg-surface-2 px-2 py-1.5 text-xs text-ink focus:outline-none" />
+                                            </div>
+                                            <div v-if="step.type !== 'rest'" class="border-t border-line bg-surface px-3 py-3">
+                                                <TempoPicker :item="step" :tempo="tempo" />
                                             </div>
                                         </div>
                                     </div>

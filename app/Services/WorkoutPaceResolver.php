@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Event;
 use App\Models\RunnerProfile;
 use App\Models\Workout;
+use App\Services\Run\PaceKeys;
 
 /**
  * Aus einem geteilten Workout wird eine Einheit für DIESEN Athleten.
@@ -16,6 +18,29 @@ use App\Models\Workout;
  */
 class WorkoutPaceResolver
 {
+    /**
+     * Renntempo als Vorgabe eines Abschnitts (Jan, 08.12.2026: aus der
+     * heutigen Form, nicht aus der Zielzeit). Schlüssel = Eintrag der
+     * Tempotabelle ({@see TrainingPaceService::forEvent()}), Zone = Farbe
+     * und Höhe im Profil.
+     */
+    public const RACES = [
+        '5k'       => ['key' => 'race5k',   'label' => '5 km',         'zone' => 5],
+        '10k'      => ['key' => 'race10k',  'label' => '10 km',        'zone' => 4],
+        'half'     => ['key' => 'half',     'label' => 'Halbmarathon', 'zone' => 4],
+        'marathon' => ['key' => 'marathon', 'label' => 'Marathon',     'zone' => 3],
+    ];
+
+    /** Spielraum für „Schwelle ±“ in Sekunden je km. */
+    public const OFFSET_MIN = -90;
+    public const OFFSET_MAX = 120;
+
+    /** @var array<string, mixed>|null die Tempotabelle des letzten Profils */
+    private ?array $table = null;
+    private ?float $tableVdot = null;
+
+    public function __construct(private readonly ?TrainingPaceService $paces = null) {}
+
     /**
      * Das Workout in konkrete Werte übersetzen.
      *
@@ -30,6 +55,7 @@ class WorkoutPaceResolver
         $steps    = [];
         $totalMin = 0.0;
         $totalKm  = 0.0;
+        $this->tableFor($profile);
 
         foreach ($workout->blocks ?? [] as $block) {
             $type = $block['type'] ?? 'active';
@@ -77,9 +103,11 @@ class WorkoutPaceResolver
     {
         // Der Builder ist hier uneinheitlich: Wiederholungsschritte tragen
         // `pace_zone`, Progressionsschritte `zone`. Beides gilt.
-        $zone = (int) ($raw['pace_zone'] ?? $raw['zone'] ?? $parent['pace_zone'] ?? 2);
-
-        $paceSec = $this->paceSecondsForZone($profile, $zone);
+        $tempo   = self::tempo($raw, (int) ($raw['pace_zone'] ?? $raw['zone'] ?? $parent['pace_zone'] ?? 2));
+        $zone    = $tempo['zone'];
+        $paceKey = $tempo['key'];
+        $pace    = $this->table ? PaceKeys::resolve($paceKey, $this->table) : null;
+        $paceSec = PaceKeys::mid($pace);
         $mode    = $raw['duration_mode'] ?? 'time';
         $meters  = (int) ($raw['distance_m'] ?? 0);
 
@@ -113,7 +141,8 @@ class WorkoutPaceResolver
                 'label'        => $raw['label'] ?? $this->labelFor($stepType, 0),
                 'duration_min' => 0,
                 'distance_m'   => null,
-                'pace_target'  => PaceFormat::fromSeconds($paceSec ?: null),
+                'pace_target'  => $pace,
+                'pace_key'     => $pace ? $paceKey : null,
                 'zone'         => $zone,
                 'repetitions'  => null,
                 'open'         => true,
@@ -136,7 +165,11 @@ class WorkoutPaceResolver
             'distance_m'   => $byDistance ? $meters : null,
             'duration_min' => $minutes,
             // Pausen bekommen kein Tempo vorgeschrieben — traben heisst traben.
-            'pace_target'  => $isRest ? null : PaceFormat::fromSeconds($paceSec ?: null),
+            'pace_target'  => $isRest ? null : $pace,
+            // Woher das Tempo kommt: ändert sich die Schwelle, rechnet
+            // PaceRefresh den Abschnitt neu (Jan, 08.12.2026: „auf Schwelle
+            // anpassen“). Ohne Tempo kein Schlüssel.
+            'pace_key'     => $isRest || ! $pace ? null : $paceKey,
             'zone'         => $isRest ? 1 : $zone,
             'repetitions'  => $reps > 1 ? $reps : null,
         ];
@@ -182,17 +215,163 @@ class WorkoutPaceResolver
     }
 
     /**
-     * Die Pace einer Zone in Sekunden je Kilometer, aus dem VDOT des Athleten.
+     * Was ein Abschnitt als Tempo vorgibt, als Schlüssel der Tempotabelle
+     * und Zone. Drei Arten (Jan, 08.12.2026):
      *
-     * Nicht die Mitte des Zonenbereichs: „Zone 4" im Builder heisst
-     * Schwelle, also T, und „Zone 5" heisst Intervall, also I — siehe
-     * {@see Vdot::ZONE_TARGET}. Die Mitte von Zone 5 gab es auch gar nicht,
-     * der Bereich ist nach oben offen.
+     *  - `zone`      Zone 1–5; „Zone 4“ heißt Schwelle, „Zone 5“ Intervall
+     *                ({@see Vdot::ZONE_TARGET}), nicht die Bandmitte
+     *  - `race`      Renntempo 5 km, 10 km, HM oder Marathon aus der Form
+     *  - `threshold` die Schwelle plus/minus Sekunden; das Tempo wandert mit
+     *                der Schwelle
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array{mode: string, key: string, zone: int}
      */
-    private function paceSecondsForZone(?RunnerProfile $profile, int $zone): ?float
+    public static function tempo(array $raw, int $zone = 2): array
+    {
+        $mode = $raw['pace_mode'] ?? 'zone';
+
+        if ($mode === 'race' && isset(self::RACES[$raw['race'] ?? ''])) {
+            $race = self::RACES[$raw['race']];
+
+            return ['mode' => 'race', 'key' => $race['key'], 'zone' => $race['zone']];
+        }
+
+        if ($mode === 'threshold') {
+            $offset = self::offset($raw['threshold_offset'] ?? 0);
+            $key    = $offset === 0 ? 'threshold' : 'threshold' . ($offset > 0 ? '+' : '-') . abs($offset);
+
+            return ['mode' => 'threshold', 'key' => $key, 'zone' => self::thresholdZone($offset)];
+        }
+
+        // „— keine —“ (Zone 0) lief schon immer im Tempo von Zone 1.
+        $zone = max(0, min(5, $zone));
+
+        return ['mode' => 'zone', 'key' => 'zone' . max(1, $zone), 'zone' => $zone];
+    }
+
+    /**
+     * Die Tempo-Wahl der Blöcke aufräumen, bevor ein Workout gespeichert
+     * wird: nur bekannte Arten, Abstand im Spielraum, `pace_zone` passend
+     * zur Wahl (färbt Liste, Band und Profil). Das freie Feld `pace` gibt es
+     * nicht mehr — es stand im Builder, der Resolver las es nie.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     * @return list<array<string, mixed>>
+     */
+    public static function normalizeBlocks(array $blocks): array
+    {
+        $one = function (array $item): array {
+            unset($item['pace']);
+
+            $mode = $item['pace_mode'] ?? 'zone';
+            if ($mode === 'race' && ! isset(self::RACES[$item['race'] ?? ''])) {
+                $mode = 'zone';
+            }
+            if (! in_array($mode, ['zone', 'race', 'threshold'], true)) {
+                $mode = 'zone';
+            }
+
+            if ($mode === 'zone') {
+                unset($item['pace_mode'], $item['race'], $item['threshold_offset']);
+
+                return $item;
+            }
+
+            $item['pace_mode'] = $mode;
+            if ($mode === 'race') {
+                unset($item['threshold_offset']);
+            } else {
+                unset($item['race']);
+                $item['threshold_offset'] = self::offset($item['threshold_offset'] ?? 0);
+            }
+            $item['pace_zone'] = self::tempo($item)['zone'];
+
+            return $item;
+        };
+
+        foreach ($blocks as $i => $block) {
+            if (! is_array($block)) {
+                continue;
+            }
+            if (($block['type'] ?? null) === 'repeat' && is_array($block['steps'] ?? null)) {
+                $block['steps'] = array_map(fn ($st) => is_array($st) ? $one($st) : $st, $block['steps']);
+                unset($block['pace']);
+                $blocks[$i] = $block;
+            } elseif (! isset($block['steps'])) {
+                $blocks[$i] = $one($block);
+            }
+        }
+
+        return array_values($blocks);
+    }
+
+    /** Sekunden je km gegenüber der Schwelle, im erlaubten Spielraum. */
+    public static function offset(mixed $value): int
+    {
+        return max(self::OFFSET_MIN, min(self::OFFSET_MAX, (int) round((float) $value)));
+    }
+
+    /**
+     * Die Zone eines Tempos „Schwelle ±“: deutlich schneller ist Intervall,
+     * um die Schwelle herum Schwelle, deutlich langsamer Zone 3.
+     * Dieselbe Regel steht in `thresholdZone()` im Builder.
+     */
+    public static function thresholdZone(int $offset): int
+    {
+        return match (true) {
+            $offset <= -8 => 5,
+            $offset <= 14 => 4,
+            default       => 3,
+        };
+    }
+
+    /**
+     * Die Tempi, die der Builder zur Auswahl zeigt, in Sekunden je km:
+     * Schwelle, Zonen 1–5 und die Renntempi. Leer ohne VDOT.
+     *
+     * @return array{threshold: ?int, zones: array<int, int>, races: array<string, int>}
+     */
+    public function choices(?RunnerProfile $profile): array
+    {
+        $this->tableFor($profile);
+        $sec = fn (string $key) => $this->table ? (int) round((float) PaceKeys::mid(PaceKeys::resolve($key, $this->table))) : null;
+
+        if (! $this->table) {
+            return ['threshold' => null, 'zones' => [], 'races' => []];
+        }
+
+        $zones = [];
+        foreach (range(1, 5) as $z) {
+            $zones[$z] = $sec("zone{$z}");
+        }
+
+        $races = [];
+        foreach (self::RACES as $id => $race) {
+            $races[$id] = $sec($race['key']);
+        }
+
+        return ['threshold' => $sec('threshold'), 'zones' => $zones, 'races' => $races];
+    }
+
+    /** Die Tempotabelle des Athleten, aus seinem VDOT — dieselbe wie im Plan. */
+    private function tableFor(?RunnerProfile $profile): void
     {
         $vdot = $profile?->vdot();
 
-        return $vdot ? Vdot::paceAt($vdot, Vdot::ZONE_TARGET[max(1, min(5, $zone))]) : null;
+        if (! $vdot) {
+            $this->table = null;
+            $this->tableVdot = null;
+
+            return;
+        }
+
+        if ($this->table !== null && $this->tableVdot === $vdot) {
+            return;
+        }
+
+        $service = $this->paces ?? app(TrainingPaceService::class);
+        $this->table     = $service->forEvent(new Event(), $vdot) ?: null;
+        $this->tableVdot = $vdot;
     }
 }
