@@ -388,6 +388,14 @@ class TrainingSessionController extends Controller
 
         // Den festen Termin gestaltet der Laufclub, jede Woche anders. Ein
         // Ablauf, der früher beim Öffnen gebaut wurde, fällt dabei weg.
+        // Hat der Athlet den Termin selbst gefüllt (eigenes Workout, Coach
+        // mit ausdrücklichem Baustein), ist die Einheit gepinnt, und ihr
+        // Ablauf bleibt: bis 08.12.2026 löschte das Öffnen der Details hier
+        // Jans eigenes Workout für den Laufclub (Name blieb, Inhalt weg).
+        if ($session->isFixedAppointment() && $session->steps && $session->pinned_at) {
+            return $this->stepsResponse($session);
+        }
+
         if ($session->isFixedAppointment()) {
             if ($session->steps) {
                 $session->steps           = null;

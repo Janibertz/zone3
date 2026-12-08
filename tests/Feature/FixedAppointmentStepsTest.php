@@ -102,6 +102,42 @@ class FixedAppointmentStepsTest extends TestCase
         $this->assertNull($session->fresh()->workout_variant);
     }
 
+    /**
+     * Jan, 08.12.2026: eigenes Workout für den Laufclub eingesetzt, kurz
+     * stand der Ablauf da, nach dem Öffnen der Details nur noch der Name.
+     */
+    public function test_an_own_workout_on_the_club_keeps_its_structure(): void
+    {
+        $steps = [
+            ['type' => 'warmup', 'label' => 'Einlaufen', 'duration_min' => 15],
+            ['type' => 'work', 'label' => '30 s schnell', 'duration_min' => 0.5, 'repetitions' => 8],
+            ['type' => 'recovery', 'label' => '2 min locker', 'duration_min' => 2, 'repetitions' => 8],
+        ];
+        [$user, $session] = $this->athlete(attributes: [
+            'title' => 'KRAFT 30Sek FAST - 2 Min EASY', 'steps' => $steps, 'pinned_at' => now(),
+        ]);
+
+        $this->actingAs($user)->getJson(route('training-sessions.steps', $session->id))
+            ->assertOk()
+            ->assertJsonPath('steps.1.label', '30 s schnell')
+            ->assertJsonMissingPath('note');
+
+        $this->assertSame($steps, $session->fresh()->steps);
+        // Und noch einmal geöffnet: bleibt.
+        $this->actingAs($user)->getJson(route('training-sessions.steps', $session->id))
+            ->assertJsonPath('steps.1.label', '30 s schnell');
+    }
+
+    /** Ein gepinnter Termin ohne eigenen Ablauf bleibt der Termin. */
+    public function test_a_pinned_club_without_steps_still_says_the_club_decides(): void
+    {
+        [$user, $session] = $this->athlete(attributes: ['pinned_at' => now()]);
+
+        $this->actingAs($user)->getJson(route('training-sessions.steps', $session->id))
+            ->assertJsonPath('steps', null)
+            ->assertJsonPath('note', 'Den Ablauf gibt dein Termin vor.');
+    }
+
     /** Dasselbe Intervall an einem anderen Tag ist kein Termin und bekommt seinen Ablauf. */
     public function test_an_interval_on_another_day_still_gets_steps(): void
     {
