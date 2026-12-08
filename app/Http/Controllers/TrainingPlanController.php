@@ -193,6 +193,8 @@ class TrainingPlanController extends Controller
                 // Wird gerade wirklich neu gerechnet? Nur dann zeigt die
                 // Seite einen Hinweis (RegeneratePlanJob::isUpdating()).
                 'updating'                    => $plan->is_active && RegeneratePlanJob::isUpdating((int) $plan->user_id),
+                // Wie oft „Plan aktualisieren“ heute noch geht (null = unbegrenzt).
+                'manual_left'                 => \App\Services\Plan\ManualReplan::left(Auth::user()),
                 'actual_time_hours'           => $plan->actual_time_hours,
                 'actual_time_minutes'         => $plan->actual_time_minutes,
                 'overall_rating'              => $plan->overall_rating,
@@ -325,6 +327,19 @@ class TrainingPlanController extends Controller
             return response()->json(['error' => 'Dieses Event liegt in der Vergangenheit. Bitte erstelle ein neues Event für einen neuen Plan.'], 422);
         }
 
+        // Steht fuer dieses Ziel schon ein Plan, ist der Knopf „Plan
+        // aktualisieren“: nur die Tage, die nicht mehr zum Geruest passen,
+        // werden neu geschrieben (Jan, 08.12.2026). Passt alles, fragt der
+        // Job kein Modell.
+        $hasActivePlan = TrainingPlan::where('user_id', Auth::id())
+            ->where('event_id', $event->id)
+            ->where('is_active', true)
+            ->exists();
+
+        if ($hasActivePlan) {
+            return $this->refreshPlan();
+        }
+
         // Ein Ziel ohne Rennen blockiert nichts: der Rennplan uebernimmt ab
         // dem naechsten Montag. Abgeloest wird erst, wenn der neue Plan steht
         // (GenerateEventTrainingPlanJob) — bis dahin gilt das Startdatum.
@@ -364,9 +379,36 @@ class TrainingPlanController extends Controller
         ]);
         \App\Services\PlanBuildProgress::forget($event->id);
         \App\Services\PlanBuildProgress::mark($event->id, 'start');
+        RegeneratePlanJob::forgetOutcome(Auth::id());
         GenerateEventTrainingPlanJob::dispatch($event->id, Auth::id());
 
         return response()->json(['generating' => true]);
+    }
+
+    /**
+     * „Plan aktualisieren“ bei laufendem Plan: Teil-Neuberechnung mit
+     * REASON_MANUAL. Hoechstens drei mit Modellaufruf am Tag
+     * ({@see \App\Services\Plan\ManualReplan}), Admins ausgenommen.
+     */
+    private function refreshPlan()
+    {
+        $user = Auth::user();
+
+        if (RegeneratePlanJob::isUpdating($user->id)) {
+            return response()->json(['generating' => true, 'mode' => 'refresh']);
+        }
+
+        if (! \App\Services\Plan\ManualReplan::allowed($user)) {
+            return response()->json([
+                'error' => \App\Services\Plan\ManualReplan::LIMIT_MESSAGE,
+                'limit' => true,
+            ], 429);
+        }
+
+        RegeneratePlanJob::forgetOutcome($user->id);
+        RegeneratePlanJob::request($user->id, RegeneratePlanJob::REASON_MANUAL);
+
+        return response()->json(['generating' => true, 'mode' => 'refresh']);
     }
 
     /**
@@ -397,7 +439,19 @@ class TrainingPlanController extends Controller
         if ($event->plan_error) {
             return response()->json(['status' => 'failed', 'error' => $event->plan_error]);
         }
-        return response()->json(['status' => 'ready']);
+
+        // „Plan aktualisieren“ laeuft ueber RegeneratePlanJob, nicht ueber
+        // den Erstellungs-Schalter am Event.
+        if (RegeneratePlanJob::isUpdating(Auth::id())) {
+            return response()->json(['status' => 'generating', 'progress' => null]);
+        }
+
+        $outcome = RegeneratePlanJob::outcome(Auth::id());
+        if ($outcome === RegeneratePlanJob::OUTCOME_FAILED) {
+            return response()->json(['status' => 'failed', 'error' => 'Dein Plan konnte gerade nicht angepasst werden. Bitte versuche es später noch einmal.']);
+        }
+
+        return response()->json(['status' => 'ready', 'outcome' => $outcome]);
     }
 
     /**

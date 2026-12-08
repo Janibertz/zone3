@@ -230,15 +230,36 @@ function startNewPlan() {
     router.visit(route('plan-interview.show', { event: props.event.id }));
 }
 
+/**
+ * „Plan aktualisieren“ bei laufendem Plan schreibt nur die Tage neu, die
+ * nicht mehr passen, und zeigt den Plan dabei weiter (`refreshing`). Passt
+ * alles, sagt die Seite das, statt neu zu laden. Höchstens dreimal am Tag
+ * mit Modellaufruf (`manual_left`, Server: ManualReplan).
+ */
+const refreshing = ref(false);
+const infoMsg    = ref('');
+const manualLeft = computed(() => currentPlan.value?.manual_left ?? null);
+const refreshBlocked = computed(() => manualLeft.value === 0);
+
 async function generatePlan() {
-    generating.value = true;
+    if (currentPlan.value?.is_active && refreshBlocked.value) {
+        errorMsg.value = 'Du hast deinen Plan heute schon dreimal neu berechnen lassen. Morgen wieder möglich.';
+        return;
+    }
+    const refresh = !!currentPlan.value?.is_active;
+    if (refresh) refreshing.value = true; else generating.value = true;
     buildProgress.value = null;
     errorMsg.value   = '';
+    infoMsg.value    = '';
     try {
         await axios.post(route('events.plan.generate', props.event.id));
         pollGenerateStatus();
     } catch (e) {
         generating.value = false;
+        refreshing.value = false;
+        if (e?.response?.data?.limit && currentPlan.value) {
+            currentPlan.value = { ...currentPlan.value, manual_left: 0 };
+        }
         errorMsg.value = e?.response?.data?.error ?? 'Fehler beim Starten der Plan-Erstellung.';
     }
 }
@@ -253,6 +274,7 @@ function pollGenerateStatus() {
         if (Date.now() - startedAt > 6 * 60 * 1000) {
             clearInterval(pollTimer);
             generating.value = false;
+            refreshing.value = false;
             errorMsg.value = 'Zeitüberschreitung bei der Plan-Erstellung. Bitte versuche es erneut.';
             return;
         }
@@ -261,11 +283,18 @@ function pollGenerateStatus() {
             if (data.progress) buildProgress.value = data.progress;
             if (data.status === 'ready') {
                 clearInterval(pollTimer);
+                if (data.outcome === 'unchanged') {
+                    refreshing.value = false;
+                    generating.value = false;
+                    infoMsg.value = 'Dein Plan passt schon. Es musste nichts neu berechnet werden.';
+                    return;
+                }
                 // Reload so the new plan, sessions and readiness card render fresh
                 window.location.reload();
             } else if (data.status === 'failed') {
                 clearInterval(pollTimer);
                 generating.value = false;
+                refreshing.value = false;
                 errorMsg.value = data.error ?? 'Plan konnte nicht erstellt werden. Bitte versuche es erneut.';
             }
             // status === 'generating' → keep polling
@@ -1079,10 +1108,10 @@ const lapHeightPct = computed(() => {
                 <div class="-mx-4 -mt-4 lg:-mx-8 lg:-mt-6">
                     <PlanTabHeader v-if="isPlanTab" :event="event" active="week">
                         <template #action>
-                            <button type="button" :disabled="generating" @click="generatePlan()"
+                            <button type="button" :disabled="generating || refreshing || (currentPlan?.is_active && refreshBlocked)" @click="generatePlan()"
                                 class="hidden h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-95 disabled:opacity-50 lg:flex"
-                                aria-label="Plan aktualisieren" title="Plan aktualisieren">
-                                <svg class="h-6 w-6" :class="generating ? 'animate-spin' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg>
+                                aria-label="Plan aktualisieren" :title="currentPlan?.is_active && refreshBlocked ? 'Plan aktualisieren: morgen wieder möglich' : 'Plan aktualisieren'">
+                                <svg class="h-6 w-6" :class="generating || refreshing ? 'animate-spin' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg>
                             </button>
                         </template>
                     </PlanTabHeader>
@@ -1127,7 +1156,7 @@ const lapHeightPct = computed(() => {
                 <!-- Nur solange der Server wirklich neu rechnet. Eine bloße
                      Vormerkung (z. B. aus „Deine Woche“, abgearbeitet am
                      Sonntag) zeigt nichts mehr (Jan, 06.12.2026). -->
-                <div v-if="currentPlan?.updating && !generating && !isPastEvent"
+                <div v-if="(currentPlan?.updating || refreshing) && !generating && !isPastEvent"
                     class="flex items-center gap-3 rounded-card bg-surface p-4 shadow-card" role="status">
                     <svg class="h-5 w-5 shrink-0 animate-spin text-accent" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.25" stroke-width="3" />
@@ -1141,6 +1170,10 @@ const lapHeightPct = computed(() => {
 
                 <div v-if="errorMsg" class="rounded-card bg-danger-soft p-4 text-sm text-danger-ink shadow-card">
                     {{ errorMsg }}
+                </div>
+
+                <div v-if="infoMsg" class="rounded-card bg-success-soft p-4 text-sm text-success-ink shadow-card" role="status">
+                    {{ infoMsg }}
                 </div>
 
                 <!-- ══ GENERIERUNG LÄUFT ═════════════════════════════ -->
@@ -1384,11 +1417,11 @@ const lapHeightPct = computed(() => {
                                     </span>
                                     <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                                 </button>
-                                <button v-if="isPlanTab" type="button" :disabled="generating" @click="generatePlan()"
+                                <button v-if="isPlanTab" type="button" :disabled="generating || refreshing || refreshBlocked" @click="generatePlan()"
                                     class="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-surface-2 disabled:opacity-50 lg:hidden">
                                     <span class="min-w-0 flex-1">
                                         <span class="block text-[17px] text-accent">Plan aktualisieren</span>
-                                        <span class="block text-[13px] text-ink-3">Rechnet die offenen Tage neu</span>
+                                        <span class="block text-[13px] text-ink-3">{{ refreshBlocked ? 'Morgen wieder möglich' : 'Rechnet nur neu, was nicht mehr passt' }}</span>
                                     </span>
                                 </button>
                                 <button v-if="currentPlan.is_active && !isPastEvent" type="button" @click="cancelModal = true"

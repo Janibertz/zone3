@@ -156,6 +156,33 @@ class RegeneratePlanJob implements ShouldQueue
     }
 
     /**
+     * Wie ist der letzte Lauf ausgegangen? `unchanged` (der Plan passte
+     * schon, kein Modellaufruf), `changed` oder `failed`; null = unbekannt.
+     * Die Planseite liest es nach „Plan aktualisieren“, um „Dein Plan passt
+     * schon“ statt eines Neuladens zu zeigen.
+     */
+    private const OUTCOME_KEY = 'plan-replan-outcome:';
+
+    public const OUTCOME_UNCHANGED = 'unchanged';
+    public const OUTCOME_CHANGED   = 'changed';
+    public const OUTCOME_FAILED    = 'failed';
+
+    public static function outcome(int $userId): ?string
+    {
+        return Cache::get(self::OUTCOME_KEY.$userId);
+    }
+
+    public static function forgetOutcome(int $userId): void
+    {
+        Cache::forget(self::OUTCOME_KEY.$userId);
+    }
+
+    private function rememberOutcome(string $outcome): void
+    {
+        Cache::put(self::OUTCOME_KEY.$this->userId, $outcome, now()->addMinutes(30));
+    }
+
+    /**
      * Kam seit dem Start dieses Jobs eine weitere Anfrage?
      *
      * Der Job liest Profil und Verfügbarkeit am Anfang und fragt dann bis zu
@@ -301,6 +328,7 @@ class RegeneratePlanJob implements ShouldQueue
             // Der Plan passt schon zum Stand der Krankheit.
             \App\Models\RunnerProfile::where('user_id', $user->id)
                 ->update(['plan_comeback_key' => $context->comeback['key'] ?? null]);
+            $this->rememberOutcome(self::OUTCOME_UNCHANGED);
             return;
         }
 
@@ -333,17 +361,24 @@ class RegeneratePlanJob implements ShouldQueue
             'kept'    => $keptDates->count(),
         ]);
 
+        // Nur ein echter Modellaufruf zählt zu den drei am Tag.
+        if ($this->reason === self::REASON_MANUAL) {
+            \App\Services\Plan\ManualReplan::count($this->userId);
+        }
+
         // ── Call OpenAI ─────────────────────────────────────────────────────────
         $planner->withCoach($user->coach?->personality_prompt)->forUser($user->id);
         try {
             $aiSessions = $planner->generateEventTrainingPlan($context);
         } catch (\Throwable $e) {
             Log::error('RegeneratePlanJob: OpenAI error', ['error' => $e->getMessage(), 'user_id' => $this->userId]);
+            $this->rememberOutcome(self::OUTCOME_FAILED);
             return;
         }
 
         if (! $aiSessions) {
             Log::warning('RegeneratePlanJob: no sessions returned', ['user_id' => $this->userId]);
+            $this->rememberOutcome(self::OUTCOME_FAILED);
             return;
         }
 
@@ -538,8 +573,11 @@ class RegeneratePlanJob implements ShouldQueue
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('RegeneratePlanJob: database error', ['error' => $e->getMessage(), 'user_id' => $this->userId]);
+            $this->rememberOutcome(self::OUTCOME_FAILED);
             return;
         }
+
+        $this->rememberOutcome(self::OUTCOME_CHANGED);
 
         // Während dieses Laufs kam eine weitere Anfrage: der neue Plan bleibt
         // vorgemerkt, ihr Job rechnet gleich mit dem neuen Stand.
