@@ -8,6 +8,7 @@ import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import ListRow from '@/Components/UI/ListRow.vue';
+import StepProfile from '@/Components/UI/StepProfile.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
 
@@ -34,9 +35,6 @@ const FILTERS = [
 const TEXT = { success: 'text-success', warn: 'text-warn', danger: 'text-danger', info: 'text-info', accent: 'text-accent', neutral: 'text-ink-3' };
 const typeText = (type) => TEXT[sessionType(type).accent] ?? 'text-ink-3';
 
-/** Dieselben Zonenfarben wie die Runden einer Aktivität: Z1 grau bis Z5 rot. */
-const ZONE_BAR_COLORS = ['bg-ink-3/50', 'bg-success', 'bg-accent', 'bg-warn', 'bg-danger'];
-
 const filteredWorkouts = computed(() => {
     let list = workouts.value;
     if (filterType.value === 'public') list = list.filter(w => w.is_public);
@@ -50,60 +48,6 @@ const filteredWorkouts = computed(() => {
     }
     return list;
 });
-
-// ── Pace bar visualization ────────────────────────────────────────────────────
-function workoutBarSegments(workout) {
-    const segments = [];
-    const blocks = workout.blocks ?? [];
-
-    function addSeg(zone, weight) {
-        if (weight <= 0) return;
-        const color = ZONE_BAR_COLORS[(zone ?? 1) - 1] ?? ZONE_BAR_COLORS[0];
-        if (segments.length && segments[segments.length-1].color === color) {
-            segments[segments.length-1].weight += weight;
-        } else {
-            segments.push({ color, weight });
-        }
-    }
-
-    let totalWeight = 0;
-    for (const b of blocks) {
-        const w = blockWeight(b);
-        totalWeight += w;
-        if (b.type === 'repeat') {
-            const reps = b.repetitions ?? 1;
-            for (const sub of b.steps ?? []) {
-                const sw = blockWeight(sub) * reps;
-                addSeg(sub.pace_zone ?? 3, sw);
-            }
-        } else if (b.type === 'ramp_up' || b.type === 'ramp_down') {
-            for (const step of b.steps ?? []) {
-                const sw = blockWeight(step) || 180;
-                addSeg(step.zone ?? 2, sw);
-            }
-        } else {
-            addSeg(b.pace_zone ?? zoneForType(b.type), w);
-        }
-    }
-
-    if (!totalWeight) return [{ color: ZONE_BAR_COLORS[1], weight: 1 }];
-
-    return segments;
-}
-
-/**
- * Gewicht im Band in Sekunden. Strecken werden mit 5:00/km umgerechnet —
- * vorher standen Meter neben Sekunden, und 4800 m Intervalle drückten
- * zehn Minuten Einlaufen auf einen Strich.
- */
-function blockWeight(b) {
-    if ((b.duration_mode ?? 'time') === 'distance') return (b.distance_m ?? 0) * 0.3;
-    return b.duration_sec ?? 0;
-}
-
-function zoneForType(type) {
-    return { warmup: 2, cooldown: 2, recovery: 1, rest: 1, free: 2, active: 3, ramp_up: 2, ramp_down: 2 }[type] ?? 2;
-}
 
 function formatDuration(min) {
     if (!min) return null;
@@ -332,10 +276,8 @@ async function submitSchedule() {
                             <span v-if="w.estimated_distance_km">{{ fmtNum(w.estimated_distance_km) }} km</span>
                             <span v-if="formatDuration(w.estimated_duration_min)">{{ formatDuration(w.estimated_duration_min) }}</span>
                         </p>
-                        <!-- Die Struktur als Band: Länge = Anteil, Farbe = Zone -->
-                        <div class="mt-3 flex h-2.5 gap-[2px] overflow-hidden rounded-full" aria-hidden="true">
-                            <i v-for="(seg, i) in workoutBarSegments(w)" :key="i" class="block h-full" :class="seg.color" :style="{ flex: seg.weight }" />
-                        </div>
+                        <!-- Der Ablauf als Höhenprofil: Breite = Dauer, Höhe und Farbe = Zone -->
+                        <StepProfile v-if="w.steps?.length" :steps="w.steps" :height="26" class="mt-3" />
                         <p v-if="!w.is_public && w.unpublished_reason" class="mt-2 text-[13px] text-warn">{{ w.unpublished_reason }}</p>
                     </button>
                 </div>

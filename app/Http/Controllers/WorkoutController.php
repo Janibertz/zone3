@@ -401,6 +401,9 @@ class WorkoutController extends Controller
             // Warum ein Admin die Freigabe zurueckgenommen hat. Ohne Grund
             // stuende der Ersteller vor einem stillen Verschwinden.
             'unpublished_reason'     => $w->unpublished_reason,
+            // Der Ablauf mit den Tempi dieses Athleten — für das Höhenprofil
+            // in der Liste (dieselbe Zeichnung wie Plan und Heute).
+            'steps'                  => app(WorkoutPaceResolver::class)->resolve($w, Auth::user()?->runnerProfile)['steps'],
         ];
     }
 

@@ -1757,6 +1757,7 @@ function weekSaved() {
                             </div>
 
                             <p class="mt-0.5 text-[13px] text-ink-2">{{ workoutSummary(w) }}</p>
+                            <StepProfile v-if="w.steps?.length" :steps="w.steps" :height="18" class="mt-2" />
                             <p v-if="w.description" class="mt-1 text-[12px] text-ink-3">{{ w.description }}</p>
 
                             <p v-if="w.steps?.length" class="mt-2 text-[12px] text-ink-3">
