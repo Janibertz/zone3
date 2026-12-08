@@ -10,6 +10,7 @@ import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtNum, pace } from '@/Composables/useFormat';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import TempoPicker from '@/Components/Workouts/TempoPicker.vue';
+import BikeBlocksEditor from '@/Components/Workouts/BikeBlocksEditor.vue';
 import { tempoZone, tempoShort, tempoSeconds, tempoMode } from '@/Composables/useWorkoutTempo';
 
 const props = defineProps({
@@ -20,12 +21,20 @@ const props = defineProps({
     // Wizard (nur beim Anlegen): Vorlagen aus dem Katalog und „Leer beginnen“.
     templates: { type: Array, default: () => [] },
     blank:     { type: Array, default: () => [] },
+    // Rad (Paket 2): Vorlagen, leerer Start, FTP aus dem Profil, Zonen in % FTP.
+    bikeTemplates: { type: Array, default: () => [] },
+    bikeBlank:     { type: Array, default: () => [] },
+    ftp:           { type: Number, default: null },
+    powerZones:    { type: Object, default: () => ({}) },
 });
 
 const isEdit = computed(() => !!props.workout);
 
 const name        = ref(props.workout?.name        ?? '');
 const type        = ref(props.workout?.type        ?? 'easy_run');
+// Laufen oder Rad: entscheidet, welcher Editor die Abschnitte zeigt.
+const sport       = ref(props.workout?.type === 'bike' ? 'bike' : 'run');
+const ftpHref     = route('profile.edit', { section: 'connections' }) + '#profil-rad';
 const description = ref(props.workout?.description ?? '');
 const tags        = ref((props.workout?.tags ?? []).join(' '));
 const saving      = ref(false);
@@ -44,7 +53,7 @@ function uid() { return ++_idCounter; }
 const wizard = ref(isEdit.value ? null : 'sport');
 const SPORTS = [
     { key: 'run',      name: 'Laufen',    hint: 'Tempo nach Zone, Renntempo oder deiner Schwelle', ready: true },
-    { key: 'bike',     name: 'Rad',       hint: 'In % deiner FTP, geht zu Zwift und ROUVY' },
+    { key: 'bike',     name: 'Rad',       hint: 'In % deiner FTP, geht zu Zwift und ROUVY', ready: true },
     { key: 'strength', name: 'Kraft',     hint: 'Übungen aus dem Katalog, mit geführtem Training' },
     { key: 'swim',     name: 'Schwimmen', hint: 'In Metern, Tempo je 100 m' },
 ];
@@ -57,8 +66,15 @@ function withIds(list) {
     });
 }
 
+function pickSport(key) {
+    sport.value = key;
+    type.value = key === 'bike' ? 'bike' : 'easy_run';
+    wizard.value = 'start';
+}
+const startTemplates = computed(() => (sport.value === 'bike' ? props.bikeTemplates : props.templates));
+
 function startBlank() {
-    blocks.value = withIds(props.blank);
+    blocks.value = withIds(sport.value === 'bike' ? props.bikeBlank : props.blank);
     wizard.value = null;
 }
 
@@ -366,7 +382,7 @@ async function save() {
                     <div class="mt-5 space-y-3">
                         <button v-for="s in SPORTS" :key="s.key" type="button" :disabled="!s.ready"
                             class="flex w-full items-center gap-3 rounded-card bg-surface px-4 py-4 text-left active:bg-surface-2 disabled:active:bg-surface"
-                            @click="wizard = 'start'">
+                            @click="pickSport(s.key)">
                             <span class="min-w-0 flex-1" :class="s.ready ? '' : 'opacity-50'">
                                 <span class="block text-[17px] font-semibold text-ink">{{ s.name }}</span>
                                 <span class="block text-[13px] text-ink-3">{{ s.hint }}</span>
@@ -390,15 +406,15 @@ async function save() {
                         <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-accent text-[20px] font-semibold text-white" aria-hidden="true">+</span>
                         <span class="min-w-0 flex-1">
                             <span class="block text-[17px] font-semibold text-ink">Leer beginnen</span>
-                            <span class="block text-[13px] text-ink-3">Einlaufen und Auslaufen stehen schon da</span>
+                            <span class="block text-[13px] text-ink-3">{{ sport === 'bike' ? 'Einfahren und Ausfahren stehen schon da' : 'Einlaufen und Auslaufen stehen schon da' }}</span>
                         </span>
                         <span class="text-[20px] text-ink-3" aria-hidden="true">›</span>
                     </button>
 
-                    <template v-if="templates.length">
+                    <template v-if="startTemplates.length">
                         <p class="mx-1 mb-1.5 mt-6 text-[13px] text-ink-3">Aus dem Zone3-Katalog, zum Anpassen</p>
                         <div class="divide-y divide-line overflow-hidden rounded-card bg-surface">
-                            <button v-for="t in templates" :key="t.key" type="button" class="block w-full px-4 py-3 text-left active:bg-surface-2" @click="startFrom(t)">
+                            <button v-for="t in startTemplates" :key="t.key" type="button" class="block w-full px-4 py-3 text-left active:bg-surface-2" @click="startFrom(t)">
                                 <span class="flex items-baseline justify-between gap-3">
                                     <span class="truncate text-[17px] text-ink">{{ t.name }}</span>
                                     <span class="shrink-0 text-[15px] text-ink-3">{{ fmtNum(t.duration_min, 0) }} min</span>
@@ -406,7 +422,7 @@ async function save() {
                                 <StepProfile v-if="t.steps?.length" :steps="t.steps" :height="26" class="mt-2" />
                             </button>
                         </div>
-                        <p class="mx-1 mt-3 text-[13px] leading-5 text-ink-3">Eine Vorlage ist eine Kopie: was du änderst, ändert nur dein Workout. Die Tempi rechnen sich aus deiner Form.</p>
+                        <p class="mx-1 mt-3 text-[13px] leading-5 text-ink-3">Eine Vorlage ist eine Kopie: was du änderst, ändert nur dein Workout. {{ sport === 'bike' ? 'Die Leistung steht in % deiner FTP.' : 'Die Tempi rechnen sich aus deiner Form.' }}</p>
                     </template>
                 </div>
             </template>
@@ -426,10 +442,13 @@ async function save() {
 
                 <div>
                     <label for="wname" class="mx-1 mb-1.5 block text-[13px] text-ink-3">Name</label>
-                    <input id="wname" v-model="name" type="text" placeholder="z. B. 6 × 800 m"
+                    <input id="wname" v-model="name" type="text" :placeholder="sport === 'bike' ? 'z. B. Sweet Spot 3 × 12' : 'z. B. 6 × 800 m'"
                         class="h-[54px] w-full rounded-card border-0 bg-surface px-4 text-[22px] font-bold text-ink placeholder:font-normal placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
                 </div>
 
+                <BikeBlocksEditor v-if="sport === 'bike'" v-model="blocks" :ftp="ftp" :power-zones="powerZones" :ftp-href="ftpHref" />
+
+                <template v-else>
                 <!-- Zusammenfassung: Typ, drei Zahlen, das Band -->
                 <section class="rounded-card bg-surface p-5">
                     <div class="flex items-center justify-between gap-3">
@@ -662,6 +681,7 @@ async function save() {
                     <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
                     Abschnitt hinzufügen
                 </AppButton>
+                </template>
 
                 <!-- Notiz und Tags -->
                 <section class="space-y-3">
@@ -672,7 +692,7 @@ async function save() {
                     </div>
                     <div>
                         <label for="wtags" class="mx-1 mb-1.5 block text-[13px] text-ink-3">Tags, mit Leerzeichen getrennt</label>
-                        <input id="wtags" v-model="tags" type="text" placeholder="#intervall #bahn"
+                        <input id="wtags" v-model="tags" type="text" :placeholder="sport === 'bike' ? '#rad #zwift' : '#intervall #bahn'"
                             class="h-11 w-full rounded-card border-0 bg-surface px-4 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
                     </div>
                 </section>

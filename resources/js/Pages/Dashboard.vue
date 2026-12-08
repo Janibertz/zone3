@@ -31,6 +31,7 @@ import EmptyState from '@/Components/UI/EmptyState.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import { paceValue, sessionType, stepAmount, stepProfile } from '@/Composables/useSessionTypes';
+import { fmtIf } from '@/Composables/useFormat';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import CoachThinking from '@/Components/Loader/CoachThinking.vue';
@@ -203,7 +204,8 @@ async function openSwap() {
 
     swapLoading.value = true;
     try {
-        const { data } = await axios.get(route('workouts.shared'));
+        // Mit der Einheit: Rad ersetzt nur einen lockeren Lauf, sonst fehlt es in der Liste.
+        const { data } = await axios.get(route('workouts.shared'), { params: { session: mainSlide.value?.id } });
         // Ein leeres PHP-Array kommt als [] an, nicht als {}.
         swapSharedGroups.value = Array.isArray(data.workouts) ? {} : (data.workouts ?? {});
         swapMine.value         = Array.isArray(data.mine) ? {} : (data.mine ?? {});
@@ -277,8 +279,16 @@ function stepLine(step) {
         stepAmount(step),
         byDistance && step.duration_min ? `ca. ${step.duration_min} min` : null,
         step.pace_target ? `${step.pace_target} /km` : null,
-        step.zone ? `Zone ${step.zone}` : null,
+        powerText(step),
+        step.zone && step.power_low == null ? `Zone ${step.zone}` : null,
     ].filter(Boolean).join(' · ');
+}
+
+/** Rad: „88–93 % FTP · 220–232 W" (Watt nur mit FTP im Profil). */
+function powerText(step) {
+    if (step.power_low == null) return null;
+    const lo = Math.round(step.power_low * 100), hi = Math.round((step.power_high ?? step.power_low) * 100);
+    return [lo === hi ? `${lo} % FTP` : `${lo}–${hi} % FTP`, step.watts || null].filter(Boolean).join(' · ');
 }
 
 const stepTone = {
@@ -296,6 +306,8 @@ function workoutSummary(w) {
         w.duration_min ? `${w.duration_min} min` : null,
         w.distance_km ? `${w.distance_km} km` : null,
         w.pace_target ? `${w.pace_target} /km` : null,
+        w.if ? `IF ${fmtIf(w.if)}` : null,
+        w.tss ? `${w.tss} TSS` : null,
     ].filter(Boolean).join(' · ');
 }
 

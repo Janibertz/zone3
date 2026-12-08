@@ -40,25 +40,40 @@ class ZwoWriter
 
         $steps = array_values($steps);
         for ($i = 0; $i < count($steps); $i++) {
-            $step = $steps[$i];
-            $next = $steps[$i + 1] ?? null;
-            $reps = (int) ($step['repetitions'] ?? 1);
+            $reps = (int) ($steps[$i]['repetitions'] ?? 1);
 
-            // Arbeit + Pause mit derselben Anzahl Wiederholungen → eine Serie.
-            if ($reps > 1 && $next && (int) ($next['repetitions'] ?? 1) === $reps) {
+            // Aufeinanderfolgende Abschnitte mit derselben Wiederholungszahl
+            // sind eine Runde (dieselbe Regel wie WorkoutExecution::unfold()).
+            $group = [$steps[$i]];
+            while ($reps > 1 && isset($steps[$i + 1]) && (int) ($steps[$i + 1]['repetitions'] ?? 1) === $reps) {
+                $group[] = $steps[++$i];
+            }
+
+            // Arbeit + Pause → eine Serie, damit Zwift sie als eine zeigt.
+            if ($reps > 1 && count($group) === 2) {
+                [$on, $off] = $group;
                 $xml->startElement('IntervalsT');
                 $xml->writeAttribute('Repeat', (string) $reps);
-                $xml->writeAttribute('OnDuration', (string) $this->seconds($step));
-                $xml->writeAttribute('OffDuration', (string) $this->seconds($next));
-                $xml->writeAttribute('OnPower', $this->power($this->mid($step)));
-                $xml->writeAttribute('OffPower', $this->power($this->mid($next)));
+                $xml->writeAttribute('OnDuration', (string) $this->seconds($on));
+                $xml->writeAttribute('OffDuration', (string) $this->seconds($off));
+                $xml->writeAttribute('OnPower', $this->power($this->mid($on)));
+                $xml->writeAttribute('OffPower', $this->power($this->mid($off)));
+                if (! empty($on['cadence'])) {
+                    $xml->writeAttribute('Cadence', (string) (int) $on['cadence']);
+                }
+                if (! empty($off['cadence'])) {
+                    $xml->writeAttribute('CadenceResting', (string) (int) $off['cadence']);
+                }
                 $xml->endElement();
-                $i++;
+
                 continue;
             }
 
+            // Längere Runden (Over-Under): im Wechsel ausgeschrieben.
             for ($r = 0; $r < max(1, $reps); $r++) {
-                $this->block($xml, $step);
+                foreach ($group as $step) {
+                    $this->block($xml, $step);
+                }
             }
         }
 
@@ -82,6 +97,7 @@ class ZwoWriter
             $xml->writeAttribute('Duration', (string) $this->seconds($step));
             $xml->writeAttribute('PowerLow', $this->power($low));
             $xml->writeAttribute('PowerHigh', $this->power($high));
+            $this->cadence($xml, $step);
             $xml->endElement();
 
             return;
@@ -90,7 +106,16 @@ class ZwoWriter
         $xml->startElement('SteadyState');
         $xml->writeAttribute('Duration', (string) $this->seconds($step));
         $xml->writeAttribute('Power', $this->power(($low + $high) / 2));
+        $this->cadence($xml, $step);
         $xml->endElement();
+    }
+
+    /** Trittfrequenz, wenn der Abschnitt eine vorgibt (Builder, freiwillig). */
+    private function cadence(\XMLWriter $xml, array $step): void
+    {
+        if (! empty($step['cadence'])) {
+            $xml->writeAttribute('Cadence', (string) (int) $step['cadence']);
+        }
     }
 
     private function seconds(array $step): int

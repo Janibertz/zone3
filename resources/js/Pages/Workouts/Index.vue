@@ -10,7 +10,7 @@ import AppButton from '@/Components/UI/AppButton.vue';
 import ListRow from '@/Components/UI/ListRow.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
-import { fmtNum } from '@/Composables/useFormat';
+import { fmtIf, fmtNum } from '@/Composables/useFormat';
 
 const props = defineProps({
     workouts:  Array,
@@ -29,6 +29,7 @@ const FILTERS = [
     { value: 'tempo_run', label: 'Tempo' },
     { value: 'long_run',  label: 'Lang' },
     { value: 'easy_run',  label: 'Locker' },
+    { value: 'bike',      label: 'Rad' },
     { value: 'public',    label: 'Geteilt' },
 ];
 
@@ -154,6 +155,7 @@ const instead         = ref(null);   // ID der Einheit, die ersetzt wird; null =
 let dayRequest = 0;
 
 const replaceableSessions = computed(() => daySessions.value.filter(s => s.replaceable && s.type !== 'rest'));
+const isBike = computed(() => scheduleWorkout.value?.type === 'bike');
 const restOnDay           = computed(() => daySessions.value.find(s => s.type === 'rest') ?? null);
 const fixedOnDay          = computed(() => daySessions.value.filter(s => !s.replaceable));
 const dayName = computed(() => {
@@ -178,14 +180,16 @@ async function loadDay() {
     if (!scheduleDate.value) return;
     dayLoading.value = true;
     try {
-        const { data } = await axios.get(route('workouts.day'), { params: { date: scheduleDate.value } });
+        const { data } = await axios.get(route('workouts.day'), { params: { date: scheduleDate.value, workout: scheduleWorkout.value?.id } });
         if (req !== dayRequest) return;
         daySessions.value = data.sessions;
         // Ein Ruhetag macht dem Workout Platz, ohne Frage; sonst gilt die
         // Vorwahl des Servers (der erste Lauf des Tages).
         const rest = data.sessions.find(s => s.type === 'rest' && s.replaceable);
         const runs = data.sessions.filter(s => s.replaceable && s.type !== 'rest');
-        instead.value = runs.length ? (data.instead && runs.some(s => s.id === data.instead) ? data.instead : runs[0].id) : (rest?.id ?? null);
+        // Rad kommt vorausgewählt zusätzlich (Jan): nur der Ruhetag macht Platz.
+        if (data.bike) instead.value = runs.length ? null : (rest?.id ?? null);
+        else instead.value = runs.length ? (data.instead && runs.some(s => s.id === data.instead) ? data.instead : runs[0].id) : (rest?.id ?? null);
     } catch {
         if (req === dayRequest) daySessions.value = [];
     } finally {
@@ -282,8 +286,10 @@ async function submitSchedule() {
                         </div>
                         <h3 class="mt-1.5 text-[20px] font-bold leading-snug text-ink">{{ w.name }}</h3>
                         <p class="mt-2 flex gap-4 font-rounded text-[17px] font-bold tabular-nums text-ink">
-                            <span v-if="w.estimated_distance_km">{{ fmtNum(w.estimated_distance_km) }} km</span>
+                            <span v-if="w.type !== 'bike' && w.estimated_distance_km">{{ fmtNum(w.estimated_distance_km) }} km</span>
                             <span v-if="formatDuration(w.estimated_duration_min)">{{ formatDuration(w.estimated_duration_min) }}</span>
+                            <span v-if="w.type === 'bike' && w.if">IF {{ fmtIf(w.if) }}</span>
+                            <span v-if="w.type === 'bike' && w.tss">{{ w.tss }} TSS</span>
                         </p>
                         <!-- Der Ablauf als Höhenprofil: Breite = Dauer, Höhe und Farbe = Zone -->
                         <StepProfile v-if="w.steps?.length" :steps="w.steps" :height="26" class="mt-3" />
@@ -324,7 +330,7 @@ async function submitSchedule() {
             <div v-if="scheduleDone" class="rounded-card bg-success-soft p-5 text-center">
                 <p class="text-sm font-semibold text-success-ink">Eingeplant</p>
                 <p class="mt-1 text-xs text-success-ink/80">
-                    <template v-if="scheduleDone.replaced && scheduleDone.replacedRun">Statt {{ scheduleDone.replaced }}. </template>Steht jetzt im Kalender{{ scheduleDone.garmin ? ' und kommt in den nächsten Minuten auf deine Garmin-Uhr' : '' }}.
+                    <template v-if="scheduleDone.replaced && scheduleDone.replacedRun">Statt {{ scheduleDone.replaced }}. </template>Steht jetzt im Kalender<template v-if="scheduleDone.garmin"> und kommt in den nächsten Minuten auf deine Garmin-Uhr</template><template v-else-if="scheduleDone.indoor?.length"> und kommt in den nächsten Minuten zu {{ scheduleDone.indoor.join(' und ') }}</template>.
                 </p>
             </div>
             <template v-else>
@@ -380,7 +386,8 @@ async function submitSchedule() {
                     <p v-else-if="restOnDay" class="z-hint">{{ dayNameCap }} ist Ruhetag. Das Workout tritt an seine Stelle.</p>
                     <p v-else-if="!fixedOnDay.length" class="z-hint">{{ dayNameCap }} ist frei.</p>
                     <p v-if="!dayLoading && fixedOnDay.length" class="z-hint mt-2">{{ fixedOnDay.map(s => s.title).join(', ') }} bleibt stehen.</p>
-                    <p class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen und gehen auf die Uhr.</p>
+                    <p v-if="isBike" class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen. Rad-Workouts gehen zu Zwift und ROUVY, wenn du sie verbunden hast, sonst als Datei für Zwift in den Details.</p>
+                    <p v-else class="z-hint mt-3">Eingeplante Workouts bleiben bei jeder Neuberechnung stehen und gehen auf die Uhr.</p>
                 </div>
             </template>
             <template v-if="!scheduleDone" #footer>

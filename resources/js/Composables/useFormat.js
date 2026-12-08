@@ -12,6 +12,11 @@ export function fmtNum(value, digits = 1) {
     return Number(value || 0).toLocaleString('de-DE', { maximumFractionDigits: digits });
 }
 
+/** Intensitätsfaktor (Rad) immer mit zwei Stellen: 0,80. */
+export function fmtIf(value) {
+    return Number(value || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 /** Sekunden wie eine Uhr: 46:22 oder 1:02:10. */
 export function clock(seconds) {
     if (!seconds && seconds !== 0) return '–';

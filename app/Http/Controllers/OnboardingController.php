@@ -629,6 +629,10 @@ class OnboardingController extends Controller
             'bike_preferred_days' => array_values(array_unique($validated['bike_preferred_days'] ?? [])),
         ])->save();
 
+        if ($profile->wasChanged('ftp')) {
+            \App\Services\Bike\BikeWorkoutResolver::refreshWatts($user, $profile->ftp);
+        }
+
         return response()->json([
             'success'       => true,
             'plan_updating' => $this->replanIfChanged($user, $before, self::bikeInPlan($profile)),

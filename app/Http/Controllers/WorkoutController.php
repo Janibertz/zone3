@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Workout;
+use App\Services\Bike\BikeWorkoutResolver;
 use App\Services\WorkoutPaceResolver;
 use App\Services\Workouts\WorkoutTemplates;
 use App\Services\Workouts\WorkoutSessions;
@@ -51,6 +52,10 @@ class WorkoutController extends Controller
             // Wizard Schritt 2 „Womit starten?“: leer oder eine Vorlage zum Anpassen.
             'templates' => app(WorkoutTemplates::class)->forProfile(Auth::user()->runnerProfile),
             'blank'     => WorkoutTemplates::blank(),
+            // Rad (Paket 2): Vorlagen in % FTP, leer mit Ein- und Ausfahren.
+            'bikeTemplates' => app(WorkoutTemplates::class)->cyclingFor(Auth::user()->runnerProfile),
+            'bikeBlank'     => WorkoutTemplates::blankBike(),
+            ...$this->bikeProps(),
         ]);
     }
 
@@ -64,7 +69,17 @@ class WorkoutController extends Controller
             'workout'   => $this->formatWorkout($workout),
             'paceZones' => $paceZones,
             'tempo'     => app(WorkoutPaceResolver::class)->choices(Auth::user()->runnerProfile),
+            ...$this->bikeProps(),
         ]);
+    }
+
+    /** Für Rad-Blöcke: FTP (Watt neben den Prozenten) und die Leistungszonen. */
+    private function bikeProps(): array
+    {
+        return [
+            'ftp'        => Auth::user()->runnerProfile?->ftp,
+            'powerZones' => BikeWorkoutResolver::ZONES,
+        ];
     }
 
     // ── CRUD API ──────────────────────────────────────────────────────────────
@@ -73,7 +88,7 @@ class WorkoutController extends Controller
     {
         $data = $this->validateWorkout($request);
 
-        $blocks   = WorkoutPaceResolver::normalizeBlocks($data['blocks']);
+        $blocks   = $this->normalize($data);
         $distM    = Workout::computeDistanceM($blocks);
         $durSec   = Workout::computeDurationSec($blocks);
 
@@ -96,7 +111,7 @@ class WorkoutController extends Controller
         abort_if($workout->user_id !== Auth::id(), 403);
 
         $data   = $this->validateWorkout($request);
-        $blocks = WorkoutPaceResolver::normalizeBlocks($data['blocks']);
+        $blocks = $this->normalize($data);
         $distM  = Workout::computeDistanceM($blocks);
         $durSec = Workout::computeDurationSec($blocks);
 
@@ -148,8 +163,12 @@ class WorkoutController extends Controller
      */
     public function day(Request $request)
     {
-        $data = $request->validate(['date' => ['required', 'date', 'after_or_equal:today']]);
+        $data = $request->validate([
+            'date'    => ['required', 'date', 'after_or_equal:today'],
+            'workout' => ['nullable', 'integer'],
+        ]);
         $user = $request->user();
+        $bike = ! empty($data['workout']) && Workout::whereKey($data['workout'])->value('type') === Workout::TYPE_BIKE;
 
         $items = \App\Models\TrainingSession::currentFor($user)
             ->whereDate('planned_date', $data['date'])
@@ -161,16 +180,18 @@ class WorkoutController extends Controller
                 'title'       => $s->titleWithDayPart(),
                 'type'        => $s->type,
                 'type_label'  => \App\Models\TrainingSession::TYPE_LABELS[$s->type] ?? $s->type,
-                'replaceable' => self::replaceable($s),
+                'replaceable' => self::replaceable($s) && (! $bike || self::bikeMayReplace($s)),
                 'run'         => $s->isRun() || $s->type === 'rest',
             ])
             ->values();
 
-        $instead = $items->first(fn ($i) => $i['replaceable'] && $i['run']);
+        // Rad kommt vorausgewählt zusätzlich (Jan, 08.12.2026).
+        $instead = $bike ? null : $items->first(fn ($i) => $i['replaceable'] && $i['run']);
 
         return response()->json([
             'sessions' => $items,
             'instead'  => $instead['id'] ?? null,
+            'bike'     => $bike,
         ]);
     }
 
@@ -237,14 +258,21 @@ class WorkoutController extends Controller
      * Nach Lauftyp gruppiert — das ist die Frage, mit der ein Athlet hier
      * ankommt: „ich habe Bock auf Intervalle", nicht „ich suche Workout 47".
      */
-    public function shared(Request $request, \App\Services\WorkoutPaceResolver $resolver)
+    public function shared(Request $request)
     {
         $profile = $request->user()->runnerProfile;
 
         $user = $request->user();
 
-        $present = function (Workout $w) use ($resolver, $profile, $user) {
-            $resolved = $resolver->resolve($w, $profile);
+        // Getauscht wird eine bestimmte Einheit: Rad nur statt eines lockeren
+        // Laufs (Jan, 08.12.2026).
+        $forSession = $request->integer('session')
+            ? \App\Models\TrainingSession::where('user_id', $user->id)->find($request->integer('session'))
+            : null;
+        $withBike = ! $forSession || self::bikeMayReplace($forSession);
+
+        $present = function (Workout $w) use ($profile, $user) {
+            $resolved = $this->resolved($w, $profile);
 
             return [
                 'id'           => $w->id,
@@ -259,6 +287,8 @@ class WorkoutController extends Controller
                 'distance_km'  => $resolved['distance_km'],
                 'pace_target'  => $resolved['pace_target'],
                 'steps'        => $resolved['steps'],
+                'if'           => $resolved['if'],
+                'tss'          => $resolved['tss'],
             ];
         };
 
@@ -269,6 +299,7 @@ class WorkoutController extends Controller
             // Was der Athlet gemeldet hat, sieht er nicht mehr.
             ->whereDoesntHave('reports', fn ($q) => $q->where('user_id', $user->id))
             ->with('user:id,name')
+            ->when(! $withBike, fn ($q) => $q->where('type', '!=', Workout::TYPE_BIKE))
             ->orderByDesc('times_used')
             ->orderBy('name')
             ->get()
@@ -276,6 +307,7 @@ class WorkoutController extends Controller
             ->groupBy('type');
 
         $mine = Workout::where('user_id', $user->id)
+            ->when(! $withBike, fn ($q) => $q->where('type', '!=', Workout::TYPE_BIKE))
             ->orderByDesc('last_used_at')
             ->orderByDesc('updated_at')
             ->get()
@@ -285,7 +317,8 @@ class WorkoutController extends Controller
         return response()->json([
             'workouts' => $shared,
             'mine'     => $mine,
-            'types'    => \App\Models\TrainingSession::TYPE_LABELS,
+            'types'    => \App\Models\TrainingSession::TYPE_LABELS + [Workout::TYPE_BIKE => 'Rad'],
+            'ftp'      => $profile?->ftp,
             // Ohne Schwellenpace bleiben die Paces leer. Das gehoert gesagt,
             // statt „—" zu zeigen und den Athleten raten zu lassen.
             'has_paces' => (bool) ($profile?->threshold_speed),
@@ -311,6 +344,10 @@ class WorkoutController extends Controller
 
         if ($session->status !== 'planned') {
             return back()->with('error', 'Diese Einheit ist schon abgeschlossen.');
+        }
+
+        if ($workout->isBike() && ! self::bikeMayReplace($session)) {
+            return back()->with('error', 'Rad ersetzt nur einen lockeren Lauf.');
         }
 
         app(WorkoutSessions::class)->schedule($request->user(), $workout, $session->planned_date->toDateString(), $session);
@@ -354,7 +391,8 @@ class WorkoutController extends Controller
         $instead = null;
         if (! empty($data['instead'])) {
             $instead = \App\Models\TrainingSession::currentFor($user)->whereKey($data['instead'])->first();
-            if (! $instead || ! self::replaceable($instead) || $instead->planned_date->toDateString() !== \Carbon\Carbon::parse($data['date'])->toDateString()) {
+            if (! $instead || ! self::replaceable($instead) || ($workout->isBike() && ! self::bikeMayReplace($instead))
+                || $instead->planned_date->toDateString() !== \Carbon\Carbon::parse($data['date'])->toDateString()) {
                 return response()->json(['message' => 'Diese Einheit lässt sich nicht ersetzen.'], 422);
             }
         }
@@ -369,7 +407,12 @@ class WorkoutController extends Controller
         return response()->json([
             'success'    => true,
             'session_id' => $session->id,
-            'garmin'     => $user->syncsPlanToGarmin(),
+            // Rad geht nie zu Garmin, sondern zu Zwift (intervals.icu) und ROUVY.
+            'garmin'     => ! $workout->isBike() && $user->syncsPlanToGarmin(),
+            'indoor'     => $workout->isBike() ? array_values(array_filter([
+                $user->intervalsConnection ? 'Zwift' : null,
+                $user->rouvyConnection ? 'ROUVY' : null,
+            ])) : [],
         ]);
     }
 
@@ -379,7 +422,7 @@ class WorkoutController extends Controller
     {
         return $request->validate([
             'name'        => 'required|string|max:120',
-            'type'        => 'required|in:easy_run,tempo_run,interval,long_run',
+            'type'        => ['required', \Illuminate\Validation\Rule::in(Workout::TYPES)],
             'description' => 'nullable|string|max:2000',
             'blocks'      => 'required|array|min:1',
             'tags'        => 'nullable|array',
@@ -387,8 +430,44 @@ class WorkoutController extends Controller
         ]);
     }
 
+    /** Blöcke je Sportart aufräumen: Lauf in Tempo, Rad in % FTP. */
+    private function normalize(array $data): array
+    {
+        $blocks = $data['type'] === Workout::TYPE_BIKE
+            ? BikeWorkoutResolver::normalizeBlocks($data['blocks'])
+            : WorkoutPaceResolver::normalizeBlocks($data['blocks']);
+
+        if (! $blocks) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['blocks' => 'Mindestens einen Abschnitt hinzufügen.']);
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * Rad statt einer Einheit nur für einen lockeren Lauf (Jan, 08.12.2026,
+     * wie im Plan und beim Coach): langer Lauf, Schwelle und Rennen bleiben
+     * Laufen. Alles andere kommt zusätzlich.
+     */
+    private static function bikeMayReplace(\App\Models\TrainingSession $s): bool
+    {
+        return in_array($s->type, ['easy_run', 'rest'], true);
+    }
+
+    /** Ablauf, Dauer und (Rad) Belastung eines Workouts für diesen Athleten. */
+    private function resolved(Workout $w, ?\App\Models\RunnerProfile $profile): array
+    {
+        if ($w->isBike()) {
+            return app(BikeWorkoutResolver::class)->resolve($w, $profile?->ftp) + ['distance_km' => null, 'pace_target' => null];
+        }
+
+        return app(WorkoutPaceResolver::class)->resolve($w, $profile) + ['if' => null, 'tss' => null];
+    }
+
     private function formatWorkout(Workout $w): array
     {
+        $resolved = $this->resolved($w, Auth::user()?->runnerProfile);
+
         return [
             'id'                     => $w->id,
             'name'                   => $w->name,
@@ -407,7 +486,10 @@ class WorkoutController extends Controller
             'unpublished_reason'     => $w->unpublished_reason,
             // Der Ablauf mit den Tempi dieses Athleten — für das Höhenprofil
             // in der Liste (dieselbe Zeichnung wie Plan und Heute).
-            'steps'                  => app(WorkoutPaceResolver::class)->resolve($w, Auth::user()?->runnerProfile)['steps'],
+            'steps'                  => $resolved['steps'],
+            // Rad: Intensität und Belastung statt km.
+            'if'                     => $resolved['if'],
+            'tss'                    => $resolved['tss'],
         ];
     }
 

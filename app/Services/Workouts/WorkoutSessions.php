@@ -3,6 +3,7 @@
 namespace App\Services\Workouts;
 
 use App\Models\TrainingSession;
+use App\Services\Bike\BikeWorkoutResolver;
 use App\Models\User;
 use App\Models\Workout;
 use App\Services\WorkoutPaceResolver;
@@ -29,8 +30,21 @@ class WorkoutSessions
      */
     public function fill(TrainingSession $session, Workout $workout, User $user): TrainingSession
     {
-        $resolved = $this->resolver->resolve($workout, $user->runnerProfile);
         $session->fromWorkout = true;
+
+        if ($workout->isBike()) {
+            return $session->fill(app(BikeWorkoutResolver::class)->fill($session, $workout, $user) + [
+                'title'           => $workout->name,
+                'description'     => $workout->description ?? '',
+                'workout_variant' => null,
+                'workout_id'      => $workout->id,
+                'exercises'       => null,
+                'nutrition_tips'  => null,
+                'pinned_at'       => now(),
+            ]);
+        }
+
+        $resolved = $this->resolver->resolve($workout, $user->runnerProfile);
 
         $session->fill([
             'type'         => $workout->type,

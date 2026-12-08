@@ -44,6 +44,17 @@ class Workout extends Model
         return $query->where('is_public', true);
     }
 
+    /** Rad-Workout (Paket 2): Blöcke in % FTP, die Einheit wird eine Radeinheit. */
+    public const TYPE_BIKE = 'bike';
+
+    /** Was der Builder anlegen kann. */
+    public const TYPES = ['easy_run', 'tempo_run', 'interval', 'long_run', self::TYPE_BIKE];
+
+    public function isBike(): bool
+    {
+        return $this->type === self::TYPE_BIKE;
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);
