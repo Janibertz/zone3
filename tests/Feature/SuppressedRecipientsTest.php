@@ -29,7 +29,7 @@ class SuppressedRecipientsTest extends TestCase
 
     public function test_a_real_address_still_gets_the_magic_link(): void
     {
-        $this->post(route('login.link'), ['email' => 'laeufer@example.com']);
+        $this->post(route('login.link'), ['email' => 'laeufer@mailbox.org']);
 
         $this->assertCount(1, $this->sent());
     }

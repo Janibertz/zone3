@@ -58,15 +58,15 @@ class PasswordlessSignInTest extends TestCase
     {
         User::factory()->create(['email' => 'admin@zone3.run', 'is_admin' => true]);
 
-        $token = $this->linkFor('Neu.Laeufer@example.com');
-        $this->assertDatabaseMissing('users', ['email' => 'neu.laeufer@example.com']);
+        $token = $this->linkFor('Neu.Laeufer@mailbox.org');
+        $this->assertDatabaseMissing('users', ['email' => 'neu.laeufer@mailbox.org']);
 
         $this->get(route('login.link.show', $token))->assertOk()
-            ->assertInertia(fn ($p) => $p->component('Auth/MagicLink')->where('email', 'neu.laeufer@example.com'));
+            ->assertInertia(fn ($p) => $p->component('Auth/MagicLink')->where('email', 'neu.laeufer@mailbox.org'));
 
         $this->post(route('login.link.consume', $token))->assertRedirect(route('waitlist'));
 
-        $user = User::where('email', 'neu.laeufer@example.com')->first();
+        $user = User::where('email', 'neu.laeufer@mailbox.org')->first();
         $this->assertNotNull($user->waitlisted_at);
         $this->assertNotNull($user->email_verified_at);
         $this->assertSame('Neu Laeufer', $user->name);
@@ -76,7 +76,7 @@ class PasswordlessSignInTest extends TestCase
 
     public function test_the_link_works_once(): void
     {
-        $token = $this->linkFor('einmal@example.com');
+        $token = $this->linkFor('einmal@mailbox.org');
 
         $this->post(route('login.link.consume', $token));
         $this->post(route('logout'));
@@ -87,9 +87,9 @@ class PasswordlessSignInTest extends TestCase
 
     public function test_an_existing_account_simply_signs_in(): void
     {
-        $user = User::factory()->onboarded()->create(['email' => 'da@example.com']);
+        $user = User::factory()->onboarded()->create(['email' => 'da@mailbox.org']);
 
-        $this->post(route('login.link.consume', $this->linkFor('da@example.com')))->assertRedirect(route('dashboard'));
+        $this->post(route('login.link.consume', $this->linkFor('da@mailbox.org')))->assertRedirect(route('dashboard'));
 
         $this->assertAuthenticatedAs($user);
         $this->assertSame(1, User::count());
@@ -100,9 +100,9 @@ class PasswordlessSignInTest extends TestCase
     {
         Access::setMode(Access::OPEN);
 
-        $this->post(route('login.link.consume', $this->linkFor('offen@example.com')))->assertRedirect(route('dashboard'));
+        $this->post(route('login.link.consume', $this->linkFor('offen@mailbox.org')))->assertRedirect(route('dashboard'));
 
-        $this->assertNull(User::where('email', 'offen@example.com')->value('waitlisted_at'));
+        $this->assertNull(User::where('email', 'offen@mailbox.org')->value('waitlisted_at'));
     }
 
     // ── Warteliste ────────────────────────────────────────────────────
@@ -216,10 +216,10 @@ class PasswordlessSignInTest extends TestCase
     public function test_apple_attaches_to_an_existing_account_with_the_same_address(): void
     {
         $this->fakeApple();
-        $user = User::factory()->onboarded()->create(['email' => 'jan@example.com']);
+        $user = User::factory()->onboarded()->create(['email' => 'jan@mailbox.org']);
 
         $this->postJson(route('auth.apple.native'), [
-            'identity_token' => $this->idToken(['nonce' => $this->nonce(), 'email' => 'Jan@example.com', 'is_private_email' => 'false']),
+            'identity_token' => $this->idToken(['nonce' => $this->nonce(), 'email' => 'Jan@mailbox.org', 'is_private_email' => 'false']),
         ])->assertOk()->assertJson(['redirect' => route('dashboard')]);
 
         $this->assertSame('001234.abc', $user->fresh()->apple_sub);

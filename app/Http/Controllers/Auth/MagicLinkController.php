@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\MagicLinkNotification;
 use App\Services\Auth\Access;
 use App\Services\Auth\SignupSource;
+use App\Services\Mail\PlaceholderAddress;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -43,6 +44,22 @@ class MagicLinkController extends Controller
     {
         $data = $request->validate(['email' => 'required|string|email|max:255']);
         $email = Str::lower($data['email']);
+        $placeholder = PlaceholderAddress::is($email);
+
+        // Wer hier was eintippt, war vorher unsichtbar: eine Mail an
+        // test@gmail.com geht aus Zone3-Sicht raus, der Rückläufer kommt
+        // erst später bei Jan an. Ohne den vorderen Teil der Adresse.
+        Log::info('Anmeldelink angefordert', [
+            'address'    => self::masked($email),
+            'known'      => User::whereRaw('LOWER(email) = ?', [$email])->exists(),
+            'refused'    => $placeholder,
+            'country'    => $request->header('CF-IPCountry'),
+            'user_agent' => Str::limit((string) $request->userAgent(), 200, ''),
+        ]);
+
+        if ($placeholder) {
+            return back()->withErrors(['email' => 'Bitte gib deine echte E-Mail-Adresse an. An diese Adresse können wir keinen Link schicken.']);
+        }
 
         $key = 'magic-link:' . sha1($email . '|' . $request->ip());
         if (RateLimiter::tooManyAttempts($key, 3)) {
@@ -97,6 +114,17 @@ class MagicLinkController extends Controller
         }
 
         return redirect($this->signIn($request, $user));
+    }
+
+    /** „t…t (4) @gmail.com“ – erkennbar genug fürs Protokoll, ohne die Adresse. */
+    public static function masked(string $email): string
+    {
+        $local  = Str::beforeLast($email, '@');
+        $domain = Str::afterLast($email, '@');
+        $len    = mb_strlen($local);
+        $shown  = $len <= 2 ? str_repeat('…', 1) : mb_substr($local, 0, 1) . '…' . mb_substr($local, -1);
+
+        return $shown . ' (' . $len . ') @' . $domain;
     }
 
     private static function cacheKey(string $token): string

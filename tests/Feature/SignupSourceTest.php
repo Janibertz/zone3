@@ -47,15 +47,15 @@ class SignupSourceTest extends TestCase
         $this->get('/login?ref=Instagram');
         $this->get('/login?ref=reddit'); // die erste Quelle gewinnt
 
-        $this->signInByLink('neu@example.com');
+        $this->signInByLink('neu@mailbox.org');
 
-        $this->assertSame('instagram', User::where('email', 'neu@example.com')->value('signup_source'));
+        $this->assertSame('instagram', User::where('email', 'neu@mailbox.org')->value('signup_source'));
     }
 
     public function test_the_source_survives_a_link_opened_in_another_browser(): void
     {
         $this->get('/login?utm_source=story');
-        $this->post(route('login.link'), ['email' => 'safari@example.com']);
+        $this->post(route('login.link'), ['email' => 'safari@mailbox.org']);
         $url = null;
         Notification::assertSentOnDemand(MagicLinkNotification::class, function ($n, $c, AnonymousNotifiable $to) use (&$url) {
             $url = $n->toMail($to)->actionUrl;
@@ -66,14 +66,14 @@ class SignupSourceTest extends TestCase
         $this->flushSession(); // Mail-App → Safari: keine Session
         $this->post(route('login.link.consume', basename(parse_url($url, PHP_URL_PATH))));
 
-        $this->assertSame('story', User::where('email', 'safari@example.com')->value('signup_source'));
+        $this->assertSame('story', User::where('email', 'safari@mailbox.org')->value('signup_source'));
     }
 
     public function test_without_ref_the_source_stays_empty(): void
     {
-        $this->signInByLink('ohne@example.com');
+        $this->signInByLink('ohne@mailbox.org');
 
-        $this->assertNull(User::where('email', 'ohne@example.com')->value('signup_source'));
+        $this->assertNull(User::where('email', 'ohne@mailbox.org')->value('signup_source'));
     }
 
     public function test_an_invitation_counts_as_its_own_source(): void
@@ -81,11 +81,11 @@ class SignupSourceTest extends TestCase
         $invite = Invitation::create(['token' => 'abc123', 'expires_at' => now()->addDays(3)]);
 
         $this->post(route('register'), [
-            'invite' => $invite->token, 'name' => 'Gast', 'email' => 'gast@example.com',
+            'invite' => $invite->token, 'name' => 'Gast', 'email' => 'gast@mailbox.org',
             'password' => 'Geheim-12345', 'password_confirmation' => 'Geheim-12345',
         ]);
 
-        $this->assertSame(SignupSource::INVITATION, User::where('email', 'gast@example.com')->value('signup_source'));
+        $this->assertSame(SignupSource::INVITATION, User::where('email', 'gast@mailbox.org')->value('signup_source'));
     }
 
     public function test_odd_values_are_cleaned(): void
