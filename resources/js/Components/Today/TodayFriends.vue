@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import FeedCard from '@/Components/Friends/FeedCard.vue';
 import UpcomingCard from '@/Components/Friends/UpcomingCard.vue';
 import CheerSheet from '@/Components/Friends/CheerSheet.vue';
@@ -42,7 +42,7 @@ function updated(card) {
             <MeetupCard v-for="c in friends.meetups ?? []" :key="`m-${c.id}`" :card="c" />
             <UpcomingCard v-for="c in next" :key="`n-${c.user.id}-${c.date}`" :card="c" @cheer="cheering = $event" />
             <FeedCard v-for="c in done" :key="`d-${c.id}`" :card="c" compact @update="updated"
-                @open="$inertia.visit(route('friends.index', { einheit: c.id }))" />
+                @open="router.visit(route('friends.index', { einheit: c.id }))" />
         </div>
         <CheerSheet :card="cheering" @close="cheering = null" @cheered="cheered" />
     </section>

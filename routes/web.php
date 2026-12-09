@@ -675,6 +675,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
         $m = \App\Http\Controllers\MeetupController::class;
         Route::get('/treffen/optionen',              [$m, 'options'])       ->name('meetups.options');
         Route::get('/treffen/vorschau',              [$m, 'preview'])       ->name('meetups.preview');
+        Route::get('/treffen/ort-suchen',            [$m, 'places'])        ->middleware('throttle:40,1')->name('meetups.places');
         Route::post('/treffen',                      [$m, 'store'])         ->middleware('throttle:20,10')->name('meetups.store');
         Route::get('/treffen/{meetup}',              [$m, 'show'])          ->whereNumber('meetup')->name('meetups.show');
         Route::post('/treffen/{meetup}/antwort',     [$m, 'answer'])        ->whereNumber('meetup')->name('meetups.answer');

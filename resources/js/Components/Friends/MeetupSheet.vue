@@ -12,9 +12,11 @@ import { dayLabel } from '@/Composables/useFriends';
  * „Zusammen laufen“ (Freunde, Paket B, Mockup „Zusammen laufen“): aus einer
  * geplanten Einheit oder frei einen Treffpunkt anlegen. Mit wem, wann, wo.
  *
- * Der Ort ist ein Punkt auf der Karte plus ein Name, keine Ortung und keine
- * Ortssuche (Jan, 09.12.2026). „Ihr passt zusammen“ zeigt nur Freunde, die
- * ihre Zahlen zeigen.
+ * Der Ort ist ein Punkt auf der Karte plus ein Name, keine Ortung. Wer im
+ * Feld „Wo“ tippt, bekommt Orte vorgeschlagen; ein Tipp darauf lässt die
+ * Karte hinspringen, den genauen Punkt setzt weiter der Tipp auf die Karte
+ * (Jan, 09.12.2026). „Ihr passt zusammen“ zeigt nur Freunde, die ihre Zahlen
+ * zeigen.
  */
 const props = defineProps({
     show:      { type: Boolean, default: false },
@@ -41,6 +43,10 @@ const preview = ref(null);
 const sending = ref(false);
 const errors = ref({});
 const mapOpen = ref(false);
+// Ortssuche im Feld „Wo“: Vorschläge und der Ort, zu dem die Karte springt.
+const hits = ref([]);
+const searching = ref(false);
+const focus = ref(null);
 
 const form = reactive({
     title: '', type: 'easy_run', duration_min: 45,
@@ -58,6 +64,9 @@ watch(() => props.show, async (show) => {
     errors.value = {};
     preview.value = null;
     mapOpen.value = false;
+    hits.value = [];
+    focus.value = null;
+    clearTimeout(searchTimer);
     Object.assign(form, {
         title: '', type: 'easy_run', duration_min: 45, date: props.date ?? localDate(1), time: '18:00',
         place_name: '', point: null, friends: props.friendId ? [props.friendId] : [], is_open: false,
@@ -88,6 +97,62 @@ function toggle(id) {
 function usePlace(place) {
     form.place_name = place.name;
     form.point = place.lat !== null && place.lng !== null ? { lat: place.lat, lng: place.lng } : null;
+    hits.value = [];
+}
+
+// Gesucht wird nach einer kurzen Tipp-Pause (oder sofort mit Enter), nie bei
+// jedem Buchstaben: der Suchdienst ist kostenlos und soll es bleiben.
+const SEARCH_FROM = 3;
+let searchTimer = null;
+let searchRun = 0;
+
+function onPlaceInput() {
+    clearTimeout(searchTimer);
+    if (form.place_name.trim().length < SEARCH_FROM) {
+        searchRun++;
+        hits.value = [];
+        searching.value = false;
+        return;
+    }
+    searchTimer = setTimeout(searchPlaces, 450);
+}
+
+async function searchPlaces() {
+    clearTimeout(searchTimer);
+    const q = form.place_name.trim();
+    if (q.length < SEARCH_FROM) return [];
+    const run = ++searchRun;
+    searching.value = true;
+    try {
+        // Treffer in der Nähe zuerst: dort, wo die Karte gerade steht.
+        const near = form.point ?? focus.value;
+        const { data } = await axios.get(route('friends.meetups.places'), {
+            params: { q, ...(near ? { lat: near.lat, lng: near.lng } : {}) },
+        });
+        if (run === searchRun) hits.value = data.places ?? [];
+    } catch {
+        if (run === searchRun) hits.value = [];
+    } finally {
+        if (run === searchRun) searching.value = false;
+    }
+    return hits.value;
+}
+
+/** Enter im Feld: zum ersten Treffer springen; der getippte Name bleibt, wie er ist. */
+async function onPlaceEnter() {
+    const list = hits.value.length ? hits.value : await searchPlaces();
+    if (list.length) goTo(list[0], false);
+}
+
+/** Ein Treffer: die Karte springt hin. Den Punkt setzt weiter der Tipp auf die Karte. */
+function goTo(hit, rename = true) {
+    clearTimeout(searchTimer);
+    searchRun++;
+    searching.value = false;
+    hits.value = [];
+    if (rename) form.place_name = hit.name;
+    focus.value = { lat: hit.lat, lng: hit.lng };
+    mapOpen.value = true;
 }
 
 // „Ihr passt zusammen“: neu fragen, sobald sich Tag, Art oder Auswahl ändern.
@@ -216,8 +281,19 @@ function send() {
             <!-- Wo -->
             <div>
                 <p class="mb-1.5 text-[13px] font-semibold text-ink-3">Wo</p>
-                <input v-model="form.place_name" type="text" maxlength="80" placeholder="z. B. Maschsee Nord" aria-label="Name des Treffpunkts"
-                    class="w-full rounded-field border-0 bg-surface-2 px-3 py-2.5 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
+                <input v-model="form.place_name" type="text" maxlength="80" placeholder="Ort suchen oder benennen, z. B. Maschsee" aria-label="Name des Treffpunkts"
+                    autocomplete="off" enterkeyhint="search"
+                    class="w-full rounded-field border-0 bg-surface-2 px-3 py-2.5 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent"
+                    @input="onPlaceInput" @keydown.enter.prevent="onPlaceEnter" />
+                <ul v-if="hits.length" class="mt-2 divide-y divide-line overflow-hidden rounded-card bg-surface-2" aria-label="Gefundene Orte">
+                    <li v-for="(hit, i) in hits" :key="`${hit.lat},${hit.lng},${i}`">
+                        <button type="button" class="block w-full px-3 py-2.5 text-left transition active:bg-surface-3" @click="goTo(hit)">
+                            <span class="block truncate text-[15px] font-semibold text-ink">{{ hit.name }}</span>
+                            <span v-if="hit.detail" class="block truncate text-[13px] text-ink-3">{{ hit.detail }}</span>
+                        </button>
+                    </li>
+                </ul>
+                <p v-else-if="searching" class="mt-1.5 text-[13px] text-ink-3">Suche Orte …</p>
                 <div v-if="options?.places.length" class="mt-2 flex flex-wrap gap-2">
                     <button v-for="p in options.places" :key="p.name" type="button"
                         class="flex h-8 items-center rounded-full bg-surface-2 px-3 text-[13px] font-semibold text-ink-2 transition active:scale-[0.97]"
@@ -231,7 +307,7 @@ function send() {
                     Punkt auf der Karte setzen
                 </button>
                 <template v-else>
-                    <PointMap v-model:point="form.point" :center="options?.center" pick :label="form.place_name || null" class="mt-2 h-56 rounded-card" />
+                    <PointMap v-model:point="form.point" :center="options?.center" :focus="focus" pick :label="form.place_name || null" class="mt-2 h-56 rounded-card" />
                     <p class="mt-1.5 text-[13px] text-ink-3">
                         {{ form.point ? 'Tippe woanders, um den Punkt zu verschieben.' : 'Tippe auf die Karte, um den Punkt zu setzen.' }}
                         Nur ein Punkt, keine Ortung. Sichtbar für eingeladene Freunde.

@@ -195,6 +195,11 @@ return [
         'address' => env('CONTACT_MAIL_ADDRESS', 'jan.anders@zone3.run'),
     ],
 
+    // Ortssuche für den Treffpunkt (Freunde). Kein Schlüssel; siehe PlaceSearch.
+    'photon' => [
+        'url' => env('PHOTON_URL', 'https://photon.komoot.io'),
+    ],
+
     'telegram' => [
         'bot_token'      => env('TELEGRAM_BOT_TOKEN'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),

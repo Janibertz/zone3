@@ -32,10 +32,65 @@ const isLine = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], t
 const cls = (...c) => ['match', ['get', 'class'], c, true, false];
 const width = (a, b) => ['interpolate', ['exponential', 1.5], ['zoom'], 12, a * 0.6, 13, a, 17, b];
 
-export function baseStyle(dark) {
+// Deutsche Namen zuerst, sonst der Name vor Ort.
+const NAME = ['coalesce', ['get', 'name:de'], ['get', 'name']];
+
+// Kräftigere Schrift für Karten, auf denen man sich zurechtfinden muss.
+const LEGIBLE = {
+    dark:  { label: '#aab3c5', place: '#dbe1ec', water: '#7fa6d6', border: '#3a4354' },
+    light: { label: '#565d69', place: '#2f343d', water: '#4c79ad', border: '#b9bec8' },
+};
+
+/**
+ * Karte zum Zurechtfinden (Treffpunkt, seit 09.12.2026, Jan: „Auf der Karte
+ * stehen auch keine Orte oder Straßen“): Städte, Orte, Stadtteile, Gewässer
+ * und Straßen beschriftet, Grenzen als Linie. Die Streckenkarte bleibt beim
+ * gedämpften Stil, dort soll die Route der hellste Punkt sein.
+ */
+function legibleLayers(dark) {
+    const c = dark ? PALETTE.dark : PALETTE.light;
+    const l = dark ? LEGIBLE.dark : LEGIBLE.light;
+    const src = { source: 'base' };
+    const halo = { 'text-halo-color': c.halo, 'text-halo-width': 1.6 };
+    const place = (id, classes, minzoom, maxzoom, size, font = 'Noto Sans Regular') => ({
+        id, type: 'symbol', ...src, 'source-layer': 'place', filter: cls(...classes), minzoom, maxzoom,
+        layout: { 'text-field': NAME, 'text-font': [font], 'text-size': size, 'text-max-width': 8 },
+        paint: { 'text-color': l.place, ...halo },
+    });
+
+    return [
+        { id: 'border', type: 'line', ...src, 'source-layer': 'boundary', filter: ['all', ['<=', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
+            maxzoom: 9, paint: { 'line-color': l.border, 'line-width': ['match', ['get', 'admin_level'], 2, 1.4, 0.7] } },
+        { id: 'street-label', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 12,
+            layout: { 'symbol-placement': 'line', 'text-field': NAME, 'text-font': ['Noto Sans Regular'],
+                'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 15, 12, 17, 13], 'text-letter-spacing': 0.02 },
+            paint: { 'text-color': l.label, ...halo } },
+        { id: 'water-label', type: 'symbol', ...src, 'source-layer': 'water_name', minzoom: 9,
+            layout: { 'text-field': NAME, 'text-font': ['Noto Sans Italic'], 'text-size': 12, 'text-max-width': 6 },
+            paint: { 'text-color': l.water, ...halo } },
+        { id: 'poi-label', type: 'symbol', ...src, 'source-layer': 'poi', minzoom: 15, filter: ['<=', ['get', 'rank'], 12],
+            layout: { 'text-field': NAME, 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-max-width': 7 },
+            paint: { 'text-color': l.label, ...halo } },
+        place('place-quarter', ['suburb', 'quarter', 'neighbourhood'], 11, 24, 12),
+        place('place-village', ['village', 'hamlet'], 10, 24, 12),
+        place('place-town', ['town'], 7, 24, ['interpolate', ['linear'], ['zoom'], 7, 11, 12, 15]),
+        place('place-city', ['city'], 3, 15, ['interpolate', ['linear'], ['zoom'], 4, 12, 10, 17], 'Noto Sans Bold'),
+    ];
+}
+
+export function baseStyle(dark, { labels = false } = {}) {
     const c = dark ? PALETTE.dark : PALETTE.light;
     const src = { source: 'base' };
+    const style = quietStyle(c, src);
 
+    if (labels) {
+        style.layers = [...style.layers.filter((layer) => layer.type !== 'symbol'), ...legibleLayers(dark)];
+    }
+
+    return style;
+}
+
+function quietStyle(c, src) {
     return {
         version: 8,
         glyphs: GLYPHS,

@@ -16,6 +16,8 @@ const props = defineProps({
     point:  { type: Object, default: null },
     /** Wo die Karte aufgeht, solange kein Punkt gesetzt ist. */
     center: { type: Object, default: null },
+    /** Dorthin springt die Karte (Ortssuche), ohne dass der Punkt gesetzt wird: { lat, lng }. */
+    focus:  { type: Object, default: null },
     pick:   { type: Boolean, default: false },
     label:  { type: String, default: null },
 });
@@ -31,6 +33,8 @@ let sizes = null;
 
 // Mitte Deutschlands, solange niemand einen Punkt oder einen Lauf hat.
 const FALLBACK = { lat: 51.2, lng: 10.4, zoom: 5 };
+// So nah, dass man an einem gesuchten Ort Wege und Straßen erkennt.
+const FOCUS_ZOOM = 14;
 
 function markerEl() {
     const dot = document.createElement('div');
@@ -61,12 +65,12 @@ onMounted(async () => {
     try {
         maplib = (await import('maplibre-gl')).default;
         await import('maplibre-gl/dist/maplibre-gl.css');
-        const start = props.point ?? props.center;
+        const start = props.point ?? props.focus ?? props.center;
         map = new maplib.Map({
             container: el.value,
-            style: baseStyle(isDark.value),
+            style: baseStyle(isDark.value, { labels: true }),
             center: start ? [start.lng, start.lat] : [FALLBACK.lng, FALLBACK.lat],
-            zoom: props.point ? 14.5 : (start ? 12.5 : FALLBACK.zoom),
+            zoom: props.point ? 14.5 : (props.focus ? FOCUS_ZOOM : (start ? 12.5 : FALLBACK.zoom)),
             attributionControl: false,
             dragRotate: false,
             pitchWithRotate: false,
@@ -101,6 +105,11 @@ watch(() => props.point, (p, old) => {
     }
 });
 
+// Ein gesuchter Ort: die Karte springt hin, den Punkt setzt weiter der Tipp.
+watch(() => props.focus, (f) => {
+    if (f && map) map.easeTo({ center: [f.lng, f.lat], zoom: FOCUS_ZOOM });
+});
+
 // Der Name ändert sich beim Tippen (Blatt „Zusammen laufen“): Punkt neu zeichnen.
 watch(() => props.label, () => {
     if (!marker) return;
@@ -109,7 +118,7 @@ watch(() => props.label, () => {
     place(props.point);
 });
 
-watch(isDark, (dark) => { map?.setStyle(baseStyle(dark)); });
+watch(isDark, (dark) => { map?.setStyle(baseStyle(dark, { labels: true })); });
 
 onUnmounted(() => { sizes?.disconnect(); sizes = null; map?.remove(); map = null; });
 </script>

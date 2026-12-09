@@ -8,6 +8,7 @@ use App\Models\TrainingSession;
 use App\Services\Friends\FriendFeed;
 use App\Services\Friends\Friends;
 use App\Services\Friends\Meetups;
+use App\Services\Friends\PlaceSearch;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -51,6 +52,25 @@ class MeetupController extends Controller
             'center'  => $this->meetups->mapCenter($user),
             'types'   => Meetups::types(),
         ]);
+    }
+
+    /**
+     * Ortssuche im Feld „Wo“: ein paar Treffer mit Koordinaten, damit die
+     * Karte dorthin springt. Liest nur; gefragt wird Photon vom Server aus.
+     */
+    public function places(Request $request, PlaceSearch $search): JsonResponse
+    {
+        $data = $request->validate([
+            'q'   => ['required', 'string', 'max:' . PlaceSearch::MAX_LENGTH],
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180'],
+        ]);
+
+        $near = isset($data['lat'], $data['lng'])
+            ? ['lat' => (float) $data['lat'], 'lng' => (float) $data['lng']]
+            : $this->meetups->mapCenter($request->user());
+
+        return response()->json(['places' => $search->search($data['q'], $near)]);
     }
 
     /** „Ihr passt zusammen“: nur für Freunde, die ihre Zahlen bzw. ihren Plan zeigen. */
