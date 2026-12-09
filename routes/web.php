@@ -98,6 +98,10 @@ Route::get('/.well-known/apple-app-site-association', fn () => response()->json(
                 ['/' => '/login/link/*'],
                 // Knopf „Tagesform eintragen“ (Telegram, Push): öffnet die App.
                 ['/' => '/tagesform'],
+                // Freundeslink (auch aus dem QR-Code) und offener Lauf: wer
+                // die App hat, landet dort statt im Browser.
+                ['/' => '/freunde/hinzufuegen/*'],
+                ['/' => '/lauf/*'],
             ],
         ]],
     ],

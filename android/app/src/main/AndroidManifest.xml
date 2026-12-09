@@ -42,6 +42,8 @@
                 <data android:pathPrefix="/strava/callback" />
                 <data android:pathPrefix="/login/link/" />
                 <data android:path="/tagesform" />
+                <data android:pathPrefix="/freunde/hinzufuegen/" />
+                <data android:pathPrefix="/lauf/" />
             </intent-filter>
 
             <!-- zone3://tagesform aus Telegrams Browser (Zwischenseite /tagesform). -->

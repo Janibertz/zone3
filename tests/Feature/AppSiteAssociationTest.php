@@ -21,9 +21,17 @@ class AppSiteAssociationTest extends TestCase
         $details = $response->json('applinks.details.0');
         $this->assertSame(['Y7NR92XBVK.run.zone3.app'], $details['appIDs']);
         $this->assertSame(
-            ['/garmin/callback*', '/coros/callback*', '/polar/callback*', '/whoop/callback*', '/suunto/callback*', '/intervals/callback*', '/rouvy/callback*', '/strava/callback*', '/login/link/*', '/tagesform'],
+            ['/garmin/callback*', '/coros/callback*', '/polar/callback*', '/whoop/callback*', '/suunto/callback*', '/intervals/callback*', '/rouvy/callback*', '/strava/callback*', '/login/link/*', '/tagesform', '/freunde/hinzufuegen/*', '/lauf/*'],
             array_column($details['components'], '/'),
         );
+    }
+
+    public function test_android_opens_the_same_friend_paths(): void
+    {
+        $manifest = file_get_contents(base_path('android/app/src/main/AndroidManifest.xml'));
+
+        $this->assertStringContainsString('android:pathPrefix="/freunde/hinzufuegen/"', $manifest);
+        $this->assertStringContainsString('android:pathPrefix="/lauf/"', $manifest);
     }
 
     public function test_it_works_without_apns_settings(): void

@@ -11,7 +11,7 @@ import { LEGAL } from '@/legal';
  * OAuth-App). Was hier steht, ist eine Zusage an die Athleten — wer an
  * Preis, Haftung oder Kontoregeln etwas ändert, zieht die Seite und STAND nach.
  */
-const STAND = '18. November 2026';
+const STAND = '9. Dezember 2026';
 const MAIL = LEGAL.email;
 
 // App Store (Guideline 2.2): in der iOS-App ist von keiner Beta die Rede.
@@ -121,9 +121,20 @@ const inApp = isIosApp();
                 <p>
                     Teilst du ein eigenes Workout mit anderen, darf Zone3 es den anderen Athleten anzeigen,
                     damit sie es in ihren Plan übernehmen können. Die Rechte daran bleiben bei dir. Du kannst
-                    das Teilen jederzeit beenden. Teile nur Inhalte, die du teilen darfst, und nichts
-                    Beleidigendes oder Rechtswidriges. Gemeldete Inhalte prüfen wir und können das Teilen
-                    zurücknehmen.
+                    das Teilen jederzeit beenden.
+                </p>
+                <p class="mt-3">
+                    Bist du mit Freunden verbunden, zeigt Zone3 ihnen, was du in den Einstellungen für Freunde
+                    freigibst: erledigte Einheiten, auf Wunsch deinen Plan, deinen Satz für Freunde, Kommentare,
+                    Anfeuerungen und gemeinsame Läufe. Bei einem offenen Lauf sieht jeder mit dem Link Titel,
+                    Zeit, Treffpunkt und deinen Vornamen. Du kannst jede Freigabe ändern, eine Freundschaft
+                    beenden und Personen blockieren.
+                </p>
+                <p class="mt-3">
+                    Teile und schreibe nur, was du teilen darfst. Beleidigende, belästigende, diskriminierende
+                    oder rechtswidrige Inhalte dulden wir nicht. Kommentare, Workouts und offene Läufe lassen
+                    sich in Zone3 melden. Gemeldete Inhalte prüfen wir zügig, entfernen sie, wenn sie gegen
+                    diese Regeln verstoßen, und können Konten sperren, die das wiederholt tun.
                 </p>
             </section>
 
