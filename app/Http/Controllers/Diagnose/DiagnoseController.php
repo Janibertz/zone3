@@ -346,4 +346,52 @@ class DiagnoseController extends Controller
             'ai_calls_30d' => $calls->all(),
         ];
     }
+
+    /**
+     * Antwortet der Ortssuchdienst unserem Server? Fragt ihn auf mehreren
+     * Wegen (IPv4, IPv6, anderer User-Agent) und misst Zeit und Ergebnis.
+     * Kein Athletenbezug: nur der mitgegebene Suchtext geht raus.
+     */
+    public function placeSearch(Request $request): JsonResponse
+    {
+        $base  = rtrim((string) config('services.photon.url'), '/');
+        $query = \Illuminate\Support\Str::limit((string) $request->query('q', 'Maschsee'), 80, '');
+        if ($base === '') {
+            return response()->json(['configured' => false]);
+        }
+
+        $ways = [
+            'default' => [[], 'Zone3 (zone3.run)'],
+            'ipv4'    => [['force_ip_resolve' => 'v4'], 'Zone3 (zone3.run)'],
+            'ipv6'    => [['force_ip_resolve' => 'v6'], 'Zone3 (zone3.run)'],
+            'curl_ua' => [['force_ip_resolve' => 'v4'], 'curl/8.5.0'],
+        ];
+
+        $host   = parse_url($base, PHP_URL_HOST);
+        $result = ['base' => $base, 'query' => $query, 'dns_a' => @gethostbynamel((string) $host) ?: [], 'ways' => []];
+
+        foreach ($ways as $name => [$options, $agent]) {
+            $started = microtime(true);
+            try {
+                $response = \Illuminate\Support\Facades\Http::timeout(8)->connectTimeout(4)
+                    ->withOptions($options)
+                    ->withHeaders(['User-Agent' => $agent])
+                    ->get($base . '/api/', ['q' => $query, 'lang' => 'de', 'limit' => 5, 'lat' => 52.4, 'lon' => 9.7]);
+                $result['ways'][$name] = [
+                    'ms'       => (int) round((microtime(true) - $started) * 1000),
+                    'status'   => $response->status(),
+                    'features' => count((array) $response->json('features', [])),
+                    'first'    => $response->json('features.0.properties.name'),
+                    'body'     => $response->successful() ? null : mb_substr($response->body(), 0, 200),
+                ];
+            } catch (\Throwable $e) {
+                $result['ways'][$name] = [
+                    'ms'    => (int) round((microtime(true) - $started) * 1000),
+                    'error' => mb_substr($e->getMessage(), 0, 200),
+                ];
+            }
+        }
+
+        return response()->json($result);
+    }
 }

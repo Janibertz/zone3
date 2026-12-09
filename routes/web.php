@@ -850,4 +850,5 @@ Route::prefix('diagnose')
         Route::get('users/{user}', 'user');
         Route::get('activities/{activity}', 'activity');
         Route::get('thresholds', 'thresholds');
+        Route::get('place-search', 'placeSearch');
     });

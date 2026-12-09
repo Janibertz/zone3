@@ -125,4 +125,19 @@ class DiagnoseEndpointTest extends TestCase
             $this->assertStringNotContainsString('GEHEIM', $r->json('coach_learning') ? json_encode($r->json('coach_learning')) : '');
         }
     }
+
+    public function test_the_place_search_probe_reports_each_way(): void
+    {
+        config(['services.diagnose.token' => self::TOKEN, 'services.photon.url' => 'https://photon.komoot.io']);
+        \Illuminate\Support\Facades\Http::fake(['photon.komoot.io/*' => \Illuminate\Support\Facades\Http::response([
+            'features' => [['properties' => ['name' => 'Maschsee']]],
+        ])]);
+
+        $this->getJson('/diagnose/place-search?q=Maschsee', ['Authorization' => 'Bearer ' . self::TOKEN])
+            ->assertOk()
+            ->assertJsonPath('ways.ipv4.status', 200)
+            ->assertJsonPath('ways.ipv4.first', 'Maschsee');
+
+        $this->getJson('/diagnose/place-search')->assertNotFound();
+    }
 }
