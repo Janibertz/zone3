@@ -8,6 +8,7 @@ import AppButton from '@/Components/UI/AppButton.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import MuscleMap from '@/Components/Strength/MuscleMap.vue';
+import StrengthSetsEditor from '@/Components/Strength/StrengthSetsEditor.vue';
 import RouteMap from '@/Components/Map/RouteMap.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import ActivityChart from '@/Components/Activity/ActivityChart.vue';
@@ -37,6 +38,8 @@ const props = defineProps({
     // Sätze eines Krafttrainings aus der Uhr-Datei (StrengthSets::present).
     strength:      Object,
     muscleLabels:  Object,
+    strengthEquipment: { type: Array, default: () => [] },
+    exerciseGroups:    { type: Object, default: () => ({}) },
     // Soll und Ist je Block mit Umsetzungswert (WorkoutExecution).
     execution:     Object,
     // Verlaufskurve aus den Messpunkten der Uhr (ActivityChart) und dieselbe
@@ -47,6 +50,9 @@ const props = defineProps({
     // verbinden lässt (nur solange sie keiner geplanten Einheit gehört).
     linkable:      { type: Array, default: () => [] },
 });
+
+// ── Kraftsätze von Hand korrigieren (Jan, 09.12.2026) ─────────────
+const editingSets = ref(false);
 
 // ── Mit einer Einheit verbinden ──────────────────────────────────
 // Der Rückfall, falls der Import danebenliegt (Jan, 28.11.2026).
@@ -438,7 +444,9 @@ const routeSegments = computed(() => {
         <div class="min-h-screen bg-canvas pb-8">
             <div class="mx-auto max-w-3xl lg:px-8 lg:pt-6">
                 <!-- ── Karte randlos oben ─────────────────────────── -->
-                <div class="relative">
+                <!-- `isolate`: Karte und Knöpfe bleiben unter jedem Sheet (die
+                     Knöpfe lagen mit z-[500] über Löschen, Teilen und Sätzen). -->
+                <div class="relative isolate">
                     <RouteMap v-if="hasMap" :coords="routeCoords" :segments="routeSegments" :active="activeLap" :focus="pickedLap"
                         mode="calm" :distance="activity.distance || 0" :padding="MAP_PADDING"
                         class="z-0 h-[460px] w-full overflow-hidden bg-surface-2 lg:h-[520px] lg:rounded-card" />
@@ -466,18 +474,18 @@ const routeSegments = computed(() => {
 
                     <!-- Angetippte Runde: ihre Werte oben auf der Karte, Tipp schließt. -->
                     <button v-if="hasMap && pickedLap !== null && lapRows[pickedLap]" type="button" @click="clearPickedLap"
-                        class="absolute left-4 top-16 z-[500] flex h-9 items-center gap-2 rounded-full bg-surface/80 px-3.5 text-[13px] font-semibold tabular-nums text-ink backdrop-blur-xl active:scale-95">
+                        class="absolute left-4 top-16 z-10 flex h-9 items-center gap-2 rounded-full bg-surface/80 px-3.5 text-[13px] font-semibold tabular-nums text-ink backdrop-blur-xl active:scale-95">
                         <span class="h-2.5 w-2.5 rounded-full" :class="lapRows[pickedLap].bar" />
                         Runde {{ lapRows[pickedLap].n }} · {{ lapRows[pickedLap].distance }} km · {{ lapRows[pickedLap].value }}{{ isCycling ? ' km/h' : ' /km' }}<template v-if="lapRows[pickedLap].hr"> · {{ lapRows[pickedLap].hr }} bpm</template>
                         <span class="text-ink-3">✕</span>
                     </button>
                     <button v-if="!shareOpen" type="button" aria-label="Teilen" @click="shareOpen = true"
-                        class="absolute right-4 top-4 z-[500] flex h-10 items-center gap-1.5 rounded-full bg-surface/80 px-3.5 text-[15px] font-semibold text-ink backdrop-blur-xl transition-transform active:scale-95">
+                        class="absolute right-4 top-4 z-10 flex h-10 items-center gap-1.5 rounded-full bg-surface/80 px-3.5 text-[15px] font-semibold text-ink backdrop-blur-xl transition-transform active:scale-95">
                         <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>
                         Teilen
                     </button>
                     <Link v-if="!shareOpen" :href="backHref" aria-label="Zurück"
-                        class="absolute left-4 top-4 z-[500] flex h-10 w-10 items-center justify-center rounded-full bg-surface/80 text-ink backdrop-blur-xl transition-transform active:scale-90">
+                        class="absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-surface/80 text-ink backdrop-blur-xl transition-transform active:scale-90">
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                     </Link>
                 </div>
@@ -630,7 +638,11 @@ const routeSegments = computed(() => {
 
                     <!-- ── Kraft: Übungen ─────────────────────────── -->
                     <section v-if="strength">
-                        <SectionHeader title="Übungen" />
+                        <SectionHeader title="Übungen">
+                            <template #action>
+                                <AppButton v-if="strength.sets?.length" variant="plain" @click="editingSets = true">Bearbeiten</AppButton>
+                            </template>
+                        </SectionHeader>
                         <ul class="divide-y divide-line rounded-card bg-surface">
                             <li v-for="(ex, i) in strength.exercises" :key="i">
                                 <button type="button" class="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-2"
@@ -651,6 +663,10 @@ const routeSegments = computed(() => {
                             </li>
                         </ul>
                     </section>
+
+                    <p v-if="strength?.edited" class="-mt-1 px-4 text-[13px] text-ink-3">Von dir bearbeitet. Die Uhr überschreibt die Sätze nicht mehr.</p>
+                    <StrengthSetsEditor v-if="strength?.sets?.length" :show="editingSets" :activity-id="activity.id" :sets="strength.sets"
+                        :equipment="strengthEquipment || []" :groups="exerciseGroups || {}" @close="editingSets = false" />
 
                     <!-- ── Kraft: Muskeln ─────────────────────────── -->
                     <section v-if="strength && Object.keys(strength.muscles || {}).length">

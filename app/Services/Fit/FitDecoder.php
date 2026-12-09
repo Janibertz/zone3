@@ -28,6 +28,8 @@ class FitDecoder
     private const MSG_RECORD = 20;
     private const MSG_SET = 225;
 
+    private const MSG_WORKOUT_STEP = 27;
+
     /** Je Nachricht: Feldnummer => [Name, Faktor, Versatz]; Wert = roh / Faktor - Versatz. */
     private const FIELDS = [
         self::MSG_RECORD => [
@@ -90,6 +92,16 @@ class FitDecoder
             8   => ['category_subtype', 1, 0],
             11  => ['wkt_step_index', 1, 0],
         ],
+        // Die Schritte des Workouts, das auf der Uhr lief. Ein Satz nennt
+        // seinen Schritt (`wkt_step_index`), der Schritt die Übung so, wie
+        // Zone3 sie geschickt hat (`notes` = Beschreibung des Schritts).
+        self::MSG_WORKOUT_STEP => [
+            254 => ['message_index', 1, 0],
+            0   => ['wkt_step_name', 1, 0],
+            8   => ['notes', 1, 0],
+            10  => ['exercise_category', 1, 0],
+            11  => ['exercise_name', 1, 0],
+        ],
     ];
 
     /** Zeitfelder, die in Unix-Sekunden umgerechnet werden. */
@@ -110,7 +122,7 @@ class FitDecoder
     ];
 
     /**
-     * @return array{records: list<array>, laps: list<array>, session: array, sets: list<array>}
+     * @return array{records: list<array>, laps: list<array>, session: array, sets: list<array>, steps: array<int, array>}
      */
     public function decode(string $bytes): array
     {
@@ -125,7 +137,7 @@ class FitDecoder
 
         $definitions   = [];
         $lastTimestamp = 0;
-        $out           = ['records' => [], 'laps' => [], 'session' => [], 'sets' => []];
+        $out           = ['records' => [], 'laps' => [], 'session' => [], 'sets' => [], 'steps' => []];
 
         while ($pos < $end) {
             $header = ord($bytes[$pos++]);
@@ -206,9 +218,16 @@ class FitDecoder
         return ['global' => $definition['global'], 'fields' => $values];
     }
 
-    /** Erstes Element eines Felds als Zahl, null wenn ungueltig oder kein Zahlentyp. */
-    private function value(string $raw, int $base, bool $bigEndian): ?int
+    /** Erstes Element eines Felds als Zahl, ein Text als Text; null wenn ungueltig oder unbekannter Typ. */
+    private function value(string $raw, int $base, bool $bigEndian): int|string|null
     {
+        if ($base === 7) {
+            // string: UTF-8, mit 0 abgeschlossen.
+            $text = trim(explode("\0", $raw, 2)[0]);
+
+            return $text !== '' && mb_check_encoding($text, 'UTF-8') ? $text : null;
+        }
+
         $type = self::BASE_TYPES[$base] ?? null;
         if (! $type || strlen($raw) < $type[0]) {
             return null;
@@ -261,6 +280,7 @@ class FitDecoder
             self::MSG_LAP     => $out['laps'][] = $named,
             self::MSG_SESSION => $out['session'] = $out['session'] ?: $named,
             self::MSG_SET     => $out['sets'][] = $named,
+            self::MSG_WORKOUT_STEP => isset($named['message_index']) ? $out['steps'][(int) $named['message_index']] = $named : null,
         };
     }
 }

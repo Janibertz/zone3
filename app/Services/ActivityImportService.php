@@ -112,6 +112,10 @@ class ActivityImportService
         $existing = Activity::where('user_id', $userId)->where($column, $externalId)->first();
 
         if ($existing) {
+            // Von Hand korrigierte Kraftsätze überschreibt kein Import.
+            if ($existing->strength_sets_edited_at) {
+                unset($attributes['strength_sets']);
+            }
             $existing->source === $source
                 ? $existing->fill($attributes)
                 : $this->fillEmpty($existing, $attributes);

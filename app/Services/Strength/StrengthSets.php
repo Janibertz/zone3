@@ -33,6 +33,9 @@ class StrengthSets
     /** FIT `set_type`: 0 Pause, 1 aktiv. */
     private const SET_ACTIVE = 1;
 
+    /** Kürzer und ohne Wiederholungen und ohne Workout-Schritt: verklickt. */
+    public const STRAY_SECONDS = 10;
+
     /**
      * Garmins Übungsliste mit Nummern (FIT-Profil aus `@garmin/fitsdk`).
      *
@@ -57,7 +60,7 @@ class StrengthSets
      *
      * @return list<array{source: string, alias: ?string, key: ?string, name: ?string, group: ?string, reps: ?int, weight_kg: ?float, duration_s: ?int, start: ?int}>
      */
-    public static function fromFit(array $sets, string $source): array
+    public static function fromFit(array $sets, string $source, array $steps = []): array
     {
         $out = [];
 
@@ -69,6 +72,15 @@ class StrengthSets
             $reps     = isset($set['repetitions']) ? (int) $set['repetitions'] : null;
             $duration = isset($set['duration']) ? (int) round($set['duration']) : null;
             if (! $reps && ! $duration) {
+                continue;
+            }
+
+            $step = isset($set['wkt_step_index']) ? (int) $set['wkt_step_index'] : null;
+
+            // Ein Satz außerhalb des Workouts, ohne Wiederholungen und kürzer
+            // als 10 s, ist ein Verklicker auf der Uhr (Jan, 09.12.2026:
+            // „weglassen“). Garmin schreibt ihn als „unbekannt“.
+            if ($step === null && ! $reps && ($duration ?? 0) < self::STRAY_SECONDS) {
                 continue;
             }
 
@@ -87,12 +99,34 @@ class StrengthSets
                 'weight_kg'  => isset($set['weight']) && $set['weight'] > 0 ? (float) $set['weight'] : null,
                 'duration_s' => $duration,
                 'start'      => $set['start_time'] ?? $set['timestamp'] ?? null,
+                'step'       => $step,
+                'step_name'  => $step !== null ? self::stepName($steps[$step] ?? null) : null,
             ]);
         }
 
         usort($out, fn ($a, $b) => ($a['start'] ?? 0) <=> ($b['start'] ?? 0));
 
         return $out;
+    }
+
+    /**
+     * Die Übung eines Workout-Schritts, wie sie auf der Uhr stand. Zone3
+     * schreibt sie an den Anfang der Beschreibung („Band-Pull-Apart · 12 ·
+     * Widerstandsband“, `GarminStrengthBuilder`), sonst gilt der Name des
+     * Schritts.
+     */
+    public static function stepName(?array $step): ?string
+    {
+        if (! $step) {
+            return null;
+        }
+
+        $text = trim(explode(' · ', (string) ($step['notes'] ?? ''), 2)[0]);
+        if ($text === '') {
+            $text = trim((string) ($step['wkt_step_name'] ?? ''));
+        }
+
+        return $text !== '' ? mb_substr($text, 0, 120, 'UTF-8') : null;
     }
 
     /** Eine Satzzeile in der gespeicherten Form — auch für Quellen ohne FIT (COROS über MCP). */
@@ -108,6 +142,11 @@ class StrengthSets
             'weight_kg'  => isset($set['weight_kg']) ? round((float) $set['weight_kg'], 1) : null,
             'duration_s' => ($set['duration_s'] ?? null) ?: null,
             'start'      => $set['start'] ?? null,
+            'step'       => isset($set['step']) ? (int) $set['step'] : null,
+            'step_name'  => $set['step_name'] ?? null,
+            // Von Hand gewählte Katalog-Übung (Aktivitätsseite, „Sätze
+            // bearbeiten“). Gilt vor allem anderen.
+            'exercise'   => $set['exercise'] ?? null,
         ];
     }
 
@@ -145,16 +184,19 @@ class StrengthSets
             return null;
         }
 
-        $planned  = $session && in_array($session->type, GarminStrengthBuilder::TYPES, true)
-            ? $this->catalog->present($session->exercises ?? [])
-            : [];
+        $isStrength  = $session && in_array($session->type, GarminStrengthBuilder::TYPES, true);
+        $planned     = $isStrength ? $this->catalog->present($session->exercises ?? []) : [];
+        $plannedRaw  = $isStrength ? array_values(array_filter((array) ($session->exercises ?? []), 'is_array')) : [];
         $plannedKeys = collect($planned)->pluck('key')->filter()->all();
 
-        $catalog   = $this->catalog->all();
-        $exercises = $this->group($sets, $catalog, $plannedKeys);
+        $catalog  = $this->catalog->all();
+        $resolved = array_map(fn (array $set) => $this->resolve($set, $plannedRaw, $catalog, $plannedKeys), array_values($sets));
+        $exercises = $this->group(array_values($sets), $resolved);
 
         return [
             'exercises'  => $exercises,
+            'sets'       => $this->flat(array_values($sets), $resolved),
+            'edited'     => false,
             'totals'     => [
                 'sets' => count($sets),
                 'reps' => array_sum(array_map(fn ($s) => (int) ($s['reps'] ?? 0), $sets)),
@@ -165,39 +207,78 @@ class StrengthSets
     }
 
     /**
+     * Welche Katalog-Übung ein Satz ist, in dieser Reihenfolge:
+     *
+     *  1. von Hand gewählt (`exercise`),
+     *  2. der Schritt des Workouts, das Zone3 auf die Uhr geschickt hat
+     *     (`step_name`): erst die Übung der Einheit mit diesem Namen, dann
+     *     der Katalog. So bleibt Band-Pull-Apart Band-Pull-Apart, auch wenn
+     *     die Uhr „Cable Crossover“ rät (Jan, 09.12.2026),
+     *  3. Garmins Übungsnummer über `strength_exercise_aliases`.
+     */
+    private function resolve(array $set, array $plannedRaw, Collection $catalog, array $plannedKeys): ?StrengthExercise
+    {
+        if ($set['exercise'] ?? null) {
+            $hit = $catalog->firstWhere('key', $set['exercise']);
+            if ($hit) {
+                return $hit;
+            }
+        }
+
+        $stepName = trim((string) ($set['step_name'] ?? ''));
+        if ($stepName !== '') {
+            $wanted = mb_strtolower($stepName, 'UTF-8');
+            foreach ($plannedRaw as $ex) {
+                $name = mb_strtolower(trim((string) ($ex['name'] ?? '')), 'UTF-8');
+                if ($name !== '' && $name === $wanted && ($hit = $this->catalog->lookup($ex))) {
+                    return $hit;
+                }
+            }
+            if ($hit = $this->catalog->lookup(['name' => $stepName])) {
+                return $hit;
+            }
+        }
+
+        return $this->catalogFor($set['alias'] ?? null, $set['key'] ?? null, $catalog, $plannedKeys);
+    }
+
+    /**
      * Aufeinanderfolgende Sätze derselben Übung zu einer Zeile. Dieselbe
      * Übung später noch einmal (Zirkel) wird eine eigene Zeile, wie auf der
      * Uhr.
+     *
+     * @param  list<?StrengthExercise>  $resolved  je Satz die Katalog-Übung
      */
-    private function group(array $sets, Collection $catalog, array $plannedKeys): array
+    private function group(array $sets, array $resolved): array
     {
         $groups = [];
 
-        foreach ($sets as $set) {
+        foreach ($sets as $i => $set) {
             // Ältere Zeilen trugen bei fehlender Übung die Kategorie als Namen.
             if (! ($set['key'] ?? null) && ($set['group'] ?? null) && ($set['name'] ?? null) === self::humanize($set['group'])) {
                 $set['name'] = null;
             }
-            $id   = ($set['alias'] ?? '') . ':' . ($set['key'] ?? $set['name'] ?? '');
-            $last = array_key_last($groups);
+            $match = $resolved[$i];
+            $id    = $match ? 'zone3:' . $match->key : ($set['alias'] ?? '') . ':' . ($set['key'] ?? $set['name'] ?? '');
+            $last  = array_key_last($groups);
 
             if ($last !== null && $groups[$last]['_id'] === $id) {
                 $groups[$last]['sets_detail'][] = $this->setRow($set);
                 continue;
             }
 
-            $groups[] = ['_id' => $id, 'alias' => $set['alias'] ?? null, 'key' => $set['key'] ?? null, 'name' => $set['name'] ?? null, 'group' => $set['group'] ?? null, 'sets_detail' => [$this->setRow($set)]];
+            $groups[] = ['_id' => $id, 'match' => $match, 'name' => $set['name'] ?? null, 'group' => $set['group'] ?? null, 'sets_detail' => [$this->setRow($set)]];
         }
 
-        return array_map(function (array $g) use ($catalog, $plannedKeys) {
-            $match   = $this->catalogFor($g['alias'], $g['key'], $catalog, $plannedKeys);
+        return array_map(function (array $g) {
+            $match   = $g['match'];
             $present = $match ? ($this->catalog->present([['key' => $match->key]])[0] ?? []) : [];
             $label   = $match?->name ?? $g['name'] ?? ($g['group'] ? 'Übung nicht gewählt' : 'Unbekannt');
 
             return [
                 'key'       => $match?->key,
                 'label'     => $label,
-                'known'     => $g['name'] !== null,
+                'known'     => $match !== null || $g['name'] !== null,
                 'device'    => $g['name'],
                 'image_url' => $present['image_url'] ?? null,
                 'sets'      => count($g['sets_detail']),
@@ -206,6 +287,19 @@ class StrengthSets
                 'muscles'   => Muscles::forExercise($match?->muscles, $g['group']),
             ];
         }, $groups);
+    }
+
+    /** Jeder Satz einzeln, in der gespeicherten Reihenfolge — für „Sätze bearbeiten“. */
+    private function flat(array $sets, array $resolved): array
+    {
+        return array_map(fn (array $set, int $i) => [
+            'index'      => $i,
+            'key'        => $resolved[$i]?->key,
+            'label'      => $resolved[$i]?->name ?? ($set['name'] ?? null) ?? (($set['group'] ?? null) ? 'Übung nicht gewählt' : 'Unbekannt'),
+            'reps'       => $set['reps'] ?? null,
+            'duration_s' => $set['duration_s'] ?? null,
+            'weight_kg'  => $set['weight_kg'] ?? null,
+        ], $sets, array_keys($sets));
     }
 
     private function setRow(array $set): array

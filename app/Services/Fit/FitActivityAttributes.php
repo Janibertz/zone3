@@ -82,7 +82,7 @@ class FitActivityAttributes
         }
 
         // Krafttraining: dieselbe `set`-Nachricht wie bei Garmin.
-        $sets = StrengthSets::fromFit($decoded['sets'] ?? [], $source);
+        $sets = StrengthSets::fromFit($decoded['sets'] ?? [], $source, $decoded['steps'] ?? []);
         if ($sets !== []) {
             $attributes['strength_sets'] = $sets;
         }

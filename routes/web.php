@@ -478,6 +478,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/activities/{activity}', [ActivityController::class, 'show'])->name('activities.show');
     Route::delete('/activities/{activity}', [ActivityController::class, 'destroy'])->name('activities.destroy');
     Route::post('/activities/{activity}/link', [ActivityController::class, 'link'])->name('activities.link');
+    Route::put('/activities/{activity}/strength-sets', [ActivityController::class, 'updateStrengthSets'])->name('activities.strength-sets');
     Route::get('/statistics', [StatisticsController::class, 'index'])->name('statistics.index');
 
     // Wrapped / Rückblick

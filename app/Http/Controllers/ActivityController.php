@@ -176,8 +176,13 @@ class ActivityController extends Controller
                 'laps'                 => $activity->laps ?? null,
             ],
             'paceZones'     => $paceZones,
-            'strength'      => app(\App\Services\Strength\StrengthSets::class)->present($activity->strength_sets, $linkedSession),
+            'strength'      => ($strength = app(\App\Services\Strength\StrengthSets::class)->present($activity->strength_sets, $linkedSession))
+                ? ['edited' => $activity->strength_sets_edited_at !== null] + $strength
+                : null,
             'muscleLabels'  => $activity->strength_sets ? \App\Services\Strength\Muscles::LABELS : null,
+            // Für „Sätze bearbeiten“: dieselbe Auswahl wie im Workout-Builder.
+            'strengthEquipment' => $activity->strength_sets ? (Auth::user()->runnerProfile?->strength_equipment ?? []) : null,
+            'exerciseGroups'    => $activity->strength_sets ? \App\Models\StrengthExercise::GROUPS : null,
             'ftpHint'       => app(\App\Services\Bike\FtpCheck::class)
                 ->forActivity($activity, Auth::user()->runnerProfile?->ftp),
             // Soll und Ist je Block mit Umsetzungswert (Mockup 25.11.2026),
@@ -223,6 +228,55 @@ class ActivityController extends Controller
         $activities->linkToSession($activity, TrainingSession::findOrFail($data['session_id']));
 
         return back()->with('success', 'Mit der Einheit verbunden.');
+    }
+
+    /**
+     * Kraftsätze von Hand korrigieren (Jan, 09.12.2026): Garmin schreibt
+     * Änderungen aus Garmin Connect nicht in die FIT-Datei, und die Uhr rät
+     * bei Übungen ohne Garmin-Gegenstück. Die Seite schickt die ganze Liste;
+     * jeder Eintrag zeigt mit `index` auf einen gespeicherten Satz, was
+     * fehlt, ist gelöscht. Danach überschreibt kein Import die Sätze mehr.
+     */
+    public function updateStrengthSets(Request $request, Activity $activity, \App\Services\Strength\StrengthWorkoutResolver $resolver)
+    {
+        abort_if($activity->user_id !== Auth::id(), 403);
+
+        $stored = array_values((array) ($activity->strength_sets ?? []));
+        abort_if($stored === [], 404);
+
+        $data = $request->validate([
+            'sets'              => ['required', 'array', 'min:1', 'max:' . count($stored)],
+            'sets.*.index'      => ['required', 'integer', 'min:0', 'max:' . (count($stored) - 1), 'distinct'],
+            'sets.*.exercise'   => ['nullable', 'string', 'max:80'],
+            'sets.*.reps'       => ['nullable', 'integer', 'min:0', 'max:999'],
+            'sets.*.duration_s' => ['nullable', 'integer', 'min:0', 'max:36000'],
+            'sets.*.weight_kg'  => ['nullable', 'numeric', 'min:0', 'max:500'],
+        ]);
+
+        $pickable = $resolver->pickable()->pluck('key')->flip();
+        $sets     = [];
+
+        foreach ($data['sets'] as $row) {
+            $set = $stored[$row['index']];
+
+            $exercise = $row['exercise'] ?? null;
+            if ($exercise !== null && $exercise !== '' && ! $pickable->has($exercise)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['sets' => 'Diese Übung gibt es nicht.']);
+            }
+            if ($exercise) {
+                $set['exercise'] = $exercise;
+            }
+
+            $set['reps']       = isset($row['reps']) ? ((int) $row['reps'] ?: null) : null;
+            $set['duration_s'] = isset($row['duration_s']) ? ((int) $row['duration_s'] ?: null) : null;
+            $set['weight_kg']  = isset($row['weight_kg']) && (float) $row['weight_kg'] > 0 ? round((float) $row['weight_kg'], 1) : null;
+
+            $sets[] = \App\Services\Strength\StrengthSets::row($set['source'] ?? $activity->source, $set);
+        }
+
+        $activity->update(['strength_sets' => $sets, 'strength_sets_edited_at' => now()]);
+
+        return back()->with('success', 'Sätze gespeichert.');
     }
 
     /**

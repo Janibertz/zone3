@@ -13,10 +13,8 @@
 import { computed, onMounted, ref } from 'vue';
 import axios from 'axios';
 import AppButton from '@/Components/UI/AppButton.vue';
-import AppSheet from '@/Components/UI/AppSheet.vue';
-import ExerciseDetail from '@/Components/Strength/ExerciseDetail.vue';
+import ExercisePickerSheet from '@/Components/Strength/ExercisePickerSheet.vue';
 import MuscleMap from '@/Components/Strength/MuscleMap.vue';
-import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import { fmtNum } from '@/Composables/useFormat';
 
 const blocks = defineModel({ type: Array, required: true });
@@ -33,8 +31,6 @@ const KINDS = [
     { key: 'core',     label: 'Rumpf' },
     { key: 'mobility', label: 'Mobilität' },
 ];
-const EQUIPMENT = { bodyweight: 'Körpergewicht', band: 'Band', dumbbells: 'Kurzhanteln', kettlebell: 'Kettlebell', gym: 'Studio' };
-const LEVEL_DOTS = { beginner: 1, intermediate: 2, advanced: 3 };
 // Dieselbe Schätzung wie StrengthWorkoutResolver::durationSec().
 const SEC_PER_REP = 3;
 const SEC_CHANGE = 20;
@@ -153,36 +149,14 @@ function startDrag(e, idx) {
 // ── Übung hinzufügen / tauschen ────────────────────────────────────
 const picker = ref(false);
 const replaceIdx = ref(null);
-const query = ref('');
-const group = ref('');
-const onlyMine = ref(true);
-const detail = ref(null);
-const detailLoading = ref(false);
-const LIMIT = 60;
-
-const have = computed(() => {
-    const set = new Set(['bodyweight', ...props.equipment]);
-    if (set.has('gym')) ['dumbbells', 'kettlebell', 'band'].forEach((x) => set.add(x));
-    return set;
-});
-const fold = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
-const results = computed(() => {
-    const q = fold(query.value).trim();
-    return catalog.value.filter((e) =>
-        (!group.value || e.group === group.value)
-        && (!onlyMine.value || (e.equipment ?? []).some((x) => have.value.has(x)))
-        && (!q || fold(e.name).includes(q) || fold(props.groups[e.group]).includes(q)));
-});
-const inWorkout = computed(() => new Set(blocks.value.map((b) => b.key)));
+const inWorkout = computed(() => blocks.value.map((b) => b.key));
 
 function openPicker(idx = null) {
     replaceIdx.value = idx;
-    detail.value = null;
     picker.value = true;
 }
 function closePicker() {
     picker.value = false;
-    detail.value = null;
     replaceIdx.value = null;
 }
 function blockFor(e) {
@@ -193,7 +167,7 @@ function blockFor(e) {
         per_side: !!d.per_side, weight_kg: null, rest: props.rest[kind.value] ?? 60,
     };
 }
-function add(e) {
+function add(e, fromDetail = false) {
     if (replaceIdx.value !== null) {
         const old = blocks.value[replaceIdx.value];
         // Andere Übung: Sätze und Pause bleiben, Wiederholungen nach der neuen Übung.
@@ -202,19 +176,8 @@ function add(e) {
         closePicker();
         return;
     }
-    const b = blockFor(e);
-    blocks.value.push(b);
-    if (detail.value) closePicker();
-}
-async function showDetail(e) {
-    detailLoading.value = true;
-    detail.value = { key: e.key, name: e.name, image_url: e.image_url, image_end: e.image_end };
-    try {
-        const { data } = await axios.get(route('workouts.exercise', e.key));
-        if (detail.value?.key === e.key) detail.value = data.exercise;
-    } catch { /* Bild und Name reichen */ } finally {
-        detailLoading.value = false;
-    }
+    blocks.value.push(blockFor(e));
+    if (fromDetail) closePicker();
 }
 </script>
 
@@ -344,57 +307,9 @@ async function showDetail(e) {
             Übung hinzufügen
         </AppButton>
 
-        <AppSheet :show="picker" tall :title="detail ? detail.name : (replaceIdx !== null ? 'Andere Übung' : 'Übung hinzufügen')" @close="closePicker">
-            <!-- Ausführung einer Übung -->
-            <div v-if="detail">
-                <button type="button" class="mb-3 text-[17px] text-accent active:opacity-60" @click="detail = null">‹ Alle Übungen</button>
-                <ExerciseDetail :exercise="detail" />
-                <ZoneSpinner v-if="detailLoading" class="mx-auto mt-4 h-6 w-6 text-ink-3" />
-                <AppButton block class="mt-5" :disabled="replaceIdx === null && inWorkout.has(detail.key)" @click="add(byKey[detail.key] ?? detail)">
-                    {{ replaceIdx !== null ? 'Diese Übung nehmen' : (inWorkout.has(detail.key) ? 'Schon im Workout' : 'Hinzufügen') }}
-                </AppButton>
-            </div>
-
-            <template v-else>
-                <input v-model="query" type="search" placeholder="Suchen" aria-label="Übung suchen"
-                    class="h-10 w-full rounded-[10px] border-0 bg-surface-2 px-3 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
-                <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
-                    <button type="button" class="h-8 shrink-0 rounded-full px-3.5 text-[15px] font-semibold" :class="!group ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'" @click="group = ''">Alle</button>
-                    <button v-for="(label, key) in groups" :key="key" type="button" class="h-8 shrink-0 rounded-full px-3.5 text-[15px] font-semibold"
-                        :class="group === key ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'" @click="group = key">{{ label }}</button>
-                </div>
-                <label class="mt-3 flex items-center justify-between rounded-card bg-surface-2/60 px-4 py-3">
-                    <span class="text-[15px] text-ink">Nur mit meinem Equipment</span>
-                    <input v-model="onlyMine" type="checkbox" class="h-6 w-6 rounded-md border-line text-accent focus:ring-accent" />
-                </label>
-
-                <ZoneSpinner v-if="loading" class="mx-auto mt-6 h-6 w-6 text-ink-3" />
-                <p v-else-if="!results.length" class="mt-6 text-center text-[15px] text-ink-3">Keine Übung gefunden.{{ onlyMine ? ' Vielleicht ohne Equipment-Filter?' : '' }}</p>
-                <div v-else class="mt-3 divide-y divide-line overflow-hidden rounded-card bg-surface-2/60">
-                    <div v-for="e in results.slice(0, LIMIT)" :key="e.key" class="flex items-center gap-3 pl-3">
-                        <button type="button" class="flex min-w-0 flex-1 items-center gap-3 py-2 text-left active:opacity-70" @click="showDetail(e)">
-                            <span class="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[#d8f1fd]">
-                                <img v-if="e.image_url" :src="e.image_url" alt="" loading="lazy" class="h-full w-full object-cover" />
-                            </span>
-                            <span class="min-w-0">
-                                <span class="block truncate text-[17px] text-ink">{{ e.name }}</span>
-                                <span class="flex items-center gap-1.5 truncate text-[13px] text-ink-3">
-                                    <span class="flex gap-0.5" :aria-label="`Stufe ${LEVEL_DOTS[e.level] ?? 1} von 3`">
-                                        <i v-for="n in 3" :key="n" class="block h-1.5 w-1.5 rounded-full" :class="n <= (LEVEL_DOTS[e.level] ?? 1) ? 'bg-ink-3' : 'bg-line'" />
-                                    </span>
-                                    {{ (e.equipment ?? []).map((x) => EQUIPMENT[x] ?? x).join(', ') }}
-                                </span>
-                            </span>
-                        </button>
-                        <span v-if="replaceIdx === null && inWorkout.has(e.key)" class="flex h-11 w-12 items-center justify-center text-success" aria-label="Schon im Workout">
-                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4L19 7" /></svg>
-                        </span>
-                        <button v-else type="button" class="flex h-11 w-12 items-center justify-center text-[26px] text-accent active:opacity-60" :aria-label="`${e.name} ${replaceIdx !== null ? 'nehmen' : 'hinzufügen'}`" @click="add(e)">+</button>
-                    </div>
-                </div>
-                <p v-if="results.length > LIMIT" class="mt-3 text-center text-[13px] text-ink-3">Noch {{ fmtNum(results.length - LIMIT, 0) }} weitere. Such genauer oder wähl eine Gruppe.</p>
-                <p v-if="!loading" class="mt-3 text-center text-[13px] text-ink-3">Tipp auf eine Zeile zeigt die Ausführung.</p>
-            </template>
-        </AppSheet>
+        <ExercisePickerSheet :show="picker" :title="replaceIdx !== null ? 'Andere Übung' : 'Übung hinzufügen'"
+            :catalog="catalog" :loading="loading" :equipment="equipment" :groups="groups"
+            :taken="replaceIdx === null ? inWorkout : []" :action="replaceIdx !== null ? 'Diese Übung nehmen' : 'Hinzufügen'"
+            @close="closePicker" @pick="add" />
     </div>
 </template>

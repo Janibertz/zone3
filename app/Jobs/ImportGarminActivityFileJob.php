@@ -99,6 +99,14 @@ class ImportGarminActivityFileJob implements ShouldQueue
             return;
         }
 
+        // Von Hand korrigierte Sätze bleiben (Jan, 09.12.2026): Garmin
+        // schreibt Änderungen aus Garmin Connect ohnehin nicht in die Datei.
+        if ($activity->strength_sets_edited_at) {
+            $outcome(GarminWebhookEvent::OUTCOME_NOTHING_TO_STORE, 'Sätze von Hand bearbeitet');
+
+            return;
+        }
+
         try {
             $decoded = $fit->decode($client->activityFile($connection, (string) $item['callbackURL']));
         } catch (Throwable $e) {
@@ -108,7 +116,7 @@ class ImportGarminActivityFileJob implements ShouldQueue
             return;
         }
 
-        $sets = StrengthSets::fromFit($decoded['sets'], Activity::SOURCE_GARMIN);
+        $sets = StrengthSets::fromFit($decoded['sets'], Activity::SOURCE_GARMIN, $decoded['steps'] ?? []);
         if ($sets === []) {
             $outcome(GarminWebhookEvent::OUTCOME_NOTHING_TO_STORE, 'keine Sätze in der Datei');
 
