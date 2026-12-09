@@ -131,7 +131,7 @@ class DiagnoseEndpointTest extends TestCase
         config(['services.diagnose.token' => self::TOKEN, 'services.photon.url' => 'https://photon.komoot.io']);
         \Illuminate\Support\Facades\Http::fake(['photon.komoot.io/*' => \Illuminate\Support\Facades\Http::response([
             'features' => [['properties' => ['name' => 'Maschsee']]],
-        ])]);
+        ]), 'nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response([['name' => 'Maschsee']])]);
 
         $this->getJson('/diagnose/place-search?q=Maschsee', ['Authorization' => 'Bearer ' . self::TOKEN])
             ->assertOk()

@@ -361,10 +361,7 @@ class DiagnoseController extends Controller
         }
 
         $ways = [
-            'default' => [[], 'Zone3 (zone3.run)'],
-            'ipv4'    => [['force_ip_resolve' => 'v4'], 'Zone3 (zone3.run)'],
-            'ipv6'    => [['force_ip_resolve' => 'v6'], 'Zone3 (zone3.run)'],
-            'curl_ua' => [['force_ip_resolve' => 'v4'], 'curl/8.5.0'],
+            'ipv4' => [['force_ip_resolve' => 'v4'], 'Zone3 (zone3.run)'],
         ];
 
         $host   = parse_url($base, PHP_URL_HOST);
@@ -390,6 +387,29 @@ class DiagnoseController extends Controller
                     'error' => mb_substr($e->getMessage(), 0, 200),
                 ];
             }
+        }
+
+        // Zum Vergleich: Nominatim (OpenStreetMap) vom selben Server.
+        $started = microtime(true);
+        try {
+            $response = \Illuminate\Support\Facades\Http::timeout(8)->connectTimeout(4)
+                ->withHeaders(['User-Agent' => 'Zone3 (https://zone3.run)', 'Accept-Language' => 'de'])
+                ->get('https://nominatim.openstreetmap.org/search', [
+                    'q' => $query, 'format' => 'jsonv2', 'limit' => 5, 'addressdetails' => 1,
+                    'viewbox' => '8.7,53.4,10.7,51.4', 'countrycodes' => 'de',
+                ]);
+            $result['nominatim'] = [
+                'ms'     => (int) round((microtime(true) - $started) * 1000),
+                'status' => $response->status(),
+                'hits'   => count((array) $response->json()),
+                'first'  => $response->json('0'),
+                'body'   => $response->successful() ? null : mb_substr($response->body(), 0, 200),
+            ];
+        } catch (\Throwable $e) {
+            $result['nominatim'] = [
+                'ms'    => (int) round((microtime(true) - $started) * 1000),
+                'error' => mb_substr($e->getMessage(), 0, 200),
+            ];
         }
 
         return response()->json($result);
