@@ -77,6 +77,20 @@ class PlanContextBuilderTest extends TestCase
         ];
     }
 
+    /** Montag bis Sonntag: das Fenster endet je nach Wochentag woanders. */
+    public static function everyWeekday(): array
+    {
+        return [
+            'Montag'     => ['2026-12-07'],
+            'Dienstag'   => ['2026-12-08'],
+            'Mittwoch'   => ['2026-12-09'],
+            'Donnerstag' => ['2026-12-10'],
+            'Freitag'    => ['2026-12-11'],
+            'Samstag'    => ['2026-12-12'],
+            'Sonntag'    => ['2026-12-13'],
+        ];
+    }
+
     /** Eine Woche wie die der Tester: täglich 90 min, sonntags drei Stunden. */
     private function weekdayAthlete(): User
     {
@@ -162,26 +176,46 @@ class PlanContextBuilderTest extends TestCase
     }
 
     /**
-     * Das Fenster für andere Rennen lag fest bei zehn Tagen, geplant wird
+     * Das Fenster für andere Rennen lag fest bei zehn Tagen, geplant wurde
      * aber über vierzehn. Rennen an Tag 11 bis 14 fehlten deshalb, und der
      * Athlet bekam an seinem Renntag Training.
+     *
+     * Feste Gegenwart: der Test rechnete mit heute + 12 Tagen. Seit das
+     * Fenster nur die gefragten Wochen plant (08.12.2026), endet es an einem
+     * Mittwoch nach elf Tagen, und der Test fiel von Mittwoch bis Sonntag um.
+     * Jetzt liegt das Rennen am letzten Tag des Fensters, wo immer der ist.
      */
-    public function test_other_races_late_in_the_window_are_included(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('everyWeekday')]
+    public function test_other_races_late_in_the_window_are_included(string $today): void
     {
-        $user = $this->user();
-        $main = $this->event($user);
+        \Carbon\Carbon::setTestNow($today . ' 05:00:00');
 
-        $this->event($user, [
-            'name'          => 'Volkslauf',
-            'event_date'    => now()->addDays(12),
-            'race_distance' => '10km',
-            'priority'      => 'C',
-        ]);
+        try {
+            $user = $this->user();
+            $main = $this->event($user);
+            $last = $main->planWindowEnd();
 
-        $context = $this->build($user, $main);
+            $this->event($user, [
+                'name'          => 'Volkslauf',
+                'event_date'    => $last->toDateString(),
+                'race_distance' => '10km',
+                'priority'      => 'C',
+            ]);
+            $this->event($user, [
+                'name'          => 'Einen Tag zu spät',
+                'event_date'    => $last->addDay()->toDateString(),
+                'race_distance' => '10km',
+                'priority'      => 'C',
+            ]);
 
-        $this->assertCount(1, $context->otherEvents);
-        $this->assertSame('Volkslauf', $context->otherEvents[0]['name']);
+            $context = $this->build($user, $main);
+
+            $this->assertSame($last->toDateString(), $context->windowTo->toDateString());
+            $this->assertCount(1, $context->otherEvents);
+            $this->assertSame('Volkslauf', $context->otherEvents[0]['name']);
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
     }
 
     public function test_races_beyond_the_window_are_left_out(): void
