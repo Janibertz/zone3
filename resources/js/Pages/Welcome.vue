@@ -31,8 +31,6 @@ const props = defineProps({
     canLogin: { type: Boolean },
     rouvyDirect: { type: Boolean, default: false },
     suunto:      { type: Boolean, default: false },
-    // Der Abschnitt „Mit deinen Freunden“, erst wenn Freunde für alle offen ist (FRIENDS_PUBLIC).
-    friends:     { type: Boolean, default: false },
 });
 
 // Beispiel-Bestenliste im Freunde-Abschnitt (Plantreue, erfundene Namen).
@@ -391,9 +389,10 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                     </div>
                 </div>
 
-                <!-- 4 — Freunde (erst, wenn die Funktion für alle offen ist) -->
-                <div v-if="friends" id="freunde" class="grid scroll-mt-24 items-center gap-10 lg:grid-cols-2 lg:gap-16">
+                <!-- 4 — Freunde (angekündigt: noch nicht für alle offen, Jan 09.12.2026) -->
+                <div id="freunde" class="grid scroll-mt-24 items-center gap-10 lg:grid-cols-2 lg:gap-16">
                     <div class="lg:order-2">
+                        <span class="mb-4 inline-block rounded-full bg-accent-soft px-3.5 py-1.5 text-[13px] font-semibold text-accent-ink">Neu · Aktuell in der Entwicklung</span>
                         <p class="text-[17px] font-semibold text-ink-3">Mit deinen Freunden</p>
                         <h2 class="mt-2 text-[2.5rem] font-extrabold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
                             <span class="block">Sie sehen, was kommt.</span>

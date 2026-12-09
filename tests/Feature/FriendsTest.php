@@ -567,13 +567,10 @@ class FriendsTest extends TestCase
         }
     }
 
-    /** Die Startseite nennt Freunde erst, wenn die Funktion für alle offen ist. */
-    public function test_the_landing_page_shows_friends_only_once_public(): void
+    /** Die Startseite kündigt Freunde an, ohne Schalter (Jan, 09.12.2026). */
+    public function test_the_landing_page_no_longer_carries_a_friends_switch(): void
     {
-        config(['services.friends.public' => false]);
-        $this->get('/')->assertOk()->assertInertia(fn ($page) => $page->where('friends', false));
-
-        config(['services.friends.public' => true]);
-        $this->get('/')->assertOk()->assertInertia(fn ($page) => $page->where('friends', true));
+        $this->get('/')->assertOk()->assertInertia(fn ($page) => $page->missing('friends'));
+        $this->assertStringContainsString('Aktuell in der Entwicklung', file_get_contents(resource_path('js/Pages/Welcome.vue')));
     }
 }
