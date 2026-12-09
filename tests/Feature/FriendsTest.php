@@ -141,6 +141,57 @@ class FriendsTest extends TestCase
         $this->assertSame(['none', 'none'], Friendship::pluck('plan_level')->all());
     }
 
+    /** Freundescode (Jan, 09.12.2026): acht Zeichen zum Abtippen, derselbe Code wie im Link. */
+    public function test_a_typed_code_leads_to_the_confirm_page_however_it_is_written(): void
+    {
+        [$jan]  = $this->athlete('Jan Anders');
+        [$lena] = $this->athlete('Lena Meier');
+        $code = app(Friends::class)->code($jan);
+
+        $this->assertTrue(Friends::isCode($code));
+        $this->assertSame(9, strlen(Friends::display($code)));
+
+        $typed = strtolower(substr($code, 0, 4)) . ' - ' . substr($code, 4);
+        $this->actingAs($lena)->post('/freunde/code', ['code' => $typed])->assertRedirect("/freunde/hinzufuegen/{$code}");
+
+        // Eintippen allein verbindet niemanden.
+        $this->assertFalse(app(Friends::class)->areFriends($jan, $lena));
+
+        $this->actingAs($lena)->get('/freunde/hinzufuegen/' . strtolower($code))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('state', 'ready')->where('owner.id', $jan->id));
+        $this->actingAs($lena)->post("/freunde/hinzufuegen/{$code}")->assertRedirect("/freunde/{$jan->id}");
+        $this->assertTrue(app(Friends::class)->areFriends($jan, $lena));
+    }
+
+    public function test_a_wrong_or_own_code_says_so(): void
+    {
+        [$jan] = $this->athlete('Jan Anders');
+        $own = app(Friends::class)->code($jan);
+
+        $this->actingAs($jan)->post('/freunde/code', ['code' => 'ZZZZ-ZZZZ'])->assertSessionHasErrors('code');
+        $this->actingAs($jan)->post('/freunde/code', ['code' => $own])->assertSessionHasErrors('code');
+
+        // Ohne Freischaltung gibt es das Feld nicht.
+        [$guest] = $this->athlete('Gast Ohne', friends: false);
+        $this->actingAs($guest)->post('/freunde/code', ['code' => $own])->assertStatus(404);
+    }
+
+    public function test_the_page_shows_the_own_code_and_the_admin_sees_it(): void
+    {
+        [$jan]   = $this->athlete('Jan Anders');
+        $code  = Friends::display(app(Friends::class)->code($jan));
+        $admin = User::factory()->onboarded()->create(['is_admin' => true]);
+
+        $this->actingAs($jan)->get('/freunde?tab=freunde')
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('code', $code));
+
+        $rows = collect(app(\App\Services\Admin\AdminInsights::class)->connections($jan->fresh()));
+        $this->assertStringContainsString($code, $rows->firstWhere('name', 'Freunde')['value']);
+
+        $this->actingAs($admin)->get('/admin/users')
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('athletes', fn ($a) => collect($a)->firstWhere('id', $jan->id)['friend_code'] === $code));
+    }
+
     public function test_a_renewed_link_kills_the_old_one(): void
     {
         [$jan]  = $this->athlete('Jan Anders');

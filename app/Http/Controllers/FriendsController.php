@@ -52,6 +52,7 @@ class FriendsController extends Controller
             'tab'   => $tab,
             'count' => $this->friends->count($user),
             'link'  => $this->friends->link($user),
+            'code'  => Friends::display($this->friends->code($user)),
         ];
 
         if ($tab === 'timeline') {
@@ -146,6 +147,7 @@ class FriendsController extends Controller
                 'in_leaderboard' => $s->in_leaderboard,
                 'plan_default'   => $s->plan_default,
             ],
+            'code'      => Friends::display($this->friends->code($user)),
             'link'    => $this->friends->link($user),
             'friends' => $this->friendRows($user),
             'blocked' => FriendBlock::with('blocked:id,name,avatar')->where('user_id', $user->id)->get()
@@ -173,7 +175,27 @@ class FriendsController extends Controller
     {
         $this->friends->renewCode($request->user());
 
-        return back()->with('success', 'Dein Link ist neu. Der alte gilt nicht mehr.');
+        return back()->with('success', 'Dein Code und dein Link sind neu. Die alten gelten nicht mehr.');
+    }
+
+    /**
+     * Freundescode eintippen (Jan, 09.12.2026). Führt auf dieselbe Seite wie
+     * der Link: verbunden wird erst mit dem Knopf dort.
+     */
+    public function enterCode(Request $request): RedirectResponse
+    {
+        $data  = $request->validate(['code' => ['required', 'string', 'max:40']]);
+        $code  = Friends::normalize($data['code']);
+        $owner = $this->friends->byCode($code);
+
+        if (! $owner || $this->friends->isBlocked($request->user(), $owner)) {
+            return back()->withErrors(['code' => 'Diesen Code gibt es nicht. Prüf ihn noch einmal.']);
+        }
+        if ($owner->id === $request->user()->id) {
+            return back()->withErrors(['code' => 'Das ist dein eigener Code.']);
+        }
+
+        return redirect()->route('friends.join', ['code' => $code]);
     }
 
     // ── Verbinden ─────────────────────────────────────────────────────

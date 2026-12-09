@@ -22,6 +22,7 @@ const props = defineProps({
     tab:       { type: String, required: true },
     count:     { type: Number, default: 0 },
     link:      { type: String, required: true },
+    code:      { type: String, default: '' },
     upcoming:  { type: Array, default: () => [] },
     feed:      { type: Array, default: () => [] },
     friends:   { type: Array, default: () => [] },
@@ -141,7 +142,7 @@ const intro = computed(() => {
                                 Was du zeigst, bestimmst du selbst. Dein Plan bleibt verborgen, bis du ihn freigibst.
                             </p>
                         </div>
-                        <InviteCard :link="link" open />
+                        <InviteCard :link="link" :code="code" open />
                     </div>
 
                     <template v-else>
@@ -183,7 +184,7 @@ const intro = computed(() => {
                     <p v-if="friends.length" class="mx-1 -mt-3 text-[13px] text-ink-3">
                         „Zeigt dir“ und „Du zeigst“ meinen den Plan. Erledigte Einheiten teilt ihr unabhängig davon.
                     </p>
-                    <InviteCard :link="link" :open="!friends.length" />
+                    <InviteCard :link="link" :code="code" :open="!friends.length" />
                 </template>
 
                 <!-- ── Bestenliste ──────────────────────────────────── -->

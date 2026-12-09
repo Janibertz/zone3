@@ -16,6 +16,7 @@ import { PLAN_LEVELS, planLevel } from '@/Composables/useFriends';
 const props = defineProps({
     settings: { type: Object, required: true },
     link:     { type: String, required: true },
+    code:      { type: String, default: '' },
     friends:  { type: Array, default: () => [] },
     blocked:  { type: Array, default: () => [] },
     max:      { type: Number, default: 150 },
@@ -111,9 +112,9 @@ function unblock(person) {
                 </section>
 
                 <section class="space-y-2">
-                    <InviteCard :link="link" />
-                    <button type="button" class="mx-4 text-[15px] text-accent" @click="renew">Neuen Link erzeugen</button>
-                    <p class="mx-4 text-[13px] text-ink-3">Der alte Link gilt dann nicht mehr. Wer schon verbunden ist, bleibt es.</p>
+                    <InviteCard :link="link" :code="code" />
+                    <button type="button" class="mx-4 text-[15px] text-accent" @click="renew">Neuen Code und Link erzeugen</button>
+                    <p class="mx-4 text-[13px] text-ink-3">Der alte Code und der alte Link gelten dann nicht mehr. Wer schon verbunden ist, bleibt es.</p>
                 </section>
 
                 <section v-if="blocked.length">

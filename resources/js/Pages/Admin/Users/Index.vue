@@ -59,7 +59,7 @@ const shown = computed(() => {
     const needle = q.value.trim().toLowerCase();
     return props.athletes
         .filter(FILTERS[filter.value] ?? FILTERS.all)
-        .filter((a) => !needle || String(a.id) === needle || [a.name, a.email, a.source].some((v) => (v ?? '').toLowerCase().includes(needle)))
+        .filter((a) => !needle || String(a.id) === needle || [a.name, a.email, a.source].some((v) => (v ?? '').toLowerCase().includes(needle)) || (a.friend_code ?? '').replace('-', '').toLowerCase() === needle.replace(/[^a-z0-9]/g, ''))
         .sort(SORTS[sort.value].fn);
 });
 
@@ -88,7 +88,7 @@ const chipTone = { plain: 'bg-surface-2 text-ink-2', warn: 'bg-warn-soft text-wa
 
             <label class="-mt-1 flex h-[38px] items-center gap-2 rounded-[10px] bg-surface-2 px-2.5 text-ink-3">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-                <input ref="searchInput" v-model="q" type="search" aria-label="Athleten suchen" placeholder="Name, Mail, Quelle"
+                <input ref="searchInput" v-model="q" type="search" aria-label="Athleten suchen" placeholder="Name, Mail, Quelle, Freundescode"
                     class="flex-1 border-0 bg-transparent p-0 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:ring-0" />
             </label>
 

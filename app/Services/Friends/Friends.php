@@ -40,7 +40,7 @@ class Friends
     /** Der Code im persönlichen Link; entsteht beim ersten Aufruf. */
     public function code(User $user): string
     {
-        if (! $user->friend_code) {
+        if (! $user->friend_code || ! self::isCode($user->friend_code)) {
             $user->forceFill(['friend_code' => $this->freshCode()])->save();
         }
 
@@ -57,7 +57,8 @@ class Friends
 
     public function byCode(string $code): ?User
     {
-        $user = User::where('friend_code', $code)->first();
+        $code = self::normalize($code);
+        $user = $code === '' ? null : User::where('friend_code', $code)->first();
 
         return $user && $user->hasFriends() ? $user : null;
     }
@@ -188,10 +189,39 @@ class Friends
         return ['id' => $user->id, 'name' => $user->name, 'first' => self::first($user), 'avatar' => $user->avatar];
     }
 
-    private function freshCode(): string
+    /**
+     * Der Freundescode (Jan, 09.12.2026): acht Zeichen, zum Abtippen und
+     * Ansagen. Ohne 0/O, 1/I/L, damit man sich nicht verliest. Derselbe Code
+     * steckt im Link und im QR-Code; ein neuer macht alle drei Wege tot.
+     */
+    public const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    public const CODE_LENGTH   = 8;
+
+    /** So wird der Code gezeigt: „K7QF-3MXA“. */
+    public static function display(string $code): string
     {
+        return implode('-', str_split($code, 4));
+    }
+
+    /** Eingabe egal wie: klein, mit Strich oder Leerzeichen. */
+    public static function normalize(string $input): string
+    {
+        return mb_substr(Str::upper(preg_replace('/[^A-Za-z0-9]/', '', $input) ?? ''), 0, 24);
+    }
+
+    public static function isCode(string $code): bool
+    {
+        return strlen($code) === self::CODE_LENGTH && strspn($code, self::CODE_ALPHABET) === self::CODE_LENGTH;
+    }
+
+    public function freshCode(): string
+    {
+        $max = strlen(self::CODE_ALPHABET) - 1;
         do {
-            $code = Str::lower(Str::random(12));
+            $code = '';
+            for ($i = 0; $i < self::CODE_LENGTH; $i++) {
+                $code .= self::CODE_ALPHABET[random_int(0, $max)];
+            }
         } while (User::where('friend_code', $code)->exists());
 
         return $code;

@@ -651,6 +651,8 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
         Route::get('/einstellungen',                 [$c, 'settings'])      ->name('settings');
         Route::patch('/einstellungen',               [$c, 'updateSettings'])->name('settings.update');
         Route::post('/link',                         [$c, 'renewLink'])     ->name('link.renew');
+        // Freundescode eintippen: gedrosselt, damit niemand Codes durchprobiert.
+        Route::post('/code',                         [$c, 'enterCode'])     ->middleware('throttle:15,10')->name('code');
         Route::get('/einheit/{session}',             [$c, 'session'])       ->name('session');
         Route::patch('/einheit/{session}',           [$c, 'updateSession']) ->name('session.update');
         Route::post('/einheit/{session}/reaktion',   [$c, 'react'])         ->middleware('throttle:60,1')->name('react');

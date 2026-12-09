@@ -194,6 +194,10 @@ class AdminUserController extends Controller
     public function toggleFriends(User $user)
     {
         $user->update(['friends_enabled' => ! $user->friends_enabled]);
+        // Der Code steht gleich da, damit der Admin ihn weitergeben kann.
+        if ($user->friends_enabled) {
+            app(\App\Services\Friends\Friends::class)->code($user);
+        }
 
         return back()->with('success', $user->friends_enabled ? 'Freunde freigeschaltet.' : 'Freunde ausgeblendet.');
     }

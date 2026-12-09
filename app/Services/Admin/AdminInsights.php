@@ -525,6 +525,8 @@ class AdminInsights
             'initial'     => mb_strtoupper(mb_substr($u->name, 0, 1)),
             'color'       => $this->color($u->id),
             'source'      => $u->signup_source,
+            // Freundescode, nur für Freigeschaltete: so findet die Suche den Athleten.
+            'friend_code' => $u->friends_enabled && $u->friend_code ? \App\Services\Friends\Friends::display($u->friend_code) : null,
             'created_at'  => $u->created_at?->toIso8601String(),
             'last_at'     => $lastAt?->toIso8601String(),
             'last_label'  => $lastAt ? $this->dayLabel($daysAgo) : 'nie',
@@ -640,6 +642,16 @@ class AdminInsights
             $rows[] = ['name' => 'Strava', 'kind' => 'device', 'tone' => $s->sync_error ? 'warn' : 'success', 'value' => $s->sync_error ? mb_strimwidth($s->sync_error, 0, 48, '…') : ($s->last_synced_at ? 'Abgleich ' . $this->when(Carbon::parse($s->last_synced_at)) : 'verbunden')];
         } else {
             $rows[] = ['name' => 'Strava', 'kind' => 'off', 'tone' => 'off', 'value' => $u->strava_allowed ? 'freigeschaltet, nicht verbunden' : 'nicht freigeschaltet'];
+        }
+
+        // Freunde: der Code zum Weitergeben und wie viele verbunden sind.
+        if ($u->friends_enabled) {
+            $friends = app(\App\Services\Friends\Friends::class);
+            $count   = $friends->count($u);
+            $rows[]  = ['name' => 'Freunde', 'kind' => 'channel', 'tone' => 'success',
+                'value' => 'Code ' . \App\Services\Friends\Friends::display($friends->code($u)) . ' · ' . ($count === 1 ? '1 Freund' : $count . ' Freunde')];
+        } else {
+            $rows[] = ['name' => 'Freunde', 'kind' => 'off', 'tone' => 'off', 'value' => 'nicht freigeschaltet'];
         }
 
         return $rows;

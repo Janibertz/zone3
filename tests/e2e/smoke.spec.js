@@ -252,6 +252,11 @@ test('Freunde zeigen Timeline, Liste und Bestenliste', async ({ page }) => {
         async () => /tab=freunde/.test(page.url()));
     await expect(visible(page, 'Lena Testfreundin')).toBeVisible();
     await expect(visible(page, 'Freund hinzufügen')).toBeVisible();
+    // Freundescode: der eigene steht da, ein falscher wird abgelehnt.
+    await expect(page.getByTestId('friend-code').filter({ visible: true })).toContainText(/[A-Z2-9]{4}-[A-Z2-9]{4}/);
+    await page.locator('#friend-code-input').fill('zzzz-zzzz');
+    await page.getByRole('button', { name: 'Weiter' }).filter({ visible: true }).click();
+    await expect(visible(page, /Diesen Code gibt es nicht/)).toBeVisible();
 
     await tapUntil(page, () => page.getByRole('link', { name: 'Bestenliste' }).filter({ visible: true }).first(),
         async () => /tab=bestenliste/.test(page.url()));
