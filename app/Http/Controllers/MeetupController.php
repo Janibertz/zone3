@@ -56,7 +56,7 @@ class MeetupController extends Controller
 
     /**
      * Ortssuche im Feld „Wo“: ein paar Treffer mit Koordinaten, damit die
-     * Karte dorthin springt. Liest nur; gefragt wird Photon vom Server aus.
+     * Karte dorthin springt. Liest nur; gefragt wird Nominatim vom Server aus.
      */
     public function places(Request $request, PlaceSearch $search): JsonResponse
     {

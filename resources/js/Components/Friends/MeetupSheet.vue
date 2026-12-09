@@ -5,6 +5,7 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import PointMap from '@/Components/Map/PointMap.vue';
+import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { dayLabel } from '@/Composables/useFriends';
 
@@ -46,6 +47,8 @@ const mapOpen = ref(false);
 // Ortssuche im Feld „Wo“: Vorschläge und der Ort, zu dem die Karte springt.
 const hits = ref([]);
 const searching = ref(false);
+// Der Text, zu dem die Treffer (oder „nichts gefunden“) gehören.
+const searchedFor = ref(null);
 const focus = ref(null);
 
 const form = reactive({
@@ -66,7 +69,8 @@ watch(() => props.show, async (show) => {
     mapOpen.value = false;
     hits.value = [];
     focus.value = null;
-    clearTimeout(searchTimer);
+    searchRun++;
+    searchedFor.value = null;
     Object.assign(form, {
         title: '', type: 'easy_run', duration_min: 45, date: props.date ?? localDate(1), time: '18:00',
         place_name: '', point: null, friends: props.friendId ? [props.friendId] : [], is_open: false,
@@ -95,62 +99,62 @@ function toggle(id) {
 }
 
 function usePlace(place) {
+    searchRun++;
+    searchedFor.value = null;
     form.place_name = place.name;
     form.point = place.lat !== null && place.lng !== null ? { lat: place.lat, lng: place.lng } : null;
     hits.value = [];
 }
 
-// Gesucht wird nach einer kurzen Tipp-Pause (oder sofort mit Enter), nie bei
-// jedem Buchstaben: der Suchdienst ist kostenlos und soll es bleiben.
+// Gesucht wird erst mit „Suchen“ oder Enter, nie beim Tippen: der Suchdienst
+// (Nominatim von OpenStreetMap) ist kostenlos und verbietet Vorschläge je Buchstabe.
 const SEARCH_FROM = 3;
-let searchTimer = null;
 let searchRun = 0;
+const canSearch = computed(() => form.place_name.trim().length >= SEARCH_FROM);
 
+/** Ein neuer Buchstabe: die alten Treffer passen nicht mehr. */
 function onPlaceInput() {
-    clearTimeout(searchTimer);
-    if (form.place_name.trim().length < SEARCH_FROM) {
-        searchRun++;
-        hits.value = [];
-        searching.value = false;
-        return;
-    }
-    searchTimer = setTimeout(searchPlaces, 450);
+    searchRun++;
+    hits.value = [];
+    searching.value = false;
+    searchedFor.value = null;
 }
 
+/** „Suchen“ oder Enter: Treffer zeigen, die Karte springt schon zum ersten. Der getippte Name bleibt. */
 async function searchPlaces() {
-    clearTimeout(searchTimer);
     const q = form.place_name.trim();
-    if (q.length < SEARCH_FROM) return [];
+    if (q.length < SEARCH_FROM || searching.value) return;
     const run = ++searchRun;
     searching.value = true;
+    searchedFor.value = null;
+    let found = [];
     try {
         // Treffer in der Nähe zuerst: dort, wo die Karte gerade steht.
         const near = form.point ?? focus.value;
         const { data } = await axios.get(route('friends.meetups.places'), {
             params: { q, ...(near ? { lat: near.lat, lng: near.lng } : {}) },
         });
-        if (run === searchRun) hits.value = data.places ?? [];
+        found = data.places ?? [];
     } catch {
-        if (run === searchRun) hits.value = [];
-    } finally {
-        if (run === searchRun) searching.value = false;
+        found = [];
     }
-    return hits.value;
+    if (run !== searchRun) return;
+    searching.value = false;
+    hits.value = found;
+    searchedFor.value = q;
+    if (found.length) {
+        focus.value = { lat: found[0].lat, lng: found[0].lng };
+        mapOpen.value = true;
+    }
 }
 
-/** Enter im Feld: zum ersten Treffer springen; der getippte Name bleibt, wie er ist. */
-async function onPlaceEnter() {
-    const list = hits.value.length ? hits.value : await searchPlaces();
-    if (list.length) goTo(list[0], false);
-}
-
-/** Ein Treffer: die Karte springt hin. Den Punkt setzt weiter der Tipp auf die Karte. */
-function goTo(hit, rename = true) {
-    clearTimeout(searchTimer);
+/** Ein Treffer: Name übernehmen, die Karte springt hin. Den Punkt setzt weiter der Tipp auf die Karte. */
+function goTo(hit) {
     searchRun++;
     searching.value = false;
     hits.value = [];
-    if (rename) form.place_name = hit.name;
+    searchedFor.value = null;
+    form.place_name = hit.name;
     focus.value = { lat: hit.lat, lng: hit.lng };
     mapOpen.value = true;
 }
@@ -281,10 +285,18 @@ function send() {
             <!-- Wo -->
             <div>
                 <p class="mb-1.5 text-[13px] font-semibold text-ink-3">Wo</p>
-                <input v-model="form.place_name" type="text" maxlength="80" placeholder="Ort suchen oder benennen, z. B. Maschsee" aria-label="Name des Treffpunkts"
-                    autocomplete="off" enterkeyhint="search"
-                    class="w-full rounded-field border-0 bg-surface-2 px-3 py-2.5 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent"
-                    @input="onPlaceInput" @keydown.enter.prevent="onPlaceEnter" />
+                <div class="flex gap-2">
+                    <input v-model="form.place_name" type="text" maxlength="80" placeholder="Ort oder Straße, z. B. Maschsee" aria-label="Name des Treffpunkts"
+                        autocomplete="off" enterkeyhint="search"
+                        class="min-w-0 flex-1 rounded-field border-0 bg-surface-2 px-3 py-2.5 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent"
+                        @input="onPlaceInput" @keydown.enter.prevent="searchPlaces" />
+                    <button type="button" :disabled="!canSearch || searching"
+                        class="flex shrink-0 items-center gap-1.5 rounded-field bg-surface-2 px-3.5 text-[15px] font-semibold text-accent transition active:scale-[0.97] disabled:text-ink-3"
+                        @click="searchPlaces">
+                        <ZoneSpinner v-if="searching" class="h-4 w-4" />
+                        Suchen
+                    </button>
+                </div>
                 <ul v-if="hits.length" class="mt-2 divide-y divide-line overflow-hidden rounded-card bg-surface-2" aria-label="Gefundene Orte">
                     <li v-for="(hit, i) in hits" :key="`${hit.lat},${hit.lng},${i}`">
                         <button type="button" class="block w-full px-3 py-2.5 text-left transition active:bg-surface-3" @click="goTo(hit)">
@@ -294,6 +306,9 @@ function send() {
                     </li>
                 </ul>
                 <p v-else-if="searching" class="mt-1.5 text-[13px] text-ink-3">Suche Orte …</p>
+                <p v-else-if="searchedFor" class="mt-1.5 text-[13px] text-ink-3" role="status">
+                    Zu „{{ searchedFor }}“ haben wir nichts gefunden. Probier es mit Straße und Ort, oder setz den Punkt einfach auf der Karte.
+                </p>
                 <div v-if="options?.places.length" class="mt-2 flex flex-wrap gap-2">
                     <button v-for="p in options.places" :key="p.name" type="button"
                         class="flex h-8 items-center rounded-full bg-surface-2 px-3 text-[13px] font-semibold text-ink-2 transition active:scale-[0.97]"

@@ -20,7 +20,7 @@ export BROADCAST_CONNECTION=null
 # Nichts darf ein Modell, eine Uhr oder einen Messenger erreichen.
 export OPENAI_API_KEY=
 # Ortssuche: im Browser-Test wird kein Suchdienst gefragt.
-export PHOTON_URL=
+export PLACE_SEARCH_URL=
 export TELEGRAM_BOT_TOKEN=
 export GARMIN_CLIENT_ID=
 export COROS_ENABLED=false

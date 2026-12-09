@@ -126,17 +126,17 @@ class DiagnoseEndpointTest extends TestCase
         }
     }
 
-    public function test_the_place_search_probe_reports_each_way(): void
+    public function test_the_place_search_probe_shows_what_the_search_finds(): void
     {
-        config(['services.diagnose.token' => self::TOKEN, 'services.photon.url' => 'https://photon.komoot.io']);
-        \Illuminate\Support\Facades\Http::fake(['photon.komoot.io/*' => \Illuminate\Support\Facades\Http::response([
-            'features' => [['properties' => ['name' => 'Maschsee']]],
-        ]), 'nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response([['name' => 'Maschsee']])]);
+        config(['services.diagnose.token' => self::TOKEN]);
+        \Illuminate\Support\Facades\Http::fake(['nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response([
+            ['name' => 'Maschsee', 'lat' => '52.3528136', 'lon' => '9.7443727', 'address' => ['city' => 'Hannover']],
+        ])]);
 
         $this->getJson('/diagnose/place-search?q=Maschsee', ['Authorization' => 'Bearer ' . self::TOKEN])
             ->assertOk()
-            ->assertJsonPath('ways.ipv4.status', 200)
-            ->assertJsonPath('ways.ipv4.first', 'Maschsee');
+            ->assertJsonPath('places.0.name', 'Maschsee')
+            ->assertJsonPath('places.0.detail', 'Hannover');
 
         $this->getJson('/diagnose/place-search')->assertNotFound();
     }

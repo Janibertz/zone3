@@ -313,7 +313,7 @@ test('Das Blatt „Zusammen laufen“ kennt Freunde, Tag und Ort', async ({ page
     await expect(map.locator('canvas')).toBeVisible();
 });
 
-test('Die Ortssuche im Feld „Wo“ schlägt Orte vor und öffnet die Karte dort', async ({ page }) => {
+test('Die Ortssuche im Feld „Wo“ findet Orte und öffnet die Karte dort', async ({ page }) => {
     // Der Suchdienst wird im Test nie gefragt; die Antwort des eigenen Servers ist nachgebaut.
     await page.route('**/freunde/treffen/ort-suchen*', (route) => route.fulfill({
         json: { places: [
@@ -328,15 +328,25 @@ test('Die Ortssuche im Feld „Wo“ schlägt Orte vor und öffnet die Karte dor
         async () => await name.count() > 0);
     await name.pressSequentially('Maschsee');
     const hits = page.getByRole('list', { name: 'Gefundene Orte' }).filter({ visible: true });
+    // Gesucht wird erst mit „Suchen“ (oder Enter), nicht beim Tippen.
+    await expect(hits).toHaveCount(0);
+    await page.getByRole('button', { name: 'Suchen', exact: true }).filter({ visible: true }).click();
     await expect(hits.getByRole('button')).toHaveCount(2);
+    // Die Karte geht schon am ersten Treffer auf; der Punkt ist noch nicht gesetzt.
+    const map = page.locator('.maplibregl-map').filter({ visible: true });
+    await expect(map).toHaveCount(1, { timeout: 15000 });
     await hits.getByRole('button', { name: /Nordufer/ }).click();
     await expect(hits).toHaveCount(0);
     await expect(name).toHaveValue('Maschsee');
-    // Die Karte geht am gefundenen Ort auf; der Punkt ist noch nicht gesetzt.
-    const map = page.locator('.maplibregl-map').filter({ visible: true });
-    await expect(map).toHaveCount(1, { timeout: 15000 });
     await expect(visible(page, /Tippe auf die Karte, um den Punkt zu setzen/)).toBeVisible();
     await expect(page.locator('.z3-point-marker')).toHaveCount(0);
+
+    // Findet der Dienst nichts, sagt das Blatt es (statt still zu bleiben).
+    await page.unroute('**/freunde/treffen/ort-suchen*');
+    await page.route('**/freunde/treffen/ort-suchen*', (route) => route.fulfill({ json: { places: [] } }));
+    await name.fill('Gibtesnichtweg 99');
+    await name.press('Enter');
+    await expect(visible(page, /Zu „Gibtesnichtweg 99“ haben wir nichts gefunden/)).toBeVisible();
 });
 
 test('Der offene Lauf zeigt Zeit und Ort, aber keine Namensliste', async ({ page }) => {

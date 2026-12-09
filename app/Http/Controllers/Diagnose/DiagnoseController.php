@@ -348,70 +348,26 @@ class DiagnoseController extends Controller
     }
 
     /**
-     * Antwortet der Ortssuchdienst unserem Server? Fragt ihn auf mehreren
-     * Wegen (IPv4, IPv6, anderer User-Agent) und misst Zeit und Ergebnis.
-     * Kein Athletenbezug: nur der mitgegebene Suchtext geht raus.
+     * Antwortet der Ortssuchdienst unserem Server? Misst eine Anfrage und
+     * zeigt, was die Ortssuche daraus macht. Kein Athletenbezug: nur der
+     * mitgegebene Suchtext geht raus.
      */
-    public function placeSearch(Request $request): JsonResponse
+    public function placeSearch(Request $request, \App\Services\Friends\PlaceSearch $search): JsonResponse
     {
-        $base  = rtrim((string) config('services.photon.url'), '/');
+        $base  = rtrim((string) config('services.place_search.url'), '/');
         $query = \Illuminate\Support\Str::limit((string) $request->query('q', 'Maschsee'), 80, '');
         if ($base === '') {
             return response()->json(['configured' => false]);
         }
 
-        $ways = [
-            'ipv4' => [['force_ip_resolve' => 'v4'], 'Zone3 (zone3.run)'],
-        ];
-
-        $host   = parse_url($base, PHP_URL_HOST);
-        $result = ['base' => $base, 'query' => $query, 'dns_a' => @gethostbynamel((string) $host) ?: [], 'ways' => []];
-
-        foreach ($ways as $name => [$options, $agent]) {
-            $started = microtime(true);
-            try {
-                $response = \Illuminate\Support\Facades\Http::timeout(8)->connectTimeout(4)
-                    ->withOptions($options)
-                    ->withHeaders(['User-Agent' => $agent])
-                    ->get($base . '/api/', ['q' => $query, 'lang' => 'de', 'limit' => 5, 'lat' => 52.4, 'lon' => 9.7]);
-                $result['ways'][$name] = [
-                    'ms'       => (int) round((microtime(true) - $started) * 1000),
-                    'status'   => $response->status(),
-                    'features' => count((array) $response->json('features', [])),
-                    'first'    => $response->json('features.0.properties.name'),
-                    'body'     => $response->successful() ? null : mb_substr($response->body(), 0, 200),
-                ];
-            } catch (\Throwable $e) {
-                $result['ways'][$name] = [
-                    'ms'    => (int) round((microtime(true) - $started) * 1000),
-                    'error' => mb_substr($e->getMessage(), 0, 200),
-                ];
-            }
-        }
-
-        // Zum Vergleich: Nominatim (OpenStreetMap) vom selben Server.
         $started = microtime(true);
-        try {
-            $response = \Illuminate\Support\Facades\Http::timeout(8)->connectTimeout(4)
-                ->withHeaders(['User-Agent' => 'Zone3 (https://zone3.run)', 'Accept-Language' => 'de'])
-                ->get('https://nominatim.openstreetmap.org/search', [
-                    'q' => $query, 'format' => 'jsonv2', 'limit' => 5, 'addressdetails' => 1,
-                    'viewbox' => '8.7,53.4,10.7,51.4', 'countrycodes' => 'de',
-                ]);
-            $result['nominatim'] = [
-                'ms'     => (int) round((microtime(true) - $started) * 1000),
-                'status' => $response->status(),
-                'hits'   => count((array) $response->json()),
-                'first'  => $response->json('0'),
-                'body'   => $response->successful() ? null : mb_substr($response->body(), 0, 200),
-            ];
-        } catch (\Throwable $e) {
-            $result['nominatim'] = [
-                'ms'    => (int) round((microtime(true) - $started) * 1000),
-                'error' => mb_substr($e->getMessage(), 0, 200),
-            ];
-        }
+        $places  = $search->search($query, ['lat' => 52.4, 'lng' => 9.7]);
 
-        return response()->json($result);
+        return response()->json([
+            'base'   => $base,
+            'query'  => $query,
+            'ms'     => (int) round((microtime(true) - $started) * 1000),
+            'places' => $places,
+        ]);
     }
 }

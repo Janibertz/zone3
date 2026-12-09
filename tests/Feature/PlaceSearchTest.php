@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Friends\PlaceSearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -11,7 +12,7 @@ use Tests\TestCase;
 
 /**
  * Ortssuche für den Treffpunkt (Jan, 09.12.2026): im Feld „Wo“ tippen, die
- * Karte springt zum Treffer. Gefragt wird Photon vom Server aus.
+ * Karte springt zum Treffer. Gefragt wird Nominatim (OpenStreetMap) vom Server aus.
  */
 class PlaceSearchTest extends TestCase
 {
@@ -28,61 +29,67 @@ class PlaceSearchTest extends TestCase
         return User::factory()->onboarded()->create(['friends_enabled' => $friends]);
     }
 
-    private function fakePhoton(): void
+    private function fakeSearch(): void
     {
-        Http::fake(['photon.komoot.io/*' => Http::response(['type' => 'FeatureCollection', 'features' => [
-            ['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [9.7443727, 52.3528136]],
-                'properties' => ['osm_key' => 'water', 'osm_value' => 'lake', 'name' => 'Maschsee', 'city' => 'Hannover', 'state' => 'Niedersachsen', 'country' => 'Deutschland']],
-            ['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [9.7359488, 52.3620174]],
-                'properties' => ['name' => 'Maschsee', 'street' => 'Nordufer', 'district' => 'Südstadt', 'city' => 'Hannover', 'postcode' => '30169']],
-            // Eine Adresse ohne Namen heißt wie ihre Straße.
-            ['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [9.74, 52.36]],
-                'properties' => ['street' => 'Rudolf-von-Bennigsen-Ufer', 'housenumber' => '1', 'city' => 'Hannover']],
-            // Ohne Namen und ohne Koordinaten: fällt weg.
-            ['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [9.7, 52.3]], 'properties' => ['city' => 'Hannover']],
-            ['type' => 'Feature', 'geometry' => null, 'properties' => ['name' => 'Kaputt']],
-        ]])]);
+        Http::fake(['nominatim.openstreetmap.org/*' => Http::response([
+            ['name' => 'Maschsee', 'lat' => '52.3528136', 'lon' => '9.7443727', 'category' => 'water', 'type' => 'lake',
+                'address' => ['lake' => 'Maschsee', 'city_district' => 'Südstadt-Bult', 'city' => 'Hannover', 'state' => 'Niedersachsen', 'country' => 'Deutschland']],
+            ['name' => 'Nordufer', 'lat' => '52.3620353', 'lon' => '9.7356459',
+                'address' => ['road' => 'Nordufer', 'suburb' => 'Südstadt', 'city' => 'Hannover', 'state' => 'Niedersachsen', 'postcode' => '30169']],
+            // Eine Adresse heißt wie Straße und Hausnummer.
+            ['name' => '', 'lat' => '52.36', 'lon' => '9.74',
+                'address' => ['road' => 'Rudolf-von-Bennigsen-Ufer', 'house_number' => '1', 'city' => 'Hannover']],
+            // Ein Dorf ohne Stadt.
+            ['name' => 'Sportplatz', 'lat' => '52.2', 'lon' => '9.9', 'address' => ['village' => 'Ahlten', 'state' => 'Niedersachsen']],
+            // Ohne Namen bzw. ohne Koordinaten: fällt weg.
+            ['name' => '', 'lat' => '52.3', 'lon' => '9.7', 'address' => ['city' => 'Hannover']],
+            ['name' => 'Kaputt', 'address' => []],
+        ])]);
     }
 
     public function test_a_search_returns_places_with_coordinates(): void
     {
-        $this->fakePhoton();
+        $this->fakeSearch();
 
         $places = $this->actingAs($this->user())
             ->getJson(route('friends.meetups.places', ['q' => 'Maschsee', 'lat' => 52.3712, 'lng' => 9.7334]))
             ->assertOk()->json('places');
 
-        $this->assertCount(3, $places);
-        $this->assertSame(['name' => 'Maschsee', 'detail' => 'Hannover, Niedersachsen', 'lat' => 52.35281, 'lng' => 9.74437], $places[0]);
-        $this->assertSame('Nordufer, Südstadt, Hannover', $places[1]['detail']);
+        $this->assertCount(4, $places);
+        $this->assertSame(['name' => 'Maschsee', 'detail' => 'Südstadt-Bult, Hannover, Niedersachsen', 'lat' => 52.35281, 'lng' => 9.74437], $places[0]);
+        $this->assertSame('Nordufer', $places[1]['name']);
+        $this->assertSame('Südstadt, Hannover, Niedersachsen', $places[1]['detail']);
         $this->assertSame('Rudolf-von-Bennigsen-Ufer 1', $places[2]['name']);
         $this->assertSame('Hannover', $places[2]['detail']);
+        $this->assertSame('Ahlten, Niedersachsen', $places[3]['detail']);
     }
 
-    public function test_photon_gets_the_text_and_only_a_rough_area(): void
+    public function test_the_service_gets_the_text_and_only_a_rough_area(): void
     {
-        $this->fakePhoton();
+        $this->fakeSearch();
 
         $this->actingAs($this->user())
-            ->getJson(route('friends.meetups.places', ['q' => 'Maschsee', 'lat' => 52.37123, 'lng' => 9.73341]))->assertOk();
+            ->getJson(route('friends.meetups.places', ['q' => 'Musterweg 3', 'lat' => 52.37123, 'lng' => 9.73341]))->assertOk();
 
         Http::assertSent(function (Request $request) {
             $data = $request->data();
 
-            return str_starts_with($request->url(), 'https://photon.komoot.io/api/')
-                && $data['q'] === 'Maschsee' && $data['lang'] === 'de'
-                && (float) $data['lat'] === 52.4 && (float) $data['lon'] === 9.7
-                && array_keys($data) === ['q', 'lang', 'limit', 'lat', 'lon'];
+            return str_starts_with($request->url(), 'https://nominatim.openstreetmap.org/search')
+                && $data['q'] === 'Musterweg 3' && $data['accept-language'] === 'de'
+                // Die Gegend ist auf eine Nachkommastelle gerundet (52,4 / 9,7), das Fenster ein Grad darum.
+                && $data['viewbox'] === '8.7,53.4,10.7,51.4'
+                && array_keys($data) === ['q', 'format', 'limit', 'addressdetails', 'accept-language', 'viewbox']
+                && $request->hasHeader('User-Agent', PlaceSearch::USER_AGENT);
         });
     }
 
-    public function test_the_same_search_asks_photon_once(): void
+    public function test_the_same_search_asks_the_service_once(): void
     {
-        $this->fakePhoton();
+        $this->fakeSearch();
         $user = $this->user();
 
         $this->actingAs($user)->getJson(route('friends.meetups.places', ['q' => 'Maschsee']))->assertOk();
-        $this->actingAs($user)->getJson(route('friends.meetups.places', ['q' => ' maschsee ']))->assertOk()->assertJsonCount(3, 'places');
+        $this->actingAs($user)->getJson(route('friends.meetups.places', ['q' => ' maschsee ']))->assertOk()->assertJsonCount(4, 'places');
 
         Http::assertSentCount(1);
     }
@@ -99,7 +106,7 @@ class PlaceSearchTest extends TestCase
 
     public function test_a_failing_search_service_returns_no_places(): void
     {
-        Http::fake(['photon.komoot.io/*' => Http::sequence()->push('', 503)->push(['features' => []])]);
+        Http::fake(['nominatim.openstreetmap.org/*' => Http::sequence()->push('', 503)->push([])]);
         $user = $this->user();
 
         $this->actingAs($user)->getJson(route('friends.meetups.places', ['q' => 'Maschsee']))

@@ -85,9 +85,9 @@ const empfaenger = [
         zweck: 'Kartendaten und Schrift für die Streckenkarte einer Aktivität und die Karte eines Treffpunkts. Dein Browser lädt sie direkt, dabei wird deine IP-Adresse übertragen; deine Strecke und der Treffpunkt selbst werden nicht übertragen. Laut Betreiber stehen in den Zugriffsprotokollen keine IP-Adressen, in Fehlerprotokollen höchstens 7 Tage.',
     },
     {
-        name: 'komoot GmbH (Photon)',
-        ort: 'Deutschland',
-        zweck: 'Ortssuche, wenn du beim Planen eines gemeinsamen Laufs einen Ort eintippst. Unser Server fragt für dich: übermittelt werden nur der Suchtext und eine grobe Gegend (auf rund 10 km gerundet), damit Treffer in deiner Nähe zuerst stehen. Deine IP-Adresse und Angaben zu deiner Person gehen nicht dorthin. Tippe deshalb keine Namen von Personen in das Feld.',
+        name: 'OpenStreetMap Foundation (Nominatim)',
+        ort: 'Vereinigtes Königreich',
+        zweck: 'Ortssuche, wenn du beim Planen eines gemeinsamen Laufs einen Ort oder eine Straße suchst. Unser Server fragt für dich: übermittelt werden nur der Suchtext und eine grobe Gegend (auf rund 10 km gerundet), damit Treffer in deiner Nähe zuerst stehen. Deine IP-Adresse und Angaben zu deiner Person gehen nicht dorthin. Tippe deshalb keine Namen von Personen in das Feld.',
     },
     {
         name: 'OpenStreetMap Foundation',

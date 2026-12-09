@@ -196,8 +196,8 @@ return [
     ],
 
     // Ortssuche für den Treffpunkt (Freunde). Kein Schlüssel; siehe PlaceSearch.
-    'photon' => [
-        'url' => env('PHOTON_URL', 'https://photon.komoot.io'),
+    'place_search' => [
+        'url' => env('PLACE_SEARCH_URL', 'https://nominatim.openstreetmap.org'),
     ],
 
     'telegram' => [
