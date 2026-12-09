@@ -267,6 +267,8 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
                 'lastActivities' => $extras->recentActivities($user, 5),
             ];
         })(),
+        // Freunde (Paket A): Anfeuern von heute und der Block „Deine Freunde“; null = nicht freigeschaltet.
+        'friends' => $user->hasFriends() ? app(\App\Services\Friends\FriendFeed::class)->today($user) : null,
         // Einsteiger-Checkliste, fest oben (Jan, 07.11.2026); null = geschlossen.
         'starterChecklist' => app(\App\Services\StarterChecklist::class)->forUser($user),
         'notifyOptions' => [
@@ -639,6 +641,29 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/workouts/exercises/{key}',        [\App\Http\Controllers\WorkoutController::class, 'exercise'])->name('workouts.exercise');
     // Geteilte Workouts: der Ersteller gibt frei, jeder darf anwenden.
     Route::get('/workouts/shared',                 [\App\Http\Controllers\WorkoutController::class, 'shared'])       ->name('workouts.shared');
+    // Freunde, Paket A (09.12.2026). Der Einladungslink steht ohne die
+    // Freischaltung: wer noch nicht freigeschaltet ist, bekommt es dort gesagt.
+    Route::get('/freunde/hinzufuegen/{code}',  [\App\Http\Controllers\FriendsController::class, 'join'])  ->name('friends.join');
+    Route::post('/freunde/hinzufuegen/{code}', [\App\Http\Controllers\FriendsController::class, 'accept'])->middleware('throttle:20,10')->name('friends.accept');
+    Route::middleware('friends')->prefix('freunde')->name('friends.')->group(function () {
+        $c = \App\Http\Controllers\FriendsController::class;
+        Route::get('/',                              [$c, 'index'])         ->name('index');
+        Route::get('/einstellungen',                 [$c, 'settings'])      ->name('settings');
+        Route::patch('/einstellungen',               [$c, 'updateSettings'])->name('settings.update');
+        Route::post('/link',                         [$c, 'renewLink'])     ->name('link.renew');
+        Route::get('/einheit/{session}',             [$c, 'session'])       ->name('session');
+        Route::patch('/einheit/{session}',           [$c, 'updateSession']) ->name('session.update');
+        Route::post('/einheit/{session}/reaktion',   [$c, 'react'])         ->middleware('throttle:60,1')->name('react');
+        Route::post('/einheit/{session}/kommentare', [$c, 'comment'])       ->middleware('throttle:20,1')->name('comment');
+        Route::delete('/kommentare/{comment}',       [$c, 'destroyComment'])->name('comment.destroy');
+        Route::post('/kommentare/{comment}/melden',  [$c, 'reportComment']) ->name('comment.report');
+        Route::get('/{user}',                        [$c, 'show'])          ->whereNumber('user')->name('show');
+        Route::patch('/{user}',                      [$c, 'update'])        ->whereNumber('user')->name('update');
+        Route::delete('/{user}',                     [$c, 'destroy'])       ->whereNumber('user')->name('destroy');
+        Route::post('/{user}/blockieren',            [$c, 'block'])         ->whereNumber('user')->name('block');
+        Route::delete('/{user}/blockieren',          [$c, 'unblock'])       ->whereNumber('user')->name('unblock');
+        Route::post('/{user}/anfeuern',              [$c, 'cheer'])         ->whereNumber('user')->middleware('throttle:30,1')->name('cheer');
+    });
     Route::post('/workouts/{workout}/report',      [\App\Http\Controllers\WorkoutReportController::class, 'store']) ->name('workouts.report');
     Route::post('/workouts/{workout}/public',      [\App\Http\Controllers\WorkoutController::class, 'togglePublic']) ->name('workouts.toggle-public');
     Route::post('/training-sessions/{session}/workout/{workout}', [\App\Http\Controllers\WorkoutController::class, 'applyToSession'])->name('workouts.apply-to-session');

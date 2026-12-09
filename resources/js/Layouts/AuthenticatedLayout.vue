@@ -119,7 +119,8 @@ const meIcon = `<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6
 const meTab = { label: 'Ich', routeName: 'more', icon: meIcon, also: ME_ROUTES };
 
 const mobileNavItems = computed(() => [
-    nav('dashboard'),
+    // Freunde erreicht man von Heute aus; der Tab bleibt dort aktiv.
+    { ...nav('dashboard'), also: ['friends.*'] },
     planTab,
     nav('activities.index'),
     meTab,

@@ -48,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'onboarding' => \App\Http\Middleware\EnsureOnboardingComplete::class,
             'admin'      => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'friends'    => \App\Http\Middleware\EnsureFriendsEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

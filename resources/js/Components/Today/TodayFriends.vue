@@ -1,0 +1,47 @@
+<script setup>
+import { ref, watch } from 'vue';
+import { Link } from '@inertiajs/vue3';
+import FeedCard from '@/Components/Friends/FeedCard.vue';
+import UpcomingCard from '@/Components/Friends/UpcomingCard.vue';
+import CheerSheet from '@/Components/Friends/CheerSheet.vue';
+
+/**
+ * „Deine Freunde“ auf Heute (Paket A, 09.12.2026, Mockup „Heute“): wen man
+ * heute noch anfeuern kann und was Freunde gerade erledigt haben. Der Block
+ * steht nur da, wenn es etwas zu tun oder zu sehen gibt; alles Weitere
+ * steht auf der Freunde-Seite.
+ */
+const props = defineProps({
+    /** `FriendFeed::today()`: count, unseen, cheers, done, next. */
+    friends: { type: Object, required: true },
+});
+
+const next = ref([...props.friends.next]);
+const done = ref([...props.friends.done]);
+watch(() => props.friends, (f) => { next.value = [...f.next]; done.value = [...f.done]; });
+
+const cheering = ref(null);
+
+function cheered(card) {
+    next.value = next.value.map((c) => (c.user.id === card.user.id && c.date === card.date ? card : c));
+}
+
+function updated(card) {
+    done.value = done.value.map((c) => (c.id === card.id ? { ...c, ...card } : c));
+}
+</script>
+
+<template>
+    <section v-if="next.length || done.length" aria-label="Deine Freunde" class="min-w-0">
+        <div class="mx-1 mb-2.5 flex items-baseline justify-between lg:mx-0 lg:mb-3">
+            <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">Deine Freunde</h2>
+            <Link :href="route('friends.index')" class="text-[15px] font-semibold text-accent">Alle</Link>
+        </div>
+        <div class="grid gap-3 lg:grid-cols-3 lg:gap-5">
+            <UpcomingCard v-for="c in next" :key="`n-${c.user.id}-${c.date}`" :card="c" @cheer="cheering = $event" />
+            <FeedCard v-for="c in done" :key="`d-${c.id}`" :card="c" compact @update="updated"
+                @open="$inertia.visit(route('friends.index', { einheit: c.id }))" />
+        </div>
+        <CheerSheet :card="cheering" @close="cheering = null" @cheered="cheered" />
+    </section>
+</template>

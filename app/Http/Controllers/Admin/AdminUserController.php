@@ -186,6 +186,18 @@ class AdminUserController extends Controller
         return back()->with('success', $user->strava_allowed ? 'Strava freigeschaltet.' : 'Strava ausgeblendet.');
     }
 
+    /**
+     * Freunde für diesen Athleten freischalten oder ausblenden (Jan,
+     * 09.12.2026: Tester werden einzeln freigeschaltet). Ausblenden löscht
+     * nichts: Freundschaften und Einstellungen bleiben, nur sieht sie niemand.
+     */
+    public function toggleFriends(User $user)
+    {
+        $user->update(['friends_enabled' => ! $user->friends_enabled]);
+
+        return back()->with('success', $user->friends_enabled ? 'Freunde freigeschaltet.' : 'Freunde ausgeblendet.');
+    }
+
     public function resetRecommendation(User $user)
     {
         $user->runnerProfile?->update([

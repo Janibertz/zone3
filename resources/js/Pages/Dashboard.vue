@@ -22,6 +22,9 @@ import RaceCard from '@/Components/Today/RaceCard.vue';
 import CoachLine from '@/Components/Today/CoachLine.vue';
 import BodyRow from '@/Components/Today/BodyRow.vue';
 import LastActivityCard from '@/Components/Today/LastActivityCard.vue';
+import TodayFriends from '@/Components/Today/TodayFriends.vue';
+import FriendsButton from '@/Components/Friends/FriendsButton.vue';
+import UserAvatar from '@/Components/UserAvatar.vue';
 import PersonalRecordMoment from '@/Components/Moments/PersonalRecordMoment.vue';
 import WeekDoneMoment from '@/Components/Moments/WeekDoneMoment.vue';
 import RaceDoneMoment from '@/Components/Moments/RaceDoneMoment.vue';
@@ -56,6 +59,8 @@ const props = defineProps({
      * nur gezeichnet.
      */
     today: { type: Object, required: true },
+    /** Freunde (`FriendFeed::today()`), null solange nicht freigeschaltet. */
+    friends: { type: Object, default: null },
     coachRecommendation: {
         type: Object,
         default: null,
@@ -971,14 +976,21 @@ function weekSaved() {
             noch dort, wo sie etwas bedeutet.
         -->
         <div class="min-h-screen">
-            <PageHeader v-if="!hasHero" :eyebrow="headerLine" title="Heute" class="lg:hidden" />
+            <PageHeader v-if="!hasHero" :eyebrow="headerLine" title="Heute" class="lg:hidden">
+                <template v-if="props.friends" #action>
+                    <FriendsButton :unseen="props.friends.unseen" />
+                </template>
+            </PageHeader>
             <PageHeader :eyebrow="headerLine" :title="greeting" class="hidden lg:block">
                 <template #action>
+                    <div class="flex items-center gap-2.5">
+                    <FriendsButton v-if="props.friends" :unseen="props.friends.unseen" tone="label" />
                     <button type="button" @click="openChat()"
                         class="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-[18px] text-[15px] font-semibold text-white transition active:scale-95">
                         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
                         Coach
                     </button>
+                    </div>
                 </template>
             </PageHeader>
 
@@ -996,11 +1008,29 @@ function weekSaved() {
                     <TodayHero :session="item" :badge="item.badge" :context="heroContext" immersive flush>
                         <template #top>
                             <!-- Ohne Avatar: „Ich“ ist seit Dezember 2026 ein Tab in der Leiste. -->
-                            <div>
-                                <p class="text-[13px] font-semibold text-white/85">{{ heroDateLine }}</p>
-                                <h1 class="text-[28px] font-extrabold leading-tight tracking-[-0.03em]">Heute</h1>
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <p class="text-[13px] font-semibold text-white/85">{{ heroDateLine }}</p>
+                                    <h1 class="text-[28px] font-extrabold leading-tight tracking-[-0.03em]">Heute</h1>
+                                </div>
+                                <!-- Freunde: der Weg zur Timeline, mit der Zahl des Neuen (09.12.2026). -->
+                                <FriendsButton v-if="props.friends" :unseen="props.friends.unseen" tone="photo" />
                             </div>
                         </template>
+
+                        <!-- Freunde feuern an: steht an der Einheit, die heute vorn steht (Mockup „Heute“). -->
+                        <Link v-if="props.friends?.cheers && item.main" :href="route('friends.index')"
+                            class="mb-3 flex items-center gap-2.5 rounded-[16px] bg-white/15 px-3 py-2.5 text-white backdrop-blur-md transition active:scale-[0.99]">
+                            <span class="flex shrink-0 -space-x-2">
+                                <UserAvatar v-for="p in props.friends.cheers.people.slice(0, 3)" :key="p.id" :user="p" size="sm" class="ring-2 ring-white/40" />
+                            </span>
+                            <span class="min-w-0">
+                                <span class="block truncate text-[15px] font-semibold">{{ props.friends.cheers.line }}</span>
+                                <span v-if="props.friends.cheers.quote" class="block truncate text-[13px] text-white/85">
+                                    „{{ props.friends.cheers.quote.text }}“ · {{ props.friends.cheers.quote.from }}
+                                </span>
+                            </span>
+                        </Link>
 
                         <!-- Readiness unter 25: Ruhetag empfohlen, der Athlet darf ablehnen (Jan, 18.11.2026) -->
                         <div v-if="item.proposal && item.readiness_rest" class="flex flex-wrap items-center gap-2.5">
@@ -1416,6 +1446,9 @@ function weekSaved() {
                         <RaceCard v-if="props.raceCard" :race="props.raceCard" row class="mt-4 border-t border-line pt-3.5 lg:hidden" />
                     </section>
                 </div>
+
+                <!-- Freunde: wen du anfeuern kannst, was sie erledigt haben. Nur mit Inhalt. -->
+                <TodayFriends v-if="props.friends" :friends="props.friends" />
 
                 <!-- ══════════════════════════════════════════════════
                      REIHE 3: ALS NÄCHSTES + ZULETZT

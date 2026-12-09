@@ -10,7 +10,7 @@ import { LEGAL } from '@/legal';
  * personenbezogene Daten bekommt, trägt ihn in `empfaenger` ein. Die Seite
  * ist eine Zusage an Fremde, keine Beschreibung von Absichten.
  */
-const STAND = '8. Dezember 2026';
+const STAND = '9. Dezember 2026';
 const MAIL = LEGAL.email;
 
 const empfaenger = [
@@ -149,6 +149,7 @@ const empfaenger = [
                     <li><strong class="text-ink">Ziele und Pläne:</strong> Rennen, Zielzeiten, Trainingspläne und -einheiten, deine Bewertungen und Notizen dazu, Antworten im Plan-Interview.</li>
                     <li><strong class="text-ink">Tagesform:</strong> freiwillige Selbsteinschätzung (Energie, Schlaf, Muskelkater, Stress, krank oder verletzt, Notiz).</li>
                     <li><strong class="text-ink">Coach:</strong> deine Nachrichten an den Coach, seine Antworten und sein Gedächtnis: kurze Einträge zu Vorlieben, Beschwerden und Umständen, die du ihm erzählst oder selbst einträgst, seine Wochenrückblicke und Einstellungsvorschläge sowie, wann du eine Einheit verschoben hast.</li>
+                    <li><strong class="text-ink">Freunde:</strong> nur wenn die Funktion für dein Konto freigeschaltet ist und du dich mit jemandem verbindest. Wir speichern, mit wem du verbunden bist, wen du blockiert hast, deine Einstellungen zur Sichtbarkeit, Reaktionen, kurze Kommentare und Anfeuerungen. Deine Freunde sehen deinen Namen und dein Profilbild, deine erledigten Einheiten mit Art, Titel, Strecke, Zeit und Tempo, deinem Gefühl dazu und einem Satz, den du für Freunde schreibst, deine Bestzeiten und deinen Platz in der Bestenliste. Das Teilen, die Zahlen und die Bestenliste kannst du unter Freunde → Sichtbarkeit jeweils abschalten. Deinen Plan sehen Freunde nur, soweit du ihn je Freund freigibst; die Vorgabe ist „Nichts“. Nie sichtbar für Freunde sind Tagesform, Erholungswerte, Puls, die Strecke auf der Karte, deine Gespräche mit dem Coach, sein Gedächtnis und der Grund einer Pause.</li>
                     <li><strong class="text-ink">Verbindungen:</strong> Zugangstoken für Strava, Garmin, COROS, Suunto, Polar, WHOOP, intervals.icu und ROUVY, deine Telegram-Chat-ID, das Token deines Kalender-Abos, Push-Abonnements.</li>
                     <li><strong class="text-ink">Support und Kontakt:</strong> Inhalt deiner Support-Anfragen; über das Kontaktformular im Impressum außerdem Name (freiwillig), E-Mail-Adresse und Nachricht.</li>
                     <li><strong class="text-ink">Technische Daten:</strong> IP-Adresse, Zeitpunkt und aufgerufene Adresse in Server-Logs.</li>
@@ -449,6 +450,12 @@ const empfaenger = [
                     Löschst du dein Konto unter <strong class="text-ink">Profil → Konto löschen</strong>, werden alle
                     zugehörigen Daten sofort und endgültig gelöscht, einschließlich der Protokolle der KI-Anfragen.
                     Server-Logs bewahren wir nur kurz zur Fehlersuche auf.
+                </p>
+                <p class="mt-3">
+                    Entfernst oder blockierst du einen Freund, sieht er ab sofort nichts mehr von dir. Kommentare und
+                    Reaktionen kannst du selbst löschen; ein gemeldeter Kommentar wird von einem Admin geprüft und
+                    gegebenenfalls gelöscht. Mit deinem Konto werden auch deine Verbindungen, Kommentare, Reaktionen
+                    und Anfeuerungen gelöscht.
                 </p>
                 <p class="mt-3">
                     Damit wir nachvollziehen können, wann und von wem ein Konto gelöscht wurde, behalten wir danach

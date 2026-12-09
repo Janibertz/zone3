@@ -102,6 +102,8 @@ class HandleInertiaRequests extends Middleware
                 'corosSync'      => (bool) $request->user()?->syncsPlanToCoros(),
                 // Strava nur nach Freischaltung durch einen Admin (Jan, 03.11.2026).
                 'strava'         => (bool) $request->user()?->canUseStrava(),
+                // Freunde: je Konto im Admin freigeschaltet (Jan, 09.12.2026).
+                'friends'        => (bool) $request->user()?->hasFriends(),
                 // Irgendeine Garmin-Verbindung, unabhängig von den Freigaben.
                 'garminLinked'   => (bool) $request->user()?->garminConnection,
                 // Apple Health (iOS-App) und Health Connect (Android-App): was

@@ -33,6 +33,7 @@ class CreateTestDevUser extends Command
 
     /** Das leere Konto für das Onboarding. */
     public const NEW_EMAIL    = 'testneu@zone3.test';
+    public const FRIEND_EMAIL = 'testfreund@zone3.test';
     public const NEW_PASSWORD = 'testneu-passwort';
 
     protected $signature = 'testdev:create {--force : Auch in der Produktion}';
@@ -127,11 +128,58 @@ class CreateTestDevUser extends Command
             'actions' => [['type' => 'memory', 'memory_id' => $early->id, 'label' => 'Gemerkt: Läuft ungern vor 7 Uhr']],
         ]);
 
+        $this->friend($user);
         $this->newAccount();
 
         $this->info('Testkonto bereit: '.self::EMAIL.' · neues Konto: '.self::NEW_EMAIL);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Freunde (Paket A, 09.12.2026): das Testkonto ist freigeschaltet und hat
+     * eine Freundin, die ihre Woche zeigt, gestern gelaufen ist, morgen etwas
+     * vorhat und heute anfeuert. So prüft der Browser-Test Timeline,
+     * Anfeuern, Bestenliste und den Block auf Heute.
+     */
+    private function friend(User $user): void
+    {
+        // Ohne Modell-Ereignis: sonst stünde das Testkonto unter „Gelöschte Konten“.
+        User::where('email', self::FRIEND_EMAIL)->delete();
+        \App\Models\Cheer::where('to_user_id', $user->id)->delete();
+
+        $user->forceFill(['friends_enabled' => true])->save();
+
+        $friend = User::factory()->create([
+            'name' => 'Lena Testfreundin', 'email' => self::FRIEND_EMAIL, 'onboarding_completed_at' => now(),
+        ]);
+        $friend->forceFill(['friends_enabled' => true])->save();
+
+        $friends = app(\App\Services\Friends\Friends::class);
+        $friends->connect($user, $friend);
+        $friends->setPlanLevel($friend, $user, 'week');
+
+        $today = CarbonImmutable::today();
+        $start = $today->subDay()->setTime(18, 5);
+        $run   = Activity::create([
+            'user_id' => $friend->id, 'source' => Activity::SOURCE_FILE, 'file_start' => $start->getTimestamp(),
+            'name' => 'Abendrunde am Kanal', 'type' => 'Run', 'distance' => 9300, 'moving_time' => 3050, 'elapsed_time' => 3100,
+            'average_speed' => 3.05, 'start_date' => $start,
+        ]);
+        $base = ['user_id' => $friend->id, 'intensity' => 'low', 'pinned_at' => now()];
+        \App\Models\TrainingSession::create($base + [
+            'planned_date' => $today->subDay()->toDateString(), 'type' => 'easy_run', 'title' => 'Locker am Kanal', 'status' => 'completed',
+            'activity_id' => $run->id, 'distance_km' => 9.3, 'duration_min' => 51, 'rating' => 4, 'friends_note' => 'Endlich wieder ohne Regen.',
+        ]);
+        \App\Models\TrainingSession::create($base + [
+            'planned_date' => $today->addDay()->toDateString(), 'type' => 'tempo_run', 'title' => 'Schwelle 3 × 10 min', 'status' => 'planned',
+            'intensity' => 'high', 'distance_km' => 11, 'duration_min' => 60,
+        ]);
+
+        \App\Models\Cheer::create([
+            'from_user_id' => $friend->id, 'to_user_id' => $user->id, 'for_date' => $today->toDateString(),
+            'session_title' => 'Heute', 'message' => 'Zieh durch!', 'delivered_at' => now(),
+        ]);
     }
 
     /** Ein Konto direkt nach der Anmeldung: kein Ziel, kein Coach, kein Plan. */

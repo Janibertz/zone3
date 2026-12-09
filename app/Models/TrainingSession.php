@@ -442,6 +442,8 @@ class TrainingSession extends Model
         'steps',
         'exercises',
         'strength_log',
+        'friends_shared',
+        'friends_note',
     ];
 
     protected $casts = [
@@ -460,12 +462,17 @@ class TrainingSession extends Model
         'steps'            => 'array',
         'exercises'        => 'array',
         'strength_log'     => 'array',
+        'friends_shared'   => 'boolean',
     ];
 
     public function user()        { return $this->belongsTo(User::class); }
     public function trainingPlan(){ return $this->belongsTo(TrainingPlan::class); }
     public function event()       { return $this->belongsTo(Event::class); }
     public function activity()    { return $this->belongsTo(Activity::class); }
+
+    /** Freunde: Reaktionen und Kommentare unter der erledigten Einheit. */
+    public function friendReactions() { return $this->hasMany(SessionReaction::class); }
+    public function friendComments()  { return $this->hasMany(SessionComment::class); }
 
     /**
      * Die Antwort des Athleten auf die Rückfrage im Review: an der Einheit

@@ -53,7 +53,8 @@ class AdminInsights
         return User::whereNotNull('waitlisted_at')->count()
             + $this->ticketsNeedingAnswer()->count()
             + ContactMessage::whereNull('handled_at')->count()
-            + $this->reportedWorkouts(open: true)->count();
+            + $this->reportedWorkouts(open: true)->count()
+            + \App\Models\SessionComment::whereNotNull('reported_at')->count();
     }
 
     public function failedCount(): int
@@ -147,6 +148,22 @@ class AdminInsights
                     "{$w->times_used}× getauscht",
                 ])->filter()->implode(' · '),
             ]);
+        }
+
+        // Freunde: gemeldete Kommentare unter einer Einheit. Erledigt heißt
+        // gelöscht oder gelassen, also gibt es sie nur unter „offen“.
+        if ($open) {
+            foreach (\App\Models\SessionComment::with(['user:id,name'])->whereNotNull('reported_at')->latest('reported_at')->limit(50)->get() as $c) {
+                $items->push([
+                    'kind'    => 'comment',
+                    'key'     => "comment-{$c->id}",
+                    'id'      => $c->id,
+                    'at'      => $c->reported_at->toIso8601String(),
+                    'title'   => 'Kommentar von ' . $this->short($c->user?->name ?? 'unbekannt'),
+                    'user_id' => $c->user_id,
+                    'text'    => "„{$c->body}“",
+                ]);
+            }
         }
 
         return $items->sortByDesc('at')->values()->all();

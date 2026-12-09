@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\SessionComment;
 use App\Models\Workout;
 use App\Services\Admin\AdminInsights;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +33,7 @@ class AdminInboxController extends Controller
                 'waitlist' => collect($open)->where('kind', 'waitlist')->count(),
                 'ticket'   => collect($open)->where('kind', 'ticket')->count(),
                 'contact'  => collect($open)->where('kind', 'contact')->count(),
-                'report'   => collect($open)->where('kind', 'report')->count(),
+                'report'   => collect($open)->whereIn('kind', ['report', 'comment'])->count(),
             ],
         ]);
     }
@@ -45,5 +46,23 @@ class AdminInboxController extends Controller
         Log::info('Workout-Meldung gelassen', ['admin_id' => $request->user()->id, 'workout_id' => $workout->id]);
 
         return back()->with('success', 'Die Freigabe bleibt.');
+    }
+
+    /** Gemeldeter Kommentar unter einer Einheit (Freunde): er bleibt stehen. */
+    public function keepComment(Request $request, SessionComment $comment): RedirectResponse
+    {
+        $comment->update(['reported_at' => null, 'reported_by' => null]);
+
+        Log::info('Kommentar-Meldung gelassen', ['admin_id' => $request->user()->id, 'comment_id' => $comment->id]);
+
+        return back()->with('success', 'Der Kommentar bleibt.');
+    }
+
+    public function deleteComment(Request $request, SessionComment $comment): RedirectResponse
+    {
+        Log::info('Gemeldeter Kommentar gelöscht', ['admin_id' => $request->user()->id, 'comment_id' => $comment->id, 'author_id' => $comment->user_id]);
+        $comment->delete();
+
+        return back()->with('success', 'Kommentar gelöscht.');
     }
 }

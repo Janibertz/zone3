@@ -231,3 +231,53 @@ test('Rennen zeigen das Ziel', async ({ page }) => {
     await page.goto('/events');
     await expect(visible(page, 'Testdev-Halbmarathon')).toBeVisible();
 });
+
+// ── Freunde (Paket A, 09.12.2026) ────────────────────────────────────────
+test('Heute zeigt die Freunde und wer anfeuert', async ({ page }) => {
+    await page.goto('/dashboard');
+    await expect(visible(page, 'Lena feuert dich an')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Deine Freunde' }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Freunde/ }).filter({ visible: true }).first()).toBeVisible();
+});
+
+test('Freunde zeigen Timeline, Liste und Bestenliste', async ({ page }) => {
+    await page.goto('/freunde');
+    await expect(page.getByRole('heading', { level: 1, name: 'Freunde' }).filter({ visible: true })).toBeVisible();
+    await expect(visible(page, 'Schwelle 3 × 10 min')).toBeVisible();
+    await expect(visible(page, 'Endlich wieder ohne Regen.')).toBeVisible();
+
+    // Über die Reiter wechseln, wie am Telefon: ein goto direkt nach dem ersten
+    // Laden kann mit dem Neuladen des Service Workers zusammenfallen.
+    await tapUntil(page, () => page.getByRole('link', { name: /^Freunde · \d+$/ }).filter({ visible: true }).first(),
+        async () => /tab=freunde/.test(page.url()));
+    await expect(visible(page, 'Lena Testfreundin')).toBeVisible();
+    await expect(visible(page, 'Freund hinzufügen')).toBeVisible();
+
+    await tapUntil(page, () => page.getByRole('link', { name: 'Bestenliste' }).filter({ visible: true }).first(),
+        async () => /tab=bestenliste/.test(page.url()));
+    await expect(visible(page, /Tempo zählt hier nicht/)).toBeVisible();
+    await expect(visible(page, '(du)')).toBeVisible();
+});
+
+test('Eine Freundin lässt sich anfeuern', async ({ page }) => {
+    await page.goto('/freunde');
+    // iPhone und Desktop laufen nacheinander gegen dieselbe Datenbank: beim
+    // zweiten Durchgang ist schon angefeuert, dann wird der Satz geändert.
+    const open = () => page.getByRole('button', { name: /^(Anfeuern|Angefeuert)/ }).filter({ visible: true }).first();
+    const message = page.locator('#cheer-message').filter({ visible: true });
+    await tapUntil(page, open, async () => await message.count() > 0);
+    await message.locator('xpath=ancestor::div[contains(@class,"space-y-4")]').getByRole('button').click();
+    await expect(visible(page, 'Angefeuert')).toBeVisible();
+});
+
+test('Die Seite der Freundin und die Sichtbarkeit laden', async ({ page }) => {
+    await page.goto('/freunde?tab=freunde');
+    await tapUntil(page, () => visible(page, 'Lena Testfreundin'), async () => /\/freunde\/\d+/.test(page.url()));
+    await expect(visible(page, 'Lenas Woche')).toBeVisible();
+    await expect(visible(page, /Tagesform und Uhrwerte sieht niemand/)).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    await page.goto('/freunde/einstellungen');
+    await expect(visible(page, 'Erledigte Einheiten teilen')).toBeVisible();
+    await expect(visible(page, 'Nie sichtbar')).toBeVisible();
+});

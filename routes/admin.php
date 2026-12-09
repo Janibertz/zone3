@@ -30,6 +30,8 @@ Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dash
 // Umbau 18.11.2026: Postfach, Mehr, Push senden, KI-Kosten.
 Route::get('/postfach',                            [AdminInboxController::class, 'index'])      ->name('inbox.index');
 Route::post('/postfach/workouts/{workout}/keep',   [AdminInboxController::class, 'keepWorkout'])->name('inbox.keep-workout');
+Route::post('/postfach/kommentare/{comment}/keep', [AdminInboxController::class, 'keepComment'])->name('inbox.keep-comment');
+Route::delete('/postfach/kommentare/{comment}',    [AdminInboxController::class, 'deleteComment'])->name('inbox.delete-comment');
 Route::get('/mehr',                                AdminMoreController::class)                  ->name('more');
 Route::get('/push',                                [AdminPushController::class, 'index'])       ->name('push.index');
 Route::post('/push',                               [AdminPushController::class, 'send'])        ->name('push.send');
@@ -44,6 +46,7 @@ Route::get('/users/{user}',                        [AdminUserController::class, 
 Route::patch('/users/{user}/toggle-admin',         [AdminUserController::class, 'toggleAdmin'])        ->name('users.toggle-admin');
 Route::patch('/users/{user}/toggle-active',        [AdminUserController::class, 'toggleActive'])       ->name('users.toggle-active');
 Route::patch('/users/{user}/toggle-strava',        [AdminUserController::class, 'toggleStrava'])       ->name('users.toggle-strava');
+Route::patch('/users/{user}/toggle-friends',       [AdminUserController::class, 'toggleFriends'])      ->name('users.toggle-friends');
 Route::post('/users/{user}/reset-recommendation',    [AdminUserController::class, 'resetRecommendation'])   ->name('users.reset-recommendation');
 Route::post('/users/{user}/recheck-wellbeing',      [AdminUserController::class, 'recheckWellbeing'])     ->name('users.recheck-wellbeing');
 Route::post('/users/{user}/trigger-weekly-review',  [AdminUserController::class, 'triggerWeeklyReview'])  ->name('users.trigger-weekly-review');
