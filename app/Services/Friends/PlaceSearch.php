@@ -78,13 +78,20 @@ class PlaceSearch
             return [];
         }
 
-        try {
-            $response = Http::timeout(5)->connectTimeout(3)
-                ->withHeaders(['User-Agent' => self::USER_AGENT])
-                ->get($base . '/search', $params);
-        } catch (\Throwable $e) {
-            Log::warning('Ortssuche: Suchdienst nicht erreichbar', ['error' => $e->getMessage()]);
-
+        // Ein zweiter Versuch, wenn keine Antwort kommt: direkt nach einem
+        // Deploy liefen die ersten zwei Anfragen in die Zeitgrenze, danach keine mehr.
+        $response = null;
+        foreach ([1, 2] as $attempt) {
+            try {
+                $response = Http::timeout(4)->connectTimeout(3)
+                    ->withHeaders(['User-Agent' => self::USER_AGENT])
+                    ->get($base . '/search', $params);
+                break;
+            } catch (\Throwable $e) {
+                Log::warning('Ortssuche: Suchdienst nicht erreichbar', ['attempt' => $attempt, 'error' => $e->getMessage()]);
+            }
+        }
+        if ($response === null) {
             return [];
         }
 

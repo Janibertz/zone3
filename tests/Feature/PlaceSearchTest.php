@@ -126,4 +126,20 @@ class PlaceSearchTest extends TestCase
 
         Http::assertNothingSent();
     }
+
+    public function test_a_search_without_an_answer_is_tried_a_second_time(): void
+    {
+        $calls = 0;
+        Http::fake(function () use (&$calls) {
+            if (++$calls === 1) {
+                throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out');
+            }
+
+            return Http::response([['name' => 'Maschsee', 'lat' => '52.35', 'lon' => '9.74', 'address' => ['city' => 'Hannover']]]);
+        });
+
+        $this->actingAs($this->user())->getJson(route('friends.meetups.places', ['q' => 'Maschsee']))
+            ->assertOk()->assertJsonPath('places.0.name', 'Maschsee');
+        $this->assertSame(2, $calls);
+    }
 }
