@@ -41,6 +41,8 @@ Route::get('/', function () {
         'rouvyDirect' => app(\App\Services\Rouvy\RouvyClient::class)->configured(),
         // Suunto erst, wenn es für alle freigeschaltet ist (SUUNTO_PUBLIC).
         'suunto'      => app(\App\Services\Suunto\SuuntoClient::class)->publiclyListed(),
+        // Der Freunde-Abschnitt erst, wenn die Funktion für alle offen ist (FRIENDS_PUBLIC).
+        'friends'     => \App\Services\Friends\Friends::publiclyListed(),
     ]);
 });
 

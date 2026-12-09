@@ -566,4 +566,14 @@ class FriendsTest extends TestCase
             $this->assertStringNotContainsString($private, $all);
         }
     }
+
+    /** Die Startseite nennt Freunde erst, wenn die Funktion für alle offen ist. */
+    public function test_the_landing_page_shows_friends_only_once_public(): void
+    {
+        config(['services.friends.public' => false]);
+        $this->get('/')->assertOk()->assertInertia(fn ($page) => $page->where('friends', false));
+
+        config(['services.friends.public' => true]);
+        $this->get('/')->assertOk()->assertInertia(fn ($page) => $page->where('friends', true));
+    }
 }

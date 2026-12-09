@@ -100,6 +100,13 @@ return [
         'api_url'       => env('WHOOP_API_URL', 'https://api.prod.whoop.com/developer'),
     ],
 
+    // Freunde: `public` = die Funktion ist für alle offen. Solange aus, nennt
+    // die Startseite Freunde nicht (Abschnitt „Mit deinen Freunden“). Schaltet
+    // kein Konto frei, das bleibt `users.friends_enabled` im Admin.
+    'friends' => [
+        'public' => (bool) env('FRIENDS_PUBLIC', false),
+    ],
+
     // Suunto Cloud API (seit 03.12.2026). OAuth-App im Profil der Suunto API
     // Zone (apizone.suunto.com). Jeder API-Aufruf braucht zusätzlich den
     // Subscription Key (Developer API zum Bauen, Production API zum Start).

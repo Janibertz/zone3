@@ -24,6 +24,15 @@ class Friends
 {
     public const MAX = 150;
 
+    /**
+     * Ist die Funktion für alle offen (FRIENDS_PUBLIC)? Erst dann nennen
+     * Startseite, FAQ und Coach sie. Schaltet selbst kein Konto frei.
+     */
+    public static function publiclyListed(): bool
+    {
+        return (bool) config('services.friends.public');
+    }
+
     /** Ergebnisse von {@see connect()}. */
     public const CONNECTED = 'connected';
     public const ALREADY   = 'already';

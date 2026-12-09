@@ -31,7 +31,16 @@ const props = defineProps({
     canLogin: { type: Boolean },
     rouvyDirect: { type: Boolean, default: false },
     suunto:      { type: Boolean, default: false },
+    // Der Abschnitt „Mit deinen Freunden“, erst wenn Freunde für alle offen ist (FRIENDS_PUBLIC).
+    friends:     { type: Boolean, default: false },
 });
+
+// Beispiel-Bestenliste im Freunde-Abschnitt (Plantreue, erfundene Namen).
+const plantreue = [
+    { platz: 1, name: 'Tim',  text: '11 von 11', pct: 100 },
+    { platz: 2, name: 'Du',   text: '9 von 10',  pct: 90, ich: true },
+    { platz: 3, name: 'Lena', text: '10 von 12', pct: 83 },
+];
 
 // Die Uhren in Fließtexten, Suunto erst nach der Freischaltung.
 const uhren = props.suunto ? 'Garmin, COROS, Suunto, Polar' : 'Garmin, COROS, Polar';
@@ -378,6 +387,72 @@ const punkt = { rest: 'bg-ink-3', tempo: 'bg-warn', easy: 'bg-success', int: 'bg
                             <span class="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-1 text-[12px] font-semibold text-warn-ink">
                                 Training angepasst · Sonntag
                             </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 — Freunde (erst, wenn die Funktion für alle offen ist) -->
+                <div v-if="friends" id="freunde" class="grid scroll-mt-24 items-center gap-10 lg:grid-cols-2 lg:gap-16">
+                    <div class="lg:order-2">
+                        <p class="text-[17px] font-semibold text-ink-3">Mit deinen Freunden</p>
+                        <h2 class="mt-2 text-[2.5rem] font-extrabold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
+                            <span class="block">Sie sehen, was kommt.</span>
+                            <span class="block text-ink-3">Und feuern dich an.</span>
+                        </h2>
+                        <p class="mt-5 max-w-md text-[15px] leading-relaxed text-ink-2">
+                            Freunde sehen deine nächste Einheit, wenn du es erlaubst, und feuern dich
+                            vorher an. Verabredet euch zum Lauf: Zone3 trägt ihn bei allen in den Plan
+                            ein, jeder mit seinem eigenen Tempo.
+                        </p>
+                        <p class="mt-4 max-w-md text-[15px] font-semibold leading-relaxed">
+                            Plantreue zählt. Nicht das Tempo.
+                        </p>
+                        <p class="mt-4 max-w-md text-[13px] leading-relaxed text-ink-3">
+                            Tagesform, Puls und was du mit dem Coach besprichst, bleiben immer bei dir.
+                        </p>
+                    </div>
+
+                    <div class="space-y-3 lg:order-1">
+                        <!-- Anfeuern -->
+                        <div class="rounded-[28px] bg-surface p-5">
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[15px] font-bold text-accent-ink">L</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[15px] font-semibold">Lena</p>
+                                    <p class="text-[13px] text-ink-3">Steht morgen an</p>
+                                </div>
+                                <span class="rounded-full bg-warn-soft px-2.5 py-1 text-[12px] font-semibold text-warn-ink">Tempolauf</span>
+                            </div>
+                            <p class="mt-4 text-[17px] font-bold tracking-[-0.01em]">Schwelle 3 × 10 min</p>
+                            <p class="mt-0.5 font-rounded text-[15px] tabular-nums text-ink-2">9,5 km · 52 min</p>
+                            <span class="mt-4 flex h-11 items-center justify-center rounded-[14px] bg-[#0071e3] text-[15px] font-semibold text-white">Anfeuern</span>
+                            <p class="mt-2.5 text-center text-[13px] text-ink-3">Kommt bei Lena am Morgen der Einheit an.</p>
+                        </div>
+
+                        <!-- Zusammen laufen -->
+                        <div class="rounded-[28px] bg-surface p-5">
+                            <p class="text-[13px] font-semibold text-accent-ink">Zusammen laufen</p>
+                            <p class="mt-1 text-[17px] font-bold tracking-[-0.01em]">Samstag, 9:00 · Maschsee Nord</p>
+                            <p class="mt-0.5 text-[15px] text-ink-2">Lockerer Lauf, 60 min · Tim und Lena sind dabei</p>
+                            <div class="mt-4 flex items-center justify-between gap-3 rounded-[14px] bg-surface-2 px-3.5 py-2.5">
+                                <span class="text-[13px] text-ink-3">Euer gemeinsames Tempo</span>
+                                <span class="whitespace-nowrap font-rounded text-[15px] font-semibold tabular-nums">5:40–6:10 <span class="text-[13px] font-normal text-ink-3">/km</span></span>
+                            </div>
+                            <div class="mt-3 grid grid-cols-2 gap-2">
+                                <span class="flex h-11 items-center justify-center rounded-[14px] bg-surface-2 text-[15px] font-semibold">Absagen</span>
+                                <span class="flex h-11 items-center justify-center rounded-[14px] bg-[#0071e3] text-[15px] font-semibold text-white">Zusagen</span>
+                            </div>
+                        </div>
+
+                        <!-- Plantreue -->
+                        <div class="rounded-[28px] bg-surface px-5 py-1">
+                            <div v-for="(r, i) in plantreue" :key="r.name"
+                                class="flex items-center gap-3 py-3" :class="i ? 'border-t border-line' : ''">
+                                <span class="w-4 font-rounded text-[15px] font-semibold tabular-nums text-ink-3">{{ r.platz }}</span>
+                                <span class="flex-1 text-[15px] font-semibold" :class="r.ich ? 'text-accent-ink' : ''">{{ r.name }}</span>
+                                <span class="text-[13px] text-ink-3">{{ r.text }}</span>
+                                <span class="w-14 text-right font-rounded text-[17px] font-semibold tabular-nums" :class="r.ich ? 'text-accent-ink' : ''">{{ r.pct }}<span class="ml-0.5 text-[13px] text-ink-3">%</span></span>
+                            </div>
                         </div>
                     </div>
                 </div>
