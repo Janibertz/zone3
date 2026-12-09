@@ -27,6 +27,7 @@ const { isDark } = useDarkMode();
 let map = null;
 let maplib = null;
 let marker = null;
+let sizes = null;
 
 // Mitte Deutschlands, solange niemand einen Punkt oder einen Lauf hat.
 const FALLBACK = { lat: 51.2, lng: 10.4, zoom: 5 };
@@ -82,8 +83,14 @@ onMounted(async () => {
             });
         }
         place(props.point);
-    } catch {
+        // Im Blatt bekommt die Fläche ihre Größe manchmal erst nach dem Einblenden.
+        if (typeof ResizeObserver !== 'undefined') {
+            sizes = new ResizeObserver(() => map?.resize());
+            sizes.observe(el.value);
+        }
+    } catch (e) {
         // Ohne Karte bleibt der Name des Orts.
+        console.warn('Karte konnte nicht geladen werden', e);
     }
 });
 
@@ -104,12 +111,14 @@ watch(() => props.label, () => {
 
 watch(isDark, (dark) => { map?.setStyle(baseStyle(dark)); });
 
-onUnmounted(() => { map?.remove(); map = null; });
+onUnmounted(() => { sizes?.disconnect(); sizes = null; map?.remove(); map = null; });
 </script>
 
 <template>
     <div class="relative overflow-hidden bg-surface-2">
-        <div ref="el" class="absolute inset-0" :aria-label="label ? `Karte: ${label}` : 'Karte'" role="img" />
+        <!-- Höhe über h-full, nicht über absolute: MapLibre setzt am Container selbst
+             position: relative, und ein absolut gelegter Container fiel damit auf 0 px. -->
+        <div ref="el" class="h-full w-full" :aria-label="label ? `Karte: ${label}` : 'Karte'" role="img" />
         <slot />
     </div>
 </template>

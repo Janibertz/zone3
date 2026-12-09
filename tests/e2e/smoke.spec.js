@@ -305,6 +305,12 @@ test('Das Blatt „Zusammen laufen“ kennt Freunde, Tag und Ort', async ({ page
     await expect(visible(page, /keine Ortung/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Punkt auf der Karte setzen' }).filter({ visible: true }).click();
     await expect(visible(page, /Nur ein Punkt, keine Ortung/)).toBeVisible();
+    // Die Kartenfläche hat eine Höhe (09.12.2026: MapLibre setzte den absolut
+    // gelegten Container auf position: relative, die Karte war 0 px hoch).
+    const map = page.locator('.maplibregl-map').filter({ visible: true });
+    await expect(map).toHaveCount(1, { timeout: 15000 });
+    await expect.poll(async () => (await map.boundingBox())?.height ?? 0).toBeGreaterThan(150);
+    await expect(map.locator('canvas')).toBeVisible();
 });
 
 test('Der offene Lauf zeigt Zeit und Ort, aber keine Namensliste', async ({ page }) => {
