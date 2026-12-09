@@ -34,6 +34,9 @@ class CreateTestDevUser extends Command
     /** Das leere Konto für das Onboarding. */
     public const NEW_EMAIL    = 'testneu@zone3.test';
     public const FRIEND_EMAIL = 'testfreund@zone3.test';
+
+    /** Der Link des offenen Laufs der Testfreundin (`/lauf/<token>`). */
+    public const OPEN_RUN_TOKEN = 'testlauf-offen-0000000000000000';
     public const NEW_PASSWORD = 'testneu-passwort';
 
     protected $signature = 'testdev:create {--force : Auch in der Produktion}';
@@ -180,6 +183,17 @@ class CreateTestDevUser extends Command
             'from_user_id' => $friend->id, 'to_user_id' => $user->id, 'for_date' => $today->toDateString(),
             'session_title' => 'Heute', 'message' => 'Zieh durch!', 'delivered_at' => now(),
         ]);
+
+        // Paket B: Lena lädt zu einem offenen Lauf ein (übermorgen, mit Punkt
+        // auf der Karte). Der Link ist fest, damit der Browser-Test ihn kennt.
+        \App\Models\Meetup::where('host_id', $user->id)->orWhere('open_token', self::OPEN_RUN_TOKEN)->delete();
+        $meetup = \Illuminate\Database\Eloquent\Model::withoutEvents(fn () => app(\App\Services\Friends\Meetups::class)->create($friend, [
+            'title' => 'Lockere Runde am See', 'type' => 'easy_run', 'duration_min' => 50,
+            'starts_at' => $today->addDays(2)->setTime(18, 30)->toDateTimeString(),
+            'place_name' => 'Maschsee Nordufer', 'lat' => 52.3601, 'lng' => 9.7405,
+            'friends' => [$user->id], 'is_open' => true,
+        ]));
+        $meetup->forceFill(['open_token' => self::OPEN_RUN_TOKEN])->save();
     }
 
     /** Ein Konto direkt nach der Anmeldung: kein Ziel, kein Coach, kein Plan. */

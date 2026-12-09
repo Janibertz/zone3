@@ -10,6 +10,8 @@ import FeedCard from '@/Components/Friends/FeedCard.vue';
 import UpcomingCard from '@/Components/Friends/UpcomingCard.vue';
 import CheerSheet from '@/Components/Friends/CheerSheet.vue';
 import SessionSheet from '@/Components/Friends/SessionSheet.vue';
+import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
+import AppButton from '@/Components/UI/AppButton.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { PLAN_LEVELS, planLevel } from '@/Composables/useFriends';
 
@@ -37,6 +39,7 @@ watch(() => props.feed, (v) => { feed.value = [...v]; });
 const cheering = ref(null);
 const opened = ref(null);
 const menu = ref(false);
+const planning = ref(false);
 const confirm = ref(null); // 'remove' | 'block'
 const busy = ref(false);
 
@@ -101,6 +104,8 @@ const theirs = computed(() => {
 
             <div class="mx-auto max-w-2xl space-y-6 px-4 pb-10 pt-3 lg:px-8">
                 <p v-if="flash.success" class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">{{ flash.success }}</p>
+
+                <AppButton variant="secondary" block @click="planning = true">Mit {{ friend.first }} zusammen laufen</AppButton>
 
                 <!-- Die Woche -->
                 <section v-if="week.total !== null" class="rounded-card bg-surface px-4 py-4">
@@ -183,5 +188,6 @@ const theirs = computed(() => {
             :confirm-label="confirm === 'block' ? 'Blockieren' : 'Entfernen'"
             @confirm="act" @close="confirm = null"
         />
+        <MeetupSheet :show="planning" :friend-id="friend.id" @close="planning = false" />
     </AuthenticatedLayout>
 </template>

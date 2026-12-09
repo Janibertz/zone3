@@ -15,6 +15,7 @@ import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PlanDesktopOverview from '@/Components/Plan/PlanDesktopOverview.vue';
 import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
+import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
@@ -36,6 +37,9 @@ const flash   = computed(() => usePage().props.flash ?? {});
 // Die Validator-Korrekturen sind Werkzeug für die Prompt-Arbeit, keine
 // Information für den Athleten („tempo_run aus dem Gerüst fehlte“).
 const isAdmin = computed(() => !!usePage().props.auth?.isAdmin);
+// Freunde, Paket B: aus einer geplanten Laufeinheit einen gemeinsamen Lauf machen.
+const friendsOn = computed(() => !!usePage().props.auth?.friends);
+const meetupFor = ref(null);
 const coachName = computed(() => coach.value?.name ?? 'Dein Coach');
 
 
@@ -2092,6 +2096,12 @@ const lapHeightPct = computed(() => {
                             Eigenes Workout einsetzen
                             <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                         </button>
+                        <button v-if="friendsOn && detailSession.status === 'planned' && !isPastEvent && isRunSession(detailSession) && detailSession.type !== 'race_prep'" type="button"
+                            class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                            @click="switchFromDetail((s) => { meetupFor = s.id; })">
+                            Zusammen laufen
+                            <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                        </button>
                         <button v-if="detailSession.status === 'planned' && detailSession.planned_date !== event.event_date" type="button"
                             class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
                             @click="switchFromDetail(openSkipModal)">
@@ -2207,5 +2217,6 @@ const lapHeightPct = computed(() => {
         <DragGhost :drag="drag" />
         <SessionDetailSheet :session-id="planlessDetailId" @close="planlessDetailId = null"
             @changed="reloadAfterSheet" />
+        <MeetupSheet :show="meetupFor !== null" :session-id="meetupFor" @close="meetupFor = null" />
     </AuthenticatedLayout>
 </template>

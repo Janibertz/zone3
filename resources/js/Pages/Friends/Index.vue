@@ -9,6 +9,8 @@ import UpcomingCard from '@/Components/Friends/UpcomingCard.vue';
 import CheerSheet from '@/Components/Friends/CheerSheet.vue';
 import SessionSheet from '@/Components/Friends/SessionSheet.vue';
 import InviteCard from '@/Components/Friends/InviteCard.vue';
+import MeetupCard from '@/Components/Friends/MeetupCard.vue';
+import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 import { clock } from '@/Composables/useFormat';
 import { dayLabel, planLevel } from '@/Composables/useFriends';
 
@@ -25,6 +27,8 @@ const props = defineProps({
     code:      { type: String, default: '' },
     upcoming:  { type: Array, default: () => [] },
     feed:      { type: Array, default: () => [] },
+    /** Paket B: kommende gemeinsame Läufe (`Meetups::upcoming()`). */
+    meetups:   { type: Array, default: () => [] },
     friends:   { type: Array, default: () => [] },
     board:     { type: Object, default: null },
     distances: { type: Object, default: () => ({}) },
@@ -40,6 +44,7 @@ watch(() => props.feed, (v) => { feed.value = [...v]; });
 
 const cheering = ref(null);
 const opened = ref(null);
+const planning = ref(false);
 
 function cheered(card) {
     upcoming.value = upcoming.value.map((c) => (c.user.id === card.user.id && c.date === card.date ? card : c));
@@ -146,6 +151,19 @@ const intro = computed(() => {
                     </div>
 
                     <template v-else>
+                        <section aria-label="Zusammen laufen">
+                            <div class="mx-1 mb-2 flex items-baseline justify-between">
+                                <h2 class="text-[13px] font-semibold text-ink-3">Zusammen laufen</h2>
+                                <button type="button" class="text-[15px] font-semibold text-accent" @click="planning = true">Lauf planen</button>
+                            </div>
+                            <div v-if="meetups.length" class="space-y-3">
+                                <MeetupCard v-for="c in meetups" :key="c.id" :card="c" />
+                            </div>
+                            <p v-else class="rounded-card bg-surface px-4 py-3 text-[15px] text-ink-2">
+                                Lade Freunde zu einem Lauf ein: mit Treffpunkt auf der Karte und einem Tempo, das für alle locker ist.
+                            </p>
+                        </section>
+
                         <section v-if="upcoming.length">
                             <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Steht an</h2>
                             <div class="space-y-3">
@@ -241,5 +259,6 @@ const intro = computed(() => {
 
         <CheerSheet :card="cheering" @close="cheering = null" @cheered="cheered" />
         <SessionSheet :card="opened" @close="opened = null" @update="updated" />
+        <MeetupSheet :show="planning" @close="planning = false" />
     </AuthenticatedLayout>
 </template>

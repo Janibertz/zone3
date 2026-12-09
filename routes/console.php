@@ -48,6 +48,7 @@ Schedule::command('plan:roll-blocks')->dailyAt('00:05');
 Schedule::command('recommendations:expire')->dailyAt('00:10');
 // Freunde: Anfeuern kommt am Morgen der Einheit an.
 Schedule::command('friends:deliver-cheers')->dailyAt('06:30');
+Schedule::command('friends:meetup-reminders')->everyFiveMinutes();
 
 // Was gestern offen blieb, ist „verpasst“ (B10). Nach dem Verfall der Vorschläge.
 Schedule::command('sessions:mark-missed')->dailyAt('00:15');

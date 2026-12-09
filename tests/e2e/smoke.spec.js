@@ -275,6 +275,48 @@ test('Eine Freundin lässt sich anfeuern', async ({ page }) => {
     await expect(visible(page, 'Angefeuert')).toBeVisible();
 });
 
+// ── Freunde, Paket B: zusammen laufen ────────────────────────────────────
+test('Ein gemeinsamer Lauf steht auf Heute und öffnet den Treffpunkt', async ({ page }) => {
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+    await tapUntil(page, () => visible(page, 'Lockere Runde am See'), async () => /\/freunde\/treffen\/\d+/.test(page.url()));
+    await expect(page.getByRole('heading', { level: 1, name: 'Lockere Runde am See' }).filter({ visible: true })).toBeVisible();
+    await expect(visible(page, /Treffpunkt · /)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Bin dabei|Dabei ✓/ }).filter({ visible: true })).toBeVisible();
+    await expect(visible(page, 'Gastgeber')).toBeVisible();
+    await expect(visible(page, /niemand wird geortet/)).toBeVisible();
+
+    // „Vielleicht“ lässt den Plan in Ruhe und steht danach auf der Liste.
+    await page.getByRole('button', { name: 'Vielleicht' }).filter({ visible: true }).click();
+    await expect(visible(page, 'Vielleicht ist notiert.')).toBeVisible();
+});
+
+test('Das Blatt „Zusammen laufen“ kennt Freunde, Tag und Ort', async ({ page }) => {
+    await page.goto('/freunde');
+    await page.waitForLoadState('networkidle');
+    const name = page.getByLabel('Name des Treffpunkts').filter({ visible: true });
+    await tapUntil(page, () => page.getByRole('button', { name: 'Lauf planen' }).filter({ visible: true }).first(),
+        async () => await name.count() > 0);
+    await expect(page.getByRole('button', { name: /Lena$/ }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Einladung senden' }).or(page.getByRole('button', { name: 'Lauf anlegen' })).filter({ visible: true })).toBeDisabled();
+    await name.fill('Am Kanal');
+    await page.getByRole('button', { name: /Lena$/ }).filter({ visible: true }).click();
+    await expect(page.getByRole('button', { name: 'Einladung senden' }).filter({ visible: true })).toBeEnabled();
+    await expect(visible(page, /keine Ortung/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Punkt auf der Karte setzen' }).filter({ visible: true }).click();
+    await expect(visible(page, /Nur ein Punkt, keine Ortung/)).toBeVisible();
+});
+
+test('Der offene Lauf zeigt Zeit und Ort, aber keine Namensliste', async ({ page }) => {
+    await page.goto('/lauf/testlauf-offen-0000000000000000');
+    await expect(page.getByRole('heading', { level: 1, name: 'Lockere Runde am See' })).toBeVisible();
+    await expect(visible(page, /Offener Lauf · /)).toBeVisible();
+    await expect(visible(page, 'Maschsee Nordufer').first()).toBeVisible();
+    await expect(visible(page, /Von Lena/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Zurück' })).toBeVisible();
+    await expect(visible(page, 'Testfreundin')).toHaveCount(0);
+});
+
 test('Die Seite der Freundin und die Sichtbarkeit laden', async ({ page }) => {
     await page.goto('/freunde?tab=freunde');
     await tapUntil(page, () => visible(page, 'Lena Testfreundin'), async () => /\/freunde\/\d+/.test(page.url()));

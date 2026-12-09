@@ -64,6 +64,17 @@ Route::get('/sitemap.xml', [\App\Http\Controllers\ArticleController::class, 'sit
 
 // Impressum mit Kontaktformular — öffentlich wie /privacy.
 Route::get('/impressum', [ContactController::class, 'show'])->name('impressum');
+
+// Freunde, Paket B: der offene Lauf. Die Seite hinter dem Link sieht jeder,
+// zusagen kann jedes Zone3-Konto (auch ohne freigeschaltete Freunde).
+Route::get('/lauf/{token}',           [\App\Http\Controllers\MeetupController::class, 'openRun'])->name('open-run.show');
+Route::post('/lauf/{token}/gast',     [\App\Http\Controllers\MeetupController::class, 'openRunGuest'])->middleware('throttle:6,10')->name('open-run.guest');
+Route::delete('/lauf/{token}/gast',   [\App\Http\Controllers\MeetupController::class, 'openRunGuestLeave'])->name('open-run.guest.leave');
+Route::post('/lauf/{token}/melden',   [\App\Http\Controllers\MeetupController::class, 'openRunReport'])->middleware('throttle:5,10')->name('open-run.report');
+Route::middleware('auth')->group(function () {
+    Route::get('/lauf/{token}/mitmachen', [\App\Http\Controllers\MeetupController::class, 'openRunJoin'])->name('open-run.join');
+    Route::post('/lauf/{token}/antwort',  [\App\Http\Controllers\MeetupController::class, 'openRunAnswer'])->middleware('throttle:20,10')->name('open-run.answer');
+});
 Route::post('/kontakt', [ContactController::class, 'store'])->middleware('throttle:5,10')->name('contact.store');
 
 // Universal Links der iOS-App: nur die Rückwege der Verbindungen öffnen die
@@ -660,6 +671,18 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
         Route::post('/einheit/{session}/kommentare', [$c, 'comment'])       ->middleware('throttle:20,1')->name('comment');
         Route::delete('/kommentare/{comment}',       [$c, 'destroyComment'])->name('comment.destroy');
         Route::post('/kommentare/{comment}/melden',  [$c, 'reportComment']) ->name('comment.report');
+        // Paket B: zusammen laufen und Treffpunkt.
+        $m = \App\Http\Controllers\MeetupController::class;
+        Route::get('/treffen/optionen',              [$m, 'options'])       ->name('meetups.options');
+        Route::get('/treffen/vorschau',              [$m, 'preview'])       ->name('meetups.preview');
+        Route::post('/treffen',                      [$m, 'store'])         ->middleware('throttle:20,10')->name('meetups.store');
+        Route::get('/treffen/{meetup}',              [$m, 'show'])          ->whereNumber('meetup')->name('meetups.show');
+        Route::post('/treffen/{meetup}/antwort',     [$m, 'answer'])        ->whereNumber('meetup')->name('meetups.answer');
+        Route::post('/treffen/{meetup}/einladen',    [$m, 'invite'])        ->whereNumber('meetup')->middleware('throttle:20,10')->name('meetups.invite');
+        Route::post('/treffen/{meetup}/da',          [$m, 'arrive'])        ->whereNumber('meetup')->name('meetups.arrive');
+        Route::patch('/treffen/{meetup}/offen',      [$m, 'open'])          ->whereNumber('meetup')->name('meetups.open');
+        Route::delete('/treffen/{meetup}/gaeste/{guest}', [$m, 'removeGuest'])->whereNumber('meetup')->whereNumber('guest')->name('meetups.guest.remove');
+        Route::delete('/treffen/{meetup}',           [$m, 'destroy'])       ->whereNumber('meetup')->name('meetups.destroy');
         Route::get('/{user}',                        [$c, 'show'])          ->whereNumber('user')->name('show');
         Route::patch('/{user}',                      [$c, 'update'])        ->whereNumber('user')->name('update');
         Route::delete('/{user}',                     [$c, 'destroy'])       ->whereNumber('user')->name('destroy');

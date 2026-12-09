@@ -32,6 +32,8 @@ Route::get('/postfach',                            [AdminInboxController::class,
 Route::post('/postfach/workouts/{workout}/keep',   [AdminInboxController::class, 'keepWorkout'])->name('inbox.keep-workout');
 Route::post('/postfach/kommentare/{comment}/keep', [AdminInboxController::class, 'keepComment'])->name('inbox.keep-comment');
 Route::delete('/postfach/kommentare/{comment}',    [AdminInboxController::class, 'deleteComment'])->name('inbox.delete-comment');
+Route::post('/postfach/laeufe/{meetup}/keep',      [AdminInboxController::class, 'keepMeetup'])->name('inbox.keep-meetup');
+Route::post('/postfach/laeufe/{meetup}/close',     [AdminInboxController::class, 'closeMeetup'])->name('inbox.close-meetup');
 Route::get('/mehr',                                AdminMoreController::class)                  ->name('more');
 Route::get('/push',                                [AdminPushController::class, 'index'])       ->name('push.index');
 Route::post('/push',                               [AdminPushController::class, 'send'])        ->name('push.send');

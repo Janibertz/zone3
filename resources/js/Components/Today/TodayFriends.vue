@@ -4,6 +4,7 @@ import { Link } from '@inertiajs/vue3';
 import FeedCard from '@/Components/Friends/FeedCard.vue';
 import UpcomingCard from '@/Components/Friends/UpcomingCard.vue';
 import CheerSheet from '@/Components/Friends/CheerSheet.vue';
+import MeetupCard from '@/Components/Friends/MeetupCard.vue';
 
 /**
  * „Deine Freunde“ auf Heute (Paket A, 09.12.2026, Mockup „Heute“): wen man
@@ -12,7 +13,7 @@ import CheerSheet from '@/Components/Friends/CheerSheet.vue';
  * steht auf der Freunde-Seite.
  */
 const props = defineProps({
-    /** `FriendFeed::today()`: count, unseen, cheers, done, next. */
+    /** `FriendFeed::today()`: count, unseen, cheers, done, next, meetups. */
     friends: { type: Object, required: true },
 });
 
@@ -32,12 +33,13 @@ function updated(card) {
 </script>
 
 <template>
-    <section v-if="next.length || done.length" aria-label="Deine Freunde" class="min-w-0">
+    <section v-if="next.length || done.length || friends.meetups?.length" aria-label="Deine Freunde" class="min-w-0">
         <div class="mx-1 mb-2.5 flex items-baseline justify-between lg:mx-0 lg:mb-3">
             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">Deine Freunde</h2>
             <Link :href="route('friends.index')" class="text-[15px] font-semibold text-accent">Alle</Link>
         </div>
         <div class="grid gap-3 lg:grid-cols-3 lg:gap-5">
+            <MeetupCard v-for="c in friends.meetups ?? []" :key="`m-${c.id}`" :card="c" />
             <UpcomingCard v-for="c in next" :key="`n-${c.user.id}-${c.date}`" :card="c" @cheer="cheering = $event" />
             <FeedCard v-for="c in done" :key="`d-${c.id}`" :card="c" compact @update="updated"
                 @open="$inertia.visit(route('friends.index', { einheit: c.id }))" />

@@ -57,6 +57,7 @@ class FriendsController extends Controller
 
         if ($tab === 'timeline') {
             $props['upcoming'] = $this->feed->upcoming($user);
+            $props['meetups']  = app(\App\Services\Friends\Meetups::class)->upcoming($user);
             $props['feed']     = $this->feed->timeline($user);
             $this->feed->markSeen($user);
         } elseif ($tab === 'freunde') {
@@ -114,6 +115,7 @@ class FriendsController extends Controller
     public function destroy(Request $request, User $user): RedirectResponse
     {
         $this->friends->remove($request->user(), $user);
+        app(\App\Services\Friends\Meetups::class)->forget($request->user(), $user);
 
         return redirect()->route('friends.index', ['tab' => 'freunde'])->with('success', 'Ihr seid nicht mehr verbunden.');
     }
@@ -122,6 +124,7 @@ class FriendsController extends Controller
     {
         abort_if($user->id === $request->user()->id, 404);
         $this->friends->block($request->user(), $user);
+        app(\App\Services\Friends\Meetups::class)->forget($request->user(), $user);
 
         return redirect()->route('friends.settings')->with('success', Friends::first($user) . ' ist blockiert.');
     }

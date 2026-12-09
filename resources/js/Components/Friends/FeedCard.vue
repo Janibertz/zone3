@@ -86,6 +86,8 @@ async function setShared(shared) {
 
         <p v-if="card.title" class="mt-2.5 text-[17px] font-semibold leading-snug text-ink">{{ card.title }}</p>
 
+        <p v-if="card.together" class="mt-1.5 text-[13px] font-semibold text-accent">{{ card.together.line }} · {{ card.together.place }}</p>
+
         <p v-if="card.note" class="mt-1.5 text-[15px] leading-snug text-ink">„{{ card.note }}“</p>
 
         <div v-if="numbers.length && !compact" class="mt-3 flex gap-6">

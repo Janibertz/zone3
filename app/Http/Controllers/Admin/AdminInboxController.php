@@ -65,4 +65,23 @@ class AdminInboxController extends Controller
 
         return back()->with('success', 'Kommentar gelöscht.');
     }
+
+    /** Gemeldeter offener Lauf: die Meldung verwerfen, der Lauf bleibt. */
+    public function keepMeetup(Request $request, \App\Models\Meetup $meetup): RedirectResponse
+    {
+        $meetup->update(['reported_at' => null, 'reported_by' => null]);
+        Log::info('Meldung zu offenem Lauf gelassen', ['admin_id' => $request->user()->id, 'meetup_id' => $meetup->id]);
+
+        return back()->with('success', 'Der Lauf bleibt.');
+    }
+
+    /** Gemeldeter offener Lauf: den Link schließen. Der Treffpunkt bleibt für die Eingeladenen. */
+    public function closeMeetup(Request $request, \App\Models\Meetup $meetup, \App\Services\Friends\Meetups $meetups): RedirectResponse
+    {
+        $meetups->setOpen($meetup, false);
+        $meetup->update(['reported_at' => null, 'reported_by' => null]);
+        Log::info('Offener Lauf geschlossen', ['admin_id' => $request->user()->id, 'meetup_id' => $meetup->id, 'host_id' => $meetup->host_id]);
+
+        return back()->with('success', 'Der Link ist geschlossen.');
+    }
 }

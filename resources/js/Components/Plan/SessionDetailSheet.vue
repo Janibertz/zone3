@@ -26,6 +26,7 @@ import WatchButton from '@/Components/Native/WatchButton.vue';
 import { isMissed, paceValue, sessionType, stepAmount, swimSummary, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
+import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 
 const props = defineProps({
     /** Die ID der Einheit; null = zu. */
@@ -87,6 +88,11 @@ watch(() => props.sessionId, async (id) => {
 const meta = computed(() => sessionType(session.value?.type));
 const isStrength = computed(() => STRENGTH.includes(session.value?.type));
 const isOpen = computed(() => session.value?.status === 'planned');
+// Freunde, Paket B: aus einem geplanten Lauf einen gemeinsamen Lauf machen.
+// Zwei Sheets übereinander gehen nicht, also weicht dieses solange.
+const meetupOpen = ref(false);
+const canMeet = computed(() => !!page.props.auth?.friends && isOpen.value && !isStrength.value
+    && !session.value?.sport_label && !['rest', 'race_prep', 'cross_training'].includes(session.value?.type));
 // Der Tag ist ohne Training verstrichen: keine Uhr mehr, dafür „Nachholen“.
 const missed = computed(() => isMissed(session.value));
 
@@ -298,7 +304,7 @@ function onStrengthUpdated(updated) {
 </script>
 
 <template>
-    <AppSheet :show="!!sessionId" tall max-width="4xl" @close="emit('close')">
+    <AppSheet :show="!!sessionId && !meetupOpen" tall max-width="4xl" @close="emit('close')">
         <template #header>
             <div v-if="session">
                 <p class="text-[13px] text-ink-3">{{ dateLine }}</p>
@@ -469,6 +475,11 @@ function onStrengthUpdated(updated) {
                     Auf einen anderen Tag legen
                     <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                 </button>
+                <button v-if="canMeet" type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                    @click="meetupOpen = true">
+                    Zusammen laufen
+                    <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                </button>
                 <button type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
                     @click="openSkip">
                     {{ daysAhead === 0 ? 'Kein Training heute' : 'Kein Training' }}
@@ -505,6 +516,8 @@ function onStrengthUpdated(updated) {
             <AppButton block :loading="busy" @click="confirmSkip">{{ missed ? 'Als ausgelassen eintragen' : 'Einheit auslassen' }}</AppButton>
         </template>
     </AppSheet>
+
+    <MeetupSheet :show="meetupOpen" :session-id="session?.id ?? null" @close="meetupOpen = false" />
 
     <ConfirmSheet :show="deleteOpen" :title="`„${session?.title ?? 'Einheit'}“ löschen?`"
         message="Der Tag bleibt danach leer." confirm-label="Löschen" :loading="busy"

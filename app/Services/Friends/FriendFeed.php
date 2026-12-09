@@ -114,6 +114,8 @@ class FriendFeed
                 'mine'  => $reactions->firstWhere('user_id', $viewer->id)?->kind,
             ],
             'comments'   => (int) ($s->friend_comments_count ?? $s->friendComments()->count()),
+            // Paket B: über einen Treffpunkt zusammen gelaufen.
+            'together'   => app(Meetups::class)->together($s, $viewer),
             'href'       => $mine && $s->activity_id ? route('activities.show', $s->activity_id) : null,
         ];
     }
@@ -322,6 +324,7 @@ class FriendFeed
             'count'  => $count,
             'unseen' => $this->unseen($user),
             'cheers' => $this->cheersToday($user),
+            'meetups' => app(Meetups::class)->upcoming($user, 2),
             'done'   => $done,
             'next'   => $next,
         ];
@@ -347,7 +350,8 @@ class FriendFeed
                 ->filter(fn ($c) => ! $c['mine'] && CarbonImmutable::parse($c['at'])->gt($since))->count()
             + SessionReaction::whereIn('training_session_id', $own)->where('user_id', '!=', $user->id)->where('created_at', '>', $since)->count()
             + SessionComment::whereIn('training_session_id', $own)->where('user_id', '!=', $user->id)->where('created_at', '>', $since)->count()
-            + Cheer::where('to_user_id', $user->id)->whereIn('from_user_id', $ids)->where('created_at', '>', $since)->count();
+            + Cheer::where('to_user_id', $user->id)->whereIn('from_user_id', $ids)->where('created_at', '>', $since)->count()
+            + app(Meetups::class)->openInvitations($user);
     }
 
     public function markSeen(User $user): void

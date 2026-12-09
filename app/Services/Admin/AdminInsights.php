@@ -54,7 +54,8 @@ class AdminInsights
             + $this->ticketsNeedingAnswer()->count()
             + ContactMessage::whereNull('handled_at')->count()
             + $this->reportedWorkouts(open: true)->count()
-            + \App\Models\SessionComment::whereNotNull('reported_at')->count();
+            + \App\Models\SessionComment::whereNotNull('reported_at')->count()
+            + \App\Models\Meetup::whereNotNull('reported_at')->whereNull('cancelled_at')->count();
     }
 
     public function failedCount(): int
@@ -162,6 +163,20 @@ class AdminInsights
                     'title'   => 'Kommentar von ' . $this->short($c->user?->name ?? 'unbekannt'),
                     'user_id' => $c->user_id,
                     'text'    => "„{$c->body}“",
+                ]);
+            }
+        }
+
+        if ($open) {
+            foreach (\App\Models\Meetup::with('host:id,name')->whereNotNull('reported_at')->whereNull('cancelled_at')->latest('reported_at')->limit(50)->get() as $m) {
+                $items->push([
+                    'kind'    => 'meetup',
+                    'key'     => "meetup-{$m->id}",
+                    'id'      => $m->id,
+                    'at'      => $m->reported_at->toIso8601String(),
+                    'title'   => 'Offener Lauf von ' . $this->short($m->host?->name ?? 'unbekannt'),
+                    'user_id' => $m->host_id,
+                    'text'    => "„{$m->title}“ · {$m->place_name} · " . \App\Services\Friends\Meetups::when($m),
                 ]);
             }
         }
