@@ -231,6 +231,52 @@ class AppleHealthImportTest extends TestCase
     }
 
     /**
+     * Der Rückblick über 90 Tage schickt 25 Trainings je Anfrage, ein Lauf
+     * bis zu 2.000 Messpunkte. Mit Platzhalter-Regeln (`stream.*.*`) brauchte
+     * allein die Prüfung dafür über 30 s, der Webserver brach ab, und der
+     * Rückblick scheiterte bei jedem Öffnen von Neuem (11.12.2026, Athlet 30).
+     */
+    public function test_a_full_backfill_batch_is_checked_quickly(): void
+    {
+        $this->consent();
+
+        $workouts = [];
+        for ($w = 0; $w < 25; $w++) {
+            $run = $this->watchRun(Carbon::parse('2026-09-15T07:00:00Z')->addDays($w * 3)->toIso8601String());
+            $run['stream'] = [];
+            for ($i = 0; $i < 2000; $i++) {
+                $run['stream'][] = [$i * 0.9, $i * 3];
+            }
+            $workouts[] = $run;
+        }
+
+        $started = microtime(true);
+        $this->actingAs($this->user)
+            ->postJson('/health/apple/workouts', ['workouts' => $workouts])
+            ->assertOk()
+            ->assertJson(['accepted' => true, 'outcomes' => ['imported' => 25]]);
+
+        $this->assertLessThan(15, microtime(true) - $started);
+    }
+
+    public function test_a_broken_stream_point_is_rejected(): void
+    {
+        $this->consent();
+
+        foreach ([[[0, 0], [60]], [[0, 0], [60, -5]], [[0, 0], [60, 'x']], [[0, 0], 7]] as $stream) {
+            $run = $this->watchRun();
+            $run['stream'] = $stream;
+
+            $this->actingAs($this->user)
+                ->postJson('/health/apple/workouts', ['workouts' => [$run]])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('workouts.0.stream');
+        }
+
+        $this->assertSame(0, Activity::count());
+    }
+
+    /**
      * iPhone und Watch zusammengezählt (Saskia, 03.12.2026): 6 km in 30 min,
      * die Reihe sagt 12 km — daraus darf keine 5 km in 12:30 werden.
      */

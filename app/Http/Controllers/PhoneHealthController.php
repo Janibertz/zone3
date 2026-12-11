@@ -90,15 +90,39 @@ class PhoneHealthController extends Controller
             'workouts.*.laps.*.distance_m' => 'nullable|numeric|min:0',
             'workouts.*.laps.*.avg_hr'   => 'nullable|numeric|min:20|max:250',
             'workouts.*.laps.*.max_hr'   => 'nullable|numeric|min:20|max:250',
-            'workouts.*.stream'          => 'nullable|array|max:4000',
-            'workouts.*.stream.*'        => 'array|size:2',
-            'workouts.*.stream.*.*'      => 'numeric|min:0',
+            // Die Messpunkte prüft eine Schleife, keine Platzhalter-Regel
+            // (`stream.*.*`): Laravel faltet jeden Platzhalter für jeden Punkt
+            // einzeln aus, und das wächst quadratisch. 6 Läufe mit je 2.000
+            // Punkten brauchten 20 s, 25 im Rückblick über 90 Tage liefen in
+            // die 30 s des Webservers (11.12.2026, Athlet 30).
+            'workouts.*.stream'          => ['nullable', 'array', 'max:4000', self::streamRule()],
         ]);
 
         $user     = $request->user();
         $outcomes = self::oneAtATime($platform, $user->id, 'workouts', fn () => $workouts->store($platform, $user, $data['workouts']));
 
         return response()->json(['accepted' => $outcomes !== null, 'outcomes' => $outcomes ?? []]);
+    }
+
+    /** Jeder Messpunkt ist [Sekunde, Meter], beides eine Zahl ab 0. */
+    private static function streamRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            foreach ((array) $value as $i => $point) {
+                if (! is_array($point) || count($point) !== 2 || ! array_is_list($point)) {
+                    $fail("{$attribute}.{$i} muss zwei Werte haben.");
+
+                    return;
+                }
+                foreach ($point as $number) {
+                    if (! is_numeric($number) || $number < 0) {
+                        $fail("{$attribute}.{$i} muss aus Zahlen ab 0 bestehen.");
+
+                        return;
+                    }
+                }
+            }
+        };
     }
 
     /**
