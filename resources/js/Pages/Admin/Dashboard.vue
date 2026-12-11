@@ -16,6 +16,7 @@ const props = defineProps({
     goal:         { type: Object, required: true },
     withoutPlan:  { type: Number, default: 0 },
     aiCosts:      { type: Object, required: true },
+    newest:       { type: Array, default: () => [] },
     quiet:        { type: Array, default: () => [] },
     providers:    { type: Array, default: () => [] },
     systemHealth: { type: Object, default: () => ({ issues: [] }) },
@@ -89,7 +90,7 @@ function doSearch() {
 
             <div class="grid grid-cols-1 gap-[22px] lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
                 <!-- Braucht dich -->
-                <AdminSection title="Braucht dich" :aside="needsYou.length">
+                <AdminSection title="Braucht dich" :aside="needsYou.length" class="max-lg:order-first">
                     <div class="overflow-hidden rounded-[14px] bg-surface">
                         <p v-if="!needsYou.length" class="px-3.5 py-3 text-[15px] text-ink-3">Nichts offen. Schön.</p>
                         <component
@@ -115,7 +116,8 @@ function doSearch() {
                     </div>
                 </AdminSection>
 
-                <div class="flex flex-col gap-[22px]">
+                <!-- Am Telefon lösen sich die Spalten auf, damit „Neue Athleten“ direkt unter „Braucht dich“ steht. -->
+                <div class="contents lg:flex lg:flex-col lg:gap-[22px]">
                     <!-- Ziel bis Weihnachten -->
                     <AdminSection title="Ziel bis Weihnachten">
                         <div class="flex flex-col gap-3.5 rounded-[14px] bg-surface p-4">
@@ -164,7 +166,24 @@ function doSearch() {
                     </AdminSection>
                 </div>
 
-                <div class="flex flex-col gap-[22px]">
+                <div class="contents lg:flex lg:flex-col lg:gap-[22px]">
+                    <!-- Neue Athleten (die letzten 10, Wartende stehen unter „Braucht dich“) -->
+                    <AdminSection title="Neue Athleten" class="max-lg:order-first">
+                        <div class="overflow-hidden rounded-[14px] bg-surface">
+                            <p v-if="!newest.length" class="px-3.5 py-3 text-[15px] text-ink-3">Noch niemand.</p>
+                            <Link v-for="(n, i) in newest" :key="n.id" :href="route('admin.users.show', n.id)"
+                                class="flex items-center gap-3 px-3.5 py-3" :class="i < newest.length - 1 ? 'border-b-[0.5px] border-line' : ''">
+                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-bold text-white" :style="{ background: n.color }">{{ n.initial }}</span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="truncate text-[16px] font-semibold">{{ n.name }}</div>
+                                    <div class="truncate text-[13px] text-ink-3">{{ n.meta }}</div>
+                                </div>
+                                <span class="shrink-0 text-[15px] tabular-nums text-ink-3">{{ n.date }}</span>
+                                <svg width="8" height="14" viewBox="0 0 8 14" fill="none" class="shrink-0 stroke-line-strong" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                            </Link>
+                        </div>
+                    </AdminSection>
+
                     <!-- Still geworden -->
                     <AdminSection title="Still geworden">
                         <div class="overflow-hidden rounded-[14px] bg-surface">

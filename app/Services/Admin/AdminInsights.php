@@ -465,6 +465,44 @@ class AdminInsights
             ->all();
     }
 
+    /**
+     * Die zuletzt angemeldeten Konten für „Heute“ (Jan, 11.12.2026): feste
+     * Anzahl, egal wie alt. Wartende stehen unter „Braucht dich“, nicht hier.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function newest(int $limit = 10): array
+    {
+        return User::query()
+            ->where('is_admin', false)
+            ->whereNull('waitlisted_at')
+            ->with('activeTrainingPlan')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (User $u) => [
+                'id'      => $u->id,
+                'name'    => $this->short($u->name),
+                'initial' => mb_strtoupper(mb_substr($u->name, 0, 1)),
+                'color'   => $this->color($u->id),
+                'date'    => $u->created_at
+                    ? $u->created_at->format($u->created_at->isCurrentYear() ? 'd.m.' : 'd.m.Y')
+                    : null,
+                'meta'    => collect([
+                    $u->created_at ? $this->ago($u->created_at) : null,
+                    // Der Stand vor der Quelle: am Telefon kürzt die Zeile hinten.
+                    match (true) {
+                        (bool) $u->activeTrainingPlan    => 'Plan steht',
+                        (bool) $u->onboarding_completed_at => 'ohne Plan',
+                        default                          => 'Onboarding offen',
+                    },
+                    $u->signup_source,
+                ])->filter()->implode(' · '),
+            ])
+            ->all();
+    }
+
     // ── Athleten ──────────────────────────────────────────────────────
 
     /**

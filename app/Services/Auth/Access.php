@@ -78,7 +78,11 @@ class Access
         $this->safePush($user, 'Du bist dabei', 'Dein Zugang zu Zone3 ist freigeschaltet. Los geht’s!', '/onboarding');
     }
 
-    private function tellAdmins(User $user, bool $waiting): void
+    /**
+     * Sagt den Admins Bescheid, dass jemand neu ist. Auch für Konten über einen
+     * Einladungslink (seit 11.12.2026, Jan): vorher kam dafür keine Nachricht.
+     */
+    public function tellAdmins(User $user, bool $waiting = false): void
     {
         $title = $waiting ? 'Neue Anmeldung wartet' : 'Neue Anmeldung';
         $body  = $waiting

@@ -29,6 +29,7 @@ class AdminDashboardController extends Controller
             'goal'          => $this->insights->testerGoal(),
             'withoutPlan'   => $this->insights->onboardedWithoutPlan(),
             'aiCosts'       => $this->insights->aiCosts(),
+            'newest'        => $this->insights->newest(),
             'quiet'         => $this->insights->quiet(),
             'providers'     => $this->insights->providers(),
             'systemHealth'  => $this->health->summary(),

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Invitation;
 use App\Models\User;
+use App\Services\Auth\Access;
 use App\Services\Auth\SignupSource;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -74,6 +75,8 @@ class RegisteredUserController extends Controller
         });
 
         event(new Registered($user));
+
+        app(Access::class)->tellAdmins($user);
 
         Auth::login($user);
 
