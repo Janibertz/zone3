@@ -714,8 +714,14 @@ class PlanContextBuilder
      */
     private function pinnedSessions(User $user, Event $event): array
     {
+        // Dazu die gepinnten Einheiten des Plans, den dieser Plan ablöst:
+        // sie ziehen beim Speichern hierher um (RetiredPlanSessions), und
+        // der Planer soll um sie herum planen statt daneben.
+        $replaced = \App\Services\Plan\RetiredPlanSessions::plansReplacedBy($user->id, $event);
+
         return TrainingSession::where('user_id', $user->id)
-            ->where('event_id', $event->id)
+            ->where(fn ($q) => $q->where('event_id', $event->id)
+                ->when($replaced->isNotEmpty(), fn ($q) => $q->orWhereIn('training_plan_id', $replaced)))
             ->whereNotNull('pinned_at')
             ->where('status', 'planned')
             ->where('planned_date', '>=', now()->toDateString())

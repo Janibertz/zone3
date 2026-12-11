@@ -140,6 +140,11 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
                 app(\App\Services\Plan\OpenGoalHandover::class)->handOver($open, $event);
             }
 
+            // Die Pläne, die dieser Plan ablöst — vor dem Abschalten
+            // festgehalten. Ihre künftigen Einheiten räumt
+            // RetiredPlanSessions auf, sobald der neue Plan steht.
+            $replacedPlanIds = \App\Services\Plan\RetiredPlanSessions::plansReplacedBy($user->id, $event);
+
             // One-active-plan rule: deactivate all other plans
             TrainingPlan::where('user_id', $user->id)->update(['is_active' => false]);
 
@@ -182,6 +187,13 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
                 ->whereNotNull('pinned_at')
                 ->where('status', 'planned')
                 ->update(['training_plan_id' => $plan->id]);
+
+            // Abgelöste Pläne verlieren ihre künftigen offenen Einheiten,
+            // gepinnte ziehen hierher um (Jan, 11.12.2026). Der Planer kannte
+            // sie schon (PlanContextBuilder::pinnedSessions()), sie zählen
+            // wie erhaltene Einheiten.
+            $carried = \App\Services\Plan\RetiredPlanSessions::settle($replacedPlanIds, $plan);
+            $preservedSessions = $preservedSessions->concat($carried['moved_sessions']);
 
             // Erhaltene Einheiten blockieren ihren Tag nur für Läufe. Vorher
             // fiel an einem Doppel-Tag die Krafteinheit mit weg, sobald der
