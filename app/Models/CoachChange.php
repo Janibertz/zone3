@@ -43,6 +43,17 @@ class CoachChange extends Model
             return 'Eine der Einheiten ist inzwischen erledigt — das lässt sich nicht mehr zurücknehmen.';
         }
 
+        // Ein Plan-Neubau löscht den alten Plan und schreibt die offenen
+        // Tage neu. Der Vorher-Stand zeigt dann auf einen Plan, den es nicht
+        // mehr gibt: roh zurückgeschrieben scheiterte das am Fremdschlüssel
+        // (11.12.2026, Lea: „Plan aktualisieren“ zwischen Änderung und
+        // Rückgängig), und ginge es, stünde die alte Einheit neben der neuen.
+        $planIds = collect($this->before ?? [])->pluck('training_plan_id')
+            ->push($this->plan_id)->filter()->unique();
+        if ($planIds->isNotEmpty() && TrainingPlan::whereIn('id', $planIds)->count() < $planIds->count()) {
+            return 'Dein Plan wurde inzwischen neu berechnet — das lässt sich nicht mehr zurücknehmen.';
+        }
+
         foreach ($this->before ?? [] as $row) {
             // Eine nachgeholte Einheit kam von einem verstrichenen Tag — sie
             // darf dorthin zurück und ist dann wieder „verpasst“.

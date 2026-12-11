@@ -599,7 +599,12 @@ class PlanChange
     private function find(User $user, mixed $id): TrainingSession|string
     {
         if (! $id) return 'session_id fehlt.';
-        $session = TrainingSession::where('user_id', $user->id)->find((int) $id);
+        // Nur, was gilt (aktiver Plan oder ohne Plan). Ein abgeschalteter
+        // Plan eines anderen Ziels lässt seine Einheiten stehen; der Athlet
+        // sieht sie nirgends, und der Coach änderte bis 11.12.2026 genau
+        // diese statt der echten (Lea: „ist umgestellt“, im Plan stand
+        // weiter das Alte).
+        $session = TrainingSession::currentFor($user)->find((int) $id);
 
         return $session ?? "Einheit {$id} gibt es nicht (mehr). Mit get_plan nachsehen.";
     }
@@ -619,7 +624,7 @@ class PlanChange
 
     private function sessionsOn(User $user, string $date): Collection
     {
-        return TrainingSession::where('user_id', $user->id)
+        return TrainingSession::currentFor($user)
             ->whereDate('planned_date', $date)
             ->where('status', '!=', 'skipped')
             ->orderBy('sort_order')->orderBy('id')
