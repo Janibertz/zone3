@@ -19,8 +19,9 @@ use Illuminate\Support\Facades\Log;
  * Jans Regel (11.12.2026): ein abgeschalteter Plan verliert seine künftigen
  * offenen Einheiten. Was der Athlet selbst gesetzt hat (gepinnt), zieht in
  * den neuen Plan um — außer am Tag steht dort schon dieselbe Sorte, dann
- * gilt der Tag, den der Athlet sieht. Gibt es keinen neuen Plan, bleibt eine
- * gepinnte Einheit unangetastet (Frage an Jan offen).
+ * gilt der Tag, den der Athlet sieht. Wird ein Plan beendet, ohne dass ein
+ * neuer kommt („Plan beenden“), fallen auch die gepinnten weg (Jan,
+ * 11.12.2026: „sie werden mit gelöscht“) — `clear()`.
  *
  * Erledigtes, Ausgelassenes, Verpasstes und Vergangenes bleiben: das ist
  * Verlauf.
@@ -105,6 +106,26 @@ class RetiredPlanSessions
         }
 
         return $result;
+    }
+
+    /**
+     * „Plan beenden“: alle künftigen offenen Einheiten der Pläne fallen weg,
+     * auch gepinnte.
+     */
+    public static function clear(Collection $planIds): int
+    {
+        if ($planIds->isEmpty()) {
+            return 0;
+        }
+
+        $sessions = self::future($planIds)->get();
+        $sessions->each->delete();
+
+        if ($sessions->isNotEmpty()) {
+            Log::info('Einheiten beendeter Pläne gelöscht', ['plans' => $planIds->all(), 'deleted' => $sessions->count()]);
+        }
+
+        return $sessions->count();
     }
 
     private static function future(Collection $planIds)

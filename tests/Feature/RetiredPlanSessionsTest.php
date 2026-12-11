@@ -168,4 +168,23 @@ class RetiredPlanSessionsTest extends TestCase
 
         $this->assertTrue(RetiredPlanSessions::plansReplacedBy($user->id, $race)->isEmpty());
     }
+
+    public function test_ending_a_plan_takes_its_future_sessions_along_pinned_ones_too(): void
+    {
+        $user  = $this->athlete();
+        $user->forceFill(['onboarding_completed_at' => now()])->save();
+        $event = $this->race($user, 'Ziel', '2027-03-01');
+        $plan  = TrainingPlan::create(['user_id' => $user->id, 'event_id' => $event->id, 'sessions' => [], 'is_active' => true]);
+
+        $loose  = $this->planned($plan, '2026-11-02', 'easy_run');
+        $pinned = $this->planned($plan, '2026-11-04', 'strength', ['pinned_at' => now()]);
+        $done   = $this->planned($plan, '2026-10-28', 'easy_run', ['status' => 'completed']);
+
+        $this->actingAs($user)->postJson(route('events.plan.cancel', $event->id))->assertOk();
+
+        $this->assertFalse($plan->fresh()->is_active);
+        $this->assertNull($loose->fresh());
+        $this->assertNull($pinned->fresh());
+        $this->assertNotNull($done->fresh());
+    }
 }

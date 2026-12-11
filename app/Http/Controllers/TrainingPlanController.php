@@ -313,10 +313,18 @@ class TrainingPlanController extends Controller
     {
         abort_if($event->user_id !== Auth::id(), 403);
 
-        TrainingPlan::where('user_id', Auth::id())
+        $planIds = TrainingPlan::where('user_id', Auth::id())
             ->where('event_id', $event->id)
             ->where('is_active', true)
-            ->update(['is_active' => false]);
+            ->pluck('id');
+
+        // Ein beendeter Plan nimmt seine künftigen offenen Einheiten mit,
+        // auch gepinnte (Jan, 11.12.2026). Vorher blieben sie unsichtbar
+        // stehen, und der Coach fand sie.
+        \Illuminate\Support\Facades\DB::transaction(function () use ($planIds) {
+            TrainingPlan::whereIn('id', $planIds)->update(['is_active' => false]);
+            \App\Services\Plan\RetiredPlanSessions::clear($planIds);
+        });
 
         return response()->json(['success' => true]);
     }
