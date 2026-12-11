@@ -84,4 +84,22 @@ class AdminInboxController extends Controller
 
         return back()->with('success', 'Der Link ist geschlossen.');
     }
+
+    /** Gemeldete Crew: die Meldung verwerfen, die Crew bleibt. */
+    public function keepCrew(Request $request, \App\Models\Crew $crew): RedirectResponse
+    {
+        $crew->update(['reported_at' => null, 'reported_by' => null]);
+        Log::info('Meldung zu einer Crew gelassen', ['admin_id' => $request->user()->id, 'crew_id' => $crew->id]);
+
+        return back()->with('success', 'Die Crew bleibt.');
+    }
+
+    /** Gemeldete Crew auflösen. */
+    public function dissolveCrew(Request $request, \App\Models\Crew $crew): RedirectResponse
+    {
+        Log::info('Gemeldete Crew aufgelöst', ['admin_id' => $request->user()->id, 'crew_id' => $crew->id, 'founder_id' => $crew->founder_id]);
+        $crew->delete();
+
+        return back()->with('success', 'Die Crew ist aufgelöst.');
+    }
 }

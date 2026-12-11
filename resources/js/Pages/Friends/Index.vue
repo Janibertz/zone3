@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import FriendsHeader from '@/Components/Friends/FriendsHeader.vue';
@@ -11,8 +11,10 @@ import SessionSheet from '@/Components/Friends/SessionSheet.vue';
 import InviteCard from '@/Components/Friends/InviteCard.vue';
 import MeetupCard from '@/Components/Friends/MeetupCard.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
+import CrewCard from '@/Components/Friends/CrewCard.vue';
+import AppButton from '@/Components/UI/AppButton.vue';
 import { clock } from '@/Composables/useFormat';
-import { dayLabel, planLevel } from '@/Composables/useFriends';
+import { dayLabel, memberCount, planLevel } from '@/Composables/useFriends';
 
 /**
  * Freunde (Paket A, 09.12.2026, Mockups „Timeline“ und „Bestenliste“):
@@ -30,6 +32,8 @@ const props = defineProps({
     /** Paket B: kommende gemeinsame Läufe (`Meetups::upcoming()`). */
     meetups:   { type: Array, default: () => [] },
     friends:   { type: Array, default: () => [] },
+    /** Paket C: Einladungen, eigene Crews, Crews der Freunde (`Crews::tab()`). */
+    crews:     { type: Object, default: null },
     board:     { type: Object, default: null },
     distances: { type: Object, default: () => ({}) },
 });
@@ -82,6 +86,19 @@ onMounted(async () => {
         // Nicht mehr geteilt oder gelöscht: die Timeline reicht.
     }
 });
+
+// ── Crew ──────────────────────────────────────────────────────────────
+const keep = { preserveScroll: true };
+const joinCrew = (c) => router.post(route('friends.crews.accept', c.id), {}, keep);
+const declineCrew = (c) => router.delete(route('friends.crews.decline', c.id), keep);
+const askCrew = (c) => router.post(route('friends.crews.request', c.id), {}, keep);
+const unaskCrew = (c) => router.delete(route('friends.crews.withdraw', c.id), keep);
+const reportCrew = (c) => router.post(route('friends.crews.report', c.id), {}, keep);
+
+function insideLine(c) {
+    const who = c.more > 0 ? `${c.friend} und ${c.more === 1 ? 'ein weiterer Freund sind' : `${c.more} weitere Freunde sind`} dabei` : `${c.friend} ist dabei`;
+    return `${who} · ${memberCount(c.members)}`;
+}
 
 // ── Bestenliste ───────────────────────────────────────────────────────
 const lists = [
@@ -203,6 +220,71 @@ const intro = computed(() => {
                         „Zeigt dir“ und „Du zeigst“ meinen den Plan. Erledigte Einheiten teilt ihr unabhängig davon.
                     </p>
                     <InviteCard :link="link" :code="code" :open="!friends.length" />
+                </template>
+
+                <!-- ── Crew ─────────────────────────────────────────── -->
+                <template v-else-if="tab === 'crew' && crews">
+                    <section v-if="crews.invitations.length" aria-label="Einladungen" class="space-y-3">
+                        <article v-for="c in crews.invitations" :key="c.id" class="rounded-card bg-surface px-4 py-3.5">
+                            <p class="text-[13px] font-semibold text-accent">Einladung</p>
+                            <p class="mt-0.5 text-[17px] font-semibold text-ink">{{ c.name }}</p>
+                            <p class="text-[13px] text-ink-3">
+                                <template v-if="c.by">{{ c.by }} lädt dich ein · </template>{{ memberCount(c.members) }}
+                            </p>
+                            <p class="mt-2 text-[13px] text-ink-3">
+                                Die Crew sieht, wie viele deiner Planeinheiten der Woche erledigt sind. Mehr nicht.
+                            </p>
+                            <div class="mt-3 flex gap-2">
+                                <AppButton variant="secondary" size="sm" class="flex-1" @click="declineCrew(c)">Ablehnen</AppButton>
+                                <AppButton size="sm" class="flex-1" @click="joinCrew(c)">Beitreten</AppButton>
+                            </div>
+                        </article>
+                    </section>
+
+                    <section aria-label="Deine Crews">
+                        <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Deine Crews</h2>
+                        <div v-if="crews.mine.length" class="space-y-3">
+                            <CrewCard v-for="c in crews.mine" :key="c.id" :card="c" />
+                        </div>
+                        <p v-else class="rounded-card bg-surface px-4 py-4 text-[15px] text-ink-2">
+                            Eine Crew ist eine feste Gruppe aus {{ crews.min }} bis {{ crews.max }} Freunden mit einem gemeinsamen Wochenziel:
+                            wie treu ihr zusammen euren Plänen bleibt. Tempo und Kilometer zählen nicht.
+                        </p>
+                    </section>
+
+                    <section v-if="crews.others.length" aria-label="Crews deiner Freunde">
+                        <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Crews deiner Freunde</h2>
+                        <ul class="divide-y divide-line overflow-hidden rounded-card bg-surface">
+                            <li v-for="c in crews.others" :key="c.id" class="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
+                                <span class="min-w-0 flex-1">
+                                    <span class="block truncate text-[17px] text-ink">{{ c.name }}</span>
+                                    <span class="block text-[13px] text-ink-3">
+                                        {{ insideLine(c) }} ·
+                                        <button type="button" class="underline decoration-ink-3/40 underline-offset-2" @click="reportCrew(c)">Melden</button>
+                                    </span>
+                                </span>
+                                <button v-if="c.requested" type="button"
+                                    class="shrink-0 rounded-full bg-surface-2 px-3.5 py-1.5 text-[15px] font-semibold text-ink-2 transition active:scale-[0.97]"
+                                    :aria-label="`Anfrage an ${c.name} zurückziehen`" @click="unaskCrew(c)">
+                                    Angefragt
+                                </button>
+                                <span v-else-if="c.full" class="shrink-0 rounded-full bg-surface-2 px-3.5 py-1.5 text-[15px] font-semibold text-ink-3">Voll</span>
+                                <button v-else type="button"
+                                    class="shrink-0 rounded-full bg-accent-soft px-3.5 py-1.5 text-[15px] font-semibold text-accent-ink transition active:scale-[0.97]"
+                                    @click="askCrew(c)">
+                                    Anfragen
+                                </button>
+                            </li>
+                        </ul>
+                        <p class="mx-1 mt-2 text-[13px] text-ink-3">
+                            Wer die Crew gegründet hat, nimmt deine Anfrage an. Ein Tipp auf „Angefragt“ zieht sie zurück.
+                        </p>
+                    </section>
+
+                    <AppButton v-if="crews.can_create" block size="lg" :href="route('friends.crews.create')">Crew gründen</AppButton>
+                    <p v-else class="mx-1 text-[13px] text-ink-3">
+                        Für eine eigene Crew brauchst du mindestens zwei Freunde in Zone3.
+                    </p>
                 </template>
 
                 <!-- ── Bestenliste ──────────────────────────────────── -->

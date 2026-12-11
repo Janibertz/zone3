@@ -46,7 +46,7 @@ class FriendsController extends Controller
     public function index(Request $request, FriendLeaderboard $board): Response
     {
         $user = $request->user();
-        $tab  = in_array($request->query('tab'), ['freunde', 'bestenliste'], true) ? $request->query('tab') : 'timeline';
+        $tab  = in_array($request->query('tab'), ['freunde', 'crew', 'bestenliste'], true) ? $request->query('tab') : 'timeline';
 
         $props = [
             'tab'   => $tab,
@@ -62,6 +62,8 @@ class FriendsController extends Controller
             $this->feed->markSeen($user);
         } elseif ($tab === 'freunde') {
             $props['friends'] = $this->friendRows($user);
+        } elseif ($tab === 'crew') {
+            $props['crews'] = app(\App\Services\Friends\Crews::class)->tab($user);
         } else {
             $props['board']     = $board->for($user);
             $props['distances'] = FriendLeaderboard::DISTANCES;
@@ -125,6 +127,7 @@ class FriendsController extends Controller
         abort_if($user->id === $request->user()->id, 404);
         $this->friends->block($request->user(), $user);
         app(\App\Services\Friends\Meetups::class)->forget($request->user(), $user);
+        app(\App\Services\Friends\Crews::class)->forget($request->user(), $user);
 
         return redirect()->route('friends.settings')->with('success', Friends::first($user) . ' ist blockiert.');
     }

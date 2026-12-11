@@ -370,3 +370,54 @@ test('Die Seite der Freundin und die Sichtbarkeit laden', async ({ page }) => {
     await expect(visible(page, 'Erledigte Einheiten teilen')).toBeVisible();
     await expect(visible(page, 'Nie sichtbar')).toBeVisible();
 });
+
+// ── Freunde, Paket C: Crew mit Wochenziel (11.12.2026) ───────────────────
+test('Der Reiter Crew zeigt Einladung, eigene Crew und führt zur Crew-Seite', async ({ page }, testInfo) => {
+    await page.goto('/freunde?tab=crew');
+    await page.waitForLoadState('networkidle');
+    await expect(visible(page, 'Deine Crews')).toBeVisible();
+    await expect(visible(page, 'Einladung')).toBeVisible();
+    await expect(visible(page, 'Feierabendrunde')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Beitreten' }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Crew gründen' }).filter({ visible: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('crew-reiter.png'), fullPage: true });
+
+    await tapUntil(page, () => visible(page, 'Morgenläufer'), async () => /\/freunde\/crew\/\d+$/.test(page.url()));
+    await expect(page.getByRole('heading', { level: 1, name: 'Morgenläufer' }).filter({ visible: true })).toBeVisible();
+    await expect(visible(page, 'Wochenziel: Plantreue')).toBeVisible();
+    await expect(visible(page, 'Wer ist dran')).toBeVisible();
+    await expect(visible(page, 'Letzte Wochen')).toBeVisible();
+    await expect(visible(page, /Tagesform, Puls und der Grund einer Pause bleiben bei dir/)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('crew-seite.png'), fullPage: true });
+
+    // Die abgeschlossene Woche als Vollbild.
+    await tapUntil(page, () => visible(page, /90\s%\sgeschafft/), async () => /\/woche\/\d{4}-\d{2}-\d{2}$/.test(page.url()));
+    await expect(visible(page, 'Ziel geschafft. Zusammen.')).toBeVisible();
+    await expect(visible(page, /Lena und Tim haben alles geschafft/)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('crew-woche.png'), fullPage: true });
+});
+
+test('Crew gründen kennt Freunde und das Wochenziel', async ({ page }, testInfo) => {
+    await page.goto('/freunde/crew/neu');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('heading', { level: 1, name: 'Crew gründen' }).filter({ visible: true })).toBeVisible();
+    const create = page.getByRole('button', { name: 'Crew gründen und einladen' }).filter({ visible: true });
+    await expect(create).toBeDisabled();
+
+    await page.getByLabel('Name').filter({ visible: true }).fill('Testrunde');
+    await page.getByRole('button', { name: /Lena Testfreundin/ }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: /Tim Testfreund/ }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'Ziel erhöhen' }).filter({ visible: true }).click();
+    await expect(visible(page, /^85\s%$/)).toBeVisible();
+    await expect(create).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath('crew-gruenden.png'), fullPage: true });
+});
+
+test('Heute zeigt die Crew mit ihrem Wochenziel', async ({ page }, testInfo) => {
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+    const row = page.getByRole('link', { name: /Crew\s*Morgenläufer/ }).filter({ visible: true }).first();
+    await expect(row).toBeVisible();
+    await row.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath('crew-heute.png') });
+});

@@ -172,7 +172,7 @@ function removeGuest(guest) {
                     <!-- Wer kommt -->
                     <ul class="divide-y divide-line overflow-hidden rounded-card bg-surface">
                         <li v-for="p in m.people" :key="p.id" class="flex items-center gap-3 px-4 py-3">
-                            <UserAvatar :user="{ name: p.first, avatar: p.avatar }" />
+                            <UserAvatar :user="{ name: p.first, initials: p.initials, avatar: p.avatar }" />
                             <component :is="p.friend ? Link : 'span'" :href="p.friend ? route('friends.show', p.id) : undefined" class="min-w-0 flex-1 truncate text-[17px] text-ink">
                                 {{ p.me ? 'Du' : p.first }}
                                 <span v-if="p.arrived" class="ml-1 text-[13px] font-semibold text-success-ink">ist da</span>

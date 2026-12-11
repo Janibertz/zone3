@@ -1110,7 +1110,7 @@ Befunde B16–B21. Nichts davon ändert, was ein Athlet plant oder läuft; es ni
 
 ## Freunde, Paket A (seit 09.12.2026)
 
-Jan: „das nächste große Feature“. Konzept und Mockups („Zone3 Freunde“, 7 Bildschirme) abgenommen, Jans zehn Antworten vom 09.12.2026. Kernidee **vorher statt nachher**: Freunde sehen die kommende Einheit und feuern vorher an. Paket B (zusammen laufen, Treffpunkt, offener Lauf per Link) und C (Crew mit Wochenziel) folgen; Laufpate ist verworfen.
+Jan: „das nächste große Feature“. Konzept und Mockups („Zone3 Freunde“, 7 Bildschirme) abgenommen, Jans zehn Antworten vom 09.12.2026. Kernidee **vorher statt nachher**: Freunde sehen die kommende Einheit und feuern vorher an. Paket B (zusammen laufen, Treffpunkt, offener Lauf per Link) und C (Crew mit Wochenziel) stehen unten; Laufpate ist verworfen.
 
 - **Freischaltung je Konto** (`users.friends_enabled`, Admin → Athlet → Werkzeuge → „Freunde freischalten“, `admin.users.toggle-friends`). Middleware `friends` (`EnsureFriendsEnabled`) vor allen `friends.*`-Routen, geteilt als `auth.friends`. Ohne Freischaltung sieht ein Konto nichts von der Funktion; der Einladungslink (`/freunde/hinzufuegen/{code}`, `friends.join`/`accept`) sagt dann „noch nicht freigeschaltet“. **FAQ und `ZoneFacts` nennen Freunde erst, wenn die Funktion für alle offen ist** (die Startseite kündigt sie schon an, siehe unten).
 - **Verbinden nur per Link oder QR** (`Friends::link()`, Code in `friend_settings.invite_code`, „Neuen Link erzeugen“ macht den alten tot). Keine Suche, keine Anfragen: wer den Link öffnet und „Verbinden“ drückt, ist verbunden. Höchstens `Friends::MAX` (150). Blockieren trennt und verhindert neues Verbinden in beide Richtungen (`friend_blocks`).
@@ -1130,7 +1130,7 @@ Jan: „das nächste große Feature“. Konzept und Mockups („Zone3 Freunde“
 
 ## Freunde, Paket B: zusammen laufen (seit 09.12.2026)
 
-Mockups „Zusammen laufen“ und „Treffpunkt“ (Canvas „Zone3 Freunde“), Jans sechs Antworten vom 09.12.2026. Paket C (Crew mit Wochenziel) folgt. **Nicht in B** (Jan: eigenes Paket später): wiederkehrende Treffen, Schutz in der Nähe des Wohnorts, Vorschläge „ihr lauft beide Donnerstag locker“, Workouts an Freunde weitergeben, ein Coach-Satz dazu, Runde/Wendepunkt.
+Mockups „Zusammen laufen“ und „Treffpunkt“ (Canvas „Zone3 Freunde“), Jans sechs Antworten vom 09.12.2026. Paket C (Crew mit Wochenziel) steht darunter. **Nicht in B** (Jan: eigenes Paket später): wiederkehrende Treffen, Schutz in der Nähe des Wohnorts, Vorschläge „ihr lauft beide Donnerstag locker“, Workouts an Freunde weitergeben, ein Coach-Satz dazu, Runde/Wendepunkt.
 
 - **Ein gemeinsamer Lauf ist ein `Meetup`** (`meetups`, `meetup_participants`, `meetup_guests`), frei oder aus einer eigenen geplanten Einheit (`training_session_id`, übernimmt Titel, Art, Dauer, Baustein). **`App\Services\Friends\Meetups` ist die eine Stelle** für Anlegen, Einladen, Antworten, Plan, Absagen, Erinnern, „Ich bin da“, „Zusammen gelaufen“ und alles, was die Seiten bekommen (`present()`, `card()`, `upcoming()`). Alles hinter der Middleware `friends`, außer dem offenen Lauf.
 - **Der Ort ist ein Name plus ein freiwilliger Punkt** (`place_name` Pflicht, `lat`/`lng` auf fünf Stellen), den der Gastgeber auf der Karte antippt (`Components/Map/PointMap.vue`, MapLibre + OpenFreeMap wie die Streckenkarte). **Keine Ortung.** Ortssuche siehe unten. „Meine Orte“ sind die eigenen früheren Treffpunkte (`places()`), die Karte geht beim letzten Treffpunkt auf (`mapCenter()`).
@@ -1148,6 +1148,26 @@ Mockups „Zusammen laufen“ und „Treffpunkt“ (Canvas „Zone3 Freunde“),
 - `/privacy` (Abschnitt 2 und 9) beschreibt Treffpunkt, offenen Lauf, Gast-Vorname und Cookie; wer daran etwas ändert, zieht den Text nach. FAQ und `ZoneFacts` nennen es erst, wenn Freunde für alle offen sind.
 - Testkonto: Lena lädt `testdev` zu einem offenen Lauf ein (`CreateTestDevUser::OPEN_RUN_TOKEN`).
 - Tests: `MeetupsTest` (feste Gegenwart), Browser-Tests „Ein gemeinsamer Lauf steht auf Heute und öffnet den Treffpunkt“, „Das Blatt ‚Zusammen laufen‘ kennt Freunde, Tag und Ort“, „Der offene Lauf zeigt Zeit und Ort, aber keine Namensliste“.
+
+## Freunde, Paket C: Crew mit Wochenziel (seit 11.12.2026)
+
+Mockup „Zone3 Crew“ (6 Bildschirme), Jans sieben Antworten vom 11.12.2026 und sein Go. Eine Crew ist eine feste Gruppe aus Freunden (3 bis 12, mit Namen) mit **einem gemeinsamen Wochenziel in Plantreue**, nie in Kilometern oder Tempo. Beliebig viele Crews je Person. Alles hinter der Middleware `friends`.
+
+- **`App\Services\Friends\Crews` ist die eine Stelle** für Gründen, Einladen, Anfragen, Annehmen, Entfernen, Verlassen, Auflösen, das Ziel, die Zählung (`tally()`, `standing()`), den Wochenabschluss (`closeDue()`) und alles, was die Seiten bekommen (`tab()`, `today()`, `cards()`, `page()`, `manage()`, `createOptions()`, `weekPage()`). Tabellen `crews`, `crew_members` (`invited` / `requested` / `active`), `crew_weeks` (Vorschlag, Ziel, beim Abschluss `done`, `total`, `pct`, `reached`, `complete_ids`).
+- **Beitreten:** der Gründer lädt Freunde ein (nur er), oder ein Freund eines Mitglieds fragt an (`mayRequest()`); vor dem Beitritt sieht er nur Name, Mitgliederzahl und welcher seiner Freunde dabei ist. Der Gründer nimmt an oder lehnt ab. Eine Anfrage lässt sich zurückziehen. Mitglieder können verlassen, der Gründer nur auflösen. Blockieren (`Crews::forget()`) nimmt die Mitgliedschaft zwischen Gründer und Blockiertem weg.
+- **Die Woche zählt erst ab 3 aktiven Mitgliedern** (`MIN`); darunter steht „Noch N Zusagen, dann zählt euer Wochenziel“.
+- **Gezählt wird** je Mitglied Mo bis So: erledigt von geplant, ohne Ruhetage. Abgeschlossenes (erledigt, ausgelassen, verpasst) aus jedem Plan, Offenes nur über `TrainingSession::currentFor()`. **Wer keinen Plan hat, pausiert oder wegen Krankheit auslässt, zählt nicht gegen die Crew** (wie in der Bestenliste), und die Crew sieht den Grund nie. Der Anteil wird abgerundet: 89,6 % sind keine 90 %.
+- **Das Ziel:** Zone3 schlägt jede Woche eins vor (`suggestFor()`: Plantreue der Crew in den vier Wochen davor, auf 5 gerundet, zwischen 60 und 95; unter sechs Planeinheiten 80). Der Gründer darf es **bis Montagabend** ändern (am Gründungstag immer), in Schritten von 5 zwischen 50 und 100 (`canChangeTarget()`).
+- **Was die Crew voneinander sieht:** Vorname, Profilbild, „1 von 2“. Die nächste Einheit und „Anfeuern“ nur, wenn das Mitglied dem Betrachter **als Freund** seinen Plan zeigt (`FriendFeed::planned()`). Mitglieder, mit denen man nicht befreundet ist, stehen nur mit Vornamen da, ohne Weg zum Profil. Nie Tagesform, Puls, Tempo oder ein Grund.
+- **Wochenabschluss** (`friends:crew-weeks`): Sonntag 20:00 nur, wenn die Woche entschieden ist (Ziel erreicht, nichts mehr offen oder nicht mehr erreichbar), sonst Montag 07:00. Alle Mitglieder bekommen eine Nachricht (Telegram vor Push, `AdminPushService::notify`), bei geschafft und sachlich bei verfehlt; sie führt auf `/freunde/crew/{crew}/woche/{montag}` (`Friends/CrewWeek.vue`, auch aus „Letzte Wochen“ erreichbar).
+- **Wo:** vierter Reiter „Crew“ in `/freunde?tab=crew` (Einladungen, „Deine Crews“, „Crews deiner Freunde“, „Crew gründen“), Seiten `Pages/Friends/{Crew,CrewCreate,CrewManage,CrewWeek}.vue`, Bausteine `Components/Friends/{CrewCard,CrewBar,TargetStepper}.vue`; auf Heute je Crew eine Karte im Block „Deine Freunde“ (`friends.crews` aus `FriendFeed::today()`; der Block steht auch, wenn es nur eine Crew gibt).
+- **Der Name ist ein Inhalt von Nutzern** (40 Zeichen): „Crew melden“ → Admin-Postfach („Stehen lassen“ / „Crew auflösen“). Steht in `Terms.vue` Abschnitt 7.
+- **Initialen** sind überall Vor- und Nachname (`Friends::initials()`, `UserAvatar.vue`): vorher stand derselbe Mensch auf der Lauf-Karte als „LE“ und in der Timeline als „LT“.
+- **Nicht gebaut:** Crew-Chat, Vergleich zwischen Crews, Umbenennen, Kilometerziele.
+- **Abweichungen vom Mockup** (Jan gesagt): der Sonntagabend ist eine Seite in der App-Hülle statt eines Vollbilds; die Einladung nennt in einem Satz, was die Crew sieht.
+- `/privacy` (Abschnitt 2 und 9) beschreibt es; wer an der Sichtbarkeit etwas ändert, zieht den Text nach. FAQ und `ZoneFacts` nennen die Crew erst, wenn Freunde für alle offen sind.
+- Testkonto: `testdev` ist in „Morgenläufer“ (Gründerin Lena, dazu Tim Testfreund, `testfreund2@zone3.test`, eine geschaffte Vorwoche) und in „Feierabendrunde“ eingeladen.
+- Tests: `CrewsTest` (feste Gegenwart), Browser-Tests „Der Reiter Crew zeigt Einladung, eigene Crew und führt zur Crew-Seite“, „Crew gründen kennt Freunde und das Wochenziel“, „Heute zeigt die Crew mit ihrem Wochenziel“.
 
 ## Frontend (`resources/js/Pages/`)
 

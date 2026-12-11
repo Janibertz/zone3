@@ -183,10 +183,25 @@ class Friends
         return Str::before(trim((string) $user->name), ' ') ?: 'Jemand';
     }
 
-    /** @return array{id:int,name:string,first:string,avatar:?string} */
+    /** @return array{id:int,name:string,first:string,initials:string,avatar:?string} */
     public static function person(User $user): array
     {
-        return ['id' => $user->id, 'name' => $user->name, 'first' => self::first($user), 'avatar' => $user->avatar];
+        return ['id' => $user->id, 'name' => $user->name, 'first' => self::first($user), 'initials' => self::initials($user), 'avatar' => $user->avatar];
+    }
+
+    /**
+     * Die Initialen im Kreis: Vor- und Nachname („LT“), überall dieselben
+     * (Jan, 11.12.2026). Sie reisen eigens mit, weil manche Ansicht nur den
+     * Vornamen bekommt und der Kreis dort sonst „LE“ zeigte.
+     */
+    public static function initials(User $user): string
+    {
+        $parts = preg_split('/\s+/u', trim((string) $user->name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (count($parts) >= 2) {
+            return mb_strtoupper(mb_substr($parts[0], 0, 1) . mb_substr(end($parts), 0, 1));
+        }
+
+        return mb_strtoupper(mb_substr($parts[0] ?? 'U', 0, 2));
     }
 
     /**

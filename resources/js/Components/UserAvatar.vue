@@ -13,6 +13,9 @@ const sizeClasses = {
 };
 
 const initials = computed(() => {
+    // Freunde-Ansichten schicken die Initialen mit (`Friends::initials()`),
+    // weil dort oft nur der Vorname ankommt.
+    if (props.user.initials) return props.user.initials;
     const parts = (props.user.name ?? '').trim().split(' ');
     if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     return (props.user.name ?? 'U').slice(0, 2).toUpperCase();

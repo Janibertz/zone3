@@ -74,3 +74,38 @@ export function verbFor(card) {
     }
     return 'läuft';
 }
+
+// ── Crew (Paket C, 11.12.2026) ──────────────────────────────────────────
+
+/** „7. bis 13. Dezember“, über den Monatswechsel „29. Dezember bis 4. Januar“. */
+export function weekRange(from, until) {
+    const a = new Date(`${from}T12:00:00`);
+    const b = new Date(`${until}T12:00:00`);
+    const month = (d) => d.toLocaleDateString('de-DE', { month: 'long' });
+    return a.getMonth() === b.getMonth()
+        ? `${a.getDate()}. bis ${b.getDate()}. ${month(b)}`
+        : `${a.getDate()}. ${month(a)} bis ${b.getDate()}. ${month(b)}`;
+}
+
+/** „6 Mitglieder“, „1 Mitglied“. */
+export const memberCount = (n) => (n === 1 ? '1 Mitglied' : `${n} Mitglieder`);
+
+/**
+ * Der Satz unter dem Wochenziel. Die Zahlen kommen aus `Crews::standing()`:
+ * `need` = so viele der offenen Einheiten braucht es noch, `possible` = ob
+ * das noch geht.
+ */
+export function crewLine(c) {
+    if (c.waiting > 0) {
+        return c.waiting === 1 ? 'Noch eine Zusage, dann zählt euer Wochenziel.' : `Noch ${c.waiting} Zusagen, dann zählt euer Wochenziel.`;
+    }
+    if (c.pct === null || c.pct === undefined) return 'Diese Woche steht bei euch nichts im Plan.';
+    if (c.reached) return c.open ? `Ziel geschafft. ${c.open === 1 ? 'Eine Einheit ist' : `${c.open} Einheiten sind`} noch offen.` : 'Ziel geschafft. Alle Einheiten der Woche sind durch.';
+    if (!c.open) return 'Alle Einheiten der Woche sind durch. Das Ziel hat diesmal nicht geklappt.';
+    const open = c.open === 1 ? 'Noch eine offen.' : `Noch ${c.open} offen.`;
+    if (!c.possible) return `${open} Das Ziel ist diese Woche nicht mehr zu schaffen.`;
+    if (c.open === 1) return `${open} Klappt sie, steht das Ziel.`;
+    if (c.need === 1) return `${open} Klappt eine davon, steht das Ziel.`;
+    if (c.need === c.open) return `${open} Klappen alle, steht das Ziel.`;
+    return `${open} Klappen ${c.need} davon, steht das Ziel.`;
+}

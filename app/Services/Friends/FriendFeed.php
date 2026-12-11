@@ -325,6 +325,7 @@ class FriendFeed
             'unseen' => $this->unseen($user),
             'cheers' => $this->cheersToday($user),
             'meetups' => app(Meetups::class)->upcoming($user, 2),
+            'crews'  => app(Crews::class)->today($user),
             'done'   => $done,
             'next'   => $next,
         ];

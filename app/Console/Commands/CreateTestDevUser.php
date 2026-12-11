@@ -34,6 +34,7 @@ class CreateTestDevUser extends Command
     /** Das leere Konto für das Onboarding. */
     public const NEW_EMAIL    = 'testneu@zone3.test';
     public const FRIEND_EMAIL = 'testfreund@zone3.test';
+    public const FRIEND_TWO_EMAIL = 'testfreund2@zone3.test';
 
     /** Der Link des offenen Laufs der Testfreundin (`/lauf/<token>`). */
     public const OPEN_RUN_TOKEN = 'testlauf-offen-0000000000000000';
@@ -194,6 +195,44 @@ class CreateTestDevUser extends Command
             'friends' => [$user->id], 'is_open' => true,
         ]));
         $meetup->forceFill(['open_token' => self::OPEN_RUN_TOKEN])->save();
+
+        $this->crew($user, $friend);
+    }
+
+    /**
+     * Paket C (11.12.2026): Lena hat die Crew „Morgenläufer“ gegründet, das
+     * Testkonto und Tim sind dabei; die letzte Woche ist abgeschlossen. Tim
+     * lädt außerdem in eine zweite Crew ein, damit der Reiter eine Einladung zeigt.
+     */
+    private function crew(User $user, User $lena): void
+    {
+        User::where('email', self::FRIEND_TWO_EMAIL)->delete();
+        $tim = User::factory()->create(['name' => 'Tim Testfreund', 'email' => self::FRIEND_TWO_EMAIL, 'onboarding_completed_at' => now()]);
+        $tim->forceFill(['friends_enabled' => true])->save();
+
+        $friends = app(\App\Services\Friends\Friends::class);
+        $friends->connect($user, $tim);
+        $friends->connect($lena, $tim);
+
+        $today = CarbonImmutable::today();
+        \App\Models\TrainingSession::create([
+            'user_id' => $tim->id, 'intensity' => 'low', 'pinned_at' => now(), 'planned_date' => $today->toDateString(),
+            'type' => 'easy_run', 'title' => 'Lockerer Lauf', 'status' => 'planned', 'distance_km' => 8, 'duration_min' => 45,
+        ]);
+
+        $crews = app(\App\Services\Friends\Crews::class);
+        $crew  = $crews->create($lena, 'Morgenläufer', [$user->id, $tim->id], 85);
+        $crews->accept($crew, $user);
+        $crews->accept($crew, $tim);
+
+        $last = $today->startOfWeek()->subWeek();
+        \App\Models\CrewWeek::create([
+            'crew_id' => $crew->id, 'week_start' => $last->toDateString(), 'suggested_pct' => 80, 'target_pct' => 80,
+            'done' => 9, 'total' => 10, 'pct' => 90, 'reached' => true, 'complete_ids' => [$lena->id, $tim->id],
+            'closed_at' => $last->addDays(6)->setTime(20, 0),
+        ]);
+
+        $crews->create($tim, 'Feierabendrunde', [$user->id, $lena->id], 80);
     }
 
     /** Ein Konto direkt nach der Anmeldung: kein Ziel, kein Coach, kein Plan. */

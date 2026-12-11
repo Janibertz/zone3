@@ -688,6 +688,26 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
         Route::patch('/treffen/{meetup}/offen',      [$m, 'open'])          ->whereNumber('meetup')->name('meetups.open');
         Route::delete('/treffen/{meetup}/gaeste/{guest}', [$m, 'removeGuest'])->whereNumber('meetup')->whereNumber('guest')->name('meetups.guest.remove');
         Route::delete('/treffen/{meetup}',           [$m, 'destroy'])       ->whereNumber('meetup')->name('meetups.destroy');
+        // Paket C: die Crew.
+        $k = \App\Http\Controllers\CrewController::class;
+        Route::get('/crew/neu',                      [$k, 'create'])        ->name('crews.create');
+        Route::post('/crew',                         [$k, 'store'])         ->middleware('throttle:10,10')->name('crews.store');
+        Route::get('/crew/{crew}',                   [$k, 'show'])          ->whereNumber('crew')->name('crews.show');
+        Route::patch('/crew/{crew}',                 [$k, 'update'])        ->whereNumber('crew')->name('crews.update');
+        Route::delete('/crew/{crew}',                [$k, 'destroy'])       ->whereNumber('crew')->name('crews.destroy');
+        Route::get('/crew/{crew}/verwalten',         [$k, 'manage'])        ->whereNumber('crew')->name('crews.manage');
+        Route::get('/crew/{crew}/woche/{monday}',    [$k, 'week'])          ->whereNumber('crew')->name('crews.week');
+        Route::post('/crew/{crew}/einladung',        [$k, 'accept'])        ->whereNumber('crew')->name('crews.accept');
+        Route::delete('/crew/{crew}/einladung',      [$k, 'decline'])       ->whereNumber('crew')->name('crews.decline');
+        Route::post('/crew/{crew}/anfrage',          [$k, 'request'])       ->whereNumber('crew')->middleware('throttle:20,10')->name('crews.request');
+        Route::delete('/crew/{crew}/anfrage',        [$k, 'withdraw'])      ->whereNumber('crew')->name('crews.withdraw');
+        Route::delete('/crew/{crew}/mitglied',       [$k, 'leave'])         ->whereNumber('crew')->name('crews.leave');
+        Route::post('/crew/{crew}/melden',           [$k, 'report'])        ->whereNumber('crew')->middleware('throttle:5,10')->name('crews.report');
+        Route::post('/crew/{crew}/einladen',         [$k, 'invite'])        ->whereNumber('crew')->middleware('throttle:20,10')->name('crews.invite');
+        Route::delete('/crew/{crew}/einladungen/{user}', [$k, 'uninvite'])  ->whereNumber('crew')->whereNumber('user')->name('crews.uninvite');
+        Route::post('/crew/{crew}/anfragen/{user}',  [$k, 'approve'])       ->whereNumber('crew')->whereNumber('user')->name('crews.approve');
+        Route::delete('/crew/{crew}/anfragen/{user}', [$k, 'reject'])       ->whereNumber('crew')->whereNumber('user')->name('crews.reject');
+        Route::delete('/crew/{crew}/mitglieder/{user}', [$k, 'remove'])     ->whereNumber('crew')->whereNumber('user')->name('crews.remove');
         Route::get('/{user}',                        [$c, 'show'])          ->whereNumber('user')->name('show');
         Route::patch('/{user}',                      [$c, 'update'])        ->whereNumber('user')->name('update');
         Route::delete('/{user}',                     [$c, 'destroy'])       ->whereNumber('user')->name('destroy');

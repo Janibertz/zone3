@@ -33,7 +33,7 @@ const tabs = computed(() => [
     { value: 'done', label: 'Erledigt', href: route('admin.inbox.index', { tab: 'done' }) },
 ]);
 
-const shown = computed(() => props.items.filter((i) => kind.value === 'all' || i.kind === kind.value || (kind.value === 'report' && (i.kind === 'comment' || i.kind === 'meetup'))));
+const shown = computed(() => props.items.filter((i) => kind.value === 'all' || i.kind === kind.value || (kind.value === 'report' && (i.kind === 'comment' || i.kind === 'meetup' || i.kind === 'crew'))));
 
 const LABEL = {
     ticket:   { text: 'Hilfe & Feedback', cls: 'bg-accent-soft text-accent-ink' },
@@ -42,6 +42,7 @@ const LABEL = {
     report:   { text: 'Workout gemeldet', cls: 'bg-warn-soft text-warn-ink' },
     comment:  { text: 'Kommentar gemeldet', cls: 'bg-warn-soft text-warn-ink' },
     meetup:   { text: 'Offener Lauf gemeldet', cls: 'bg-warn-soft text-warn-ink' },
+    crew:     { text: 'Crew gemeldet', cls: 'bg-warn-soft text-warn-ink' },
 };
 
 const opts = { preserveScroll: true };
@@ -50,6 +51,8 @@ const impersonate = (i) => router.post(route('admin.users.impersonate', i.user_i
 const handle = (i) => router.patch(route('admin.contact.handle', i.id), {}, opts);
 const keepMeetup = (i) => router.post(route('admin.inbox.keep-meetup', i.id), {}, opts);
 const closeMeetup = (i) => router.post(route('admin.inbox.close-meetup', i.id), {}, opts);
+const keepCrew = (i) => router.post(route('admin.inbox.keep-crew', i.id), {}, opts);
+const dissolveCrew = (i) => router.delete(route('admin.inbox.dissolve-crew', i.id), opts);
 const keepComment = (i) => router.post(route('admin.inbox.keep-comment', i.id), {}, opts);
 const deleteComment = (i) => router.delete(route('admin.inbox.delete-comment', i.id), opts);
 const keep = (i) => router.post(route('admin.inbox.keep-workout', i.id), {}, opts);
@@ -129,6 +132,11 @@ function confirmDo() {
                     <template v-else-if="i.kind === 'meetup'">
                         <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold" @click="keepMeetup(i)">Stehen lassen</button>
                         <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold text-danger" @click="closeMeetup(i)">Link schließen</button>
+                    </template>
+
+                    <template v-else-if="i.kind === 'crew'">
+                        <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold" @click="keepCrew(i)">Stehen lassen</button>
+                        <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold text-danger" @click="dissolveCrew(i)">Crew auflösen</button>
                     </template>
                 </div>
             </article>

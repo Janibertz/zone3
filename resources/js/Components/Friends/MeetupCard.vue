@@ -31,7 +31,7 @@ const lead = computed(() => (props.card.is_host
 <template>
     <Link :href="card.href" class="block min-w-0 rounded-card bg-surface px-4 py-3.5 transition active:scale-[0.99]">
         <div class="flex items-center gap-3">
-            <UserAvatar :user="{ name: card.host.first, avatar: card.host.avatar }" />
+            <UserAvatar :user="{ name: card.host.first, initials: card.host.initials, avatar: card.host.avatar }" />
             <div class="min-w-0 flex-1">
                 <p class="truncate text-[13px] font-semibold text-ink-3">Zusammen laufen · {{ card.when }}</p>
                 <p class="truncate text-[17px] font-semibold text-ink">{{ card.title }}</p>

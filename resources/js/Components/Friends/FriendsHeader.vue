@@ -4,7 +4,7 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 
 /**
  * Der Kopf der Freunde-Seite (Mockup „Timeline“): Titel, rechts die
- * Sichtbarkeit, darunter „Timeline | Freunde · 7 | Bestenliste“. Die drei
+ * Sichtbarkeit, darunter „Timeline | Freunde · 7 | Crew | Bestenliste“. Die vier
  * Ansichten sind Links (`?tab=`), kein gemeinsamer Zustand: jede lädt nur,
  * was sie zeigt.
  */
@@ -16,6 +16,7 @@ defineProps({
 const tabs = [
     { key: 'timeline',    label: 'Timeline' },
     { key: 'freunde',     label: 'Freunde' },
+    { key: 'crew',        label: 'Crew' },
     { key: 'bestenliste', label: 'Bestenliste' },
 ];
 </script>
@@ -34,7 +35,7 @@ const tabs = [
             <Link v-for="t in tabs" :key="t.key"
                 :href="route('friends.index', t.key === 'timeline' ? {} : { tab: t.key })"
                 :aria-current="active === t.key ? 'page' : undefined"
-                class="flex min-h-[36px] flex-1 items-center justify-center whitespace-nowrap rounded-[9px] px-2 text-[15px] font-semibold transition duration-200 ease-out-strong active:scale-[0.98]"
+                class="flex min-h-[36px] flex-1 items-center justify-center whitespace-nowrap rounded-[9px] px-1.5 text-[14px] font-semibold sm:px-2 sm:text-[15px] transition duration-200 ease-out-strong active:scale-[0.98]"
                 :class="active === t.key
                     ? 'bg-surface text-ink shadow-[0_1px_3px_rgb(0_0_0/0.12),0_1px_1px_rgb(0_0_0/0.04)] dark:bg-surface-3'
                     : 'text-ink-2 hover:text-ink'">

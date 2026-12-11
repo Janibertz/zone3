@@ -10,7 +10,7 @@ import { LEGAL } from '@/legal';
  * personenbezogene Daten bekommt, trägt ihn in `empfaenger` ein. Die Seite
  * ist eine Zusage an Fremde, keine Beschreibung von Absichten.
  */
-const STAND = '9. Dezember 2026';
+const STAND = '11. Dezember 2026';
 const MAIL = LEGAL.email;
 
 const empfaenger = [
@@ -156,6 +156,7 @@ const empfaenger = [
                     <li><strong class="text-ink">Coach:</strong> deine Nachrichten an den Coach, seine Antworten und sein Gedächtnis: kurze Einträge zu Vorlieben, Beschwerden und Umständen, die du ihm erzählst oder selbst einträgst, seine Wochenrückblicke und Einstellungsvorschläge sowie, wann du eine Einheit verschoben hast.</li>
                     <li><strong class="text-ink">Freunde:</strong> nur wenn die Funktion für dein Konto freigeschaltet ist und du dich mit jemandem verbindest. Wir speichern, mit wem du verbunden bist, wen du blockiert hast, deine Einstellungen zur Sichtbarkeit, Reaktionen, kurze Kommentare und Anfeuerungen. Deine Freunde sehen deinen Namen und dein Profilbild, deine erledigten Einheiten mit Art, Titel, Strecke, Zeit und Tempo, deinem Gefühl dazu und einem Satz, den du für Freunde schreibst, deine Bestzeiten und deinen Platz in der Bestenliste. Das Teilen, die Zahlen und die Bestenliste kannst du unter Freunde → Sichtbarkeit jeweils abschalten. Deinen Plan sehen Freunde nur, soweit du ihn je Freund freigibst; die Vorgabe ist „Nichts“. Nie sichtbar für Freunde sind Tagesform, Erholungswerte, Puls, die Strecke auf der Karte, deine Gespräche mit dem Coach, sein Gedächtnis und der Grund einer Pause.</li>
                     <li><strong class="text-ink">Zusammen laufen:</strong> lädst du Freunde zu einem Lauf ein, speichern wir Titel, Art, Dauer, Tag und Uhrzeit, den Namen des Treffpunkts und, wenn du ihn setzt, einen Punkt auf der Karte. Das ist ein Punkt, den du selbst wählst; dein Standort wird nie abgefragt. Eingeladene sehen den Treffpunkt, die Vornamen und Antworten der anderen und ein Tempo, das für alle locker ist, die zugesagt haben, nie die Tempi oder den Plan eines Einzelnen. Sagst du zu und lässt den Lauf in deinen Plan eintragen, steht er dort mit deinen eigenen Tempi. Teilst du den Lauf als <strong class="text-ink">offenen Lauf</strong>, kann jeder mit dem Link Titel, Zeit, Treffpunkt, den Vornamen des Gastgebers und die Zahl der Zusagen sehen und zusagen. Wer ohne Konto zusagt, trägt nur einen Vornamen ein; ihn sieht der Gastgeber und wer eingeladen ist. Damit du wieder absagen kannst, setzen wir dafür ein Cookie in deinem Browser (14 Tage). Die Vornamen von Gästen ohne Konto löschen wir einen Tag nach dem Lauf.</li>
+                    <li><strong class="text-ink">Crew:</strong> gründest du mit Freunden eine Crew oder trittst einer bei, speichern wir den Namen der Crew, wer dabei ist, wer eingeladen wurde oder angefragt hat, das Wochenziel und das Ergebnis jeder Woche. Die Mitglieder einer Crew sehen voneinander den Vornamen, das Profilbild und wie viele Planeinheiten der Woche erledigt sind, mehr nicht. Die nächste Einheit eines Mitglieds sieht nur, wem es als Freund seinen Plan zeigt. Wer gerade keinen Plan hat oder pausiert, zählt in der Woche nicht mit; den Grund sieht die Crew nie. Freunde eines Mitglieds können die Crew finden und anfragen: sie sehen den Namen der Crew, die Zahl der Mitglieder und welcher ihrer Freunde dabei ist. Am Ende der Woche bekommen alle Mitglieder eine Nachricht mit dem Ergebnis.</li>
                     <li><strong class="text-ink">Verbindungen:</strong> Zugangstoken für Strava, Garmin, COROS, Suunto, Polar, WHOOP, intervals.icu und ROUVY, deine Telegram-Chat-ID, das Token deines Kalender-Abos, Push-Abonnements.</li>
                     <li><strong class="text-ink">Support und Kontakt:</strong> Inhalt deiner Support-Anfragen; über das Kontaktformular im Impressum außerdem Name (freiwillig), E-Mail-Adresse und Nachricht.</li>
                     <li><strong class="text-ink">Technische Daten:</strong> IP-Adresse, Zeitpunkt und aufgerufene Adresse in Server-Logs.</li>
@@ -462,7 +463,10 @@ const empfaenger = [
                     Reaktionen kannst du selbst löschen; ein gemeldeter Kommentar wird von einem Admin geprüft und
                     gegebenenfalls gelöscht. Mit deinem Konto werden auch deine Verbindungen, Kommentare, Reaktionen,
                     Anfeuerungen und die gemeinsamen Läufe gelöscht, zu denen du eingeladen hast. Endet eine
-                    Freundschaft, fallen eure kommenden gemeinsamen Läufe weg.
+                    Freundschaft, fallen eure kommenden gemeinsamen Läufe weg. Eine Crew kannst du jederzeit verlassen; dann
+                    sieht sie nichts mehr von dir. Löst der Gründer die Crew auf oder löscht er sein Konto, werden die
+                    Crew, ihre Mitgliedschaften und ihre Wochenergebnisse gelöscht. Der Name einer Crew lässt sich
+                    melden; ein Admin prüft ihn und kann die Crew auflösen.
                 </p>
                 <p class="mt-3">
                     Damit wir nachvollziehen können, wann und von wem ein Konto gelöscht wurde, behalten wir danach

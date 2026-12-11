@@ -49,6 +49,10 @@ Schedule::command('recommendations:expire')->dailyAt('00:10');
 // Freunde: Anfeuern kommt am Morgen der Einheit an.
 Schedule::command('friends:deliver-cheers')->dailyAt('06:30');
 Schedule::command('friends:meetup-reminders')->everyFiveMinutes();
+// Crew: am Sonntagabend schließt die Woche, sobald sie entschieden ist; was
+// noch an offenen Einheiten hängt, am Montagmorgen.
+Schedule::command('friends:crew-weeks')->weeklyOn(0, '20:00');
+Schedule::command('friends:crew-weeks')->weeklyOn(1, '07:00');
 
 // Was gestern offen blieb, ist „verpasst“ (B10). Nach dem Verfall der Vorschläge.
 Schedule::command('sessions:mark-missed')->dailyAt('00:15');
