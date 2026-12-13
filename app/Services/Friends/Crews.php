@@ -136,6 +136,7 @@ class Crews
             return false;
         }
         $row->update(['status' => CrewMember::ACTIVE, 'joined_at' => now()]);
+        app(CrewChat::class)->joined($crew, $user);
 
         if ($crew->founder && $crew->founder_id !== $user->id) {
             $this->say($crew->founder, $crew->name, Friends::first($user) . ' ist jetzt in deiner Crew.', $this->url($crew));
@@ -181,6 +182,7 @@ class Crews
             return false;
         }
         $row->update(['status' => CrewMember::ACTIVE, 'joined_at' => now()]);
+        app(CrewChat::class)->joined($crew, $user);
         $this->say($user, $crew->name, 'Du bist jetzt in der Crew.', $this->url($crew));
 
         return true;
@@ -199,7 +201,7 @@ class Crews
             return false;
         }
 
-        return (bool) CrewMember::where('crew_id', $crew->id)->where('user_id', $user->id)->delete();
+        return $this->drop($crew, $user);
     }
 
     /** Ein Mitglied verlässt die Crew. */
@@ -209,7 +211,23 @@ class Crews
             return false;
         }
 
-        return (bool) CrewMember::where('crew_id', $crew->id)->where('user_id', $user->id)->delete();
+        return $this->drop($crew, $user);
+    }
+
+    /**
+     * Wer geht oder entfernt wird, nimmt seine Chat-Nachrichten mit: so
+     * steht es in /privacy („dann sieht sie nichts mehr von dir“).
+     */
+    private function drop(Crew $crew, User $user): bool
+    {
+        $gone = (bool) CrewMember::where('crew_id', $crew->id)->where('user_id', $user->id)->delete();
+        if ($gone) {
+            \App\Models\CrewMessage::where('crew_id', $crew->id)
+                ->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('subject_id', $user->id))
+                ->delete();
+        }
+
+        return $gone;
     }
 
     public function dissolve(Crew $crew, User $founder): bool
@@ -225,9 +243,9 @@ class Crews
     public function forget(User $a, User $b): void
     {
         foreach ([[$a, $b], [$b, $a]] as [$founder, $other]) {
-            CrewMember::where('user_id', $other->id)
-                ->whereIn('crew_id', Crew::where('founder_id', $founder->id)->select('id'))
-                ->delete();
+            foreach (Crew::where('founder_id', $founder->id)->get() as $crew) {
+                $this->drop($crew, $other);
+            }
         }
     }
 
@@ -450,6 +468,9 @@ class Crews
             'closed_at'    => now(),
         ]);
 
+        // Im Chat der Crew steht das Ergebnis als Zeile von Zone3.
+        app(CrewChat::class)->weekClosed($crew, CarbonImmutable::parse($week->week_start), (bool) $s['reached']);
+
         if (! $notify) {
             return;
         }
@@ -503,7 +524,8 @@ class Crews
         $crews = Crew::whereIn('id', CrewMember::where('user_id', $user->id)->where('status', CrewMember::ACTIVE)->select('crew_id'))->get();
 
         return collect($this->cards($crews, $user))
-            ->filter(fn ($c) => $c['pct'] !== null)
+            // … oder in denen etwas Ungelesenes im Chat steht.
+            ->filter(fn ($c) => $c['pct'] !== null || $c['chat']['unread'] > 0)
             // Was noch offen ist, steht vor dem, was schon geschafft ist.
             ->sortBy(fn ($c) => $c['reached'] ? 1 : 0)
             ->take(2)->values()->all();
@@ -546,6 +568,8 @@ class Crews
                 'possible' => $s['possible'],
                 'reached'  => $counts && $s['reached'],
                 'mine_today' => ($tally[$viewer->id]['today'] ?? 0) > 0,
+                // Neueste Nachricht und Ungelesenes aus dem Chat der Crew.
+                'chat'     => app(CrewChat::class)->summary($crew, $viewer),
             ];
         })->values()->all();
     }
@@ -613,6 +637,7 @@ class Crews
             ],
             'people'  => $people,
             'history' => $this->history($crew),
+            'chat'    => app(CrewChat::class)->summary($crew, $viewer),
         ];
     }
 

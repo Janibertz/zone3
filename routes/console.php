@@ -53,6 +53,8 @@ Schedule::command('friends:meetup-reminders')->everyFiveMinutes();
 // noch an offenen Einheiten hängt, am Montagmorgen.
 Schedule::command('friends:crew-weeks')->weeklyOn(0, '20:00');
 Schedule::command('friends:crew-weeks')->weeklyOn(1, '07:00');
+// Crew-Chat: ungelesene Nachrichten melden, höchstens eine Mitteilung je Crew und Stunde.
+Schedule::command('friends:crew-chat-notify')->everyMinute();
 
 // Was gestern offen blieb, ist „verpasst“ (B10). Nach dem Verfall der Vorschläge.
 Schedule::command('sessions:mark-missed')->dailyAt('00:15');

@@ -708,6 +708,13 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
         Route::post('/crew/{crew}/anfragen/{user}',  [$k, 'approve'])       ->whereNumber('crew')->whereNumber('user')->name('crews.approve');
         Route::delete('/crew/{crew}/anfragen/{user}', [$k, 'reject'])       ->whereNumber('crew')->whereNumber('user')->name('crews.reject');
         Route::delete('/crew/{crew}/mitglieder/{user}', [$k, 'remove'])     ->whereNumber('crew')->whereNumber('user')->name('crews.remove');
+        // Crew-Chat (13.12.2026)
+        Route::get('/crew/{crew}/chat',              [$k, 'chat'])          ->whereNumber('crew')->name('crews.chat');
+        Route::post('/crew/{crew}/chat',             [$k, 'say'])           ->whereNumber('crew')->middleware('throttle:30,1')->name('crews.chat.store');
+        Route::patch('/crew/{crew}/chat/stumm',      [$k, 'mute'])          ->whereNumber('crew')->name('crews.chat.mute');
+        Route::delete('/crew/{crew}/chat/{message}', [$k, 'unsay'])         ->whereNumber('crew')->whereNumber('message')->name('crews.chat.destroy');
+        Route::post('/crew/{crew}/chat/{message}/reaktion', [$k, 'react'])  ->whereNumber('crew')->whereNumber('message')->middleware('throttle:60,1')->name('crews.chat.react');
+        Route::post('/crew/{crew}/chat/{message}/melden', [$k, 'reportMessage'])->whereNumber('crew')->whereNumber('message')->middleware('throttle:10,10')->name('crews.chat.report');
         Route::get('/{user}',                        [$c, 'show'])          ->whereNumber('user')->name('show');
         Route::patch('/{user}',                      [$c, 'update'])        ->whereNumber('user')->name('update');
         Route::delete('/{user}',                     [$c, 'destroy'])       ->whereNumber('user')->name('destroy');

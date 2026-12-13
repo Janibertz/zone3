@@ -33,7 +33,7 @@ class AdminInboxController extends Controller
                 'waitlist' => collect($open)->where('kind', 'waitlist')->count(),
                 'ticket'   => collect($open)->where('kind', 'ticket')->count(),
                 'contact'  => collect($open)->where('kind', 'contact')->count(),
-                'report'   => collect($open)->whereIn('kind', ['report', 'comment'])->count(),
+                'report'   => collect($open)->whereIn('kind', ['report', 'comment', 'meetup', 'crew', 'crew_message'])->count(),
             ],
         ]);
     }
@@ -64,6 +64,24 @@ class AdminInboxController extends Controller
         $comment->delete();
 
         return back()->with('success', 'Kommentar gelöscht.');
+    }
+
+    /** Gemeldete Nachricht im Crew-Chat: sie bleibt stehen. */
+    public function keepCrewMessage(Request $request, \App\Models\CrewMessage $message): RedirectResponse
+    {
+        $message->update(['reported_at' => null, 'reported_by' => null]);
+
+        Log::info('Crew-Nachricht: Meldung gelassen', ['admin_id' => $request->user()->id, 'message_id' => $message->id]);
+
+        return back()->with('success', 'Die Nachricht bleibt.');
+    }
+
+    public function deleteCrewMessage(Request $request, \App\Models\CrewMessage $message): RedirectResponse
+    {
+        Log::info('Gemeldete Crew-Nachricht gelöscht', ['admin_id' => $request->user()->id, 'message_id' => $message->id, 'author_id' => $message->user_id]);
+        $message->delete();
+
+        return back()->with('success', 'Nachricht gelöscht.');
     }
 
     /** Gemeldeter offener Lauf: die Meldung verwerfen, der Lauf bleibt. */

@@ -34,7 +34,7 @@ const today = computed(() => {
 </script>
 
 <template>
-    <Link :href="route('friends.crews.show', card.id)" class="block rounded-card bg-surface px-4 py-3.5 transition active:scale-[0.99]">
+    <Link :href="route('friends.crews.show', compact && card.chat?.unread ? { crew: card.id, tab: 'chat' } : card.id)" class="block rounded-card bg-surface px-4 py-3.5 transition active:scale-[0.99]">
         <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
                 <p v-if="compact" class="text-[13px] font-semibold text-ink-3">Crew</p>
@@ -49,7 +49,15 @@ const today = computed(() => {
 
         <CrewBar v-if="card.pct !== null" class="mt-3" :pct="card.pct" :target="card.target" :reached="card.reached" />
 
-        <p v-if="compact && today" class="mt-2.5 text-[13px] text-ink-3">{{ today }}</p>
-        <p v-else-if="!compact" class="text-[13px] text-ink-3" :class="card.pct !== null ? 'mt-2.5' : 'mt-1.5'">{{ facts }}</p>
+        <!-- Heute: die neueste Nachricht aus dem Chat geht vor dem Stand der Woche. -->
+        <p v-if="compact && card.chat?.last && card.chat.unread" class="mt-2.5 flex items-center gap-2 text-[13px] text-ink-2">
+            <span class="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate"><span class="font-semibold text-ink">{{ card.chat.last.author.first }}:</span> {{ card.chat.last.text }}</span>
+            <span class="shrink-0 font-semibold text-accent">{{ card.chat.unread }} neu</span>
+        </p>
+        <p v-else-if="compact && today" class="mt-2.5 text-[13px] text-ink-3">{{ today }}</p>
+        <p v-else-if="!compact" class="text-[13px] text-ink-3" :class="card.pct !== null ? 'mt-2.5' : 'mt-1.5'">
+            {{ facts }}<span v-if="card.chat?.unread" class="font-semibold text-accent"> · {{ card.chat.unread }} neu im Chat</span>
+        </p>
     </Link>
 </template>

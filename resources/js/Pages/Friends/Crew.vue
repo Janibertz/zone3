@@ -7,19 +7,46 @@ import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import CrewBar from '@/Components/Friends/CrewBar.vue';
 import CheerSheet from '@/Components/Friends/CheerSheet.vue';
-import { crewLine, dayLabel, memberCount, weekRange } from '@/Composables/useFriends';
+import CrewChat from '@/Components/Friends/CrewChat.vue';
+import Toggle from '@/Components/UI/Toggle.vue';
+import axios from 'axios';
+import { agoLabel, crewLine, dayLabel, memberCount, weekRange } from '@/Composables/useFriends';
 
 /**
  * Die Crew (Paket C, 11.12.2026, Mockup „Crew-Seite“): das Wochenziel, wer
  * noch dran ist, die letzten Wochen. Alles kommt fertig aus `Crews::page()`;
  * die Crew sieht nur Zahlen der Planeinheiten, nie Gesundheitswerte.
+ *
+ * Seit 13.12.2026 mit Chat (Mockup „Zone3 Crew-Chat“): der Schalter
+ * „Woche | Chat“ wechselt auf derselben Seite, `?tab=chat` öffnet ihn direkt
+ * (dorthin führt die Mitteilung).
  */
 const props = defineProps({
     crew:    { type: Object, required: true },
     week:    { type: Object, required: true },
     people:  { type: Array, default: () => [] },
     history: { type: Array, default: () => [] },
+    /** `CrewChat::summary()`: unread, muted, last. */
+    chat:    { type: Object, default: () => ({ unread: 0, muted: false, last: null }) },
+    tab:     { type: String, default: 'woche' },
 });
+
+const view = ref(props.tab === 'chat' ? 'chat' : 'woche');
+const unread = ref(props.chat.unread);
+function show(tab) {
+    view.value = tab;
+    // Die Adresse folgt dem Schalter, ohne die Seite neu zu laden.
+    const url = new URL(window.location.href);
+    tab === 'chat' ? url.searchParams.set('tab', 'chat') : url.searchParams.delete('tab');
+    window.history.replaceState(window.history.state, '', url);
+    if (tab === 'woche') router.reload({ only: ['chat', 'week', 'people'], onSuccess: () => { unread.value = props.chat.unread; } });
+}
+
+const muted = ref(props.chat.muted);
+async function setMuted(on) {
+    muted.value = !on;
+    try { await axios.patch(route('friends.crews.chat.mute', props.crew.id), { muted: !on }); } catch { muted.value = on; }
+}
 
 const flash = computed(() => usePage().props.flash ?? {});
 const counts = computed(() => props.week.pct !== null);
@@ -56,7 +83,24 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                 </template>
             </PageHeader>
 
-            <div class="mx-auto max-w-2xl space-y-7 px-4 pb-10 pt-3 lg:px-8">
+            <div class="mx-auto max-w-2xl px-4 pt-3 lg:px-8">
+                <div class="flex rounded-[9px] bg-surface-2 p-0.5" role="tablist" aria-label="Ansicht">
+                    <button v-for="t in [{ value: 'woche', label: 'Woche' }, { value: 'chat', label: 'Chat' }]" :key="t.value" type="button" role="tab"
+                        :aria-selected="view === t.value"
+                        class="flex min-h-[32px] flex-1 items-center justify-center gap-1.5 rounded-[7px] px-3 py-1.5 text-[13px] font-semibold transition duration-200 ease-out-strong"
+                        :class="view === t.value ? 'bg-surface text-ink shadow-[0_1px_3px_rgb(0_0_0/0.12),0_1px_1px_rgb(0_0_0/0.04)] dark:bg-surface-3' : 'text-ink-2'"
+                        @click="show(t.value)">
+                        {{ t.label }}
+                        <span v-if="t.value === 'chat' && unread && view !== 'chat'" class="rounded-full bg-accent px-1.5 text-[12px] font-semibold leading-[18px] text-white" :aria-label="`${unread} neu`">{{ unread }}</span>
+                    </button>
+                </div>
+            </div>
+
+            <div v-if="view === 'chat'" class="mx-auto max-w-2xl px-4 pt-3 lg:px-8">
+                <CrewChat :crew="crew" @read="unread = 0" />
+            </div>
+
+            <div v-else class="mx-auto max-w-2xl space-y-7 px-4 pb-10 pt-4 lg:px-8">
                 <p v-if="flash.success" class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">{{ flash.success }}</p>
 
                 <section class="rounded-card bg-surface px-4 py-4" aria-label="Wochenziel">
@@ -78,6 +122,19 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                         <p class="mt-1 text-[15px] text-ink-3">{{ line }}</p>
                     </template>
                 </section>
+
+                <button type="button" class="!mt-3 flex min-h-[60px] w-full items-center gap-3 rounded-card bg-surface px-4 py-2.5 text-left transition active:scale-[0.99]"
+                    aria-label="Zum Chat" @click="show('chat')">
+                    <template v-if="chat.last">
+                        <UserAvatar :user="chat.last.author" />
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate text-[15px] text-ink"><span class="font-semibold">{{ chat.last.author.me ? 'Du' : chat.last.author.first }}</span> <span class="text-[13px] text-ink-3">{{ agoLabel(chat.last.at) }}</span></span>
+                            <span class="block truncate text-[15px] text-ink-2">{{ chat.last.text }}</span>
+                        </span>
+                    </template>
+                    <span v-else class="min-w-0 flex-1 text-[15px] text-ink-3">Noch keine Nachrichten. Schreib die erste.</span>
+                    <span class="shrink-0 text-[15px] font-semibold text-accent">Chat ›</span>
+                </button>
 
                 <section aria-label="Wer ist dran">
                     <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Wer ist dran</h2>
@@ -125,6 +182,17 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                             </Link>
                         </li>
                     </ul>
+                </section>
+
+                <section aria-label="Mitteilungen">
+                    <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Mitteilungen</h2>
+                    <div class="flex min-h-[60px] items-center gap-3 rounded-card bg-surface px-4 py-2.5">
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-[17px] text-ink">Chat-Mitteilungen</span>
+                            <span class="block text-[13px] text-ink-3">Höchstens eine pro Stunde, über Telegram oder Push</span>
+                        </span>
+                        <Toggle :model-value="!muted" label="Chat-Mitteilungen" @update:model-value="setMuted" />
+                    </div>
                 </section>
 
                 <p class="mx-1 text-[13px] text-ink-3">

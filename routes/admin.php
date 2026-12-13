@@ -36,6 +36,8 @@ Route::post('/postfach/laeufe/{meetup}/keep',      [AdminInboxController::class,
 Route::post('/postfach/laeufe/{meetup}/close',     [AdminInboxController::class, 'closeMeetup'])->name('inbox.close-meetup');
 Route::post('/postfach/crews/{crew}/keep',         [AdminInboxController::class, 'keepCrew'])->name('inbox.keep-crew');
 Route::delete('/postfach/crews/{crew}',            [AdminInboxController::class, 'dissolveCrew'])->name('inbox.dissolve-crew');
+Route::post('/postfach/crew-nachrichten/{message}/keep', [AdminInboxController::class, 'keepCrewMessage'])->name('inbox.keep-crew-message');
+Route::delete('/postfach/crew-nachrichten/{message}', [AdminInboxController::class, 'deleteCrewMessage'])->name('inbox.delete-crew-message');
 Route::get('/mehr',                                AdminMoreController::class)                  ->name('more');
 Route::get('/push',                                [AdminPushController::class, 'index'])       ->name('push.index');
 Route::post('/push',                               [AdminPushController::class, 'send'])        ->name('push.send');

@@ -232,6 +232,20 @@ class CreateTestDevUser extends Command
             'closed_at' => $last->addDays(6)->setTime(20, 0),
         ]);
 
+        // Crew-Chat (13.12.2026): ein kurzer Verlauf, die letzte Nachricht ungelesen.
+        $chat = app(\App\Services\Friends\CrewChat::class);
+        $first = $chat->post($crew, $lena, 'Morgen 6:30 am See, wer ist dabei?');
+        $chat->react($first, $tim, 'thumb');
+        $own = $chat->post($crew, $user, 'Ich bin dabei.');
+        $new = $chat->post($crew, $tim, 'Ich schaffe es erst um 7. Lauft schon mal los.');
+        // Zeiten von Hand, damit Tims Nachricht nach dem letzten Lesen liegt.
+        \App\Models\CrewMember::where('crew_id', $crew->id)->update(['joined_at' => now()->subHours(5)]);
+        \App\Models\CrewMessage::where('crew_id', $crew->id)->where('kind', \App\Models\CrewMessage::SYSTEM)->update(['created_at' => now()->subHours(4)]);
+        $first->forceFill(['created_at' => now()->subHours(3)])->save();
+        $own->forceFill(['created_at' => now()->subHours(2)])->save();
+        \App\Models\CrewMember::where('crew_id', $crew->id)->where('user_id', $user->id)->update(['chat_read_at' => now()->subHours(2)]);
+        $new->forceFill(['created_at' => now()->subMinutes(10)])->save();
+
         $crews->create($tim, 'Feierabendrunde', [$user->id, $lena->id], 80);
     }
 

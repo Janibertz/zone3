@@ -33,7 +33,7 @@ const tabs = computed(() => [
     { value: 'done', label: 'Erledigt', href: route('admin.inbox.index', { tab: 'done' }) },
 ]);
 
-const shown = computed(() => props.items.filter((i) => kind.value === 'all' || i.kind === kind.value || (kind.value === 'report' && (i.kind === 'comment' || i.kind === 'meetup' || i.kind === 'crew'))));
+const shown = computed(() => props.items.filter((i) => kind.value === 'all' || i.kind === kind.value || (kind.value === 'report' && (i.kind === 'comment' || i.kind === 'meetup' || i.kind === 'crew' || i.kind === 'crew_message'))));
 
 const LABEL = {
     ticket:   { text: 'Hilfe & Feedback', cls: 'bg-accent-soft text-accent-ink' },
@@ -43,6 +43,7 @@ const LABEL = {
     comment:  { text: 'Kommentar gemeldet', cls: 'bg-warn-soft text-warn-ink' },
     meetup:   { text: 'Offener Lauf gemeldet', cls: 'bg-warn-soft text-warn-ink' },
     crew:     { text: 'Crew gemeldet', cls: 'bg-warn-soft text-warn-ink' },
+    crew_message: { text: 'Crew-Nachricht gemeldet', cls: 'bg-warn-soft text-warn-ink' },
 };
 
 const opts = { preserveScroll: true };
@@ -53,6 +54,8 @@ const keepMeetup = (i) => router.post(route('admin.inbox.keep-meetup', i.id), {}
 const closeMeetup = (i) => router.post(route('admin.inbox.close-meetup', i.id), {}, opts);
 const keepCrew = (i) => router.post(route('admin.inbox.keep-crew', i.id), {}, opts);
 const dissolveCrew = (i) => router.delete(route('admin.inbox.dissolve-crew', i.id), opts);
+const keepCrewMessage = (i) => router.post(route('admin.inbox.keep-crew-message', i.id), {}, opts);
+const deleteCrewMessage = (i) => router.delete(route('admin.inbox.delete-crew-message', i.id), opts);
 const keepComment = (i) => router.post(route('admin.inbox.keep-comment', i.id), {}, opts);
 const deleteComment = (i) => router.delete(route('admin.inbox.delete-comment', i.id), opts);
 const keep = (i) => router.post(route('admin.inbox.keep-workout', i.id), {}, opts);
@@ -127,6 +130,11 @@ function confirmDo() {
                     <template v-else-if="i.kind === 'comment'">
                         <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold" @click="keepComment(i)">Stehen lassen</button>
                         <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold text-danger" @click="deleteComment(i)">Löschen</button>
+                    </template>
+
+                    <template v-else-if="i.kind === 'crew_message'">
+                        <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold" @click="keepCrewMessage(i)">Stehen lassen</button>
+                        <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold text-danger" @click="deleteCrewMessage(i)">Löschen</button>
                     </template>
 
                     <template v-else-if="i.kind === 'meetup'">

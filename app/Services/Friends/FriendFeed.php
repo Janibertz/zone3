@@ -352,7 +352,9 @@ class FriendFeed
             + SessionReaction::whereIn('training_session_id', $own)->where('user_id', '!=', $user->id)->where('created_at', '>', $since)->count()
             + SessionComment::whereIn('training_session_id', $own)->where('user_id', '!=', $user->id)->where('created_at', '>', $since)->count()
             + Cheer::where('to_user_id', $user->id)->whereIn('from_user_id', $ids)->where('created_at', '>', $since)->count()
-            + app(Meetups::class)->openInvitations($user);
+            + app(Meetups::class)->openInvitations($user)
+            // Ungelesenes im Chat der eigenen Crews (bleibt, bis der Chat gelesen ist).
+            + app(CrewChat::class)->unreadAll($user);
     }
 
     public function markSeen(User $user): void

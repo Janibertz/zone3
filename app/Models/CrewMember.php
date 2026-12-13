@@ -11,9 +11,9 @@ class CrewMember extends Model
     public const REQUESTED = 'requested';
     public const ACTIVE    = 'active';
 
-    protected $fillable = ['crew_id', 'user_id', 'status', 'invited_by', 'joined_at'];
+    protected $fillable = ['crew_id', 'user_id', 'status', 'invited_by', 'joined_at', 'chat_read_at', 'chat_notified_at', 'chat_muted'];
 
-    protected $casts = ['joined_at' => 'datetime'];
+    protected $casts = ['joined_at' => 'datetime', 'chat_read_at' => 'datetime', 'chat_notified_at' => 'datetime', 'chat_muted' => 'boolean'];
 
     public function crew()    { return $this->belongsTo(Crew::class); }
     public function user()    { return $this->belongsTo(User::class); }

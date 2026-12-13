@@ -24,6 +24,17 @@ class TrainingSessionObserver
         if ($session->wasChanged('planned_date')) {
             \App\Models\SessionMove::record($session);
         }
+
+        // Crew-Chat: eine erledigte Planeinheit ist eine Zeile von Zone3, und
+        // sie geht wieder, wenn die Einheit doch nicht erledigt ist.
+        if ($session->wasChanged('status')) {
+            $chat = app(\App\Services\Friends\CrewChat::class);
+            if ($session->status === 'completed') {
+                $chat->sessionDone($session);
+            } elseif ($session->getOriginal('status') === 'completed') {
+                $chat->sessionUndone($session);
+            }
+        }
     }
 
     public function saved(TrainingSession $session): void
@@ -33,6 +44,9 @@ class TrainingSessionObserver
 
     public function deleted(TrainingSession $session): void
     {
+        if ($session->status === 'completed') {
+            app(\App\Services\Friends\CrewChat::class)->sessionUndone($session);
+        }
         $this->queue($session);
     }
 

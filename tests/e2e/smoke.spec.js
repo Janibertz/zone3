@@ -397,6 +397,39 @@ test('Der Reiter Crew zeigt Einladung, eigene Crew und führt zur Crew-Seite', a
     await page.screenshot({ path: testInfo.outputPath('crew-woche.png'), fullPage: true });
 });
 
+// ── Crew-Chat (13.12.2026) ──────────────────────────────────────────────
+test('Der Crew-Chat zeigt den Verlauf, nimmt eine Nachricht an und lässt sich stummschalten', async ({ page }, testInfo) => {
+    await page.goto('/freunde?tab=crew');
+    await page.waitForLoadState('networkidle');
+    await tapUntil(page, () => visible(page, 'Morgenläufer'), async () => /\/freunde\/crew\/\d+/.test(page.url()));
+
+    // Auf „Woche“ steht die letzte Nachricht und der Schalter für die Mitteilungen.
+    await expect(page.getByRole('button', { name: 'Zum Chat' }).filter({ visible: true })).toBeVisible();
+    await expect(visible(page, 'Chat-Mitteilungen')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('crew-woche-mit-chat.png'), fullPage: true });
+
+    await tapUntil(page, () => page.getByRole('tab', { name: /Chat/ }).filter({ visible: true }).first(), async () => /tab=chat/.test(page.url()));
+    const chat = page.getByTestId('crew-chat');
+    await expect(chat).toBeVisible();
+    await expect(chat.getByText('Morgen 6:30 am See, wer ist dabei?')).toBeVisible();
+    await expect(chat.getByText('Ich bin dabei.')).toBeVisible();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: testInfo.outputPath('crew-chat.png') });
+
+    const field = chat.getByPlaceholder('Nachricht an die Crew');
+    await field.fill('Dann bis morgen um 7.');
+    await chat.getByRole('button', { name: 'Senden' }).click();
+    await expect(chat.getByText('Dann bis morgen um 7.')).toBeVisible();
+    await expect(field).toHaveValue('');
+
+    // Ein Tipp auf eine Nachricht öffnet Reaktionen, Kopieren und Melden.
+    await chat.getByText('Morgen 6:30 am See, wer ist dabei?').click();
+    await expect(page.getByRole('button', { name: 'Melden', exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Kopieren' }).filter({ visible: true })).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: testInfo.outputPath('crew-chat-aktionen.png') });
+});
+
 test('Crew gründen kennt Freunde und das Wochenziel', async ({ page }, testInfo) => {
     await page.goto('/freunde/crew/neu');
     await page.waitForLoadState('networkidle');

@@ -55,6 +55,7 @@ class AdminInsights
             + ContactMessage::whereNull('handled_at')->count()
             + $this->reportedWorkouts(open: true)->count()
             + \App\Models\SessionComment::whereNotNull('reported_at')->count()
+            + \App\Models\CrewMessage::whereNotNull('reported_at')->count()
             + \App\Models\Meetup::whereNotNull('reported_at')->whereNull('cancelled_at')->count()
             + \App\Models\Crew::whereNotNull('reported_at')->count();
     }
@@ -192,6 +193,21 @@ class AdminInsights
                     'title'   => 'Crew von ' . $this->short($c->founder?->name ?? 'unbekannt'),
                     'user_id' => $c->founder_id,
                     'text'    => "„{$c->name}“",
+                ]);
+            }
+        }
+
+        // Crew-Chat: gemeldete Nachrichten.
+        if ($open) {
+            foreach (\App\Models\CrewMessage::with(['user:id,name', 'crew:id,name'])->whereNotNull('reported_at')->latest('reported_at')->limit(50)->get() as $m) {
+                $items->push([
+                    'kind'    => 'crew_message',
+                    'key'     => "crew-message-{$m->id}",
+                    'id'      => $m->id,
+                    'at'      => $m->reported_at->toIso8601String(),
+                    'title'   => 'Crew-Nachricht von ' . $this->short($m->user?->name ?? 'unbekannt'),
+                    'user_id' => $m->user_id,
+                    'text'    => "„{$m->body}“ · in „" . ($m->crew?->name ?? '?') . '“',
                 ]);
             }
         }

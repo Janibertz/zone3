@@ -1163,11 +1163,27 @@ Mockup „Zone3 Crew“ (6 Bildschirme), Jans sieben Antworten vom 11.12.2026 un
 - **Wo:** vierter Reiter „Crew“ in `/freunde?tab=crew` (Einladungen, „Deine Crews“, „Crews deiner Freunde“, „Crew gründen“), Seiten `Pages/Friends/{Crew,CrewCreate,CrewManage,CrewWeek}.vue`, Bausteine `Components/Friends/{CrewCard,CrewBar,TargetStepper}.vue`; auf Heute je Crew eine Karte im Block „Deine Freunde“ (`friends.crews` aus `FriendFeed::today()`; der Block steht auch, wenn es nur eine Crew gibt).
 - **Der Name ist ein Inhalt von Nutzern** (40 Zeichen): „Crew melden“ → Admin-Postfach („Stehen lassen“ / „Crew auflösen“). Steht in `Terms.vue` Abschnitt 7.
 - **Initialen** sind überall Vor- und Nachname (`Friends::initials()`, `UserAvatar.vue`): vorher stand derselbe Mensch auf der Lauf-Karte als „LE“ und in der Timeline als „LT“.
-- **Nicht gebaut:** Crew-Chat, Vergleich zwischen Crews, Umbenennen, Kilometerziele.
+- **Nicht gebaut:** Vergleich zwischen Crews, Umbenennen, Kilometerziele. Den Chat gibt es seit 13.12.2026 (siehe „Freunde: Crew-Chat“).
 - **Abweichungen vom Mockup** (Jan gesagt): der Sonntagabend ist eine Seite in der App-Hülle statt eines Vollbilds; die Einladung nennt in einem Satz, was die Crew sieht.
 - `/privacy` (Abschnitt 2 und 9) beschreibt es; wer an der Sichtbarkeit etwas ändert, zieht den Text nach. FAQ und `ZoneFacts` nennen die Crew erst, wenn Freunde für alle offen sind.
 - Testkonto: `testdev` ist in „Morgenläufer“ (Gründerin Lena, dazu Tim Testfreund, `testfreund2@zone3.test`, eine geschaffte Vorwoche) und in „Feierabendrunde“ eingeladen.
 - Tests: `CrewsTest` (feste Gegenwart), Browser-Tests „Der Reiter Crew zeigt Einladung, eigene Crew und führt zur Crew-Seite“, „Crew gründen kennt Freunde und das Wochenziel“, „Heute zeigt die Crew mit ihrem Wochenziel“.
+
+## Freunde: Crew-Chat (seit 13.12.2026)
+
+Jan: „In der Crew soll man auch eine Art Pinnwand bzw. Chat haben.“ Mockup „Zone3 Crew-Chat“ (4 Bildschirme) abgenommen, Jans Antworten vom 13.12.2026; hebt „kein Crew-Chat“ aus Paket C auf. Ein fortlaufender Chat je Crew, **nur Text bis 280 Zeichen und die fünf Reaktionen der Timeline**, keine Fotos.
+
+- **`App\Services\Friends\CrewChat` ist die eine Stelle** für Lesen (`visible()`, `page()`, `unread()`, `summary()`), Schreiben, Löschen, Reagieren, Melden, Stummschalten, die Zeilen von Zone3 und die Mitteilungen. Tabellen `crew_messages` (`kind` text/system), `crew_message_reactions`; an `crew_members` `chat_read_at`, `chat_notified_at`, `chat_muted`.
+- **Wer was sieht** (`visible()`): nur aktive Mitglieder; **erst ab dem eigenen Beitritt** (Jan), nie Nachrichten von jemandem, den man blockiert hat (oder umgekehrt), nicht mehr, was man selbst gemeldet hat. Die Crew liest den Vornamen und das Profilbild des Autors, auch ohne Freundschaft. **Der Verlauf bleibt unbegrenzt** (Jan). Wer die Crew verlässt oder entfernt wird, nimmt seine Nachrichten und seine Zeilen mit (`Crews::drop()`, so steht es in `/privacy`).
+- **Löschen:** Autor und Gründer (nur Text). **Melden:** jeder außer dem Autor; die Nachricht verschwindet für den Meldenden und steht im Admin-Postfach („Stehen lassen“ / „Löschen“, Art `crew_message`). Steht in `Terms.vue` Abschnitt 7.
+- **Zeilen von Zone3** (`kind = system`, eindeutig je Crew über `event_key`, geschrieben aus `TrainingSessionObserver` und `Crews`): Einheit erledigt (nur zählende Planeinheiten der laufenden Woche), „… hat diese Woche alles geschafft“, „Wochenziel geschafft“ (sobald erreicht, und beim Wochenabschluss), „Diese Woche hat es nicht gereicht …“, „… ist jetzt dabei“. **Nie Zahlen, nie ein Grund.** Die Art der Einheit („: Tempolauf“) steht nur für Leser, denen `FriendVisibility::canSee()` die Einheit zeigt; alle anderen lesen „hat eine Einheit erledigt“. Der Text entsteht beim Lesen je Betrachter (`systemText()`), gespeichert sind nur Ereignis und IDs. Wird die Einheit wieder offen (Aktivität gelöscht), fällt die Zeile weg. Zeilen von Zone3 zählen nicht als neu und lösen keine Mitteilung aus.
+- **Mitteilungen** (`friends:crew-chat-notify`, jede Minute, Telegram vor Push über `AdminPushService::notify`): **höchstens eine je Crew und Stunde** je Mitglied (`chat_notified_at`), erst wenn eine Nachricht 60 s ungelesen liegt, nicht für stumme Crews (`chat_muted`, Schalter „Chat-Mitteilungen“ auf der Crew-Seite). Eine Nachricht: „Lena: Text“, mehrere: „3 neue Nachrichten von Lena und Tim“. Führt auf `/freunde/crew/{id}?tab=chat`.
+- **Wo:** Schalter „Woche | Chat“ auf der Crew-Seite (`Pages/Friends/Crew.vue`, `?tab=chat`), der Chat ist `Components/Friends/CrewChat.vue` (lädt per JSON `friends.crews.chat`, fragt alle 5 s nach, „Ältere Nachrichten“, Marke „Neu“, Tipp auf eine Nachricht öffnet Reaktionen, Kopieren, Löschen, Melden). Die Eingabe klebt unten und reicht bis unter die schwebende Tab-Leiste (`sticky bottom-0` mit Innenabstand, sonst scheint die Liste zwischen Eingabe und Leiste durch). Auf „Woche“ steht die letzte Nachricht als Zeile; die Crew-Karte auf Heute zeigt Ungelesenes („Tim: … · 2 neu“) und führt dann in den Chat; Ungelesenes zählt am Freunde-Knopf (`FriendFeed::unseen()`).
+- **Abweichungen vom Mockup** (Jan gesagt): ein Tipp statt langem Drücken öffnet die Aktionen; der Stumm-Schalter steht auf „Woche“ unter „Mitteilungen“; zusätzliche Zeilen „ist jetzt dabei“ und „hat nicht gereicht“.
+- **Ungeprüft am Gerät:** die Eingabe bei offener Tastatur am iPhone.
+- `/privacy` (Abschnitt 2 und 9) beschreibt es; wer an Sichtbarkeit oder Dauer etwas ändert, zieht den Text nach.
+- Testkonto: „Morgenläufer“ hat drei Nachrichten, die letzte ungelesen.
+- Tests: `CrewChatTest` (feste Gegenwart), Browser-Test „Der Crew-Chat zeigt den Verlauf …“.
 
 ## Frontend (`resources/js/Pages/`)
 

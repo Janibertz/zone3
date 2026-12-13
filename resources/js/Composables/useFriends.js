@@ -48,6 +48,19 @@ export function dayLabel(date, { long = false } = {}) {
         : { weekday: 'short', day: 'numeric', month: 'numeric' });
 }
 
+/** Crew-Chat: die Tagesmarke („Heute“, „Gestern“, „Mo 08.12.“) und die Uhrzeit einer Nachricht. */
+export const chatDay = (at) => dayLabel(localDate(new Date(at)));
+export const chatTime = (at) => new Date(at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+/** „gerade eben“, „vor 12 min“, „vor 3 Std.“, sonst der Tag. */
+export function agoLabel(at) {
+    const min = Math.floor((Date.now() - new Date(at).getTime()) / 60000);
+    if (min < 1) return 'gerade eben';
+    if (min < 60) return `vor ${min} min`;
+    if (min < 24 * 60 && chatDay(at) === 'Heute') return `vor ${Math.floor(min / 60)} Std.`;
+    return chatDay(at);
+}
+
 /** „Heute 07:10“, „Gestern“, „Mo 08.12.“ — wann eine Einheit stattfand. */
 export function whenLabel(at, date) {
     const label = dayLabel(date);

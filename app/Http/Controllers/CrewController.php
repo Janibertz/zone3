@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Crew;
 use App\Models\CrewMember;
+use App\Models\CrewMessage;
 use App\Models\User;
+use App\Services\Friends\CrewChat;
 use App\Services\Friends\Crews;
 use App\Services\Friends\FriendFeed;
 use App\Services\WebPushService;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -53,7 +56,77 @@ class CrewController extends Controller
     {
         abort_unless($this->crews->isMember($crew, $request->user()), 404);
 
-        return Inertia::render('Friends/Crew', $this->crews->page($crew, $request->user(), $feed));
+        return Inertia::render('Friends/Crew', $this->crews->page($crew, $request->user(), $feed) + [
+            'tab' => $request->query('tab') === 'chat' ? 'chat' : 'woche',
+        ]);
+    }
+
+    // ── Chat (Jan, 13.12.2026). Regeln in {@see CrewChat}. ───────────────
+
+    /** Die Zeilen des Chats als JSON; die Seite fragt alle paar Sekunden nach. */
+    public function chat(Request $request, Crew $crew, CrewChat $chat): JsonResponse
+    {
+        abort_unless($this->crews->isMember($crew, $request->user()), 404);
+        $data = $request->validate(['from' => ['nullable', 'integer', 'min:1'], 'before' => ['nullable', 'integer', 'min:1']]);
+
+        return response()->json($chat->page($crew, $request->user(), $data['from'] ?? null, $data['before'] ?? null));
+    }
+
+    public function say(Request $request, Crew $crew, CrewChat $chat): JsonResponse
+    {
+        abort_unless($this->crews->isMember($crew, $request->user()), 404);
+        $data = $request->validate(['text' => ['required', 'string', 'max:' . CrewMessage::MAX]], [], ['text' => 'Nachricht']);
+
+        $message = $chat->post($crew, $request->user(), $data['text']);
+        abort_unless($message, 422);
+
+        return response()->json(['id' => $message->id]);
+    }
+
+    public function unsay(Request $request, Crew $crew, CrewMessage $message, CrewChat $chat): JsonResponse
+    {
+        abort_unless($message->crew_id === $crew->id && $this->crews->isMember($crew, $request->user()), 404);
+        abort_unless($chat->delete($message, $crew, $request->user()), 403);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function react(Request $request, Crew $crew, CrewMessage $message, CrewChat $chat): JsonResponse
+    {
+        abort_unless($message->crew_id === $crew->id && $this->crews->isMember($crew, $request->user()), 404);
+        $data = $request->validate(['kind' => ['required', 'string', 'in:' . implode(',', array_keys(\App\Models\SessionReaction::KINDS))]]);
+        // Nur was ich sehe (ab meinem Beitritt, nicht gemeldet, niemand blockiert).
+        abort_unless($chat->visible($crew, $request->user())->whereKey($message->id)->exists(), 404);
+        $chat->react($message, $request->user(), $data['kind']);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Eine Nachricht melden: an die Admins, der Meldende sieht sie nicht mehr. */
+    public function reportMessage(Request $request, Crew $crew, CrewMessage $message, CrewChat $chat, WebPushService $push): JsonResponse
+    {
+        abort_unless($message->crew_id === $crew->id && $this->crews->isMember($crew, $request->user()), 404);
+
+        if ($chat->report($message, $request->user())) {
+            try {
+                foreach (User::where('is_admin', true)->get() as $admin) {
+                    $push->sendToUser($admin, 'Crew-Nachricht gemeldet', "In „{$crew->name}“", '/admin/postfach');
+                }
+            } catch (Throwable $e) {
+                Log::warning('Crew-Chat: Push an die Admins fehlgeschlagen', ['error' => $e->getMessage()]);
+            }
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function mute(Request $request, Crew $crew, CrewChat $chat): JsonResponse
+    {
+        abort_unless($this->crews->isMember($crew, $request->user()), 404);
+        $data = $request->validate(['muted' => ['required', 'boolean']]);
+        $chat->mute($crew, $request->user(), (bool) $data['muted']);
+
+        return response()->json(['muted' => (bool) $data['muted']]);
     }
 
     public function manage(Request $request, Crew $crew): Response

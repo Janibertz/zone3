@@ -14,6 +14,7 @@ class Crew extends Model
     public function founder() { return $this->belongsTo(User::class, 'founder_id'); }
     public function members() { return $this->hasMany(CrewMember::class); }
     public function weeks()   { return $this->hasMany(CrewWeek::class); }
+    public function messages() { return $this->hasMany(CrewMessage::class); }
 
     public function active()
     {
