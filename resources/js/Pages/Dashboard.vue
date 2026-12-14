@@ -27,6 +27,7 @@ import FriendsButton from '@/Components/Friends/FriendsButton.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import PersonalRecordMoment from '@/Components/Moments/PersonalRecordMoment.vue';
 import WeekDoneMoment from '@/Components/Moments/WeekDoneMoment.vue';
+import WeekShareSheet from '@/Components/Share/WeekShareSheet.vue';
 import RaceDoneMoment from '@/Components/Moments/RaceDoneMoment.vue';
 import { activityHref } from '@/Composables/useActivityLink';
 import AppCard from '@/Components/UI/AppCard.vue';
@@ -833,6 +834,9 @@ const TODAY_RING = {
  * zusammen: Rad und Schwimmen standen als Laufkilometer da.
  */
 const weekRunKm = computed(() => props.today.week?.run_km ?? 0);
+/** Die Woche als Story-Bild (Ideen A und B): nur, wenn etwas geplant ist. */
+const weekShareOpen = ref(false);
+const weekShareable = computed(() => weekItems.value.some((it) => it.type !== 'rest' && !it.appointment));
 const weekPlannedKm = computed(() => props.today.week?.planned_km ?? 0);
 
 
@@ -1407,10 +1411,17 @@ function weekSaved() {
                             <Link href="/statistics" class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">
                                 <span class="lg:hidden">Woche</span><span class="hidden lg:inline">Deine Woche</span>
                             </Link>
-                            <p class="whitespace-nowrap text-[13px] tabular-nums text-ink-3 lg:text-[15px]">
-                                <span class="text-[22px] font-extrabold tracking-[-0.03em] text-ink lg:text-[28px]">{{ fmtNum(weekRunKm) }}</span>
-                                <template v-if="weekPlannedKm"> von {{ fmtNum(weekPlannedKm) }} km</template><template v-else> km</template>
-                            </p>
+                            <div class="flex items-baseline gap-1">
+                                <p class="whitespace-nowrap text-[13px] tabular-nums text-ink-3 lg:text-[15px]">
+                                    <span class="text-[22px] font-extrabold tracking-[-0.03em] text-ink lg:text-[28px]">{{ fmtNum(weekRunKm) }}</span>
+                                    <template v-if="weekPlannedKm"> von {{ fmtNum(weekPlannedKm) }} km</template><template v-else> km</template>
+                                </p>
+                                <button v-if="weekShareable" type="button" aria-label="Woche teilen" data-testid="week-share-button"
+                                    class="-mr-2 self-center rounded-full p-2 text-accent transition active:scale-95"
+                                    @click="weekShareOpen = true">
+                                    <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>
+                                </button>
+                            </div>
                         </div>
                         <!-- Säulen: Höhe = geplante Minuten, voll = erledigt, blass = geplant, Ring = heute -->
                         <div class="mt-3.5 grid h-24 grid-cols-7 items-end gap-2 lg:mt-[22px] lg:h-[150px] lg:gap-3" role="list" aria-label="Diese Woche">
@@ -1849,6 +1860,7 @@ function weekSaved() {
             :record="personalRecord" :message="coachPrMessage" @close="dismissPr" />
         <RaceDoneMoment v-if="showRace" :race="raceRun" @close="closeRace" />
         <WeekDoneMoment v-if="showWeek" :week="weekDone" @close="closeWeek" />
+        <WeekShareSheet :show="weekShareOpen" :week="props.today.week" :context="heroContext" :race="props.raceCard" @close="weekShareOpen = false" />
     </AuthenticatedLayout>
 </template>
 

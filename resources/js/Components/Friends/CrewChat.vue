@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import axios from 'axios';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
+import ChatShareCard from '@/Components/Share/ChatShareCard.vue';
+import TakeSheet from '@/Components/Share/TakeSheet.vue';
 import { REACTIONS, reaction, chatDay, chatTime } from '@/Composables/useFriends';
 
 /**
@@ -31,6 +33,7 @@ const notice = ref(null);
 const picked = ref(null);
 const end = ref(null);
 let timer = null;
+const taking = ref(null); // Token der Einheit, die übernommen wird
 
 const url = (name, message) => route(name, message ? [props.crew.id, message.id] : props.crew.id);
 
@@ -183,7 +186,10 @@ onBeforeUnmount(() => {
                     </div>
                     <div class="flex min-w-0 max-w-[80%] flex-col" :class="m.mine ? 'items-end' : 'items-start'">
                         <p v-if="m.head" class="mb-0.5 ml-3 text-[13px] text-ink-3">{{ m.author.first }} · {{ chatTime(m.at) }}</p>
-                        <button type="button"
+                        <ChatShareCard v-if="m.share" :share="m.share" :mine="m.mine" class="mb-1" @take="taking = m.share.token" @changed="load()" />
+                        <button v-if="m.share && !m.text && (m.can_delete || m.can_report)" type="button"
+                            class="mb-1 px-2 text-[13px] text-ink-3 transition-opacity active:opacity-60" @click="picked = m">Mehr</button>
+                        <button v-if="m.text" type="button"
                             class="select-text whitespace-pre-wrap break-words rounded-[18px] px-3.5 py-2 text-left text-[17px] leading-[22px] transition active:opacity-80"
                             :class="m.mine ? 'bg-accent text-white' : 'bg-surface text-ink'"
                             :aria-label="`Nachricht von ${m.mine ? 'dir' : m.author.first}: ${m.text}`"
@@ -216,9 +222,12 @@ onBeforeUnmount(() => {
             <p v-if="text.length > MAX - 40" class="mt-1 px-4 text-[13px] text-ink-3">{{ MAX - text.length }} Zeichen übrig</p>
         </form>
 
+        <TakeSheet :show="!!taking" :token="taking" @close="taking = null" @taken="load()" />
+
         <AppSheet :show="!!picked" dialog :title="picked?.kind === 'system' ? 'Zone3' : (picked?.mine ? 'Du' : picked?.author?.first)" @close="picked = null">
             <div v-if="picked" class="space-y-4 px-4 pb-safe-sheet pt-1">
-                <p class="whitespace-pre-wrap break-words text-[17px] text-ink">{{ picked.text }}</p>
+                <p v-if="picked.text" class="whitespace-pre-wrap break-words text-[17px] text-ink">{{ picked.text }}</p>
+                <p v-else-if="picked.share" class="text-[17px] text-ink">{{ picked.share.session.title }}</p>
                 <div class="flex justify-between gap-2">
                     <button v-for="r in REACTIONS" :key="r.kind" type="button" :aria-label="r.label"
                         class="flex h-12 w-12 items-center justify-center rounded-full text-[24px] transition active:scale-[0.92]"
@@ -226,7 +235,7 @@ onBeforeUnmount(() => {
                         @click="react(picked, r.kind)">{{ r.emoji }}</button>
                 </div>
                 <div v-if="picked.kind === 'text'" class="divide-y divide-line overflow-hidden rounded-card bg-surface-2">
-                    <button type="button" class="block min-h-[48px] w-full px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3" @click="copy(picked)">Kopieren</button>
+                    <button v-if="picked.text" type="button" class="block min-h-[48px] w-full px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3" @click="copy(picked)">Kopieren</button>
                     <button v-if="picked.can_delete" type="button" class="block min-h-[48px] w-full px-4 text-left text-[17px] text-danger transition-colors active:bg-surface-3" @click="remove(picked)">Löschen</button>
                     <button v-if="picked.can_report" type="button" class="block min-h-[48px] w-full px-4 text-left text-[17px] text-danger transition-colors active:bg-surface-3" @click="report(picked)">Melden</button>
                 </div>

@@ -38,6 +38,9 @@ class CreateTestDevUser extends Command
 
     /** Der Link des offenen Laufs der Testfreundin (`/lauf/<token>`). */
     public const OPEN_RUN_TOKEN = 'testlauf-offen-0000000000000000';
+
+    /** Lenas geteilte Einheit (Einheiten teilen, 14.12.2026), fest für den Browser-Test. */
+    public const SHARE_TOKEN = 'testteilen000001';
     public const NEW_PASSWORD = 'testneu-passwort';
 
     protected $signature = 'testdev:create {--force : Auch in der Produktion}';
@@ -246,7 +249,30 @@ class CreateTestDevUser extends Command
         \App\Models\CrewMember::where('crew_id', $crew->id)->where('user_id', $user->id)->update(['chat_read_at' => now()->subHours(2)]);
         $new->forceFill(['created_at' => now()->subMinutes(10)])->save();
 
+        $this->share($crew, $lena);
+
         $crews->create($tim, 'Feierabendrunde', [$user->id, $lena->id], 80);
+    }
+
+    /**
+     * Einheiten teilen (14.12.2026): Lena teilt ihre Schwelle von morgen in
+     * „Morgenläufer“ und bietet Mitlaufen an; der Link ist öffentlich.
+     */
+    private function share(\App\Models\Crew $crew, User $lena): void
+    {
+        \App\Models\SessionShare::where('token', self::SHARE_TOKEN)->delete();
+        $session = \App\Models\TrainingSession::where('user_id', $lena->id)->where('type', 'tempo_run')->first();
+        if (! $session) {
+            return;
+        }
+        app(\App\Services\Run\SessionStructure::class)->apply($session, 'schwelle_bloecke');
+        $session->save();
+
+        $shares = app(\App\Services\Friends\SessionShares::class);
+        $shares->send($lena, $session, [], [$crew->id], 'Wer kommt mit?', false, false, ['time' => '06:30', 'place' => 'Maschsee Nord']);
+        $share = \App\Models\SessionShare::where('training_session_id', $session->id)->first();
+        $share->forceFill(['token' => self::SHARE_TOKEN, 'public' => true])->save();
+        \App\Models\CrewMessage::where('session_share_id', $share->id)->update(['created_at' => now()->subMinutes(30)]);
     }
 
     /** Ein Konto direkt nach der Anmeldung: kein Ziel, kein Coach, kein Plan. */

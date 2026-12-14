@@ -89,6 +89,16 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="icon" href="/favicon.ico" sizes="48x48">
 
+        @if (($page['component'] ?? null) === 'Share/Session' && ! empty($page['props']['og']))
+            {{-- Vorschau des Links in WhatsApp, Telegram, Signal (Einheiten teilen) --}}
+            <meta property="og:title" content="{{ $page['props']['og']['title'] }}">
+            <meta property="og:description" content="{{ $page['props']['og']['description'] ?? 'Mit Zone3 laufen' }}">
+            <meta property="og:url" content="{{ $page['props']['og']['url'] }}">
+            <meta property="og:image" content="{{ $page['props']['og']['image'] }}">
+            <meta property="og:site_name" content="Zone3">
+            <meta property="og:type" content="website">
+            <meta name="twitter:card" content="summary_large_image">
+        @endif
         <title inertia>{{ config('app.name', 'Zone3') }}</title>
 
         <!-- Fonts -->

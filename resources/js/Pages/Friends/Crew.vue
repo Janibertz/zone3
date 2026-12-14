@@ -9,6 +9,7 @@ import CrewBar from '@/Components/Friends/CrewBar.vue';
 import CheerSheet from '@/Components/Friends/CheerSheet.vue';
 import CrewChat from '@/Components/Friends/CrewChat.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
+import CrewShareSheet from '@/Components/Share/CrewShareSheet.vue';
 import axios from 'axios';
 import { agoLabel, crewLine, dayLabel, memberCount, weekRange } from '@/Composables/useFriends';
 
@@ -64,6 +65,7 @@ function nextLine(p) {
     return `${dayLabel(n.date)}: ${n.title || n.label}`;
 }
 
+const sharing = ref(false);
 const leaving = ref(false);
 const leave = () => router.delete(route('friends.crews.leave', props.crew.id));
 const report = () => router.post(route('friends.crews.report', props.crew.id), {}, { preserveScroll: true });
@@ -116,6 +118,7 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                         <CrewBar class="mt-3" :pct="week.pct" :target="week.target" :reached="week.reached" />
                         <p class="mt-3 text-[15px] text-ink">{{ week.done }} von {{ week.total }} Einheiten erledigt</p>
                         <p class="text-[15px] text-ink-3">{{ line }}</p>
+                        <button type="button" data-testid="crew-share-button" class="mt-3 text-[15px] font-semibold text-accent transition-opacity active:opacity-60" @click="sharing = true">Als Story teilen</button>
                     </template>
                     <template v-else>
                         <p class="mt-1 text-[17px] text-ink">Ziel {{ week.target }}&nbsp;%</p>
@@ -208,6 +211,7 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
         </div>
 
         <CheerSheet :card="cheering" @close="cheering = null" @cheered="onCheered" />
+        <CrewShareSheet :show="sharing" :name="crew.name" :week="week" :members="crew.members" :range="weekRange(week.from, week.until)" @close="sharing = false" />
         <ConfirmSheet :show="leaving" :title="`„${crew.name}“ verlassen?`"
             message="Deine Einheiten zählen dann nicht mehr für das Wochenziel. Zurück kommst du nur mit einer neuen Einladung oder Anfrage."
             confirm-label="Verlassen" @confirm="leave" @close="leaving = false" />

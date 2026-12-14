@@ -16,6 +16,8 @@ import PlanDesktopOverview from '@/Components/Plan/PlanDesktopOverview.vue';
 import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
+import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
+import ShareIconButton from '@/Components/Share/ShareIconButton.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
@@ -40,6 +42,9 @@ const isAdmin = computed(() => !!usePage().props.auth?.isAdmin);
 // Freunde, Paket B: aus einer geplanten Laufeinheit einen gemeinsamen Lauf machen.
 const friendsOn = computed(() => !!usePage().props.auth?.friends);
 const meetupFor = ref(null);
+/** Einheit teilen (Freunde, Crews, Story, Link) — jede außer Ruhetagen und Ausgelassenem. */
+const shareFor = ref(null);
+const shareable = (s) => s && s.id && s.type !== 'rest' && ['planned', 'completed', 'missed'].includes(s.status);
 const coachName = computed(() => coach.value?.name ?? 'Dein Coach');
 
 
@@ -1817,6 +1822,9 @@ const lapHeightPct = computed(() => {
              EINHEIT IM DETAIL
              ══════════════════════════════════════════════════════ -->
         <AppSheet :show="!!detailSession" tall max-width="4xl" @close="detailSession = null">
+            <template #actions>
+                <ShareIconButton v-if="shareable(detailSession)" @click="switchFromDetail((s) => { shareFor = s.id; })" />
+            </template>
             <template #header>
                 <!-- Wie die Karte: Typ farbig, großer Titel, Datum. Keine Pillen. -->
                 <div v-if="detailSession">
@@ -2114,6 +2122,12 @@ const lapHeightPct = computed(() => {
                             Zusammen laufen
                             <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                         </button>
+                        <button v-if="shareable(detailSession)" type="button"
+                            class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                            @click="switchFromDetail((s) => { shareFor = s.id; })">
+                            <span>Teilen <span class="block text-[13px] text-ink-3">Freunde, Crew, Story oder Link</span></span>
+                            <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                        </button>
                         <button v-if="detailSession.status === 'planned' && detailSession.planned_date !== event.event_date" type="button"
                             class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
                             @click="switchFromDetail(openSkipModal)">
@@ -2230,5 +2244,6 @@ const lapHeightPct = computed(() => {
         <SessionDetailSheet :session-id="planlessDetailId" @close="planlessDetailId = null"
             @changed="reloadAfterSheet" />
         <MeetupSheet :show="meetupFor !== null" :session-id="meetupFor" @close="meetupFor = null" />
+        <ShareSessionSheet :show="shareFor !== null" :session-id="shareFor" @close="shareFor = null" @meetup="meetupFor = shareFor; shareFor = null" />
     </AuthenticatedLayout>
 </template>

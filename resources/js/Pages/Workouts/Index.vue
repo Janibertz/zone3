@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import axios from 'axios';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
@@ -11,6 +11,7 @@ import ListRow from '@/Components/UI/ListRow.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtIf, fmtNum } from '@/Composables/useFormat';
+import { shareLink } from '@/Composables/useShareCard';
 
 const props = defineProps({
     workouts:  Array,
@@ -113,6 +114,22 @@ async function togglePublic(w) {
         Object.assign(w, data.workout);
     } finally {
         publishing.value = null;
+    }
+}
+
+// Idee G (Konzept „Einheiten teilen“): ein Link auf das Workout. Andere sehen
+// den Ablauf ohne dein Tempo und übernehmen es in ihren eigenen Tempi.
+const linkNote = ref(null);
+watch(actions, () => { linkNote.value = null; });
+async function shareWorkoutLink(w) {
+    linkNote.value = null;
+    try {
+        const { data } = await axios.post(route('shares.workout-link', w.id));
+        const how = await shareLink(data.url, { title: w.name, text: `Mein Workout: ${w.name}` });
+        if (how === 'copied') linkNote.value = 'Link kopiert.';
+        if (how === 'failed') linkNote.value = data.url;
+    } catch {
+        linkNote.value = 'Der Link konnte nicht erstellt werden.';
     }
 }
 
@@ -321,12 +338,14 @@ async function submitSchedule() {
                 <div class="divide-y divide-line overflow-hidden rounded-card bg-surface-2/60">
                     <ListRow title="Einplanen" chevron @click="openSchedule(actions)" />
                     <ListRow title="Bearbeiten" :href="route('workouts.edit', actions.id)" />
+                    <ListRow title="Link teilen" subtitle="Andere sehen den Ablauf ohne dein Tempo." @click="shareWorkoutLink(actions)" />
                     <ListRow title="Duplizieren" @click="duplicateWorkout(actions)" />
                     <ListRow :title="actions.is_public ? 'Freigabe zurücknehmen' : 'Für alle freigeben'"
                         :subtitle="actions.is_public ? 'Andere sehen die Struktur und rechnen ihre eigenen Paces.' : 'Geteilt wird die Struktur, nicht dein Tempo.'"
                         @click="togglePublic(actions)" />
                     <ListRow title="Löschen" danger @click="askDelete(actions)" />
                 </div>
+                <p v-if="linkNote" class="mt-3 break-all text-[13px] text-ink-2" data-testid="workout-link-note">{{ linkNote }}</p>
                 <p v-if="actions.times_used > 0" class="mt-3 text-[13px] text-ink-3">{{ actions.times_used }}× genutzt</p>
             </template>
         </AppSheet>

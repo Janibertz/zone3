@@ -455,3 +455,66 @@ test('Heute zeigt die Crew mit ihrem Wochenziel', async ({ page }, testInfo) => 
     await row.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath('crew-heute.png') });
 });
+
+// Einheiten teilen (14.12.2026, Mockups „Zone3 Einheiten teilen“): das Teilen-
+// Symbol in den Details öffnet das Blatt mit Freunden, Crews und Story.
+test('Das Teilen-Symbol in den Details öffnet das Teilen-Blatt', async ({ page }, testInfo) => {
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+    await tapUntil(page, () => page.getByRole('link', { name: 'Details' })
+            .or(page.getByRole('list', { name: 'Nächste Einheiten' }).getByRole('listitem'))
+            .filter({ visible: true }).first(),
+        async () => /\/events\/\d+\/plan/.test(page.url()));
+    const details = page.getByRole('dialog').filter({ visible: true });
+    await expect(details.getByText('Ablauf')).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: testInfo.outputPath('teilen-details.png') });
+
+    await tapUntil(page, () => page.getByTestId('share-button').filter({ visible: true }).first(),
+        async () => await page.getByTestId('share-sheet').isVisible());
+    const sheet = page.getByTestId('share-sheet');
+    await expect(sheet.getByText('An Freunde und Crews')).toBeVisible();
+    await expect(sheet.getByText('Morgenläufer')).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: testInfo.outputPath('teilen-blatt.png') });
+});
+
+test('Eine geteilte Einheit steht als Karte im Crew-Chat', async ({ page }, testInfo) => {
+    await page.goto('/freunde?tab=crew');
+    await page.waitForLoadState('networkidle');
+    await tapUntil(page, () => visible(page, 'Morgenläufer'), async () => /\/freunde\/crew\/\d+/.test(page.url()));
+    await tapUntil(page, () => page.getByRole('tab', { name: /Chat/ }).filter({ visible: true }).first(), async () => /tab=chat/.test(page.url()));
+    const chat = page.getByTestId('crew-chat');
+    await expect(chat.getByText('Wer kommt mit?')).toBeVisible();
+    await expect(chat.getByRole('button', { name: 'Übernehmen' })).toBeVisible();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: testInfo.outputPath('teilen-crew-chat.png') });
+
+    // „Übernehmen“ öffnet das Blatt mit Tag und eigenem Tempo.
+    await chat.getByRole('button', { name: 'Übernehmen' }).click();
+    await expect(page.getByRole('dialog').filter({ visible: true }).getByText(/In deinem Tempo|Statt|Zusätzlich/).first()).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: testInfo.outputPath('teilen-uebernehmen.png') });
+});
+
+test('Der öffentliche Link zeigt den Ablauf ohne Konto', async ({ browser, baseURL }, testInfo) => {
+    const guest = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL, viewport: { width: 390, height: 844 } });
+    const page = await guest.newPage();
+    const response = await page.goto('/e/testteilen000001');
+    expect(response.status()).toBe(200);
+    await expect(page.getByText('Schwelle 3 × 10 min').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Mit Zone3 laufen' })).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: testInfo.outputPath('teilen-link-gast.png'), fullPage: true });
+    await guest.close();
+});
+
+test('Die Woche lässt sich als Story teilen', async ({ page }, testInfo) => {
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+    await tapUntil(page, () => page.getByTestId('week-share-button').filter({ visible: true }).first(),
+        async () => await page.getByTestId('week-share').isVisible());
+    await expect(page.getByTestId('week-share').getByRole('img')).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: testInfo.outputPath('teilen-woche.png') });
+});

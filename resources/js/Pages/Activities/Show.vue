@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
-import { Link, Head, router } from '@inertiajs/vue3';
+import { Link, Head, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -13,6 +13,7 @@ import RouteMap from '@/Components/Map/RouteMap.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import ActivityChart from '@/Components/Activity/ActivityChart.vue';
 import ShareRunSheet from '@/Components/Share/ShareRunSheet.vue';
+import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
 import { activityType } from '@/Composables/useActivityTypes';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtNum, clock, speedOf, distanceOf, paceFromSpeed } from '@/Composables/useFormat';
@@ -329,6 +330,9 @@ const reviewedAt = computed(() => {
 // ── Teilen ────────────────────────────────────────────────────────────────────
 // Die Zahlen fürs Story-Bild (useRunStory): oben die Strecke, sonst die Zeit.
 const shareOpen = ref(false);
+// „An Freunde oder in der Crew posten“: die geplante Einheit dahinter, nur mit freigeschalteten Freunden.
+const crewShareOpen = ref(false);
+const crewPost = computed(() => !!usePage().props.auth?.friends && planned.value);
 const COLOR_HEX = { success: '#248A3D', warn: '#C93400', danger: '#D70015', info: '#5856D6', accent: '#0071E3', neutral: '#636366' };
 
 const shareData = computed(() => {
@@ -874,6 +878,8 @@ const routeSegments = computed(() => {
             @confirm="linkSession"
             @close="linkTarget = null"
         />
-        <ShareRunSheet :show="shareOpen" :data="shareData" @close="shareOpen = false" />
+        <ShareRunSheet :show="shareOpen" :data="shareData" :execution="execution" :crew-post="crewPost"
+            @close="shareOpen = false" @crew="shareOpen = false; crewShareOpen = true" />
+        <ShareSessionSheet v-if="linkedSession" :show="crewShareOpen" :session-id="linkedSession.id" @close="crewShareOpen = false" />
     </AuthenticatedLayout>
 </template>

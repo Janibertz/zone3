@@ -219,6 +219,7 @@ onUnmounted(() => {
                                 <p v-if="subtitle" class="mt-0.5 text-sm text-ink-3">{{ subtitle }}</p>
                             </slot>
                         </div>
+                        <slot name="actions" />
                         <button
                             v-if="closeable"
                             type="button"

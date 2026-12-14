@@ -44,6 +44,7 @@
                 <data android:path="/tagesform" />
                 <data android:pathPrefix="/freunde/hinzufuegen/" />
                 <data android:pathPrefix="/lauf/" />
+                <data android:pathPrefix="/e/" />
             </intent-filter>
 
             <!-- zone3://tagesform aus Telegrams Browser (Zwischenseite /tagesform). -->

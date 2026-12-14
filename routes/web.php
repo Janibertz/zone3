@@ -75,6 +75,19 @@ Route::middleware('auth')->group(function () {
     Route::get('/lauf/{token}/mitmachen', [\App\Http\Controllers\MeetupController::class, 'openRunJoin'])->name('open-run.join');
     Route::post('/lauf/{token}/antwort',  [\App\Http\Controllers\MeetupController::class, 'openRunAnswer'])->middleware('throttle:20,10')->name('open-run.answer');
 });
+// Einheiten teilen (14.12.2026): die Seite hinter dem Link sieht jeder,
+// sofern geöffnet; übernehmen und „Ich komme“ nur mit Konto.
+Route::get('/e/{token}', [\App\Http\Controllers\SessionShareController::class, 'show'])->name('shares.show');
+Route::middleware('auth')->group(function () {
+    Route::get('/e/{token}/anmelden',      [\App\Http\Controllers\SessionShareController::class, 'login'])->name('shares.login');
+    Route::get('/e/{token}/tag',           [\App\Http\Controllers\SessionShareController::class, 'day'])->name('shares.day');
+    Route::post('/e/{token}/uebernehmen',  [\App\Http\Controllers\SessionShareController::class, 'take'])->middleware('throttle:20,10')->name('shares.take');
+    Route::post('/e/{token}/mitlaufen',    [\App\Http\Controllers\SessionShareController::class, 'join'])->middleware('throttle:30,10')->name('shares.join');
+    Route::get('/training-sessions/{session}/teilen',  [\App\Http\Controllers\SessionShareController::class, 'sheet'])->name('shares.sheet');
+    Route::post('/training-sessions/{session}/teilen', [\App\Http\Controllers\SessionShareController::class, 'send'])->middleware(['friends', 'throttle:30,10'])->name('shares.send');
+    Route::post('/training-sessions/{session}/link',   [\App\Http\Controllers\SessionShareController::class, 'link'])->name('shares.link');
+    Route::post('/workouts/{workout}/link',            [\App\Http\Controllers\SessionShareController::class, 'workoutLink'])->name('shares.workout-link');
+});
 Route::post('/kontakt', [ContactController::class, 'store'])->middleware('throttle:5,10')->name('contact.store');
 
 // Universal Links der iOS-App: nur die Rückwege der Verbindungen öffnen die
@@ -102,6 +115,7 @@ Route::get('/.well-known/apple-app-site-association', fn () => response()->json(
                 // die App hat, landet dort statt im Browser.
                 ['/' => '/freunde/hinzufuegen/*'],
                 ['/' => '/lauf/*'],
+                ['/' => '/e/*'],
             ],
         ]],
     ],

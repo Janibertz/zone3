@@ -84,7 +84,7 @@ class CrewChat
     public function page(Crew $crew, User $viewer, ?int $from = null, ?int $before = null, bool $read = true): array
     {
         $member = $this->member($crew, $viewer);
-        $query  = $this->visible($crew, $viewer, $member)->with(['user', 'subject', 'session', 'reactions']);
+        $query  = $this->visible($crew, $viewer, $member)->with(['user', 'subject', 'session', 'reactions', 'share.user']);
 
         if ($from) {
             $rows = $query->where('id', '>=', $from)->orderByDesc('id')->limit(self::WINDOW)->get();
@@ -153,7 +153,7 @@ class CrewChat
             'last'   => $last && $last->user ? [
                 'id'     => $last->id,
                 'author' => $this->author($last->user, $viewer, $this->friends->ids($viewer)),
-                'text'   => $last->body,
+                'text'   => $last->session_share_id ? ('hat eine Einheit geteilt' . ($last->body ? ' · ' . $last->body : '')) : $last->body,
                 'at'     => $last->created_at->toIso8601String(),
             ] : null,
         ];
@@ -330,8 +330,11 @@ class CrewChat
             }
 
             $names = $fresh->map(fn (CrewMessage $m) => Friends::first($m->user));
+            $one   = $fresh->first();
             $body  = $fresh->count() === 1
-                ? $names->first() . ': ' . $fresh->first()->body
+                ? $names->first() . ': ' . ($one->session_share_id
+                    ? 'hat eine Einheit geteilt' . ($one->body ? ' · ' . $one->body : '')
+                    : $one->body)
                 : $fresh->count() . ' neue Nachrichten von ' . FriendFeed::names($names);
             $member->update(['chat_notified_at' => $now]);
             try {
@@ -361,7 +364,9 @@ class CrewChat
     private function present(CrewMessage $m, Crew $crew, User $viewer, Collection $friendIds): ?array
     {
         $text = $m->isText() ? $m->body : $this->systemText($m, $viewer);
-        if ($text === null || ($m->isText() && ! $m->user)) {
+        // Eine geteilte Einheit ist eine Nachricht des Absenders, der Text ist freiwillig.
+        $share = $m->isText() && $m->session_share_id && $m->share ? app(SessionShares::class)->chatCard($m->share, $viewer) : null;
+        if (($text === null && ! $share) || ($m->isText() && ! $m->user)) {
             return null;
         }
         $kinds = $m->reactions->countBy('kind');
@@ -379,6 +384,7 @@ class CrewChat
                 'total' => $m->reactions->count(),
                 'mine'  => $m->reactions->firstWhere('user_id', $viewer->id)?->kind,
             ],
+            'share'      => $share,
             'can_delete' => $this->canDelete($m, $crew, $viewer),
             'can_report' => $m->isText() && $m->user_id !== $viewer->id,
         ];
@@ -399,7 +405,7 @@ class CrewChat
 
     private function systemText(CrewMessage $m, User $viewer): ?string
     {
-        if (in_array($m->event, ['done', 'all', 'joined'], true) && ! $m->subject) {
+        if (in_array($m->event, ['done', 'all', 'joined', 'took'], true) && ! $m->subject) {
             return null;
         }
         $me   = $m->subject_id === $viewer->id;
@@ -415,6 +421,7 @@ class CrewChat
             })(),
             'all'     => $me ? 'Du hast diese Woche alles geschafft.' : "{$name} hat diese Woche alles geschafft.",
             'joined'  => $me ? 'Du bist jetzt dabei.' : "{$name} ist jetzt dabei.",
+            'took'    => $me ? 'Du hast die Einheit übernommen.' : "{$name} hat die Einheit übernommen.",
             'reached' => 'Wochenziel geschafft.',
             'missed'  => 'Diese Woche hat es nicht gereicht. Am Montag geht es neu los.',
             default   => null,

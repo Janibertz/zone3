@@ -27,6 +27,8 @@ import { isMissed, paceValue, sessionType, stepAmount, swimSummary, withDayPart,
 import { fmtNum } from '@/Composables/useFormat';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
+import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
+import ShareIconButton from '@/Components/Share/ShareIconButton.vue';
 
 const props = defineProps({
     /** Die ID der Einheit; null = zu. */
@@ -91,6 +93,9 @@ const isOpen = computed(() => session.value?.status === 'planned');
 // Freunde, Paket B: aus einem geplanten Lauf einen gemeinsamen Lauf machen.
 // Zwei Sheets übereinander gehen nicht, also weicht dieses solange.
 const meetupOpen = ref(false);
+/** Einheit teilen: jede außer Ruhetagen und Ausgelassenem. */
+const shareOpen = ref(false);
+const shareable = computed(() => !!session.value && session.value.type !== 'rest' && ['planned', 'completed', 'missed'].includes(session.value.status));
 const canMeet = computed(() => !!page.props.auth?.friends && isOpen.value && !isStrength.value
     && !session.value?.sport_label && !['rest', 'race_prep', 'cross_training'].includes(session.value?.type));
 // Der Tag ist ohne Training verstrichen: keine Uhr mehr, dafür „Nachholen“.
@@ -304,7 +309,10 @@ function onStrengthUpdated(updated) {
 </script>
 
 <template>
-    <AppSheet :show="!!sessionId && !meetupOpen" tall max-width="4xl" @close="emit('close')">
+    <AppSheet :show="!!sessionId && !meetupOpen && !shareOpen" tall max-width="4xl" @close="emit('close')">
+        <template #actions>
+            <ShareIconButton v-if="shareable" @click="shareOpen = true" />
+        </template>
         <template #header>
             <div v-if="session">
                 <p class="text-[13px] text-ink-3">{{ dateLine }}</p>
@@ -518,6 +526,7 @@ function onStrengthUpdated(updated) {
     </AppSheet>
 
     <MeetupSheet :show="meetupOpen" :session-id="session?.id ?? null" @close="meetupOpen = false" />
+    <ShareSessionSheet :show="shareOpen" :session-id="session?.id ?? null" @close="shareOpen = false" @meetup="shareOpen = false; meetupOpen = true" />
 
     <ConfirmSheet :show="deleteOpen" :title="`„${session?.title ?? 'Einheit'}“ löschen?`"
         message="Der Tag bleibt danach leer." confirm-label="Löschen" :loading="busy"

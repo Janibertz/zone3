@@ -1198,6 +1198,19 @@ Jan: „In der Crew soll man auch eine Art Pinnwand bzw. Chat haben.“ Mockup �
 - Testkonto: „Morgenläufer“ hat drei Nachrichten, die letzte ungelesen.
 - Tests: `CrewChatTest` (feste Gegenwart), Browser-Test „Der Crew-Chat zeigt den Verlauf …“.
 
+## Freunde: Einheiten teilen (seit 14.12.2026)
+
+Jan: „Einheiten mit Freunden oder Crews teilen, dazu ein Teilen-Knopf für Social Media.“ Konzept und Mockups („Zone3 Einheiten teilen“, 9 Bildschirme) abgenommen, Jans Antworten vom 14.12.2026: alles bauen, Tempi des Absenders standardmäßig verborgen, Übernehmen in eigenen Tempi, öffentlicher Link mit Vornamen.
+
+- **`App\Services\Friends\SessionShares` ist die eine Stelle** für Teilen, Link, Übernehmen, „Ich komme“, Herausforderung und den Tagesvorschlag (`suggest()`, Idee F, ohne Modell). Tabellen `session_shares` (Kopie der Einheit als `snapshot`, `kind` plan/done/workout, `token`, `public`, `show_paces`, `challenge`, `join_offered`, `meet_time`, `meet_place`), `session_share_targets` (Freund oder Crew, Satz), `session_share_answers` (wer kommt, wer übernommen hat); `crew_messages.session_share_id` trägt die Karte im Crew-Chat.
+- **Tempi nur mit Freigabe:** `card()` streicht `pace_target`, `watts`, `pace_100m` und das gelaufene Tempo (`result.pace_sec`), außer für den Absender oder einen Empfänger bei `show_paces`. Die Zone bleibt. Wer übernimmt, bekommt den Ablauf neu aus dem eigenen VDOT (`take()`, `SessionStructure::apply()`), gepinnt; „statt“ ersetzt beim Lauf einen Lauf oder Ruhetag, bei Rad/Schwimmen nur einen lockeren Lauf oder Ruhetag, bei Kraft nur Kraft oder Ruhetag (`mayReplace()`), nie ein Rennen, nie in der Vergangenheit.
+- **Freunde und Crews nur für freigeschaltete Konten** (`shares.send` hinter `friends`), **Link und Story für alle**. `/e/{token}` (`Share/Session.vue`, außerhalb der App-Hülle mit „Zurück“) zeigt ohne Konto Vorname, Titel, Art, Tag und Ablauf; Anmelden über `/login?ref=einheit`. Token nur `[a-z0-9]{6,16}`. `/e/*` steht in AASA und Android-Manifest. Builder-Workouts bekommen einen Link über `shares.workout-link` (Idee G, Workouts → Aktionen → „Link teilen“).
+- **Wo:** Teilen-Symbol oben in den Details (Planseite, `SessionDetailSheet`) und Zeile „Teilen“ → `ShareSessionSheet` (Freunde/Crews, „Wer läuft mit?“, Story-Bild, Link, Mehr); Karte im Crew-Chat `ChatShareCard` mit „Ich komme“/„Übernehmen“ (`TakeSheet`); nach dem Lauf in „Lauf teilen“ die Vorlage „Soll/Ist“ und „An Freunde oder in der Crew posten“; Wochen-Story auf Heute (Symbol an der Wochenkarte, `WeekShareSheet`, Ideen A/B); Crew-Wochenziel als Story (`CrewShareSheet`, Idee C). Bilder zeichnet `useSessionStory.js` im Browser, kein Server, kein Modell.
+- **Nicht gebaut:** direkt in die Instagram-Story (Idee D) braucht einen App-Build und eine Meta-App-ID; Jan entscheidet.
+- `/privacy` (Abschnitt 2 und 9) und `Terms.vue` Abschnitt 7 beschreiben es; FAQ und `ZoneFacts` erst, wenn Freunde für alle offen sind.
+- Testkonto: Lena teilt ihre Schwelle in „Morgenläufer“ (`CreateTestDevUser::SHARE_TOKEN`, öffentlich).
+- Tests: `SessionSharesTest` (feste Gegenwart), Browser-Tests „Das Teilen-Symbol in den Details …“, „Eine geteilte Einheit steht als Karte im Crew-Chat“, „Der öffentliche Link zeigt den Ablauf ohne Konto“, „Die Woche lässt sich als Story teilen“.
+
 ## Frontend (`resources/js/Pages/`)
 
 Inertia.js — no API calls, all data passed as props from Laravel controllers.

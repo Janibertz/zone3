@@ -11,7 +11,7 @@ import { LEGAL } from '@/legal';
  * OAuth-App). Was hier steht, ist eine Zusage an die Athleten — wer an
  * Preis, Haftung oder Kontoregeln etwas ändert, zieht die Seite und STAND nach.
  */
-const STAND = '13. Dezember 2026';
+const STAND = '14. Dezember 2026';
 const MAIL = LEGAL.email;
 
 // App Store (Guideline 2.2): in der iOS-App ist von keiner Beta die Rede.
@@ -128,13 +128,15 @@ const inApp = isIosApp();
                     freigibst: erledigte Einheiten, auf Wunsch deinen Plan, deinen Satz für Freunde, Kommentare,
                     Anfeuerungen und gemeinsame Läufe. Bei einem offenen Lauf sieht jeder mit dem Link Titel,
                     Zeit, Treffpunkt und deinen Vornamen. In einer Crew sehen die Mitglieder den Namen der Crew,
-                    deinen Vornamen, wie viele deiner Planeinheiten der Woche erledigt sind und was du in den Chat der Crew schreibst. Du kannst jede
+                    deinen Vornamen, wie viele deiner Planeinheiten der Woche erledigt sind und was du in den Chat der Crew schreibst. Teilst du eine Einheit oder ein
+                    Workout, sehen die Empfänger Titel, Ablauf und deinen Satz dazu, über einen Link jeder mit dem Link deinen Vornamen
+                    und den Ablauf, deine Tempi nur mit deiner Freigabe. Du kannst jede
                     Freigabe ändern, eine Freundschaft beenden, eine Crew verlassen und Personen blockieren.
                 </p>
                 <p class="mt-3">
                     Teile und schreibe nur, was du teilen darfst. Beleidigende, belästigende, diskriminierende
                     oder rechtswidrige Inhalte dulden wir nicht. Das gilt auch für den Namen einer Crew und für Nachrichten im Chat einer Crew.
-                    Kommentare, Workouts, offene Läufe, Crews und Nachrichten im Crew-Chat lassen sich in Zone3 melden. Gemeldete Inhalte prüfen wir zügig, entfernen sie, wenn sie gegen
+                    Kommentare, Workouts, offene Läufe, Crews und Nachrichten im Crew-Chat (auch geteilte Einheiten darin) lassen sich in Zone3 melden. Gemeldete Inhalte prüfen wir zügig, entfernen sie, wenn sie gegen
                     diese Regeln verstoßen, und können Konten sperren, die das wiederholt tun.
                 </p>
             </section>
