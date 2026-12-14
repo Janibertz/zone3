@@ -227,7 +227,7 @@ class CoachCheckins
             ->whereDate('planned_date', '<', $raceDay->toDateString())
             ->orderBy('planned_date')->orderBy('sort_order')
             ->get()
-            ->map(fn (TrainingSession $s) => $this->writer->dayLabel($s->planned_date->toDateString()) . ': ' . $s->titleWithDayPart()
+            ->map(fn (TrainingSession $s) => $this->relativeDay($s->planned_date, $today) . ': ' . $s->titleWithDayPart()
                 . ($s->type === 'rest' ? '' : $this->amount($s)) . ($s->status === 'completed' ? ' (erledigt)' : ''))
             ->values()->all();
 
@@ -499,6 +499,19 @@ class CoachCheckins
         ]);
 
         return $days ? max($days) : null;
+    }
+
+    /** „heute“ und „morgen“ ausgeschrieben — sonst schreibt das Modell am Montag „Montag läufst du …“. */
+    private function relativeDay($date, CarbonImmutable $today): string
+    {
+        $day   = CarbonImmutable::parse($date)->startOfDay();
+        $label = $this->writer->dayLabel($day->toDateString());
+
+        return match ((int) $today->diffInDays($day)) {
+            0 => "heute ({$label})",
+            1 => "morgen ({$label})",
+            default => $label,
+        };
     }
 
     private function amount(TrainingSession $s): string
