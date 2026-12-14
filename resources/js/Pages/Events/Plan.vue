@@ -679,6 +679,18 @@ function pollPlanUpdate() {
 }
 onBeforeUnmount(() => clearTimeout(updatingTimer));
 
+/**
+ * Eine Woche, die schon im Plan stand, rechnet der Server sofort neu: dann
+ * zeigt die Seite „Dein Plan wird angepasst“ und lädt nach, bis er fertig ist.
+ */
+function onLaterWeekSaved(e) {
+    adjustedWeeks.value = e.adjusted;
+    if (!e.replanning || !currentPlan.value) return;
+    currentPlan.value = { ...currentPlan.value, updating: true };
+    updatingPolls = 0;
+    pollPlanUpdate();
+}
+
 const raceAnalysis        = ref(null);   // { found, analysis_text, actual_time }
 const raceAnalysisLoading = ref(false);
 
@@ -2190,7 +2202,7 @@ const lapHeightPct = computed(() => {
         <WeekAvailabilitySheet v-if="isPlanTab" navigable
             :show="laterWeeksOpen" :week="laterWeeksStart"
             @close="laterWeeksOpen = false"
-            @saved="e => adjustedWeeks = e.adjusted" />
+            @saved="onLaterWeekSaved" />
 
         <!-- Plan abbrechen -->
         <ConfirmSheet

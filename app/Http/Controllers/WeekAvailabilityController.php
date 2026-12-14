@@ -56,8 +56,8 @@ class WeekAvailabilityController extends Controller
      * Abweichungen fuer einzelne Tage einer Woche hinterlegen. Sie landen
      * als Ausnahmen am aktiven Plan. Ohne `week` die Woche der
      * Sonntagsfrage; mit `week` eine spaetere Woche (Planseite, „Spätere
-     * Wochen“). Neu gerechnet wird in beiden Faellen erst am Sonntag, wenn
-     * `plan:write-week` die Woche schreibt.
+     * Wochen“). Steht die Woche schon im Plan, rechnet sie sofort neu;
+     * sonst schreibt `plan:write-week` sie am Sonntag davor.
      */
     public function store(Request $request): JsonResponse
     {
@@ -99,11 +99,35 @@ class WeekAvailabilityController extends Controller
             $user->runnerProfile?->update(['week_check_week' => self::upcomingWeekKey()]);
         }
 
+        // Steht die Woche schon im Plan, rechnet sie sofort neu, nur sie
+        // (Jan, 14.12.2026: „Das versteht der User sonst nicht“). Sonst
+        // stünden bis zum Sonntag Einheiten an Tagen, die gerade gesperrt
+        // wurden. Passt die Woche schon, fragt der Job kein Modell. Zählt
+        // nicht zu den drei von „Plan aktualisieren“. Die Verzögerung fasst
+        // schnelles Nachbessern zu einem Lauf zusammen.
+        $replanning = self::weekIsPlanned($plan, $start)
+            && \App\Jobs\RegeneratePlanJob::request(
+                $user->id, \App\Jobs\RegeneratePlanJob::REASON_AVAILABILITY, 20, $start->toDateString(),
+            );
+
         return response()->json([
-            'success'   => true,
-            'overrides' => $overrides,
-            'adjusted'  => WeekAvailability::adjustedWeeks($plan->fresh()),
+            'success'    => true,
+            'overrides'  => $overrides,
+            'adjusted'   => WeekAvailability::adjustedWeeks($plan->fresh()),
+            'replanning' => $replanning,
+            // Eine noch nicht geplante Woche schreibt der Sonntagslauf davor.
+            'planned_on' => $replanning ? null : $start->subDay()->toDateString(),
         ]);
+    }
+
+    /** Stehen in dieser Woche schon geplante Einheiten des aktiven Plans? */
+    private static function weekIsPlanned(TrainingPlan $plan, CarbonImmutable $monday): bool
+    {
+        return \App\Models\TrainingSession::where('training_plan_id', $plan->id)
+            ->where('status', 'planned')
+            ->whereDate('planned_date', '>=', $monday->max(CarbonImmutable::today())->toDateString())
+            ->whereDate('planned_date', '<=', $monday->addDays(6)->toDateString())
+            ->exists();
     }
 
     /**

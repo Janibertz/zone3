@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Event;
+use Carbon\CarbonImmutable;
 use App\Models\TrainingPlan;
 use App\Services\Plan\WeekAvailability;
 use App\Models\TrainingSession;
@@ -72,10 +73,35 @@ class RegeneratePlanJob implements ShouldQueue
      */
     public const FREEZE_DAYS = 3;
 
+    /**
+     * @param  string|null  $week  Montag einer Woche, die schon im Plan steht:
+     *                             dann rechnet der Lauf NUR diese Woche neu
+     *                             ({@see request()}, „Spätere Wochen“).
+     */
     public function __construct(
-        public readonly int    $userId,
-        public readonly string $reason = self::REASON_AUTO,
+        public readonly int     $userId,
+        public readonly string  $reason = self::REASON_AUTO,
+        public readonly ?string $week = null,
     ) {}
+
+    /** Die Tage der einen Woche, auf die dieser Lauf beschränkt ist, sonst null. */
+    private function weekRange(): ?array
+    {
+        if (! $this->week) {
+            return null;
+        }
+
+        $monday = CarbonImmutable::parse($this->week)->startOfWeek();
+
+        return [$monday->toDateString(), $monday->addDays(6)->toDateString()];
+    }
+
+    private function inWeek(string $date): bool
+    {
+        [$from, $to] = $this->weekRange();
+
+        return $date >= $from && $date <= $to;
+    }
 
     /** Wie der Anlass im Aenderungsverlauf heisst. */
     private function revisionLabel(): string
@@ -112,11 +138,15 @@ class RegeneratePlanJob implements ShouldQueue
      *
      * @return bool  false ohne laufenden Plan — dann gibt es nichts zu rechnen
      */
-    public static function request(int $userId, string $reason, int $delaySeconds = 0): bool
+    public static function request(int $userId, string $reason, int $delaySeconds = 0, ?string $week = null): bool
     {
-        $flagged = TrainingPlan::where('user_id', $userId)
-            ->where('is_active', true)
-            ->update(['needs_plan_update' => true, 'needs_plan_update_at' => now()]);
+        // Eine einzelne Woche ({@see weekRange()}) braucht keine Vormerkung:
+        // der Lauf gilt nur ihr und lässt eine andere Vormerkung stehen.
+        $flagged = $week
+            ? TrainingPlan::where('user_id', $userId)->where('is_active', true)->exists()
+            : TrainingPlan::where('user_id', $userId)
+                ->where('is_active', true)
+                ->update(['needs_plan_update' => true, 'needs_plan_update_at' => now()]);
 
         if (! $flagged) {
             return false;
@@ -125,7 +155,7 @@ class RegeneratePlanJob implements ShouldQueue
         Cache::put(self::REQUEST_KEY.$userId, (string) Str::uuid(), now()->addHours(6));
         Cache::put(self::UPDATING_KEY.$userId, true, now()->addMinutes(self::UPDATING_MINUTES));
 
-        $job = self::dispatch($userId, $reason);
+        $job = self::dispatch($userId, $reason, $week);
         if ($delaySeconds > 0) {
             $job->delay(now()->addSeconds($delaySeconds));
         }
@@ -252,10 +282,13 @@ class RegeneratePlanJob implements ShouldQueue
 
         $plan = TrainingPlan::where('user_id', $this->userId)
             ->where('is_active', true)
-            ->where('needs_plan_update', true)
+            ->when(! $this->week, fn ($q) => $q->where('needs_plan_update', true))
             ->first();
 
         if (! $plan) return;
+
+        // Ein Lauf für eine Woche lässt die Vormerkung, wie er sie fand.
+        $flagBefore = (bool) $plan->needs_plan_update;
 
         // Vor dem Lesen von Profil und Verfügbarkeit: was danach angefragt
         // wird, hat dieser Lauf nicht mehr gesehen.
@@ -271,14 +304,19 @@ class RegeneratePlanJob implements ShouldQueue
 
         $event = $plan->event;
         if (! $event || $event->days_until < 0) {
-            $plan->update(['needs_plan_update' => false]);
+            if (! $this->week) {
+                $plan->update(['needs_plan_update' => false]);
+            }
             return;
         }
 
         // ── Kontext ─────────────────────────────────────────────────────────────
         // Derselbe Aufbau wie bei der Erstgenerierung. Vorher lagen hier
         // ~150 kopierte Zeilen, die bereits auseinandergelaufen waren.
-        $context  = $contextBuilder->build($user, $event, $plan->availability_overrides ?? []);
+        $context  = $contextBuilder->build(
+            $user, $event, $plan->availability_overrides ?? [],
+            $this->week ? CarbonImmutable::parse($this->weekRange()[1]) : null,
+        );
         $skeleton = $context->skeleton;
 
         // Muss vor dem Löschen der alten Pläne feststehen.
@@ -315,7 +353,27 @@ class RegeneratePlanJob implements ShouldQueue
             ->unique()
             ->values();
 
-        $staleDates = collect($delta['stale'])->reject(fn ($d) => $keptDates->contains($d))->values();
+        // Nur eine Woche: alles außerhalb bleibt, wie es ist — auch ein Tag,
+        // den das Gerüst dort anders sähe. Das schreibt der nächste
+        // gewöhnliche Lauf.
+        if ($this->week) {
+            $keptDates = $keptDates
+                ->merge($sessionsBefore->map(fn ($s) => $s->planned_date->format('Y-m-d'))
+                    ->reject(fn ($d) => $this->inWeek($d)))
+                ->unique()
+                ->values();
+
+            foreach (array_keys($skeleton['days'] ?? []) as $date) {
+                if (! $this->inWeek($date)) {
+                    $skeleton['days'][$date]['kept'] = true;
+                }
+            }
+        }
+
+        $staleDates = collect($delta['stale'])
+            ->reject(fn ($d) => $keptDates->contains($d))
+            ->when($this->week, fn ($c) => $c->filter(fn ($d) => $this->inWeek($d)))
+            ->values();
 
         // Nichts zu tun. Der Aufruf beim Modell entfaellt vollstaendig —
         // frueher lief er auch dann, wenn das Ergebnis dasselbe sein musste.
@@ -325,7 +383,7 @@ class RegeneratePlanJob implements ShouldQueue
                 'reason'  => $this->reason,
                 'kept'    => $keptDates->count(),
             ]);
-            $plan->update(['needs_plan_update' => $this->requestedSince($requestSeen)]);
+            $plan->update(['needs_plan_update' => $this->week ? $flagBefore : $this->requestedSince($requestSeen)]);
             // Der Plan passt schon zum Stand der Krankheit.
             \App\Models\RunnerProfile::where('user_id', $user->id)
                 ->update(['plan_comeback_key' => $context->comeback['key'] ?? null]);
@@ -445,7 +503,9 @@ class RegeneratePlanJob implements ShouldQueue
 
             DB::table('training_plans')
                 ->where('id', $newPlan->id)
-                ->update(['is_active' => true, 'needs_plan_update' => false, 'needs_plan_update_at' => null]);
+                ->update($this->week && $flagBefore
+                    ? ['is_active' => true, 'needs_plan_update' => true, 'needs_plan_update_at' => $plan->needs_plan_update_at ?? now()]
+                    : ['is_active' => true, 'needs_plan_update' => false, 'needs_plan_update_at' => null]);
 
             // Der alte Plan ist geloescht; die gesetzten Einheiten haengen
             // sonst an einer Plan-ID, die es nicht mehr gibt — die Planseite
@@ -502,6 +562,10 @@ class RegeneratePlanJob implements ShouldQueue
                 $extra = in_array($s['type'] ?? '', $extraTypes, true);
 
                 if (isset($keptDates[$date])) {
+                    continue;
+                }
+
+                if ($this->week && ! $this->inWeek($date)) {
                     continue;
                 }
 
@@ -601,7 +665,9 @@ class RegeneratePlanJob implements ShouldQueue
         // Stellt sich der Plan nach Krankheit um (oder zurück), kommt kein
         // Push: der Athlet hat sie selbst gemeldet, die Karte auf Heute sagt
         // die Stufe, und die Prüfung läuft morgens um fünf.
-        if ($user->push_notifications_enabled && $user->notify_plan_updated && $this->reason !== self::REASON_WELLBEING) {
+        // Eine einzelne Woche hat der Athlet gerade selbst eingetragen und
+        // sieht die Anpassung auf der Planseite.
+        if ($user->push_notifications_enabled && $user->notify_plan_updated && $this->reason !== self::REASON_WELLBEING && ! $this->week) {
             $coachName = $user->coach?->name ?? 'Dein Coach';
 
             // Die Wochenplanung ist kein "wurde neu berechnet" — sie ist der
@@ -681,6 +747,9 @@ class RegeneratePlanJob implements ShouldQueue
     private function sealGaps(User $user, Event $event, TrainingPlan $newPlan, array $skeleton): void
     {
         $days = $skeleton['days'] ?? [];
+        if ($this->week) {
+            $days = array_filter($days, fn ($date) => $this->inWeek($date), ARRAY_FILTER_USE_KEY);
+        }
         if ($days === []) {
             return;
         }

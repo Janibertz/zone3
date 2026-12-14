@@ -145,7 +145,12 @@ class PlanContextBuilder
         return $this->comeback($user, $event, $this->wellbeing($user), $this->finalizedSessions($user, $event))['key'] ?? null;
     }
 
-    public function build(User $user, Event $event, array $availabilityOverrides = []): PlanContext
+    /**
+     * @param  CarbonImmutable|null  $through  Das Fenster reicht mindestens bis
+     *         hierher (ein Sonntag, höchstens der Renntag): eine Woche, die
+     *         schon im Plan steht und neu gerechnet wird ({@see \App\Jobs\RegeneratePlanJob}).
+     */
+    public function build(User $user, Event $event, array $availabilityOverrides = [], ?CarbonImmutable $through = null): PlanContext
     {
         // Vor dem Planstart steht nichts im Plan. Was gelaufen WURDE (Umfang,
         // Intensität, Wiedereinstieg), misst weiter bis heute — die Wochen
@@ -153,6 +158,12 @@ class PlanContextBuilder
         $today      = CarbonImmutable::today();
         $windowFrom = $event->planStartsOn();
         $windowTo   = $windowFrom->addDays($event->planWindowDays() - 1);
+
+        if ($through) {
+            $race     = CarbonImmutable::parse($event->event_date->toDateString());
+            $through  = $through->startOfDay()->min($race);
+            $windowTo = $windowTo->max($through);
+        }
 
         // Eine Trainingspause sperrt ihre Tage wie eine Absage in der
         // Wochenabfrage. Sonst schrieb die nächste Neuberechnung (spätestens

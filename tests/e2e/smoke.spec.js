@@ -114,7 +114,8 @@ test('Spätere Wochen lassen sich vorab eintragen', async ({ page }, testInfo) =
     await sheet.getByRole('button', { pressed: true }).first().click();
     await sheet.getByRole('button', { name: 'Woche speichern' }).click();
     await expect(sheet.getByText('Angepasst', { exact: true })).toBeVisible();
-    await expect(sheet.getByText(/^Gespeichert/)).toBeVisible();
+    // Eine Woche, die noch nicht im Plan steht, entsteht am Sonntag davor.
+    await expect(sheet.getByText(/^Gespeichert\. Zone3 plant diese Woche am Sonntag, \d\d\.\d\d\., mit deinen Zeiten/)).toBeVisible();
 });
 
 // Vier Tabs: Heute, Plan, Aktivitäten, Ich. „Kalender“ und „Mehr“ gibt es

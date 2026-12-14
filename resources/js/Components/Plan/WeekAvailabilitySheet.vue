@@ -12,7 +12,9 @@ import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
  * Woche“, eine feste Woche, `days` vom Server mitgegeben) und „Spätere
  * Wochen“ auf der Planseite (blätterbar, lädt jede Woche selbst). Gespeichert
  * wird in beiden Fällen dasselbe: Tagesausnahmen am aktiven Plan
- * (`WeekAvailability`). Den Plan schreibt erst der Sonntagslauf.
+ * (`WeekAvailability`). Steht die Woche schon im Plan, rechnet der Server
+ * sie sofort neu (`replanning`); sonst schreibt sie der Sonntagslauf davor
+ * (`planned_on`). Das Blatt sagt danach, welches von beiden gilt.
  */
 const props = defineProps({
     show:       { type: Boolean, default: false },
@@ -38,6 +40,8 @@ const loading   = ref(false);
 const saving    = ref(false);
 const error     = ref('');
 const saved     = ref(false);
+/** Was nach dem Speichern mit dem Plan passiert, als ein Satz. */
+const savedNote = ref('');
 
 async function load(week) {
     loading.value = true;
@@ -123,7 +127,12 @@ async function save() {
         rows.value.forEach(d => {
             d.changed = d.grid ? (d.available !== d.grid.available || (d.available && d.duration_min !== d.grid.duration_min)) : true;
         });
-        emit('saved', { week: weekStart.value, adjusted: adjusted.value });
+        savedNote.value = data.replanning
+            ? 'Gespeichert. Dein Plan wird für diese Woche angepasst, das dauert ein bis zwei Minuten.'
+            : data.planned_on
+                ? `Gespeichert. Zone3 plant diese Woche am ${sundayLabel(data.planned_on)} mit deinen Zeiten.`
+                : 'Gespeichert.';
+        emit('saved', { week: weekStart.value, adjusted: adjusted.value, replanning: !!data.replanning });
         if (props.navigable) saved.value = true;
         else emit('close');
     } catch (e) {
@@ -132,6 +141,17 @@ async function save() {
         saving.value = false;
     }
 }
+
+/** „Sonntag, 27.12.“, am Sonntag selbst „heute Abend“. */
+function sundayLabel(date) {
+    const d = new Date(date + 'T12:00:00');
+    const now = new Date();
+    if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
+        return 'heutigen Sonntagabend';
+    }
+    return `Sonntag, ${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.,`;
+}
+const pad2 = (n) => String(n).padStart(2, '0');
 
 const isAdjusted = computed(() => adjusted.value.includes(weekStart.value));
 </script>
@@ -216,7 +236,7 @@ const isAdjusted = computed(() => adjusted.value.includes(weekStart.value));
         <p v-if="error" class="z-error">{{ error }}</p>
 
         <template #footer>
-            <p v-if="saved" class="mb-2 text-center text-[13px] text-ink-3">Gespeichert. Blätter weiter oder schließ das Blatt.</p>
+            <p v-if="saved" class="mb-2 text-center text-[13px] text-ink-3" data-week-saved>{{ savedNote }} Blätter weiter oder schließ das Blatt.</p>
             <AppButton block :loading="saving" :disabled="loading || !rows.length" @click="save">
                 {{ navigable ? 'Woche speichern' : 'Woche übernehmen' }}
             </AppButton>

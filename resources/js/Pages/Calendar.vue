@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import SessionCard from '@/Components/UI/SessionCard.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { ref, computed, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import { isMissed, sessionType } from '@/Composables/useSessionTypes';
 import { activityType } from '@/Composables/useActivityTypes';
@@ -41,6 +41,20 @@ const props = defineProps({
 const page = usePage();
 /** „Spätere Wochen“ auch im Monat: derselbe Knopf im Kopf wie auf der Planseite. */
 const laterWeeksOpen = ref(false);
+
+/**
+ * Stand die Woche schon im Plan, rechnet der Server sie neu (ein bis zwei
+ * Minuten). Der Monat lädt danach nach, statt die alten Einheiten zu zeigen.
+ */
+let replanTimers = [];
+function onLaterWeekSaved(e) {
+    if (!e.replanning) return;
+    replanTimers.forEach(clearTimeout);
+    replanTimers = [45_000, 90_000, 150_000].map((ms) => setTimeout(() => {
+        router.reload({ only: ['trainingSessions', 'pause'], preserveScroll: true });
+    }, ms));
+}
+onBeforeUnmount(() => replanTimers.forEach(clearTimeout));
 
 const planEvent = computed(() => {
     const id = page.props.activePlan?.event_id;
@@ -455,6 +469,6 @@ const LEGEND = [
         </div>
         <DragGhost :drag="drag" />
         <SessionDetailSheet :session-id="detailSessionId" @close="detailSessionId = null" @changed="reloadSessions" />
-        <WeekAvailabilitySheet v-if="planEvent" navigable :show="laterWeeksOpen" @close="laterWeeksOpen = false" />
+        <WeekAvailabilitySheet v-if="planEvent" navigable :show="laterWeeksOpen" @close="laterWeeksOpen = false" @saved="onLaterWeekSaved" />
     </AuthenticatedLayout>
 </template>
