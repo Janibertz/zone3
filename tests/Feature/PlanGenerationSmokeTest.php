@@ -128,9 +128,13 @@ class PlanGenerationSmokeTest extends TestCase
         $this->assertStringNotContainsString('Uralte Rückmeldung', $prompt);
         $this->assertSame(1, substr_count($prompt, 'Hüfte zwickt'));
         // Das Fenster hat seit 08.12.2026 2 bis 14 Tage (gefragte Wochen), also
-        // zählt die Grenze je Tag und nicht für den ganzen Prompt.
+        // zählt die Grenze je Tag und nicht für den ganzen Prompt. Gemessen am
+        // 14.12.2026: rund 7.500 Zeichen fest und 270 je Tag (8 Tage 9.657,
+        // 14 Tage 11.274). Die alte Grenze (6.000 + 430 je Tag) rechnete den
+        // festen Teil zu klein und fiel sonntags um, wenn das Fenster nur acht
+        // Tage hat, aber zwei Wochen berührt.
         $days = (int) $context->windowFrom->diffInDays($context->windowTo) + 1;
-        $this->assertLessThan(6000 + 430 * $days, mb_strlen($prompt));
+        $this->assertLessThan(8000 + 320 * $days, mb_strlen($prompt));
     }
 
     /**

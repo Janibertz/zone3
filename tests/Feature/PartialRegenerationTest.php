@@ -215,10 +215,16 @@ class PartialRegenerationTest extends TestCase
         $skeleton = $this->skeleton();
         $this->fillFromSkeleton($skeleton);
 
-        // Einen Tag herausnehmen — er ist damit veraltet.
+        // Einen Tag herausnehmen — er ist damit veraltet. Nie den ersten
+        // Tag des Plans: an dessen frühester Einheit hängt der Planbeginn
+        // (`PeriodizationService::planBegan()`), und fehlt sie an einem
+        // Sonntag, beginnt der Plan erst in der nächsten Woche. Dann reicht
+        // das Fenster eine Woche weiter und elf Tage sind veraltet statt
+        // einem (aufgefallen am Sonntag, 13.12.2026).
         $gap = collect($skeleton['days'])
             ->filter(fn ($d) => $d['available'] && ! empty($d['slots']))
             ->keys()
+            ->reject(fn ($date) => $date === array_key_first($skeleton['days']))
             ->first();
 
         TrainingSession::where('user_id', $this->user->id)
@@ -233,8 +239,12 @@ class PartialRegenerationTest extends TestCase
             ->where('title', 'NEU GESCHRIEBEN')
             ->get();
 
-        $this->assertCount(1, $rewritten, 'Genau ein Tag wurde neu geschrieben');
-        $this->assertSame($gap, $rewritten->first()->planned_date->format('Y-m-d'));
+        // Der Tag kann zwei Slots tragen (Lauf und Kraft): gezählt werden Tage.
+        $this->assertSame(
+            [$gap],
+            $rewritten->map(fn ($s) => $s->planned_date->format('Y-m-d'))->unique()->values()->all(),
+            'Genau ein Tag wurde neu geschrieben',
+        );
 
         // Alle anderen tragen noch ihren urspruenglichen Inhalt.
         $this->assertGreaterThan(
