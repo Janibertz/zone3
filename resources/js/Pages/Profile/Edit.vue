@@ -278,6 +278,7 @@ const notifSettings = ref({
     notify_threshold_pace:   props.notificationSettings?.notify_threshold_pace ?? true,
     notify_plan_updated:     props.notificationSettings?.notify_plan_updated ?? true,
     notify_monthly_review:   props.notificationSettings?.notify_monthly_review ?? true,
+    notify_coach_checkins:   props.notificationSettings?.notify_coach_checkins ?? true,
 });
 const notifSaving = ref(false);
 const notifSaved  = ref(false);
@@ -1253,6 +1254,9 @@ const inputClass = 'z-input';
                             </FormRow>
                             <FormRow label="Monatsrückblick" hint="Am Monatsanfang per Push und E-Mail">
                                 <Toggle :model-value="notifSettings.notify_monthly_review" label="Monatsrückblick" @update:model-value="v => setNotif('notify_monthly_review', v)" />
+                            </FormRow>
+                            <FormRow label="Coach meldet sich" hint="Nach drei Tagen ohne Training, zwei Tage vor einem Rennen und wenn eine harte Einheit ausgefallen ist">
+                                <Toggle :model-value="notifSettings.notify_coach_checkins" label="Coach meldet sich" @update:model-value="v => setNotif('notify_coach_checkins', v)" />
                             </FormRow>
                         </FormGroup>
 

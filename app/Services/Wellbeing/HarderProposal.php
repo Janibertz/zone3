@@ -178,7 +178,7 @@ class HarderProposal
     }
 
     /** Zwei harte Tage hintereinander schlägt der Coach nicht vor. */
-    private function hardAround(User $user, CarbonImmutable $day): bool
+    public function hardAround(User $user, CarbonImmutable $day): bool
     {
         return TrainingSession::where('user_id', $user->id)
             ->whereIn('type', [...WeeklyPatternService::HARD_TYPES, 'race_prep'])
@@ -189,7 +189,7 @@ class HarderProposal
     }
 
     /** In den drei Tagen vor einem Rennen nichts Zusätzliches. */
-    private function raceSoon(User $user, CarbonImmutable $day): bool
+    public function raceSoon(User $user, CarbonImmutable $day): bool
     {
         return Event::races()
             ->where('user_id', $user->id)

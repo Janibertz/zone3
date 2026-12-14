@@ -351,6 +351,41 @@ PROMPT;
     }
 
     /**
+     * Stufe 5: der Text, mit dem sich der Coach von selbst meldet. Wann, sagt
+     * {@see \App\Services\Coach\CoachCheckins}; hier entsteht nur der Text,
+     * geprüft von {@see \App\Services\Coach\CheckinText}. Passt er nicht,
+     * geht er einmal mit der Liste zurück; passt er dann nicht, kommt nichts.
+     *
+     * @param  list<string>  $recent  die letzten Nachrichten des Coaches
+     */
+    public function generateCheckin(string $kind, array $facts, array $recent = []): ?string
+    {
+        $messages = [
+            ['role' => 'system', 'content' => $this->ai->systemPrompt('Antworte auf Deutsch, kurz und natürlich.')],
+            ['role' => 'user',   'content' => \App\Services\Coach\CheckinText::prompt($kind, $facts)
+                . ($recent ? "\n\nDeine letzten Nachrichten an ihn (nicht wiederholen, anders anfangen):\n" . implode("\n", array_map(fn ($r) => '- ' . mb_substr($r, 0, 160), $recent)) : '')],
+        ];
+
+        for ($try = 0; $try < 2; $try++) {
+            $text = $this->ai->chat('coach_checkin', $messages, 0.7, 1500, 60, $this->ai->mid(), background: true);
+            $text = trim((string) $text);
+            $problems = \App\Services\Coach\CheckinText::problems($kind, $text, $recent);
+            if ($problems === []) {
+                return $text;
+            }
+            if ($text === '') {
+                return null;
+            }
+            $messages[] = ['role' => 'assistant', 'content' => $text];
+            $messages[] = ['role' => 'user', 'content' => "Das passt noch nicht:\n- " . implode("\n- ", $problems) . "\nSchreib die Nachricht neu."];
+        }
+
+        \Illuminate\Support\Facades\Log::warning('Coach meldet sich: Text verworfen', ['kind' => $kind, 'problems' => $problems ?? []]);
+
+        return null;
+    }
+
+    /**
      * Generate a short celebratory PR message from the coach.
      */
     public function generatePrMessage(\App\Models\Activity $activity): ?string

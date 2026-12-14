@@ -13,6 +13,7 @@ use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\AI\CoachChatService;
+use App\Services\Coach\CoachCheckins;
 use Carbon\Carbon;
 use Database\Seeders\CoachSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -43,6 +44,9 @@ use Tests\TestCase;
  * Eval-Athlet keinen, und keine Zeile der Persönlichkeit wurde je geprüft.
  * Ein Szenario kann seinen Coach festlegen (`coach`) und seine Antwort in den
  * Bericht schreiben lassen (`show`), siehe {@see Tone}.
+ *
+ * Ein Szenario mit `proactive` hat keine Nachricht: der Coach meldet sich
+ * von selbst (Stufe 5), geprüft wird Anlass, Text und dass nichts geändert ist.
  *
  * Ein neues Szenario ist eine Datei in scenarios/ — Regel: kein Fix am Coach
  * ohne neues Szenario.
@@ -124,20 +128,35 @@ class CoachEvalTest extends TestCase
         $ctx  = ($scenario['setup'])($this);
         $user = $ctx['user'];
 
-        $question = is_callable($scenario['message'])
-            ? ($scenario['message'])($ctx)
-            : CoachMessage::create(['user_id' => $user->id, 'role' => 'user', 'content' => $scenario['message'], 'channel' => 'telegram']);
+        if (! empty($scenario['proactive'])) {
+            // Stufe 5: keine Frage — der Coach meldet sich von selbst. Der Code
+            // muss den Anlass erkennen, das Modell schreibt nur den Text.
+            $checkins  = app(CoachCheckins::class);
+            $candidate = $checkins->next($user->fresh());
+            $ctx['candidate'] = $candidate;
+            $row = $candidate ? $checkins->send($user->fresh(), $candidate) : null;
+            $ctx['checkin'] = $row;
+            $question = new CoachMessage(['content' => '(meldet sich von selbst: ' . ($candidate['kind'] ?? 'nichts') . ')']);
+            $reply = $row?->coach_message_id ? CoachMessage::find($row->coach_message_id) : null;
+            $turn  = null;
+            $costOf = (float) \App\Models\AiLog::where('user_id', $user->id)->sum('cost_eur');
+        } else {
+            $question = is_callable($scenario['message'])
+                ? ($scenario['message'])($ctx)
+                : CoachMessage::create(['user_id' => $user->id, 'role' => 'user', 'content' => $scenario['message'], 'channel' => 'telegram']);
 
-        (new CoachReplyJob($question->id))->handle(app(CoachChatService::class));
+            (new CoachReplyJob($question->id))->handle(app(CoachChatService::class));
 
-        $reply = CoachMessage::where('reply_to_id', $question->id)->first();
-        $turn  = CoachTurn::where('question_id', $question->id)->first();
+            $reply = CoachMessage::where('reply_to_id', $question->id)->first();
+            $turn  = CoachTurn::where('question_id', $question->id)->first();
+            $costOf = (float) ($turn?->cost_eur ?? 0);
+        }
         $ctx['reply'] = $reply;
         $ctx['turn']  = $turn;
 
         self::$report[$name] ??= ['passed' => 0, 'runs' => 0, 'errors' => [], 'cost' => 0.0];
         self::$report[$name]['runs']++;
-        self::$report[$name]['cost'] += (float) ($turn?->cost_eur ?? 0);
+        self::$report[$name]['cost'] += $costOf;
 
         if (! empty($scenario['show'])) {
             self::$shown[] = ['name' => $name, 'coach' => ucfirst($this->coach), 'question' => (string) $question->content, 'reply' => (string) $reply?->content];

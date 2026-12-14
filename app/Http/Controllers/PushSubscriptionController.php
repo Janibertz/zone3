@@ -107,6 +107,7 @@ class PushSubscriptionController extends Controller
             'notify_threshold_pace'   => 'boolean',
             'notify_plan_updated'     => 'boolean',
             'notify_monthly_review'   => 'boolean',
+            'notify_coach_checkins'   => 'boolean',
         ]);
 
         Auth::user()->update($request->only([
@@ -114,6 +115,7 @@ class PushSubscriptionController extends Controller
             'notify_threshold_pace',
             'notify_plan_updated',
             'notify_monthly_review',
+            'notify_coach_checkins',
         ]));
 
         return response()->json(['ok' => true]);

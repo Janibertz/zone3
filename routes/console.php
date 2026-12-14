@@ -88,6 +88,9 @@ Schedule::command('paces:refresh')->dailyAt('04:55');
 Schedule::command('coach:setting-proposals')->weeklyOn(1, '09:00');
 Schedule::command('coach:setting-proposals --apply')->weeklyOn(0, '18:50');
 Schedule::command('coach:setting-proposals --apply')->dailyAt('00:20');
+// Coach Stufe 5: meldet sich von selbst (drei Tage still, Rennen, harte Einheit
+// verpasst), stündlich 9–20 Uhr, Grenzen in CoachCheckins.
+Schedule::command('coach:check-ins')->hourlyAt(7)->between('09:00', '20:59')->withoutOverlapping(30);
 
 // Plan automatisch auf die Uhr (Training API): die naechsten 7 Tage. Der
 // Beobachter auf den Einheiten ist der schnelle Weg; stuendlich ist das Netz

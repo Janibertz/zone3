@@ -10,7 +10,7 @@ import { LEGAL } from '@/legal';
  * personenbezogene Daten bekommt, trägt ihn in `empfaenger` ein. Die Seite
  * ist eine Zusage an Fremde, keine Beschreibung von Absichten.
  */
-const STAND = '13. Dezember 2026';
+const STAND = '14. Dezember 2026';
 const MAIL = LEGAL.email;
 
 const empfaenger = [
@@ -376,6 +376,15 @@ const empfaenger = [
                     Einstellungen werden, höchstens einer in der Woche; er gilt erst, wenn du ihn annimmst. Verschiebst
                     du eine Einheit, speichern wir von wo nach wo, für solche Muster, und löschen es nach zwölf Wochen.
                     Daten, die nur von Strava kommen, nutzt keiner dieser Schritte.
+                </p>
+                <p class="mt-3">
+                    <strong class="text-ink">Der Coach meldet sich von selbst:</strong> Zone3 prüft ohne KI, ob du
+                    drei Tage trotz Plan nicht trainiert hast, ob in zwei Tagen ein Rennen ansteht oder ob eine harte
+                    Einheit ausgefallen ist. Dann schreibt der Coach dir über OpenAI eine kurze Nachricht; dafür gehen
+                    die betroffenen Einheiten, bei einem Rennen Name, Distanz, Zielzeit und deine Prognose, dein
+                    Vorname und seine letzten Nachrichten an OpenAI. Höchstens einmal am Tag und dreimal in der Woche,
+                    nicht nachts und nicht in einer Pause. Wir speichern, wann er sich aus welchem Anlass gemeldet hat.
+                    Ausschalten: <strong class="text-ink">Ich → Einstellungen → Mitteilungen → Coach meldet sich</strong>.
                 </p>
                 <p class="mt-3">
                     <strong class="text-ink">Sprachnachrichten und Fotos an den Coach</strong> (über Telegram): Zone3

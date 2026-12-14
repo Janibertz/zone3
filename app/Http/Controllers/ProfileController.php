@@ -136,6 +136,7 @@ class ProfileController extends Controller
                 'notify_threshold_pace'   => (bool) ($user->notify_threshold_pace ?? true),
                 'notify_plan_updated'     => (bool) ($user->notify_plan_updated ?? true),
                 'notify_monthly_review'   => (bool) ($user->notify_monthly_review ?? true),
+                'notify_coach_checkins'   => (bool) ($user->notify_coach_checkins ?? true),
             ],
             'vapidPublicKey' => config('services.webpush.public_key'),
             'telegram' => [

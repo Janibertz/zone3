@@ -309,7 +309,7 @@ class DiagnoseController extends Controller
             ->get(['user_id', 'cleaned_up_at']);
 
         $calls = $scope(AiLog::query())
-            ->whereIn('call_type', ['weekly_review', 'memory_cleanup'])
+            ->whereIn('call_type', ['weekly_review', 'memory_cleanup', 'coach_checkin'])
             ->where('created_at', '>=', $since)
             ->get(['call_type', 'status'])
             ->groupBy('call_type')
@@ -324,6 +324,7 @@ class DiagnoseController extends Controller
                 'proposals_7d'        => \App\Models\SettingProposal::where('created_at', '>=', $since)->get(['status'])->countBy('status')->all(),
                 'cleanup_7d'          => ['removed' => $cleaned->count(), 'users' => $cleaned->pluck('user_id')->unique()->count()],
                 'ai_calls_7d'         => $calls->all(),
+                'checkins_7d'         => self::checkinCounts(null, $since),
             ];
         }
 
@@ -344,7 +345,20 @@ class DiagnoseController extends Controller
                 'by_day'          => $cleaned->countBy(fn ($e) => $e->cleaned_up_at->toDateString())->sortKeys()->all(),
             ],
             'ai_calls_30d' => $calls->all(),
+            'checkins_30d' => self::checkinCounts($user, $since),
         ];
+    }
+
+    /** Stufe 5: wie oft sich der Coach gemeldet hat, je Anlass und Ausgang — nur Zahlen. */
+    private static function checkinCounts(?User $user, $since): array
+    {
+        return \App\Models\CoachCheckin::query()
+            ->when($user, fn ($q) => $q->where('user_id', $user->id))
+            ->where('created_at', '>=', $since)
+            ->get(['kind', 'status'])
+            ->groupBy('kind')
+            ->map(fn ($g) => $g->countBy('status')->all())
+            ->all();
     }
 
     /**
