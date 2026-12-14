@@ -477,6 +477,17 @@ test('Das Teilen-Symbol in den Details öffnet das Teilen-Blatt', async ({ page 
     await expect(sheet.getByText('Morgenläufer')).toBeVisible();
     await page.waitForTimeout(600);
     await page.screenshot({ path: testInfo.outputPath('teilen-blatt.png') });
+
+    // Story-Bild mit der Vorlage „Foto“ (14.12.2026: zeichnete nie, die Knöpfe blieben tot).
+    await sheet.getByRole('button', { name: /Story-Bild/ }).click();
+    const story = page.getByTestId('share-story');
+    await expect(story.getByAltText('Vorschau des Story-Bilds')).toBeVisible();
+    await expect(story.getByRole('radio', { name: 'Foto' })).toHaveAttribute('aria-checked', 'true');
+    await expect(story.getByText('Das Bild konnte nicht erstellt werden.')).toHaveCount(0);
+    const loaded = await story.getByAltText('Vorschau des Story-Bilds').evaluate((img) => img.complete && img.naturalWidth > 0);
+    expect(loaded).toBe(true);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath('teilen-story-foto.png') });
 });
 
 test('Eine geteilte Einheit steht als Karte im Crew-Chat', async ({ page }, testInfo) => {

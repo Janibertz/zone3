@@ -32,6 +32,12 @@ async function fonts() {
     ].filter(Boolean)).catch(() => {});
 }
 
+/** Waagrechter Ausschnitt aus `object-position` („center 35%“, „42% 60%“) als 0–1. */
+function focusOf(pos = '') {
+    const x = String(pos).trim().split(/\s+/)[0];
+    return x.endsWith('%') ? Math.min(1, Math.max(0, parseFloat(x) / 100)) : 0.5;
+}
+
 function canvas() {
     const c = document.createElement('canvas');
     c.width = W;
@@ -147,7 +153,10 @@ export async function drawPlannedStory(card, { style = 'photo', photo = null, sh
     ctx.fillStyle = light ? '#F2F2F7' : '#0B0B0F';
     ctx.fillRect(0, 0, W, H);
     if (style === 'photo') {
-        cover(ctx, await loadImage(photo || heroPhoto(card.type, card.sport_type)));
+        // heroPhoto() liefert { src, pos } — nicht die Adresse selbst (14.12.2026:
+        // „Foto“ zeichnete nie, die Knöpfe blieben ohne Bild).
+        const hero = heroPhoto(card.type, card.sport_type);
+        cover(ctx, await loadImage(photo || hero.src), photo ? 0.5 : focusOf(hero.pos));
         const shade = ctx.createLinearGradient(0, 0, 0, H);
         shade.addColorStop(0, 'rgba(0,0,0,0.35)');
         shade.addColorStop(0.3, 'rgba(0,0,0,0)');

@@ -175,6 +175,7 @@ async function render() {
     if (view.value !== 'story' || !card.value) return;
     const mine = ++run;
     drawing.value = true;
+    notice.value = null;
     try {
         let b;
         if (done.value) {
