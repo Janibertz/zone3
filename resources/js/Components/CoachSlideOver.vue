@@ -30,7 +30,18 @@ const hasLoaded  = ref(false);
 const messagesEl = ref(null);
 const inputEl    = ref(null);
 const panelEl    = ref(null);
-const pendingReload = ref(false);
+
+/**
+ * Hat der Coach etwas am Plan geändert, zieht die Seite dahinter sofort nach
+ * (Jan, 15.12.2026: im Browser stand der alte Plan, bis man von Hand neu lud).
+ * `router.reload()` behält den Zustand der Komponenten (preserveState), also
+ * bleibt das Gespräch offen; es lädt nur die Props der Seite neu. Vorher
+ * wartete der Reload aufs Schließen — kam die Antwort erst nach dem Schließen,
+ * lud gar nichts.
+ */
+function refreshPage() {
+    router.reload({ preserveScroll: true });
+}
 
 
 /* ── Schnell fragen (Plus-Knopf) ──────────────────────────────────────── */
@@ -216,9 +227,7 @@ async function sendMessage(text) {
                 created_at: reply.timestamp ?? new Date().toISOString(),
             });
 
-            // Nachgeladen wird erst beim Schließen: das Layout gehört zur
-            // Seite, ein Reload währenddessen würde das Gespräch abreißen.
-            if (actions.some(a => a.reload)) pendingReload.value = true;
+            if (actions.some(a => a.reload)) refreshPage();
         }
     } catch (e) {
         mine.sending = false;
@@ -356,7 +365,7 @@ async function undoChange(action) {
     try {
         await axios.post(route('coach.changes.undo', action.change_id), {}, { headers: { Accept: 'application/json' } });
         action.undone = true;
-        pendingReload.value = true;
+        refreshPage();
     } catch (e) {
         action.undoable = false;
         action.undoError = e?.response?.data?.message ?? 'Lässt sich nicht mehr zurücknehmen.';
@@ -397,7 +406,7 @@ async function decideProposal(action, decision) {
             headers: { Accept: 'application/json' },
         });
         action.status = res.data.status;
-        if (action.status === 'accepted') pendingReload.value = true;
+        if (action.status === 'accepted') refreshPage();
     } catch {
         action.status = 'expired';
     } finally {
@@ -433,11 +442,6 @@ function closePanel() {
     sheet.value = null;
     confirming.value = null;
     close();
-
-    if (pendingReload.value) {
-        pendingReload.value = false;
-        router.reload({ preserveScroll: true });
-    }
 }
 
 // Verlauf und Gemerktes sind zwei verschiedene Dinge: der Verlauf ist die
