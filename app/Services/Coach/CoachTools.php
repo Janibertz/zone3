@@ -66,6 +66,7 @@ class CoachTools
             'open_cooldown'=> ['type' => 'boolean', 'description' => 'Auslaufen endet per Lap-/Rundentaste'],
             'part'         => ['type' => 'string', 'enum' => ['am', 'pm'], 'description' => 'Nur Doppel-Schwelle: morgens/abends'],
             'exercises'    => SessionWriter::exercisesParam(),
+            'blocks'       => CoachBlocks::param(),
             'reason'       => ['type' => 'string', 'description' => 'Kurz, warum (Ruhetag, Vorschlag)'],
         ], 'required' => ['op']];
 
@@ -237,8 +238,24 @@ class CoachTools
         $before  = collect($fields)->mapWithKeys(fn ($f) => [$f => $session->{$f}])->all();
 
         $draft = $session->replicate();
-        $this->writer->applySessionFields($draft, $args, $user);
+        $draft->planned_date = $session->planned_date;
+        if (isset($args['blocks'])) {
+            // Eigener Ablauf als Vorschlag: dieselben Blöcke baut accept() neu.
+            $built = app(CoachBlocks::class)->build($args['blocks'], $user->runnerProfile);
+            if (is_string($built)) {
+                return ['message' => $json(['ok' => false, 'mode' => 'propose', 'rejected' => [$built]])];
+            }
+            CoachBlocks::applyTo($draft, $built, $args['title'] ?? null, $args['description'] ?? null, $args['type'] ?? null);
+        } else {
+            $this->writer->applySessionFields($draft, $args, $user);
+        }
         $after = collect($fields)->mapWithKeys(fn ($f) => [$f => $draft->{$f}])->all();
+        if (isset($args['blocks'])) {
+            $after['blocks'] = $args['blocks'];
+        } elseif ($draft->workout_variant === null && is_array($draft->steps) && $draft->steps && $this->writer->isRun($draft->type)) {
+            // Ein eigener Ablauf, den der Vorschlag nicht anfasst, bleibt beim Annehmen.
+            $after['own_steps'] = $draft->steps;
+        }
         if (! empty($draft->exercises)) $after['exercises'] = $draft->exercises;
         if ($p = SessionStructure::normalizePace($args['easy_pace'] ?? null)) $after['easy_pace'] = $p;
         if ($p = SessionStructure::normalizePace($args['hard_pace'] ?? null)) $after['hard_pace'] = $p;

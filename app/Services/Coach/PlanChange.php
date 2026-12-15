@@ -47,7 +47,7 @@ class PlanChange
     private array $lines = [];
     private array $warnings = [];
 
-    public function __construct(private SessionWriter $writer) {}
+    public function __construct(private SessionWriter $writer, private CoachBlocks $blocks) {}
 
     /**
      * @return array{ok: bool, mode: string, lines?: array, after?: array, rejected?: array, warnings?: array, change_id?: int, recommendation_id?: int, proposal?: array}
@@ -452,6 +452,24 @@ class PlanChange
             ]);
             $session->sport_type = 'Swim';
             $session->save();
+        } elseif (isset($step['blocks'])) {
+            // Eigener Ablauf (Jan, 15.12.2026): die Blöcke bestimmen Abschnitte,
+            // Dauer und Strecke; ein genannter Typ gilt, sonst der härteste Block.
+            if ($sport !== 'run') {
+                return 'blocks gibt es nur für Läufe (sport run).';
+            }
+            if (! empty($step['workout'])) {
+                return 'Entweder workout (Baustein) oder blocks (eigener Ablauf), nicht beides.';
+            }
+            $built = $this->blocks->build($step['blocks'], $user->runnerProfile);
+            if (is_string($built)) {
+                return $built;
+            }
+            if (! $created && $session->type === 'cross_training') {
+                $session->description = '';
+            }
+            CoachBlocks::applyTo($session, $built, $step['title'] ?? null, $step['description'] ?? null, $this->runType($step['type'] ?? null));
+            $session->save();
         } else {
             $args = array_intersect_key($step, array_flip([
                 'title', 'description', 'distance_km', 'duration_min', 'workout',
@@ -475,6 +493,13 @@ class PlanChange
                 $session->title = '';
             }
             $this->writer->applySessionFields($session, $args, $user);
+            // Zahlen im Titel müssen zum Ablauf passen (15.12.2026: Titel
+            // „3×8 Minuten“, gespeichert 2 × 12 min).
+            if ($sport === 'run' && ! CoachBlocks::titleFits($session->title, $session->steps)) {
+                $session->title = is_array($session->steps) && $session->steps
+                    ? CoachBlocks::summary($session->steps)
+                    : $this->writer->sessionTitleFor($session->type);
+            }
             $session->save();
         }
 
@@ -553,8 +578,11 @@ class PlanChange
 
         $args = array_intersect_key($step, array_flip([
             'title', 'description', 'distance_km', 'duration_min', 'workout',
-            'easy_pace', 'hard_pace', 'open_warmup', 'open_cooldown', 'exercises',
+            'easy_pace', 'hard_pace', 'open_warmup', 'open_cooldown', 'exercises', 'blocks',
         ]));
+        if (isset($args['blocks']) && ($sport !== 'run' || ! empty($args['workout']))) {
+            return $this->reject('propose', ['blocks nur für Läufe und nicht zusammen mit workout.']);
+        }
         $args['type'] = $sport === 'run' ? ($this->runType($step['type'] ?? null) ?? $session->type) : $sport;
         if ($sport === 'rest') {
             $args += ['title' => 'Ruhetag', 'distance_km' => null, 'duration_min' => null];

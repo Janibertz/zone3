@@ -65,6 +65,7 @@ class SessionWriter
     public function applySessionFields(\App\Models\TrainingSession $session, array $args, ?\App\Models\User $user = null): void
     {
         $given = [];
+        $keep  = $this->keepsOwnSteps($session, $args);
 
         foreach (['type', 'title', 'description', 'distance_km', 'duration_min', 'pace_target', 'zone'] as $field) {
             if (array_key_exists($field, $args) && $args[$field] !== null && $args[$field] !== '') {
@@ -94,6 +95,22 @@ class SessionWriter
         // der Coach keine Struktur erfindet, die sonst nirgends gilt.
         // Offenes Ein-/Auslaufen bleibt, solange der Athlet nichts anderes sagt.
         $open = \App\Services\Run\SessionStructure::openEnds($session->steps);
+        if ($keep) {
+            // Ein eigener Ablauf (Coach-Blöcke, Builder) bleibt, wenn nur Titel,
+            // Text oder die offenen Enden geändert werden — der Katalog würde
+            // ihn sonst durch einen Baustein ersetzen.
+            if (isset($args['open_warmup']) || isset($args['open_cooldown'])) {
+                $session->steps = \App\Services\Run\SessionStructure::withOpenEnds(
+                    $session->steps,
+                    isset($args['open_warmup']) ? (bool) $args['open_warmup'] : $open['warmup'],
+                    isset($args['open_cooldown']) ? (bool) $args['open_cooldown'] : $open['cooldown'],
+                    $this->easyPaceOf($session->steps),
+                    false,
+                );
+            }
+
+            return;
+        }
         $session->steps = null;
         app(\App\Services\Run\SessionStructure::class)->apply(
             $session,
@@ -106,6 +123,38 @@ class SessionWriter
 
         // Kraft: Übungen nur aus dem Katalog (Admin → Kraftübungen).
         app(\App\Services\Strength\StrengthCatalog::class)->applyTo($session, $args['exercises'] ?? null);
+    }
+
+    /**
+     * Hat die Einheit einen eigenen Ablauf (kein Katalog-Baustein) und
+     * ändert der Auftrag nichts daran, bleibt er stehen.
+     */
+    private function keepsOwnSteps(\App\Models\TrainingSession $session, array $args): bool
+    {
+        if ($session->workout_variant !== null || empty($session->steps) || ! is_array($session->steps)) {
+            return false;
+        }
+        if (! $this->isRun($session->type) || ! empty($session->sport_type)) {
+            return false;
+        }
+        foreach (['workout', 'duration_min', 'distance_km', 'easy_pace', 'hard_pace'] as $field) {
+            if (isset($args[$field]) && $args[$field] !== '') {
+                return false;
+            }
+        }
+
+        return ! isset($args['type']) || $args['type'] === $session->type;
+    }
+
+    private function easyPaceOf(array $steps): ?string
+    {
+        foreach ($steps as $s) {
+            if (in_array($s['type'] ?? null, ['warmup', 'cooldown'], true) && ! empty($s['pace_target'])) {
+                return $s['pace_target'];
+            }
+        }
+
+        return null;
     }
 
     public function stepsLine(\App\Models\TrainingSession $session): string
@@ -123,8 +172,9 @@ class SessionWriter
                 ? ($s['distance_m'] >= 1000 ? round($s['distance_m'] / 1000, 1) . ' km' : $s['distance_m'] . ' m')
                 : (! empty($s['duration_min']) ? round((float) $s['duration_min'], 1) . ' min' : '');
             $reps = ! empty($s['repetitions']) ? $s['repetitions'] . '× ' : '';
+            $pace = ($s['type'] ?? null) !== 'rest' && ! empty($s['pace_target']) ? " ({$s['pace_target']} /km)" : '';
 
-            return trim("{$reps}{$label} {$amount}");
+            return trim("{$reps}{$label} {$amount}") . $pace;
         }, $session->steps);
 
         return ' Eingetragener Ablauf: ' . implode(' · ', $parts) . '. Bestätige dem Athleten nur diese Abschnitte — was hier fehlt, gibt es nicht.';

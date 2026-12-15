@@ -127,6 +127,21 @@ class SessionRecommendation extends Model
         if (($this->after['type'] ?? null) === 'rest') {
             $session->sport_type = null;
         }
+        // Eigener Ablauf aus Coach-Blöcken (seit 15.12.2026): neu gebaut mit
+        // den Tempi von heute, wie beim Vorschlag.
+        if (! empty($this->after['blocks'])) {
+            $built = app(\App\Services\Coach\CoachBlocks::class)->build($this->after['blocks'], $session->user?->runnerProfile);
+            if (is_array($built)) {
+                \App\Services\Coach\CoachBlocks::applyTo($session, $built, $this->after['title'] ?? null, $this->after['description'] ?? null, $this->after['type'] ?? null);
+
+                return;
+            }
+        }
+        if (! empty($this->after['own_steps']) && is_array($this->after['own_steps'])) {
+            $session->steps = $this->after['own_steps'];
+
+            return;
+        }
         // Der neue Ablauf aus dem Katalog — der Vorschlag hat ihn schon mit
         // denselben Zahlen gerechnet.
         app(\App\Services\Run\SessionStructure::class)->apply(
