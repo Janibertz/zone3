@@ -174,6 +174,12 @@ class CoachEvalTest extends TestCase
             self::$report[$name]['passed']++;
         } catch (\Throwable $e) {
             self::$report[$name]['errors'][] = '(' . ucfirst($this->coach) . ') ' . mb_substr($e->getMessage(), 0, 300) . ' | Antwort: ' . mb_substr((string) $reply?->content, 0, 300);
+            // Was das Modell wirklich aufgerufen hat — ohne das bleibt nur Raten
+            // (16.12.2026: drei Szenarien rot, der Bericht nannte nur die Antwort).
+            self::$report[$name]['calls'][] = \App\Models\AiLog::where('user_id', $user->id)->orderBy('id')
+                ->get(['call_type', 'status', 'full_response'])
+                ->map(fn ($l) => $l->call_type . ' [' . $l->status . ']: ' . mb_substr((string) $l->full_response, 0, 3000))
+                ->all();
             throw $e;
         }
     }
@@ -189,6 +195,9 @@ class CoachEvalTest extends TestCase
             foreach (self::$report as $name => $r) {
                 foreach ($r['errors'] as $err) {
                     $lines[] = "\n**{$name}:** " . $err;
+                }
+                foreach ($r['calls'] ?? [] as $calls) {
+                    $lines[] = "\n<details><summary>{$name}: Aufrufe</summary>\n\n```\n" . implode("\n---\n", $calls) . "\n```\n</details>";
                 }
             }
             if (self::$shown) {
