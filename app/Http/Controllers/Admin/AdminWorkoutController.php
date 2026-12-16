@@ -43,6 +43,7 @@ class AdminWorkoutController extends Controller
                 'times_used'   => $w->times_used,
                 'blocks'       => count($w->blocks ?? []),
                 'reason'       => $w->unpublished_reason,
+                'coach_approved_at' => $w->coach_approved_at?->toIso8601String(),
                 'reports'      => $w->reports->map(fn ($r) => [
                     'by'     => $r->user?->name ?? 'unbekannt',
                     'reason' => $r->reason,
@@ -54,6 +55,31 @@ class AdminWorkoutController extends Controller
             'workouts' => $workouts,
             'showAll'  => $request->boolean('all'),
         ]);
+    }
+
+    /**
+     * Ein geteiltes Workout für den Coach freigeben oder die Freigabe
+     * zurücknehmen (Jan, 16.12.2026: geteilte Workouts anderer plant der
+     * Coach nur ein, wenn ein Admin sie freigegeben hat). Ändert der
+     * Ersteller das Workout, ist die Freigabe weg ({@see Workout::booted()}).
+     */
+    public function coachApproval(Request $request, Workout $workout): RedirectResponse
+    {
+        $approve = ! $workout->coach_approved_at;
+        if ($approve && ! $workout->is_public) {
+            return back()->with('success', 'Nur ein geteiltes Workout kann der Coach nutzen.');
+        }
+
+        $workout->update(['coach_approved_at' => $approve ? now() : null]);
+
+        Log::info('Workout für den Coach ' . ($approve ? 'freigegeben' : 'zurückgezogen'), [
+            'admin_id'   => $request->user()->id,
+            'workout_id' => $workout->id,
+        ]);
+
+        return back()->with('success', $approve
+            ? "„{$workout->name}“ kann der Coach jetzt einplanen."
+            : "„{$workout->name}“ plant der Coach nicht mehr ein.");
     }
 
     /**

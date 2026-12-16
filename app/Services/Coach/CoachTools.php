@@ -53,6 +53,7 @@ class CoachTools
             'to_date'      => $date + ['description' => 'Zieltag für move'],
             'sport'        => ['type' => 'string', 'enum' => PlanChange::SPORTS, 'description' => 'run = Laufen, bike = Rad/Zwift/ROUVY, swim = Schwimmen, strength/core/mobility, rest = Ruhetag (set). Mit session_id und anderem sport wird die Einheit umgewandelt (Lauf → Rad).'],
             'type'         => ['type' => 'string', 'enum' => array_values(array_diff(\App\Services\TrainingPlanValidator::RUN_TYPES, ['race_prep'])), 'description' => 'Lauftyp (nur sport run)'],
+            'workout_id'   => ['type' => 'integer', 'description' => 'Ein gespeichertes Workout aus get_workouts einplanen (set mit session_id = statt dieser Einheit, add = zusätzlich). Bringt Ablauf, Titel und Zahlen mit — dann kein workout, blocks oder sport.'],
             'workout'      => ['type' => 'string', 'enum' => SessionWriter::workoutEnum(), 'description' => 'Baustein für den Ablauf eines Laufs (' . SessionWriter::workoutHint() . '). Abschnitte, Paces und Distanz baut das System.'],
             'bike_workout' => ['type' => 'string', 'enum' => ['easy', 'vo2', 'threshold'], 'description' => 'Rad: easy = locker, vo2 = 4-min-Intervalle, threshold = 10-min-Blöcke. Ohne: aus dem Lauf abgeleitet bzw. locker.'],
             'duration_min' => ['type' => 'integer'],
@@ -76,6 +77,9 @@ class CoachTools
             $fn('get_activities', 'Aufgezeichnete Aktivitäten im Zeitraum (höchstens 30). sport: run, bike, swim, strength oder all.', ['from' => $date, 'to' => $date, 'sport' => ['type' => 'string', 'enum' => ['all', 'run', 'bike', 'swim', 'strength']]], ['from', 'to']),
             $fn('get_health', 'Werte der Uhr (HRV, Ruhepuls, Schlaf …) und Tagesform der letzten Tage gegen die eigene Grundlinie.', ['days' => ['type' => 'integer', 'description' => '1 bis 14']]),
             $fn('get_races', 'Rennen und offene Ziele mit ID, Datum, Zielzeit und Priorität.', []),
+            $fn('get_workouts', 'Gespeicherte Workouts, die du einplanen kannst: die eigenen des Athleten (own) und geteilte anderer, die für den Coach freigegeben sind. Mit ID, Sport, Ablauf und Dauer. Einplanen mit plan_change und workout_id.', [
+                'sport' => ['type' => 'string', 'enum' => ['all', 'run', 'bike', 'swim', 'strength']],
+            ]),
             $fn('plan_change', 'Die EINZIGE Art, den Plan zu ändern: ein Paket von Schritten. mode=apply, wenn der Athlet die Änderung verlangt hat; mode=propose für deine eigene Idee zu einer Einheit (der Athlet entscheidet per Knopf); mode=dry_run zum Ausprobieren ohne Wirkung. Ein Paket je Nachricht — alles in einen Aufruf. Die Antwort sagt, was danach steht, oder warum abgelehnt wurde (dann ist nichts geändert).', [
                 'mode'  => ['type' => 'string', 'enum' => PlanChange::MODES],
                 'steps' => ['type' => 'array', 'items' => $step, 'maxItems' => PlanChange::MAX_STEPS],
@@ -100,6 +104,10 @@ class CoachTools
             ] : [
                 $fn('remember', 'Eine dauerhafte Tatsache über den Athleten merken (Vorlieben, Verletzungen, feste Termine).', ['fact' => ['type' => 'string']], ['fact']),
             ]),
+            $fn('save_workout', 'Eine Laufeinheit als eigenes Workout des Athleten speichern (Ich → Workouts), damit er sie wieder einplanen kann. NUR wenn der Athlet ausdrücklich darum bittet („speicher das als Workout“), nie von dir aus. Die Einheit selbst bleibt, wie sie ist.', [
+                'session_id' => ['type' => 'integer'],
+                'name'       => ['type' => 'string', 'description' => 'Name, wenn der Athlet einen nennt; sonst der Titel der Einheit'],
+            ], ['session_id']),
             $fn('undo_change', 'Eine frühere Änderung des Coaches zurücknehmen, wenn der Athlet das will. change_id steht im Protokoll; ohne die letzte.', ['change_id' => ['type' => 'integer']]),
         ];
     }
@@ -128,6 +136,8 @@ class CoachTools
                 'get_activities'     => ['message' => $json($this->getActivities($user, $args)), 'action' => null],
                 'get_health'         => ['message' => $json($this->getHealth($user, (int) ($args['days'] ?? 7))), 'action' => null],
                 'get_races'          => ['message' => $json($this->getRaces($user)), 'action' => null],
+                'get_workouts'       => ['message' => $json($this->getWorkouts($user, (string) ($args['sport'] ?? 'all'))), 'action' => null],
+                'save_workout'       => $this->saveWorkout($user, $args, $json),
                 'plan_change'        => $this->planChange($user, $args, $json),
                 'set_pause'          => $this->setPause($user, $args),
                 'update_race_target' => $this->updateRaceTarget($user, $args),
@@ -552,6 +562,63 @@ class CoachTools
         }
 
         return 'ausgelassen' . ($reason !== '' ? " (Grund: {$reason})" : '');
+    }
+
+    /**
+     * Was der Coach einplanen darf (Jan, 16.12.2026): eigene Workouts und
+     * geteilte, die ein Admin für den Coach freigegeben hat.
+     */
+    private function getWorkouts(User $user, string $sport): array
+    {
+        $resolver = app(\App\Services\WorkoutPaceResolver::class);
+        $rows = \App\Models\Workout::forCoach($user->id)
+            ->orderByRaw('user_id = ? desc', [$user->id])
+            ->orderByDesc('last_used_at')->orderBy('name')
+            ->limit(40)->get()
+            ->filter(fn ($w) => $sport === 'all' || $sport === '' || match ($sport) {
+                'strength' => $w->isStrength(),
+                default    => PlanChange::sportOfWorkout($w) === $sport,
+            })
+            ->map(function (\App\Models\Workout $w) use ($user, $resolver) {
+                $kind = PlanChange::sportOfWorkout($w);
+                $structure = null;
+                if ($kind === 'run') {
+                    $steps = $resolver->resolve($w, $user->runnerProfile)['steps'] ?? [];
+                    $structure = $steps ? CoachBlocks::summary($steps) : null;
+                }
+
+                return array_filter([
+                    'id'           => $w->id,
+                    'name'         => $w->name,
+                    'sport'        => $kind,
+                    'type'         => $w->type,
+                    'own'          => $w->user_id === $user->id ? true : null,
+                    'structure'    => $structure,
+                    'duration_min' => $w->estimated_duration_min,
+                    'distance_km'  => $kind === 'run' ? $w->estimated_distance_km : null,
+                    'description'  => $w->description ? mb_substr($w->description, 0, 160) : null,
+                ], fn ($v) => $v !== null && $v !== '');
+            })->values()->all();
+
+        return ['workouts' => $rows, 'note' => $rows ? null : 'Keine gespeicherten Workouts. Der Athlet legt sie unter Ich → Workouts an, oder du speicherst eine Einheit mit save_workout, wenn er das will.'];
+    }
+
+    private function saveWorkout(User $user, array $args, \Closure $json): array
+    {
+        $session = TrainingSession::where('user_id', $user->id)->find((int) ($args['session_id'] ?? 0));
+        if (! $session) {
+            return ['message' => $json(['ok' => false, 'rejected' => ['Einheit gibt es nicht. Mit get_plan nachsehen.']]), 'action' => null];
+        }
+        if ($why = \App\Services\Workouts\WorkoutFromSession::refusal($session)) {
+            return ['message' => $json(['ok' => false, 'rejected' => [$why]]), 'action' => null];
+        }
+
+        $workout = app(\App\Services\Workouts\WorkoutFromSession::class)->save($session, $user, $args['name'] ?? null);
+
+        return [
+            'message' => $json(['ok' => true, 'workout_id' => $workout->id, 'name' => $workout->name, 'note' => 'Gespeichert unter Ich → Workouts. Die Einheit bleibt, wie sie ist. Das System zeigt dem Athleten eine Zeile dazu.']),
+            'action'  => ['type' => 'workout_saved', 'workout_id' => $workout->id, 'label' => "Als Workout gespeichert: {$workout->name}"],
+        ];
     }
 
     private function getSession(User $user, int $id): array

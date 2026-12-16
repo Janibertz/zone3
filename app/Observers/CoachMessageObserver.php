@@ -78,7 +78,7 @@ class CoachMessageObserver
     public static function withReceipt(CoachMessage $message): string
     {
         $lines = collect($message->actions ?? [])
-            ->filter(fn ($a) => in_array($a['type'] ?? null, ['plan_change', 'plan_undone', 'training_paused', 'training_resumed', 'event_updated', 'memory', 'memory_forgotten'], true))
+            ->filter(fn ($a) => in_array($a['type'] ?? null, ['plan_change', 'plan_undone', 'training_paused', 'training_resumed', 'event_updated', 'memory', 'memory_forgotten', 'workout_saved'], true))
             ->pluck('label')->filter();
 
         return $lines->isEmpty()

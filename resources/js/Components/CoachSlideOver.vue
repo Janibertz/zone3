@@ -433,6 +433,7 @@ const changeIcons = {
     sessions_skipped:  'M4 3.5v9l6-4.5zM12 3.5v9',
     training_paused:   'M6 4v8M10 4v8',
     training_resumed:  'M5 3.5v9l7-4.5z',
+    workout_saved:     'M4 2.5h8v11L8 10.5 4 13.5z',
     event_updated:     'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2Zm0 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
 };
 const editIcon = 'M10.5 2.5 13 5 6 12H3.5V9.5z';

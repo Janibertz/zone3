@@ -77,6 +77,7 @@ Route::post('/invitations/{invitation}/revoke',    [AdminInvitationController::c
 // Geteilte Workouts — wer hat was freigegeben. Ein Admin kann eine
 // Freigabe zuruecknehmen, aber kein fremdes Workout aendern.
 Route::get('/workouts',                            [AdminWorkoutController::class, 'index'])     ->name('workouts.index');
+Route::post('/workouts/{workout}/coach',           [AdminWorkoutController::class, 'coachApproval'])->name('workouts.coach');
 Route::post('/workouts/{workout}/unpublish',       [AdminWorkoutController::class, 'unpublish']) ->name('workouts.unpublish');
 
 Route::get('/onboarding-texts',   [AdminOnboardingTextController::class, 'index'])  ->name('onboarding-texts.index');

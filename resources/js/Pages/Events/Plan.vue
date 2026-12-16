@@ -4,6 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
+import SaveAsWorkoutRow from '@/Components/Workouts/SaveAsWorkoutRow.vue';
 import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, swimSummary, unfoldSteps, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
@@ -2128,6 +2129,8 @@ const lapHeightPct = computed(() => {
                             <span>Teilen <span class="block text-[13px] text-ink-3">Freunde, Crew, Story oder Link</span></span>
                             <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                         </button>
+                        <SaveAsWorkoutRow v-if="isRunSession(detailSession) && detailSession.type !== 'race_prep'"
+                            :session-id="detailSession.id" :steps="detailSession.steps?.length ? detailSession.steps : aiSteps" />
                         <button v-if="detailSession.status === 'planned' && detailSession.planned_date !== event.event_date" type="button"
                             class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
                             @click="switchFromDetail(openSkipModal)">

@@ -24,6 +24,7 @@ class Workout extends Model
         'is_public',
         'published_at',
         'unpublished_reason',
+        'coach_approved_at',
     ];
 
     protected $casts = [
@@ -31,6 +32,7 @@ class Workout extends Model
         'tags'         => 'array',
         'last_used_at' => 'datetime',
         'published_at' => 'datetime',
+        'coach_approved_at' => 'datetime',
         'is_public'    => 'boolean',
     ];
 
@@ -43,6 +45,35 @@ class Workout extends Model
     public function scopeShared($query)
     {
         return $query->where('is_public', true);
+    }
+
+    /**
+     * Die Freigabe für den Coach gilt dem Inhalt, den ein Admin gesehen hat:
+     * ändert der Ersteller Ablauf, Art, Name oder Text, oder teilt er das
+     * Workout nicht mehr, ist sie weg.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Workout $workout) {
+            if (! $workout->exists || ! $workout->coach_approved_at || $workout->isDirty('coach_approved_at')) {
+                return;
+            }
+            if ($workout->isDirty(['blocks', 'type', 'name', 'description', 'pool_length_m']) || ! $workout->is_public) {
+                $workout->coach_approved_at = null;
+            }
+        });
+    }
+
+    /**
+     * Was der Coach für diesen Athleten einplanen darf (Jan, 16.12.2026):
+     * die eigenen Workouts immer, geteilte anderer nur, wenn ein Admin sie
+     * für den Coach freigegeben hat. Für die Auswahl „Geteilt“ beim Tauschen
+     * gilt weiter {@see scopeShared()}.
+     */
+    public function scopeForCoach($query, int $userId)
+    {
+        return $query->where(fn ($q) => $q->where('user_id', $userId)
+            ->orWhere(fn ($s) => $s->where('is_public', true)->whereNotNull('coach_approved_at')));
     }
 
     /** Rad-Workout (Paket 2): Blöcke in % FTP, die Einheit wird eine Radeinheit. */

@@ -307,6 +307,25 @@ class WorkoutController extends Controller
      * ueber einen anderen Weg — und niemand kann ein fremdes Workout
      * aendern.
      */
+    /**
+     * Eine Laufeinheit als eigenes Workout speichern (Jan, 16.12.2026) — der
+     * Knopf „Als Workout speichern“ in den Details. Die Einheit bleibt, wie
+     * sie ist.
+     */
+    public function fromSession(Request $request, \App\Models\TrainingSession $session, \App\Services\Workouts\WorkoutFromSession $convert)
+    {
+        abort_unless($session->user_id === Auth::id(), 403);
+        $data = $request->validate(['name' => 'nullable|string|max:120']);
+
+        if ($why = \App\Services\Workouts\WorkoutFromSession::refusal($session)) {
+            return response()->json(['message' => $why], 422);
+        }
+
+        $workout = $convert->save($session, $request->user(), $data['name'] ?? null);
+
+        return response()->json(['workout' => $this->formatWorkout($workout)]);
+    }
+
     public function togglePublic(Request $request, Workout $workout)
     {
         abort_unless($workout->user_id === Auth::id(), 403);

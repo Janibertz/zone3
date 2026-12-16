@@ -47,7 +47,7 @@ class PlanChange
     private array $lines = [];
     private array $warnings = [];
 
-    public function __construct(private SessionWriter $writer, private CoachBlocks $blocks) {}
+    public function __construct(private SessionWriter $writer, private CoachBlocks $blocks, private \App\Services\Workouts\WorkoutSessions $workouts) {}
 
     /**
      * @return array{ok: bool, mode: string, lines?: array, after?: array, rejected?: array, warnings?: array, change_id?: int, recommendation_id?: int, proposal?: array}
@@ -163,6 +163,13 @@ class PlanChange
                 $out['easy_pace'], $out['hard_pace'], $out['open_warmup'], $out['open_cooldown'], $out['exercises']);
         }
 
+        // Ein gespeichertes Workout bringt Ablauf, Titel und Zahlen mit.
+        if (! empty($out['workout_id'])) {
+            unset($out['workout'], $out['blocks'], $out['bike_workout'], $out['duration_min'], $out['distance_km'],
+                $out['distance_m'], $out['easy_pace'], $out['hard_pace'], $out['open_warmup'], $out['open_cooldown'],
+                $out['exercises'], $out['title'], $out['description'], $out['type']);
+        }
+
         return $out;
     }
 
@@ -176,6 +183,15 @@ class PlanChange
     /** Führt einen Schritt aus. Gibt einen Fehler zurück oder null. */
     private function step(User $user, array $step): ?string
     {
+        // Ein gespeichertes Workout (Jan, 16.12.2026): es sagt selbst, welcher
+        // Sport es ist.
+        if (! empty($step['workout_id']) && in_array($step['op'] ?? null, ['set', 'add'], true)) {
+            $workout = $this->workoutFor($user, $step['workout_id']);
+            if (is_string($workout)) return $workout;
+            $step['sport']    = self::sportOfWorkout($workout);
+            $step['_workout'] = $workout;
+        }
+
         return match ($step['op'] ?? null) {
             'set'    => $this->set($user, $step),
             'add'    => $this->add($user, $step),
@@ -415,7 +431,15 @@ class PlanChange
         }
         $this->dates[$date] = true;
 
-        if ($sport === 'bike') {
+        if (($step['_workout'] ?? null) instanceof \App\Models\Workout) {
+            $workout = $step['_workout'];
+            if (! $created && ($why = $this->workoutMayNotReplace($session, $workout))) {
+                return $why;
+            }
+            $this->workouts->fill($session, $workout, $user)->save();
+            $workout->increment('times_used');
+            $workout->forceFill(['last_used_at' => now()])->saveQuietly();
+        } elseif ($sport === 'bike') {
             $kind = in_array($step['bike_workout'] ?? null, [BikeWorkouts::EASY, BikeWorkouts::VO2, BikeWorkouts::THRESHOLD], true) ? $step['bike_workout'] : null;
             if ($wasRun && ! $kind) {
                 $kind = match ($session->type) {
@@ -572,6 +596,9 @@ class PlanChange
     private function propose(User $user, array $steps): array
     {
         $step = $steps[0];
+        if (! empty($step['workout_id'])) {
+            return $this->reject('propose', ['Ein gespeichertes Workout trägt der Coach nur ein, wenn der Athlet es will — im Text fragen und nach dem Ja mit apply.']);
+        }
         if (count($steps) !== 1 || ($step['op'] ?? null) !== 'set' || empty($step['session_id'])) {
             return $this->reject('propose', ['Ein Vorschlag ist genau ein set-Schritt mit session_id. Verschieben oder Streichen aus eigener Idee: im Text nachfragen.']);
         }
@@ -597,6 +624,51 @@ class PlanChange
         }
 
         return ['ok' => true, 'mode' => 'propose', 'proposal' => ['session' => $session, 'args' => $args, 'reason' => (string) ($step['reason'] ?? '')]];
+    }
+
+    // ── Gespeicherte Workouts ───────────────────────────────────────────
+
+    /**
+     * Ein Workout, das der Coach einplanen darf: eigenes immer, ein geteiltes
+     * anderer nur mit Freigabe eines Admins (Jan, 16.12.2026).
+     */
+    private function workoutFor(User $user, mixed $id): \App\Models\Workout|string
+    {
+        $workout = \App\Models\Workout::forCoach($user->id)->find((int) $id);
+
+        return $workout ?? "Workout {$id} gibt es nicht oder es ist nicht für den Coach freigegeben. Mit get_workouts nachsehen.";
+    }
+
+    public static function sportOfWorkout(\App\Models\Workout $workout): string
+    {
+        return match (true) {
+            $workout->isBike()     => 'bike',
+            $workout->isSwim()     => 'swim',
+            $workout->isStrength() => $workout->type,
+            default                => 'run',
+        };
+    }
+
+    /**
+     * Statt welcher Einheit ein Workout stehen darf — dieselben Regeln wie
+     * beim Einplanen in der App: Rad und Schwimmen nur statt eines lockeren
+     * Laufs (oder derselben Sportart), Kraft nur statt Kraft, ein Lauf statt
+     * eines Laufs. Ein Ruhetag macht immer Platz.
+     */
+    private function workoutMayNotReplace(TrainingSession $session, \App\Models\Workout $workout): ?string
+    {
+        if ($session->type === 'rest') return null;
+        $current = $this->sportOf($session);
+        $sport   = self::sportOfWorkout($workout);
+
+        $ok = match ($sport) {
+            'run'          => $current === 'run',
+            'bike', 'swim' => $current === $sport || $session->type === 'easy_run',
+            default        => in_array($current, \App\Models\Workout::STRENGTH_TYPES, true),
+        };
+        if ($ok && ($session->type === 'race_prep' || $session->isFixedAppointment())) $ok = false;
+
+        return $ok ? null : "„{$workout->name}“ ersetzt „{$session->title}“ nicht (Rad und Schwimmen nur statt eines lockeren Laufs, Kraft nur statt Kraft, kein fester Termin). Zusätzlich an den Tag: op add.";
     }
 
     // ── Prüfung ─────────────────────────────────────────────────────────

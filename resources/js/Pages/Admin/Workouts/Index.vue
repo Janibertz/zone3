@@ -27,9 +27,14 @@ function confirmUnpublish() {
     });
 }
 
+function toggleCoach(w) {
+    router.post(route('admin.workouts.coach', w.id), {}, { preserveScroll: true });
+}
+
 const typeLabels = {
     easy_run: 'Grundlage', tempo_run: 'Tempo', interval: 'Intervalle',
     long_run: 'Langer Lauf', progressive_run: 'Progressiv',
+    bike: 'Rad', strength: 'Kraft', core: 'Rumpf', mobility: 'Mobilität', swim: 'Schwimmen',
 };
 
 // Gemeldete zuerst: dort wartet eine Entscheidung.
@@ -64,6 +69,8 @@ function when(value) {
                         Von Athleten gebaut und geteilt — sie stehen allen als Vorlage zur Verfügung.
                         Die Paces rechnet jeder Läufer aus seiner eigenen Schwellenpace; geteilt wird
                         die Struktur, nicht die Geschwindigkeit. Ändern kann sie nur der Ersteller.
+                        Der Coach plant ein geteiltes Workout nur ein, wenn es hier „Für den Coach“
+                        freigegeben ist; ändert der Ersteller es, ist die Freigabe weg.
                     </p>
                 </div>
 
@@ -80,6 +87,7 @@ function when(value) {
                                 <th class="px-3 py-2 text-left font-medium">Erstellt von</th>
                                 <th class="px-3 py-2 text-left font-medium">Seit</th>
                                 <th class="px-3 py-2 text-right font-medium">Genutzt</th>
+                                <th class="px-3 py-2 text-left font-medium">Coach</th>
                                 <th class="px-6 py-2"></th>
                             </tr>
                         </thead>
@@ -100,6 +108,14 @@ function when(value) {
                                 </td>
                                 <td class="px-3 py-3 text-ink-3 whitespace-nowrap">{{ when(w.published_at) }}</td>
                                 <td class="px-3 py-3 text-right text-ink-3 tabular-nums">{{ w.times_used }}</td>
+                                <td class="px-3 py-3 whitespace-nowrap">
+                                    <button
+                                        class="px-2 py-1 rounded-field text-xs font-medium"
+                                        :class="w.coach_approved_at ? 'bg-success-soft text-success-ink' : 'text-accent-ink active:opacity-60'"
+                                        @click="toggleCoach(w)">
+                                        {{ w.coach_approved_at ? 'Für den Coach frei' : 'Für den Coach freigeben' }}
+                                    </button>
+                                </td>
                                 <td class="px-6 py-3 text-right whitespace-nowrap">
                                     <button
                                         class="px-2 py-1 rounded-field text-xs text-ink-3 hover:text-danger-ink"

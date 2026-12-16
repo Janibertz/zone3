@@ -28,6 +28,7 @@ import { fmtNum } from '@/Composables/useFormat';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
+import SaveAsWorkoutRow from '@/Components/Workouts/SaveAsWorkoutRow.vue';
 import ShareIconButton from '@/Components/Share/ShareIconButton.vue';
 
 const props = defineProps({
@@ -493,6 +494,7 @@ function onStrengthUpdated(updated) {
                     {{ daysAhead === 0 ? 'Kein Training heute' : 'Kein Training' }}
                     <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                 </button>
+                <SaveAsWorkoutRow v-if="!isStrength && session.type !== 'race_prep' && !session.sport_label" :session-id="session.id" :steps="steps" />
                 <button type="button" class="flex min-h-[52px] w-full items-center px-4 text-left text-[17px] text-danger transition-colors active:bg-surface-3"
                     @click="deleteOpen = true">
                     Aus dem Kalender löschen

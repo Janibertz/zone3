@@ -738,6 +738,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     });
     Route::post('/workouts/{workout}/report',      [\App\Http\Controllers\WorkoutReportController::class, 'store']) ->name('workouts.report');
     Route::post('/workouts/{workout}/public',      [\App\Http\Controllers\WorkoutController::class, 'togglePublic']) ->name('workouts.toggle-public');
+    Route::post('/training-sessions/{session}/als-workout', [\App\Http\Controllers\WorkoutController::class, 'fromSession'])->middleware('throttle:30,10')->name('workouts.from-session');
     Route::post('/training-sessions/{session}/workout/{workout}', [\App\Http\Controllers\WorkoutController::class, 'applyToSession'])->name('workouts.apply-to-session');
     Route::get('/workouts/{workout}/edit',         [\App\Http\Controllers\WorkoutController::class, 'edit'])     ->name('workouts.edit');
     Route::post('/workouts',                       [\App\Http\Controllers\WorkoutController::class, 'store'])    ->name('workouts.store');
