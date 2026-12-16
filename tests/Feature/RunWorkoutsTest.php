@@ -53,8 +53,9 @@ class RunWorkoutsTest extends TestCase
                 $built = $this->catalog()->build($type, $variant, ['minutes' => 60, 'paces' => self::PACES]);
 
                 $this->assertNotNull($built, $variant);
-                // test_5k ist eine Strecke — die Dauer folgt der Pace.
-                if ($variant !== 'test_5k') {
+                // test_5k und Yasso (10×800 m) sind feste Strecken — die
+                // Dauer folgt der Pace, nicht der Einheit.
+                if (! in_array($variant, ['test_5k', 'yasso_800'], true)) {
                     $this->assertEqualsWithDelta(60, $built['duration_min'], 1, $variant);
                 }
                 $this->assertSame($built['duration_min'], (int) round($this->catalog()->totalMinutes($built['steps'])), $variant);

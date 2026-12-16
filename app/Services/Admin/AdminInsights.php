@@ -291,6 +291,17 @@ class AdminInsights
             ];
         }
 
+        // Geteilte Workouts, die noch niemand geprüft hat: andere sehen sie
+        // erst danach (Jan, 16.12.2026).
+        $review = Workout::where('is_public', true)->whereNull('coach_approved_at')->count();
+        if ($review > 0) {
+            $rows[] = [
+                'kind'  => 'workout_review',
+                'title' => $review === 1 ? 'Ein geteiltes Workout prüfen' : "{$review} geteilte Workouts prüfen",
+                'meta'  => 'Andere sehen sie erst nach der Freigabe',
+            ];
+        }
+
         foreach (array_slice($this->failureGroups(), 0, 2) as $g) {
             $rows[] = [
                 'kind'  => 'failure',

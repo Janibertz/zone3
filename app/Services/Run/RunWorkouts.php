@@ -31,9 +31,9 @@ class RunWorkouts
     /** Die Varianten je Typ. Die erste ist die Vorgabe. */
     public const VARIANTS = [
         'easy_run'        => ['locker', 'locker_steigerungen', 'locker_bergsprints', 'locker_lauf_abc'],
-        'tempo_run'       => ['schwelle_bloecke', 'schwelle_dauer', 'cruise_km', 'schwelle_pyramide', 'over_under', 'wechseltempo', 'renntempo_bloecke'],
-        'interval'        => ['vo2_1000', 'vo2_3min', 'vo2_800', 'vo2_400', 'vo2_1200', 'vo2_pyramide', 'vo2_30_30', 'vo2_4x4', 'vo2_3_1', 'fahrtspiel_pyramide', 'fahrtspiel_1_1', 'bergintervalle'],
-        'progressive_run' => ['progressiv', 'progressiv_km', 'endbeschleunigung'],
+        'tempo_run'       => ['schwelle_bloecke', 'schwelle_dauer', 'cruise_km', 'schwelle_pyramide', 'over_under', 'wechseltempo', 'renntempo_bloecke', 'schwelle_3x8', 'schwelle_5x5', 'schwelle_2x15', 'cruise_2km', 'zehnk_1000', 'marathontempo_dauer'],
+        'interval'        => ['vo2_1000', 'vo2_3min', 'vo2_800', 'vo2_400', 'vo2_1200', 'vo2_pyramide', 'vo2_30_30', 'vo2_4x4', 'vo2_3_1', 'fahrtspiel_pyramide', 'fahrtspiel_1_1', 'bergintervalle', 'vo2_600', 'vo2_2min', 'schnell_200', 'yasso_800'],
+        'progressive_run' => ['progressiv', 'progressiv_km', 'endbeschleunigung', 'progressiv_drittel'],
         'test_run'        => ['test_5k', 'test_30min'],
         'long_run'        => ['lang_locker', 'lang_renntempo', 'lang_steigerungen', 'lang_renntempo_bloecke', 'lang_progressiv'],
     ];
@@ -71,6 +71,29 @@ class RunWorkouts
         'lang_steigerungen'      => ['base', 'build'],
         'lang_renntempo_bloecke' => ['build', 'peak'],
         'lang_progressiv'        => ['base', 'build'],
+        // Erweiterung vom 16.12.2026 (Jan: „desto mehr Läufe im Katalog,
+        // desto mehr Abwechslung").
+        'schwelle_3x8'           => ['base', 'build', 'peak'],
+        'schwelle_5x5'           => ['base', 'build', 'peak'],
+        'schwelle_2x15'          => ['build', 'peak'],
+        'cruise_2km'             => ['build', 'peak'],
+        'zehnk_1000'             => ['build', 'peak'],
+        'marathontempo_dauer'    => ['build', 'peak'],
+        'vo2_600'                => ['build', 'peak'],
+        'vo2_2min'               => ['build', 'peak'],
+        'schnell_200'            => ['build', 'peak', 'taper', 'race_week'],
+        'yasso_800'              => ['build', 'peak'],
+        'progressiv_drittel'     => ['build', 'peak'],
+    ];
+
+    /**
+     * Bausteine, die nur zu bestimmten Zielen passen (`race_distance` des
+     * Rennens, am Slot als `distance`). Fehlt der Eintrag oder der Slot
+     * kennt keine Distanz (Coach-Chat), gilt er überall.
+     */
+    public const DISTANCES = [
+        'yasso_800'           => ['marathon'],
+        'marathontempo_dauer' => ['half_marathon', 'marathon'],
     ];
 
     /**
@@ -83,6 +106,15 @@ class RunWorkouts
     public const FIXED_HARD_MIN = [
         'vo2_4x4' => 16,
         'vo2_3_1' => 16,
+        // Feste Abläufe vom 16.12.2026. Ein Tempolauf-Slot trägt im Plan
+        // höchstens 25 min Hauptteil, ein Intervall-Slot 20
+        // (WeeklyPatternService::HARD_MAIN_MINUTES) — 2×15 und Yasso
+        // kommen deshalb nur, wenn der Athlet sie beim Coach bestellt.
+        'schwelle_3x8'  => 24,
+        'schwelle_5x5'  => 25,
+        'schwelle_2x15' => 30,
+        'zehnk_1000'    => 24,
+        'yasso_800'     => 30,
     ];
 
     /** Brauchen einen Hang — ohne „Hügel erreichbar" im Profil nicht im Plan. */
@@ -165,6 +197,17 @@ class RunWorkouts
         'sub_10min'           => '10-min-Blöcke knapp unter der Schwelle',
         'fast_200'            => '200 m schnell mit 200 m Traben',
         'steady'              => 'locker am Stück',
+        'schwelle_3x8'        => '3×8 min Schwelle mit 2 min Trabpause',
+        'schwelle_5x5'        => '5×5 min Schwelle mit 1 min Trabpause',
+        'schwelle_2x15'       => '2×15 min Schwelle mit 3 min Trabpause',
+        'cruise_2km'          => '2000-m-Abschnitte an der Schwelle mit 2 min Trabpause',
+        'zehnk_1000'          => '6×1000 m im 10-km-Tempo mit 2 min Trabpause',
+        'marathontempo_dauer' => 'Marathontempo am Stück',
+        'vo2_600'             => '600-m-Intervalle mit 300 m Trabpause',
+        'vo2_2min'            => '2-min-Intervalle mit 1 min Trabpause',
+        'schnell_200'         => '200 m schnell mit 200 m Traben',
+        'yasso_800'           => 'Yasso: 10×800 m mit 400 m Trabpause (Marathon)',
+        'progressiv_drittel'  => 'Drittel-Lauf: locker → Marathontempo → Halbmarathontempo',
     ];
 
     /**
@@ -212,6 +255,17 @@ class RunWorkouts
         'fast_200'            => 'Kurz und schnell mit lockerem Traben: flüssig und locker in den Schultern, nicht sprinten.',
         'steady'              => 'Gleichmäßig und locker am Stück, Zeit auf den Beinen zählt mehr als Tempo.',
         self::INTRO           => 'Ganz locker, du kannst dabei reden. Dein Coach lernt dein Tempo kennen.',
+        'schwelle_3x8'        => 'Schwelle in drei mittellangen Blöcken: kontrolliert hart, die Atmung hörbar, aber ruhig. Jeder Block so schnell wie der erste.',
+        'schwelle_5x5'        => 'Viele kurze Schwellenblöcke mit knapper Pause: kontrolliert hart, nie all-out. Die kurze Pause hält dich an der Schwelle.',
+        'schwelle_2x15'       => 'Zwei lange Blöcke an der Schwelle: gleichmäßig und geduldig. Das hebt das Tempo, das du lange halten kannst.',
+        'cruise_2km'          => 'Lange Abschnitte an der Schwelle: ruhig in den Rhythmus finden und gleichmäßig durchlaufen, der letzte so schnell wie der erste.',
+        'zehnk_1000'          => 'Kilometer im 10-km-Tempo: zügig, aber kontrolliert. Das Renntempo wird vertraut, die Pausen halten die Qualität.',
+        'marathontempo_dauer' => 'Marathontempo am Stück: ruhig und gleichmäßig, es soll sich kontrolliert anfühlen. So wird das Renntempo zur Gewohnheit.',
+        'vo2_600'             => 'Mittellange Intervalle im 5-km-Tempo: hart, aber gleichmäßig über alle Wiederholungen. Flüssig laufen, nicht pressen.',
+        'vo2_2min'            => 'Kurze harte Intervalle mit kurzer Trabpause: jede Wiederholung gleich schnell. Viel Zeit nahe der maximalen Sauerstoffaufnahme.',
+        'schnell_200'         => 'Kurze schnelle Abschnitte mit ruhigem Traben: flüssig und locker in den Schultern, nicht sprinten. Das schärft Tempo und Laufstil.',
+        'yasso_800'           => 'Yasso-800er: zehn gleich schnelle Abschnitte mit ruhigem Traben. Ein Klassiker der Marathonvorbereitung, gleichmäßig statt schnell anfangen.',
+        'progressiv_drittel'  => 'Drittel-Lauf: locker beginnen, im zweiten Drittel Marathontempo, im letzten Halbmarathontempo. Ein starker Schluss auf müden Beinen.',
     ];
 
     /** Ein- und Auslaufen einer harten Einheit, bevor Restzeit dazukommt. */
@@ -240,7 +294,24 @@ class RunWorkouts
     private const FALLBACK_SEC = [
         'easy' => 360, 'long' => 370, 'marathon' => 320, 'threshold' => 300,
         'sub_threshold' => 310, 'interval' => 280, 'repetition' => 260, 'target_pace' => 320,
+        'form10k' => 290, 'form_half' => 305,
     ];
+
+    /**
+     * Der Lauftyp, zu dem ein Baustein gehört (`yasso_800` → interval), oder
+     * null für einen unbekannten. Damit ein Baustein, den der Coach nennt,
+     * nicht still an einem Typ scheitert, der ihn nicht kennt.
+     */
+    public static function typeOf(?string $variant): ?string
+    {
+        foreach (self::VARIANTS as $type => $variants) {
+            if (in_array($variant, $variants, true)) {
+                return $type;
+            }
+        }
+
+        return null;
+    }
 
     /** Die Varianten, die an diesem Slot erlaubt sind. */
     public static function variantsFor(array $slot): array
@@ -306,6 +377,7 @@ class RunWorkouts
             ($phase === null || ! isset(self::PHASES[$v]) || in_array($phase, self::PHASES[$v], true))
             && (($slot['hills'] ?? true) || ! in_array($v, self::HILL_VARIANTS, true))
             && ($hard === 0 || $hard >= (self::FIXED_HARD_MIN[$v] ?? 0))
+            && (empty($slot['distance']) || ! isset(self::DISTANCES[$v]) || in_array($slot['distance'], self::DISTANCES[$v], true))
         ));
 
         return $kept ?: $variants;
@@ -507,6 +579,17 @@ class RunWorkouts
             'sub_1000'            => $this->hard($minutes, $paces, $this->subKm($hard, $paces), self::WARMUP_MIN, self::SUB_COOLDOWN_MIN),
             'fast_200'            => $this->hard($minutes, $paces, $this->fast200($hard, $paces)),
             'steady'              => $this->easy($minutes ?: 60, $paces, false, 'long'),
+            'schwelle_3x8'        => $this->hard($minutes, $paces, $this->thresholdFixed(3, 8, 2, $paces)),
+            'schwelle_5x5'        => $this->hard($minutes, $paces, $this->thresholdFixed(5, 5, 1, $paces)),
+            'schwelle_2x15'       => $this->hard($minutes, $paces, $this->thresholdFixed(2, 15, 3, $paces)),
+            'cruise_2km'          => $this->hard($minutes, $paces, $this->cruise2k($hard, $paces)),
+            'zehnk_1000'          => $this->hard($minutes, $paces, $this->tenKRepeats($paces)),
+            'marathontempo_dauer' => $this->hard($minutes, $paces, $this->marathonSteady($hard, $paces)),
+            'vo2_600'             => $this->hard($minutes, $paces, $this->vo2Distance($hard, $paces, 600, 5, 10, 300)),
+            'vo2_2min'            => $this->hard($minutes, $paces, $this->vo2TwoMin($hard, $paces)),
+            'schnell_200'         => $this->hard($minutes, $paces, $this->fast200($hard, $paces)),
+            'yasso_800'           => $this->hard($minutes, $paces, $this->yasso($paces)),
+            'progressiv_drittel'  => $this->thirds($minutes ?: 60, $hard, $paces),
             default               => null,
         };
 
@@ -529,7 +612,7 @@ class RunWorkouts
             'zone'         => (int) ($main['zone'] ?? 2),
             'intensity'    => match (true) {
                 in_array($variant, ['locker', self::INTRO, 'locker_steigerungen', 'locker_bergsprints', 'locker_lauf_abc', 'lang_locker', 'lang_steigerungen', 'steady'], true) => 'low',
-                in_array($variant, ['lang_renntempo', 'lang_renntempo_bloecke', 'lang_progressiv', 'progressiv', 'progressiv_km', 'endbeschleunigung', 'sub_6min', 'sub_10min', 'sub_1000'], true) => 'medium',
+                in_array($variant, ['lang_renntempo', 'lang_renntempo_bloecke', 'lang_progressiv', 'progressiv', 'progressiv_km', 'endbeschleunigung', 'progressiv_drittel', 'marathontempo_dauer', 'sub_6min', 'sub_10min', 'sub_1000'], true) => 'medium',
                 default => 'high',
             },
             'summary'      => $summary,
@@ -1025,6 +1108,79 @@ class RunWorkouts
     }
 
     // ── Hilfen ───────────────────────────────────────────────────────────
+
+    // ── Erweiterung vom 16.12.2026 ───────────────────────────────────────
+
+    /** Feste Schwellenblöcke, siehe {@see FIXED_HARD_MIN}. */
+    private function thresholdFixed(int $reps, int $len, int $rest, array $p): array
+    {
+        return [[
+            $this->step('work', "{$len} min Schwelle", $len, $this->at($p, 'threshold'), 4, $reps),
+            $this->step('rest', 'Traben', $rest, null, 1, $reps),
+        ], "{$reps}×{$len} min Schwelle"];
+    }
+
+    private function cruise2k(int $hard, array $p): array
+    {
+        $reps = $this->clamp((int) round($hard * 60 / (2 * $this->sec($p, 'threshold'))), 2, 5);
+
+        return [[
+            $this->distanceStep('work', '2000 m Schwelle', 2000, $p, 'threshold', 4, $reps),
+            $this->step('rest', 'Traben', 2, null, 1, $reps),
+        ], "{$reps}×2000 m Schwelle"];
+    }
+
+    /** Immer 6 × 1000 m im 10-km-Tempo der heutigen Form. */
+    private function tenKRepeats(array $p): array
+    {
+        return [[
+            $this->distanceStep('work', '1000 m 10-km-Tempo', 1000, $p, 'form10k', 4, 6),
+            $this->step('rest', 'Traben', 2, null, 1, 6),
+        ], '6×1000 m im 10-km-Tempo'];
+    }
+
+    private function marathonSteady(int $hard, array $p): array
+    {
+        $len = $this->clamp($hard, 15, 40);
+
+        return [[$this->step('work', "{$len} min Marathontempo", $len, $this->at($p, 'marathon'), 3)], "{$len} min Marathontempo am Stück"];
+    }
+
+    private function vo2TwoMin(int $hard, array $p): array
+    {
+        $reps = $this->clamp((int) round($hard / 2), 6, 10);
+
+        return [[
+            $this->step('work', '2 min Intervall', 2, $this->at($p, 'interval'), 5, $reps),
+            $this->step('rest', 'Traben', 1, null, 1, $reps),
+        ], "{$reps}×2 min"];
+    }
+
+    /**
+     * Immer 10 × 800 m mit 400 m Traben. Tempo: das langsame Ende des
+     * Intervallbereichs (5-km-Tempo) — das trifft die Yasso-Regel „800 m in
+     * Minuten = Marathonzeit in Stunden" für die meisten Läufer.
+     */
+    private function yasso(array $p): array
+    {
+        return [[
+            $this->distanceStep('work', '800 m Yasso', 800, $p, 'interval.slow', 5, 10),
+            $this->distanceStep('rest', '400 m Traben', 400, $p, 'easy', 1, 10, false),
+        ], '10×800 m Yasso'];
+    }
+
+    /** Drei Teile: locker, Marathontempo, Halbmarathontempo. Der letzte ist der Hauptteil. */
+    private function thirds(int $minutes, int $hard, array $p): array
+    {
+        $part = max(10, min($hard, intdiv($minutes, 3)));
+        $easy = max(10, $minutes - 2 * $part);
+
+        return [[
+            $this->step('warmup', 'Locker', $easy, $this->at($p, 'easy'), 2),
+            $this->step('work', 'Marathontempo', $part, $this->at($p, 'marathon'), 3),
+            $this->step('work', 'Halbmarathontempo', $part, $this->at($p, 'form_half'), 4),
+        ], "{$easy} min locker, {$part} min Marathontempo, {$part} min Halbmarathontempo"];
+    }
 
     /**
      * @param  array{0: string, 1: string}|null  $pace  Schlüssel und Tempo aus {@see at()}

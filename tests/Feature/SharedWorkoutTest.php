@@ -41,7 +41,8 @@ class SharedWorkoutTest extends TestCase
         return $user;
     }
 
-    private function workout(User $owner, bool $public = false): Workout
+    /** `$public` = geteilt und vom Admin freigegeben, wie es andere sehen. */
+    private function workout(User $owner, bool $public = false, bool $approved = true): Workout
     {
         return Workout::create([
             'user_id'     => $owner->id,
@@ -50,6 +51,7 @@ class SharedWorkoutTest extends TestCase
             'description' => 'Der Klassiker.',
             'is_public'   => $public,
             'published_at' => $public ? now() : null,
+            'coach_approved_at' => $public && $approved ? now() : null,
             'blocks'      => [
                 ['type' => 'warmup', 'label' => 'Einlaufen', 'duration_mode' => 'time', 'duration_sec' => 600, 'pace_zone' => 1],
                 [
@@ -165,6 +167,37 @@ class SharedWorkoutTest extends TestCase
         $own = $this->actingAs($owner)->getJson(route('workouts.shared'))->json();
         $this->assertSame([], $own['workouts']);
         $this->assertCount(2, collect($own['mine'])->flatten(1));
+    }
+
+    public function test_a_shared_workout_waits_for_the_admin(): void
+    {
+        $owner  = $this->athlete();
+        $reader = $this->athlete();
+        $waiting = $this->workout($owner, public: true, approved: false);
+
+        $data = $this->actingAs($reader)->getJson(route('workouts.shared'))->json();
+        $this->assertSame([], $data['workouts'], 'Geteilt, aber nicht geprüft: andere sehen es nicht');
+
+        $session = TrainingSession::create([
+            'user_id' => $reader->id, 'planned_date' => now()->toDateString(), 'type' => 'easy_run',
+            'title' => 'Locker', 'intensity' => 'low', 'status' => 'planned', 'sort_order' => 0,
+        ]);
+        $this->actingAs($reader)->post(route('workouts.apply-to-session', [$session, $waiting]))->assertForbidden();
+        $this->actingAs($reader)->postJson(route('workouts.schedule', $waiting), ['date' => now()->toDateString()])->assertForbidden();
+
+        // Der Ersteller sieht, dass es noch geprüft wird.
+        $own = $this->actingAs($owner)->getJson(route('workouts.shared'))->json();
+        $this->assertCount(1, collect($own['mine'])->flatten(1));
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin)->post(route('admin.workouts.coach', $waiting))->assertRedirect();
+
+        $ids = collect($this->actingAs($reader)->getJson(route('workouts.shared'))->json('workouts'))->flatten(1)->pluck('id');
+        $this->assertTrue($ids->contains($waiting->id));
+
+        // Ändert der Ersteller den Ablauf, wird neu geprüft.
+        $waiting->fresh()->update(['name' => 'Anders']);
+        $this->assertSame([], $this->actingAs($reader)->getJson(route('workouts.shared'))->json('workouts'));
     }
 
     // ── Anwenden ─────────────────────────────────────────────────────────

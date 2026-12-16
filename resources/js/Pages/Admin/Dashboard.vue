@@ -48,6 +48,7 @@ function approve(id) {
 function rowHref(r) {
     if (r.kind === 'ticket') return route('admin.support.show', r.id);
     if (r.kind === 'failure') return route('admin.system.index');
+    if (r.kind === 'workout_review') return route('admin.workouts.index');
     return route('admin.inbox.index');
 }
 
@@ -56,6 +57,7 @@ const rowIcon = {
     ticket:   { bg: 'bg-success', path: '<path d="M4 5h16v11H8l-4 4z"/>' },
     contact:  { bg: 'bg-success', path: '<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>' },
     report:   { bg: 'bg-warn', path: '<path d="M5 21V4h11l-1 4 4 0-2 6H5"/>' },
+    workout_review: { bg: 'bg-accent', path: '<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>' },
     failure:  { bg: 'bg-danger', path: '<path d="M12 8v5M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>' },
 };
 

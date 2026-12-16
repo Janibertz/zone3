@@ -21,7 +21,7 @@ class AppStoreReviewTest extends TestCase
     {
         return Workout::create([
             'user_id' => $owner->id, 'name' => 'Pyramide', 'type' => 'interval',
-            'is_public' => true, 'published_at' => now(),
+            'is_public' => true, 'published_at' => now(), 'coach_approved_at' => now(),
             'blocks' => [['type' => 'work', 'label' => 'Schnell', 'duration_mode' => 'time', 'duration_sec' => 300, 'pace_zone' => 5]],
         ]);
     }

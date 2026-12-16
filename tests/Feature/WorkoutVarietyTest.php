@@ -31,6 +31,8 @@ class WorkoutVarietyTest extends TestCase
         'interval'      => '3:58–4:05',
         'repetition'    => '3:45',
         'target_pace'   => '4:15',
+        'form10k'       => '4:08',
+        'form_half'     => '4:22',
     ];
 
     private function catalog(): RunWorkouts
@@ -49,7 +51,7 @@ class WorkoutVarietyTest extends TestCase
             }
         }
 
-        $this->assertSame(33, count(array_merge(...array_values(RunWorkouts::VARIANTS))));
+        $this->assertSame(44, count(array_merge(...array_values(RunWorkouts::VARIANTS))));
     }
 
     /** Jan, 05.12.2026: „bleib bei 4“ — der 4×4 wächst nicht mit dem Hauptteil. */
@@ -133,6 +135,98 @@ class WorkoutVarietyTest extends TestCase
         $this->assertNotContains('vo2_3_1', RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'base']));
     }
 
+    // ── Erweiterung vom 16.12.2026 ───────────────────────────────────────
+
+    /** Jan, 16.12.2026: feste Abläufe bleiben fest, egal wie viel Hauptteil der Slot hat. */
+    public function test_the_fixed_blocks_of_december_keep_their_shape(): void
+    {
+        $expect = [
+            'schwelle_3x8'  => ['tempo_run', 3, 8.0, 2.0, null],
+            'schwelle_5x5'  => ['tempo_run', 5, 5.0, 1.0, null],
+            'schwelle_2x15' => ['tempo_run', 2, 15.0, 3.0, null],
+            'zehnk_1000'    => ['tempo_run', 6, null, 2.0, 1000],
+            'yasso_800'     => ['interval', 10, null, null, 800],
+        ];
+
+        foreach ($expect as $variant => [$type, $reps, $len, $rest, $meters]) {
+            foreach ([10, 25, 40] as $hard) {
+                $built = $this->catalog()->build($type, $variant, ['minutes' => 70, 'hard_min' => $hard, 'paces' => self::PACES]);
+                $work  = collect($built['steps'])->firstWhere('type', 'work');
+                $pause = collect($built['steps'])->firstWhere('type', 'rest');
+
+                $this->assertSame($reps, $work['repetitions'], "{$variant} bei {$hard} min");
+                $this->assertSame($reps, $pause['repetitions'], "{$variant} bei {$hard} min");
+                if ($len !== null) {
+                    $this->assertSame($len, $work['duration_min'], $variant);
+                }
+                if ($rest !== null) {
+                    $this->assertSame($rest, $pause['duration_min'], $variant);
+                }
+                $this->assertSame($meters, $work['distance_m'], $variant);
+            }
+            $this->assertArrayHasKey($variant, RunWorkouts::FIXED_HARD_MIN, $variant);
+        }
+
+        $tenK = $this->catalog()->build('tempo_run', 'zehnk_1000', ['minutes' => 60, 'paces' => self::PACES]);
+        $this->assertSame('4:08', collect($tenK['steps'])->firstWhere('type', 'work')['pace_target']);
+        $this->assertSame('form10k', collect($tenK['steps'])->firstWhere('type', 'work')['pace_key']);
+
+        // Yasso läuft am langsamen Ende des Intervallbereichs (5-km-Tempo).
+        $yasso = $this->catalog()->build('interval', 'yasso_800', ['minutes' => 80, 'paces' => self::PACES]);
+        $this->assertSame('4:05', collect($yasso['steps'])->firstWhere('type', 'work')['pace_target']);
+        $this->assertSame(400, collect($yasso['steps'])->firstWhere('type', 'rest')['distance_m']);
+    }
+
+    /** Was im Plan nie Platz hat, gibt es trotzdem beim Coach. */
+    public function test_long_fixed_blocks_come_only_from_the_coach(): void
+    {
+        $tempo = RunWorkouts::variantsFor(['type' => 'tempo_run', 'phase' => 'build', 'hard_min' => 25]);
+        $this->assertContains('schwelle_3x8', $tempo);
+        $this->assertContains('schwelle_5x5', $tempo);
+        $this->assertContains('zehnk_1000', $tempo);
+        $this->assertNotContains('schwelle_2x15', $tempo);
+
+        $this->assertNotContains('yasso_800', RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'build', 'hard_min' => 20, 'distance' => 'marathon']));
+
+        $this->assertContains('schwelle_2x15', RunWorkouts::variantsFor(['type' => 'tempo_run']));
+        $this->assertContains('yasso_800', RunWorkouts::variantsFor(['type' => 'interval']));
+    }
+
+    public function test_the_goal_distance_decides_about_marathon_sessions(): void
+    {
+        foreach (['5km', '10km'] as $distance) {
+            $this->assertNotContains('marathontempo_dauer', RunWorkouts::variantsFor(['type' => 'tempo_run', 'phase' => 'build', 'distance' => $distance]), $distance);
+            $this->assertNotContains('yasso_800', RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'build', 'distance' => $distance]), $distance);
+        }
+
+        $this->assertContains('marathontempo_dauer', RunWorkouts::variantsFor(['type' => 'tempo_run', 'phase' => 'build', 'distance' => 'half_marathon']));
+        $this->assertContains('yasso_800', RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'build', 'distance' => 'marathon', 'hard_min' => 30]));
+    }
+
+    public function test_the_new_variable_blocks_follow_the_hard_minutes(): void
+    {
+        $cruise = $this->catalog()->build('tempo_run', 'cruise_2km', ['minutes' => 60, 'hard_min' => 25, 'paces' => self::PACES]);
+        $this->assertSame('3×2000 m Schwelle', $cruise['summary']);
+
+        $mp = $this->catalog()->build('tempo_run', 'marathontempo_dauer', ['minutes' => 60, 'hard_min' => 25, 'paces' => self::PACES]);
+        $this->assertSame('25 min Marathontempo am Stück', $mp['summary']);
+        $this->assertSame('medium', $mp['intensity']);
+
+        $two = $this->catalog()->build('interval', 'vo2_2min', ['minutes' => 60, 'hard_min' => 16, 'paces' => self::PACES]);
+        $this->assertSame('8×2 min', $two['summary']);
+
+        $six = $this->catalog()->build('interval', 'vo2_600', ['minutes' => 60, 'hard_min' => 20, 'paces' => self::PACES]);
+        $this->assertSame(300, collect($six['steps'])->firstWhere('type', 'rest')['distance_m']);
+
+        $fast = $this->catalog()->build('interval', 'schnell_200', ['minutes' => 50, 'hard_min' => 8, 'paces' => self::PACES]);
+        $this->assertSame('3:45', collect($fast['steps'])->firstWhere('type', 'work')['pace_target']);
+
+        $thirds = $this->catalog()->build('progressive_run', 'progressiv_drittel', ['minutes' => 60, 'hard_min' => 15, 'paces' => self::PACES]);
+        $this->assertSame(['Locker', 'Marathontempo', 'Halbmarathontempo'], array_column($thirds['steps'], 'label'));
+        $this->assertSame([30.0, 15.0, 15.0], array_column($thirds['steps'], 'duration_min'));
+        $this->assertSame('4:22', $thirds['steps'][2]['pace_target']);
+    }
+
     /** Ohne Paces (kein VDOT) entsteht trotzdem ein Ablauf. */
     public function test_every_variant_builds_without_paces(): void
     {
@@ -187,7 +281,7 @@ class WorkoutVarietyTest extends TestCase
     public function test_the_phase_decides_which_intervals_are_offered(): void
     {
         $this->assertSame(['fahrtspiel_pyramide', 'fahrtspiel_1_1', 'bergintervalle'], RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'base']));
-        $this->assertSame(['vo2_400', 'vo2_30_30'], RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'taper']));
+        $this->assertSame(['vo2_400', 'vo2_30_30', 'schnell_200'], RunWorkouts::variantsFor(['type' => 'interval', 'phase' => 'taper']));
         $this->assertContains('renntempo_bloecke', RunWorkouts::variantsFor(['type' => 'tempo_run', 'phase' => 'peak']));
         $this->assertNotContains('renntempo_bloecke', RunWorkouts::variantsFor(['type' => 'tempo_run', 'phase' => 'base']));
     }

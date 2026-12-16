@@ -58,16 +58,16 @@ class AdminWorkoutController extends Controller
     }
 
     /**
-     * Ein geteiltes Workout für den Coach freigeben oder die Freigabe
-     * zurücknehmen (Jan, 16.12.2026: geteilte Workouts anderer plant der
-     * Coach nur ein, wenn ein Admin sie freigegeben hat). Ändert der
+     * Ein geteiltes Workout freigeben oder die Freigabe zurücknehmen (Jan,
+     * 16.12.2026: geteilte Workouts anderer sehen Athleten unter „Geteilt“
+     * und plant der Coach nur ein, wenn ein Admin sie freigegeben hat). Ändert der
      * Ersteller das Workout, ist die Freigabe weg ({@see Workout::booted()}).
      */
     public function coachApproval(Request $request, Workout $workout): RedirectResponse
     {
         $approve = ! $workout->coach_approved_at;
         if ($approve && ! $workout->is_public) {
-            return back()->with('success', 'Nur ein geteiltes Workout kann der Coach nutzen.');
+            return back()->with('success', 'Nur ein geteiltes Workout lässt sich freigeben.');
         }
 
         $workout->update(['coach_approved_at' => $approve ? now() : null]);
@@ -78,8 +78,8 @@ class AdminWorkoutController extends Controller
         ]);
 
         return back()->with('success', $approve
-            ? "„{$workout->name}“ kann der Coach jetzt einplanen."
-            : "„{$workout->name}“ plant der Coach nicht mehr ein.");
+            ? "„{$workout->name}“ sehen jetzt alle unter „Geteilt“, und der Coach kann es einplanen."
+            : "„{$workout->name}“ sieht niemand mehr unter „Geteilt“, und der Coach plant es nicht mehr ein.");
     }
 
     /**

@@ -310,7 +310,7 @@ async function submitSchedule() {
                             <span class="flex items-center gap-1.5 text-[15px] font-semibold" :class="typeText(w.type)">
                                 <span class="h-2 w-2 rounded-full" :class="sessionType(w.type).dot" />{{ sessionType(w.type).label }}
                             </span>
-                            <span class="shrink-0 text-[13px] text-ink-3">{{ w.is_public ? 'geteilt' : 'nur für dich' }}</span>
+                            <span class="shrink-0 text-[13px] text-ink-3">{{ w.in_review ? 'wird geprüft' : (w.is_public ? 'geteilt' : 'nur für dich') }}</span>
                         </div>
                         <h3 class="mt-1.5 text-[20px] font-bold leading-snug text-ink">{{ w.name }}</h3>
                         <p class="mt-2 flex gap-4 font-rounded text-[17px] font-bold tabular-nums text-ink">
@@ -341,7 +341,7 @@ async function submitSchedule() {
                     <ListRow title="Link teilen" subtitle="Andere sehen den Ablauf ohne dein Tempo." @click="shareWorkoutLink(actions)" />
                     <ListRow title="Duplizieren" @click="duplicateWorkout(actions)" />
                     <ListRow :title="actions.is_public ? 'Freigabe zurücknehmen' : 'Für alle freigeben'"
-                        :subtitle="actions.is_public ? 'Andere sehen die Struktur und rechnen ihre eigenen Paces.' : 'Geteilt wird die Struktur, nicht dein Tempo.'"
+                        :subtitle="actions.in_review ? 'Andere sehen es, sobald Zone3 es geprüft hat.' : (actions.is_public ? 'Andere sehen die Struktur und rechnen ihre eigenen Paces.' : 'Geteilt wird die Struktur, nicht dein Tempo. Andere sehen es, sobald Zone3 es geprüft hat.')"
                         @click="togglePublic(actions)" />
                     <ListRow title="Löschen" danger @click="askDelete(actions)" />
                 </div>

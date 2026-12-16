@@ -276,11 +276,13 @@ class WeeklyPatternService
             // Modell. Siehe assignFreeDays().
             $this->assignFreeDays($days, $dates);
 
-            // Die Phase reist am Slot mit: sie entscheidet, welche Bausteine
-            // der Katalog anbietet.
+            // Phase und Distanz des Ziels reisen am Slot mit: sie
+            // entscheiden, welche Bausteine der Katalog anbietet
+            // (RunWorkouts::PHASES, RunWorkouts::DISTANCES).
             foreach ($dates as $d) {
                 foreach ($days[$d]['slots'] as $i => $slot) {
-                    $days[$d]['slots'][$i]['phase'] = $period['phase'] ?? null;
+                    $days[$d]['slots'][$i]['phase']    = $period['phase'] ?? null;
+                    $days[$d]['slots'][$i]['distance'] = $event->race_distance;
                 }
             }
         }

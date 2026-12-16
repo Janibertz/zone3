@@ -8,6 +8,7 @@ use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\Bike\BikeWorkouts;
+use App\Services\Run\RunWorkouts;
 use App\Services\TrainingPlanValidator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -511,6 +512,13 @@ class PlanChange
                 'run'   => $this->runType($step['type'] ?? null) ?? ($this->sportOf($session) === 'run' ? $session->type : 'easy_run'),
                 default => $sport,
             };
+            // Ein Baustein gehört zu genau einem Lauftyp: „Yasso“ am
+            // Tempolauf-Tag macht daraus Intervalle, statt dass der Katalog
+            // still einen anderen Baustein wählt.
+            $variantType = $sport === 'run' ? RunWorkouts::typeOf($step['workout'] ?? null) : null;
+            if ($variantType !== null && $variantType !== $args['type']) {
+                $args['type'] = $variantType;
+            }
             $session->sport_type = null;
             if (! $created && $session->type === 'cross_training') {
                 // Vom Rad zurück aufs Laufen: Titel und Zahlen gehörten zum Rad.

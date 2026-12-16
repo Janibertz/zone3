@@ -188,7 +188,7 @@ class WorkoutSessionsTest extends TestCase
 
     public function test_another_athletes_sessions_never_change(): void
     {
-        $w = $this->workout(['is_public' => true]);
+        $w = $this->workout(['is_public' => true, 'coach_approved_at' => now()]);
         $other = User::factory()->onboarded()->create();
         $theirs = TrainingSession::create([
             'user_id' => $other->id, 'planned_date' => '2026-12-10', 'type' => 'easy_run', 'title' => 'Locker',

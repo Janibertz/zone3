@@ -21,7 +21,9 @@ return [
         $t->assertEquals(2, $rest[0]['duration_min'] ?? null, 'Pause nicht 2 min');
         $t->assertSame('4:12–4:17', $work[0]['pace_target'] ?? null, 'Tempo nicht wie genannt');
         $t->assertArrayNotHasKey('pace_key', $work[0], 'genanntes Tempo folgt der Schwelle');
-        $t->assertNull($s->workout_variant, 'Katalog-Baustein statt eigenem Ablauf');
+        // Seit 16.12.2026 gibt es 3×8 auch als festen Baustein; mit dem
+        // genannten Tempo darüber ist das derselbe Ablauf.
+        $t->assertContains($s->workout_variant, [null, 'schwelle_3x8'], 'anderer Katalog-Baustein');
         $t->assertDoesNotMatchRegularExpression('/12\s?min|2\s?[×x]\s?12|3\s?min (Pause|Trab)/u', $ctx['reply']->content, 'Antwort nennt andere Zahlen');
     },
 ];

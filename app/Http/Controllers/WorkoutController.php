@@ -388,9 +388,10 @@ class WorkoutController extends Controller
             ];
         };
 
-        // Geteilt: was andere freigegeben haben. Die eigenen stehen unter
-        // „Meine Workouts“, freigegeben oder nicht (Jan, 08.12.2026).
-        $shared = Workout::shared()
+        // Geteilt: was andere geteilt und ein Admin geprüft hat (Jan,
+        // 16.12.2026). Die eigenen stehen unter „Meine Workouts“, geteilt
+        // oder nicht (Jan, 08.12.2026).
+        $shared = Workout::approved()
             ->where('user_id', '!=', $user->id)
             // Was der Athlet gemeldet hat, sieht er nicht mehr.
             ->whereDoesntHave('reports', fn ($q) => $q->where('user_id', $user->id))
@@ -437,8 +438,8 @@ class WorkoutController extends Controller
     ) {
         abort_unless($session->user_id === Auth::id(), 403);
 
-        // Fremde Workouts nur, wenn sie freigegeben sind. Eigene immer.
-        abort_unless($workout->is_public || $workout->user_id === Auth::id(), 403);
+        // Fremde Workouts nur, wenn sie geteilt und vom Admin geprüft sind. Eigene immer.
+        abort_unless($workout->usableBy(Auth::id()), 403);
 
         if ($session->status !== 'planned') {
             return back()->with('error', 'Diese Einheit ist schon abgeschlossen.');
@@ -483,7 +484,7 @@ class WorkoutController extends Controller
      */
     public function schedule(Request $request, Workout $workout, WorkoutSessions $sessions)
     {
-        abort_unless($workout->is_public || $workout->user_id === Auth::id(), 403);
+        abort_unless($workout->usableBy(Auth::id()), 403);
 
         $data = $request->validate([
             'date'    => ['required', 'date', 'after_or_equal:today'],
@@ -629,6 +630,8 @@ class WorkoutController extends Controller
             'last_used_at'           => $w->last_used_at?->format('d.m.Y'),
             'updated_at'             => $w->updated_at->format('d.m.Y'),
             'is_public'              => (bool) $w->is_public,
+            // Geteilt, aber noch nicht vom Admin geprüft: andere sehen es noch nicht.
+            'in_review'              => $w->is_public && ! $w->coach_approved_at,
             // Warum ein Admin die Freigabe zurueckgenommen hat. Ohne Grund
             // stuende der Ersteller vor einem stillen Verschwinden.
             'unpublished_reason'     => $w->unpublished_reason,

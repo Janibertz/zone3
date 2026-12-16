@@ -38,7 +38,7 @@ const typeLabels = {
 };
 
 // Gemeldete zuerst: dort wartet eine Entscheidung.
-const shared = computed(() => props.workouts.filter((w) => w.is_public).sort((a, b) => (b.reports?.length ?? 0) - (a.reports?.length ?? 0)));
+const shared = computed(() => props.workouts.filter((w) => w.is_public).sort((a, b) => ((b.reports?.length ?? 0) - (a.reports?.length ?? 0)) || ((a.coach_approved_at ? 1 : 0) - (b.coach_approved_at ? 1 : 0))));
 const pulled = computed(() => props.workouts.filter((w) => !w.is_public));
 
 function when(value) {
@@ -69,8 +69,9 @@ function when(value) {
                         Von Athleten gebaut und geteilt — sie stehen allen als Vorlage zur Verfügung.
                         Die Paces rechnet jeder Läufer aus seiner eigenen Schwellenpace; geteilt wird
                         die Struktur, nicht die Geschwindigkeit. Ändern kann sie nur der Ersteller.
-                        Der Coach plant ein geteiltes Workout nur ein, wenn es hier „Für den Coach“
-                        freigegeben ist; ändert der Ersteller es, ist die Freigabe weg.
+                        Andere Athleten sehen ein geteiltes Workout unter „Geteilt“ und der Coach plant
+                        es ein, erst wenn es hier freigegeben ist; ändert der Ersteller es, muss es neu
+                        geprüft werden.
                     </p>
                 </div>
 
@@ -87,7 +88,7 @@ function when(value) {
                                 <th class="px-3 py-2 text-left font-medium">Erstellt von</th>
                                 <th class="px-3 py-2 text-left font-medium">Seit</th>
                                 <th class="px-3 py-2 text-right font-medium">Genutzt</th>
-                                <th class="px-3 py-2 text-left font-medium">Coach</th>
+                                <th class="px-3 py-2 text-left font-medium">Prüfung</th>
                                 <th class="px-6 py-2"></th>
                             </tr>
                         </thead>
@@ -113,7 +114,7 @@ function when(value) {
                                         class="px-2 py-1 rounded-field text-xs font-medium"
                                         :class="w.coach_approved_at ? 'bg-success-soft text-success-ink' : 'text-accent-ink active:opacity-60'"
                                         @click="toggleCoach(w)">
-                                        {{ w.coach_approved_at ? 'Für den Coach frei' : 'Für den Coach freigeben' }}
+                                        {{ w.coach_approved_at ? 'Für alle frei' : 'Für alle freigeben' }}
                                     </button>
                                 </td>
                                 <td class="px-6 py-3 text-right whitespace-nowrap">

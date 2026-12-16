@@ -71,6 +71,16 @@ class WeeklyPatternTest extends TestCase
     }
 
     /** Bei knapper Woche entscheidet die Zielreihenfolge, was überlebt. */
+    /** Die Distanz des Ziels reist am Slot mit (RunWorkouts::DISTANCES, 16.12.2026). */
+    public function test_the_slots_know_the_goal_distance(): void
+    {
+        $skeleton = $this->build($this->event('10km'), $this->availability());
+        $slots    = collect($skeleton['days'])->flatMap(fn ($d) => $d['slots'] ?? []);
+
+        $this->assertNotEmpty($slots);
+        $this->assertSame(['10km'], $slots->pluck('distance')->unique()->values()->all());
+    }
+
     public function test_priority_depends_on_the_goal(): void
     {
         $onlyTwoDays = $this->availability(90, ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']);

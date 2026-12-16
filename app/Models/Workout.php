@@ -65,15 +65,37 @@ class Workout extends Model
     }
 
     /**
+     * Geteilt und von einem Admin geprüft (Jan, 16.12.2026): nur so sehen
+     * andere Athleten ein Workout unter „Geteilt“, und nur so plant der
+     * Coach es ein. Die Spalte heißt `coach_approved_at`, weil die Freigabe
+     * zuerst nur für den Coach galt.
+     */
+    public function scopeApproved($query)
+    {
+        return $query->where('is_public', true)->whereNotNull('coach_approved_at');
+    }
+
+    /** Geteilt und von einem Admin geprüft: andere dürfen es nutzen. */
+    public function isApproved(): bool
+    {
+        return $this->is_public && $this->coach_approved_at !== null;
+    }
+
+    /** Darf dieser Athlet das Workout nutzen? Eigene immer, fremde nur geprüft. */
+    public function usableBy(int $userId): bool
+    {
+        return $this->user_id === $userId || $this->isApproved();
+    }
+
+    /**
      * Was der Coach für diesen Athleten einplanen darf (Jan, 16.12.2026):
      * die eigenen Workouts immer, geteilte anderer nur, wenn ein Admin sie
-     * für den Coach freigegeben hat. Für die Auswahl „Geteilt“ beim Tauschen
-     * gilt weiter {@see scopeShared()}.
+     * freigegeben hat — dieselbe Regel wie unter „Geteilt“ beim Tauschen.
      */
     public function scopeForCoach($query, int $userId)
     {
         return $query->where(fn ($q) => $q->where('user_id', $userId)
-            ->orWhere(fn ($s) => $s->where('is_public', true)->whereNotNull('coach_approved_at')));
+            ->orWhere(fn ($s) => $s->approved()));
     }
 
     /** Rad-Workout (Paket 2): Blöcke in % FTP, die Einheit wird eine Radeinheit. */
