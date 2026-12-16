@@ -405,6 +405,44 @@ class CrewChatTest extends TestCase
         $this->assertSame(1, $cards[0]['chat']['unread']);
     }
 
+    /**
+     * Jan, 16.12.2026: bei mehreren Crews sah man nicht, wo Neues steht.
+     * Zahl am Reiter „Crew“ (ohne stumme Crews), Crews mit Ungelesenem oben.
+     */
+    public function test_the_crew_tab_shows_unread_and_lists_those_crews_first(): void
+    {
+        [$crew, $jan, $lena, $tim] = $this->trio();
+        $crews = app(Crews::class);
+        // Alphabetisch vor „Morgenläufer“, aber ohne Neues.
+        $quiet = $crews->create($jan, 'Abendrunde', [$lena->id, $tim->id], 80);
+        $crews->accept($quiet, $lena);
+        $crews->accept($quiet, $tim);
+        $this->later(1);
+
+        $this->chat()->post($crew, $lena, 'Wer läuft morgen?');
+        $this->chat()->post($crew, $tim, 'Ich!');
+
+        // Auf jedem Reiter, auch der Timeline.
+        $this->actingAs($jan)->get(route('friends.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('crewUnread', 2));
+
+        $this->actingAs($jan)->get(route('friends.index', ['tab' => 'crew']))
+            ->assertInertia(fn ($page) => $page
+                ->where('crewUnread', 2)
+                ->where('crews.mine.0.name', 'Morgenläufer')
+                ->where('crews.mine.0.chat.unread', 2)
+                ->where('crews.mine.1.name', 'Abendrunde'));
+
+        // Stumm geschaltet: zählt am Reiter und am Freunde-Knopf nicht, an der Crew schon.
+        CrewMember::where('crew_id', $crew->id)->where('user_id', $jan->id)->update(['chat_muted' => true]);
+        $this->assertSame(0, $this->chat()->unreadAll($jan));
+        $this->actingAs($jan)->get(route('friends.index', ['tab' => 'crew']))
+            ->assertInertia(fn ($page) => $page
+                ->where('crewUnread', 0)
+                ->where('crews.mine.0.chat.unread', 2));
+    }
+
     public function test_leaving_the_crew_or_deleting_the_account_takes_the_messages_along(): void
     {
         [$crew, $jan, $lena, $tim] = $this->trio();

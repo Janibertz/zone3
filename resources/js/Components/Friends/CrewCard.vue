@@ -24,6 +24,8 @@ const facts = computed(() => {
     return parts.join(' · ');
 });
 
+const unread = computed(() => props.card.chat?.unread || 0);
+
 const today = computed(() => {
     const c = props.card;
     if (c.reached) return null;
@@ -34,11 +36,18 @@ const today = computed(() => {
 </script>
 
 <template>
-    <Link :href="route('friends.crews.show', compact && card.chat?.unread ? { crew: card.id, tab: 'chat' } : card.id)" class="block rounded-card bg-surface px-4 py-3.5 transition active:scale-[0.99]">
+    <Link :href="route('friends.crews.show', unread ? { crew: card.id, tab: 'chat' } : card.id)" class="block rounded-card bg-surface px-4 py-3.5 transition active:scale-[0.99]">
         <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
                 <p v-if="compact" class="text-[13px] font-semibold text-ink-3">Crew</p>
-                <p class="truncate text-[17px] font-semibold text-ink">{{ card.name }}</p>
+                <p class="flex items-center gap-2 text-[17px] font-semibold text-ink">
+                    <span class="truncate">{{ card.name }}</span>
+                    <!-- Liste unter „Crew“: rote Zahl wie am Freunde-Knopf (Jan, 16.12.2026). -->
+                    <span v-if="!compact && unread" data-crew-card-unread :aria-label="`${unread} neu im Chat`"
+                        class="flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full bg-danger px-1.5 text-[12px] font-bold leading-none text-white">
+                        {{ unread > 9 ? '9+' : unread }}
+                    </span>
+                </p>
                 <p v-if="!compact" class="truncate text-[13px] text-ink-3">{{ sub }}</p>
             </div>
             <span v-if="card.reached" class="shrink-0 rounded-full bg-success-soft px-2.5 py-1 text-[13px] font-semibold text-success-ink">Ziel geschafft</span>
@@ -56,8 +65,12 @@ const today = computed(() => {
             <span class="shrink-0 font-semibold text-accent">{{ card.chat.unread }} neu</span>
         </p>
         <p v-else-if="compact && today" class="mt-2.5 text-[13px] text-ink-3">{{ today }}</p>
-        <p v-else-if="!compact" class="text-[13px] text-ink-3" :class="card.pct !== null ? 'mt-2.5' : 'mt-1.5'">
-            {{ facts }}<span v-if="card.chat?.unread" class="font-semibold text-accent"> · {{ card.chat.unread }} neu im Chat</span>
-        </p>
+        <template v-else-if="!compact">
+            <p class="text-[13px] text-ink-3" :class="card.pct !== null ? 'mt-2.5' : 'mt-1.5'">{{ facts }}</p>
+            <!-- Mit Ungelesenem die letzte Nachricht, ein Tipp öffnet den Chat. -->
+            <p v-if="unread && card.chat.last" class="mt-2 truncate text-[15px] text-ink-2">
+                <span class="font-semibold text-ink">{{ card.chat.last.author.first }}:</span> {{ card.chat.last.text }}
+            </p>
+        </template>
     </Link>
 </template>

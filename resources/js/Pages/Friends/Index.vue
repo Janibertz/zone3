@@ -25,6 +25,8 @@ import { dayLabel, memberCount, planLevel } from '@/Composables/useFriends';
 const props = defineProps({
     tab:       { type: String, required: true },
     count:     { type: Number, default: 0 },
+    /** Ungelesenes in den Crew-Chats (ohne stumme Crews): Zahl am Reiter „Crew“. */
+    crewUnread: { type: Number, default: 0 },
     link:      { type: String, required: true },
     code:      { type: String, default: '' },
     upcoming:  { type: Array, default: () => [] },
@@ -149,7 +151,7 @@ const intro = computed(() => {
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <FriendsHeader :active="tab" :count="count" />
+            <FriendsHeader :active="tab" :count="count" :crew-unread="crewUnread" />
 
             <div class="mx-auto max-w-2xl space-y-6 px-4 pb-10 pt-4 lg:px-8">
                 <p v-if="flash.success" class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">{{ flash.success }}</p>

@@ -506,7 +506,9 @@ class Crews
 
         return [
             'invitations' => $invitations,
-            'mine'        => $this->cards($rows->where('status', CrewMember::ACTIVE)->pluck('crew'), $user),
+            // Crews mit Ungelesenem im Chat stehen oben (Jan, 16.12.2026), sonst nach Namen.
+            'mine'        => collect($this->cards($rows->where('status', CrewMember::ACTIVE)->pluck('crew'), $user))
+                ->sortBy(fn ($c) => $c['chat']['unread'] > 0 ? 0 : 1)->values()->all(),
             'others'      => $this->ofFriends($user, $rows),
             'can_create'  => $this->friends->count($user) >= self::MIN - 1,
             'min'         => self::MIN,

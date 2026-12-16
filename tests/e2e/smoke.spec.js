@@ -373,6 +373,11 @@ test('Die Seite der Freundin und die Sichtbarkeit laden', async ({ page }) => {
 });
 
 // ── Freunde, Paket C: Crew mit Wochenziel (11.12.2026) ───────────────────
+/** Adresse der Crew-Karte unter „Crew“ (mit `?tab=chat`, wenn Ungelesenes da ist). */
+async function crewHref(page, name) {
+    return await page.locator('a', { hasText: name }).filter({ visible: true }).first().getAttribute('href');
+}
+
 test('Der Reiter Crew zeigt Einladung, eigene Crew und führt zur Crew-Seite', async ({ page }, testInfo) => {
     await page.goto('/freunde?tab=crew');
     await page.waitForLoadState('networkidle');
@@ -383,7 +388,15 @@ test('Der Reiter Crew zeigt Einladung, eigene Crew und führt zur Crew-Seite', a
     await expect(page.getByRole('link', { name: 'Crew gründen' }).filter({ visible: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('crew-reiter.png'), fullPage: true });
 
-    await tapUntil(page, () => visible(page, 'Morgenläufer'), async () => /\/freunde\/crew\/\d+$/.test(page.url()));
+    // Ungelesenes (16.12.2026): Zahl am Reiter und an der Crew, ein Tipp öffnet den Chat.
+    // Nur solange die Nachricht aus dem Testkonto ungelesen ist (iPhone läuft vor Desktop).
+    if (await page.locator('[data-crew-unread]').filter({ visible: true }).count()) {
+        await expect(page.locator('[data-crew-card-unread]').filter({ visible: true }).first()).toBeVisible();
+        expect(await crewHref(page, 'Morgenläufer')).toMatch(/tab=chat/);
+    }
+
+    await page.goto(new URL(await crewHref(page, 'Morgenläufer'), page.url()).pathname);
+    await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { level: 1, name: 'Morgenläufer' }).filter({ visible: true })).toBeVisible();
     await expect(visible(page, 'Wochenziel: Plantreue')).toBeVisible();
     await expect(visible(page, 'Wer ist dran')).toBeVisible();
@@ -402,7 +415,9 @@ test('Der Reiter Crew zeigt Einladung, eigene Crew und führt zur Crew-Seite', a
 test('Der Crew-Chat zeigt den Verlauf, nimmt eine Nachricht an und lässt sich stummschalten', async ({ page }, testInfo) => {
     await page.goto('/freunde?tab=crew');
     await page.waitForLoadState('networkidle');
-    await tapUntil(page, () => visible(page, 'Morgenläufer'), async () => /\/freunde\/crew\/\d+/.test(page.url()));
+    // Mit Ungelesenem führt die Karte direkt in den Chat; hier zuerst „Woche“.
+    await page.goto(new URL(await crewHref(page, 'Morgenläufer'), page.url()).pathname);
+    await page.waitForLoadState('networkidle');
 
     // Auf „Woche“ steht die letzte Nachricht und der Schalter für die Mitteilungen.
     await expect(page.getByRole('button', { name: 'Zum Chat' }).filter({ visible: true })).toBeVisible();

@@ -128,10 +128,15 @@ class CrewChat
             ->count();
     }
 
-    /** Ungelesenes über alle Crews: für den Punkt am Freunde-Knopf. */
+    /**
+     * Ungelesenes über alle Crews: für den Punkt am Freunde-Knopf und am
+     * Reiter „Crew“. Stumm geschaltete Crews zählen dort nicht mit (Jan,
+     * 16.12.2026), an ihrer eigenen Karte schon.
+     */
     public function unreadAll(User $viewer): int
     {
-        $rows = CrewMember::with('crew')->where('user_id', $viewer->id)->where('status', CrewMember::ACTIVE)->get();
+        $rows = CrewMember::with('crew')->where('user_id', $viewer->id)->where('status', CrewMember::ACTIVE)
+            ->where('chat_muted', false)->get();
 
         return (int) $rows->filter(fn (CrewMember $m) => $m->crew)->sum(fn (CrewMember $m) => $this->unread($m->crew, $viewer, $m));
     }

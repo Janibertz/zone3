@@ -51,6 +51,8 @@ class FriendsController extends Controller
         $props = [
             'tab'   => $tab,
             'count' => $this->friends->count($user),
+            // Ungelesenes in den Crew-Chats: Zahl am Reiter „Crew“.
+            'crewUnread' => app(\App\Services\Friends\CrewChat::class)->unreadAll($user),
             'link'  => $this->friends->link($user),
             'code'  => Friends::display($this->friends->code($user)),
         ];
