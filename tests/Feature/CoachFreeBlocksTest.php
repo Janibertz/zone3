@@ -117,6 +117,72 @@ class CoachFreeBlocksTest extends TestCase
         return array_values(array_filter($s->steps, fn ($x) => ($x['type'] ?? null) === 'rest'));
     }
 
+    /**
+     * So schickt es das echte Modell (Evals 43–46, 16.12.2026): jedes Feld
+     * gefüllt, ein Baustein und die alten Zahlen neben den Blöcken, die
+     * Wiederholung als work mit repetitions und steps, Nullen und leere Texte.
+     */
+    private static function asTheModelSendsIt(int $sessionId, array $blocks): array
+    {
+        $pad = fn (array $b) => $b + ['duration_min' => 0, 'distance_m' => 0, 'tempo' => 'easy', 'threshold_offset' => 0, 'pace' => '', 'open' => false];
+
+        return [
+            'op' => 'set', 'session_id' => $sessionId, 'date' => '2026-12-16', 'to_date' => '', 'sport' => 'run',
+            'type' => 'tempo_run', 'workout' => 'schwelle_bloecke', 'bike_workout' => 'easy', 'duration_min' => 55,
+            'distance_km' => 11, 'distance_m' => 0, 'title' => '3 × 8 min Schwelle', 'description' => 'Gleichmäßig.',
+            'easy_pace' => '', 'hard_pace' => '', 'open_warmup' => false, 'open_cooldown' => false, 'part' => 'am',
+            'exercises' => [], 'reason' => 'Auf Wunsch.',
+            'blocks' => array_map(fn ($b) => isset($b['steps'])
+                ? $pad(['type' => 'work', 'repetitions' => $b['repetitions'], 'steps' => array_map($pad, $b['steps'])])
+                : $pad($b + ['repetitions' => 0, 'steps' => []]), $blocks),
+        ];
+    }
+
+    public function test_the_blocks_work_the_way_the_real_model_sends_them(): void
+    {
+        [$user, $tempo] = $this->athlete();
+        $this->script = [
+            [['plan_change', ['mode' => 'apply', 'steps' => [self::asTheModelSendsIt($tempo->id, self::soeren())]]]],
+            'Steht.',
+        ];
+
+        $this->ask($user, '3×8 min Schwelle bei 4:12 bis 4:17, 2 min Pause');
+
+        $result = $this->toolResult(1);
+        $this->assertTrue($result['ok'] ?? false, json_encode($result, JSON_UNESCAPED_UNICODE));
+        $s = $tempo->fresh();
+        $this->assertNull($s->workout_variant);
+        $this->assertCount(1, self::work($s));
+        $this->assertSame(3, self::work($s)[0]['repetitions']);
+        $this->assertEquals(8, self::work($s)[0]['duration_min']);
+        $this->assertEquals(2, self::rest($s)[0]['duration_min']);
+        $this->assertSame('4:12–4:17', self::work($s)[0]['pace_target']);
+    }
+
+    public function test_four_hundreds_with_open_ends_the_way_the_real_model_sends_them(): void
+    {
+        [$user, $tempo] = $this->athlete();
+        $blocks = [
+            ['type' => 'warmup', 'open' => true],
+            ['repetitions' => 8, 'steps' => [['type' => 'work', 'distance_m' => 400, 'tempo' => 'interval'], ['type' => 'rest', 'distance_m' => 200]]],
+            ['type' => 'cooldown', 'open' => true],
+        ];
+        $step = self::asTheModelSendsIt($tempo->id, $blocks);
+        $step['type'] = 'interval';
+        $step['blocks'][0]['open'] = true;
+        $step['blocks'][2]['open'] = true;
+        $this->script = [[['plan_change', ['mode' => 'apply', 'steps' => [$step]]]], 'Steht.'];
+
+        $this->ask($user, '8×400 m mit 200 m Trabpause, Ein- und Auslaufen per Lap-Taste');
+
+        $this->assertTrue($this->toolResult(1)['ok'] ?? false, json_encode($this->toolResult(1), JSON_UNESCAPED_UNICODE));
+        $s = $tempo->fresh();
+        $this->assertSame(8, self::work($s)[0]['repetitions']);
+        $this->assertSame(400, self::work($s)[0]['distance_m']);
+        $this->assertTrue($s->steps[0]['open'] ?? false);
+        $this->assertSame('interval', $s->type);
+    }
+
     public function test_three_blocks_of_eight_minutes_with_two_minutes_rest_are_saved_as_said(): void
     {
         [$user, $tempo] = $this->athlete();
@@ -212,17 +278,20 @@ class CoachFreeBlocksTest extends TestCase
         $this->assertNull($tempo->fresh()->steps);
     }
 
-    public function test_blocks_and_workout_together_are_refused(): void
+    public function test_with_blocks_a_workout_next_to_them_does_not_count(): void
     {
+        // Bis 16.12.2026 abgelehnt — das echte Modell schickt aber immer einen
+        // Baustein mit, und der Ablauf kam nie an (Evals 43–46).
         [$user, $tempo] = $this->athlete();
         $this->script = [[['plan_change', ['mode' => 'apply', 'steps' => [[
             'op' => 'set', 'session_id' => $tempo->id, 'sport' => 'run', 'workout' => 'schwelle_bloecke', 'blocks' => self::soeren(),
-        ]]]]], 'Moment.'];
+        ]]]]], 'Steht.'];
 
         $this->ask($user, '3×8 min');
 
-        $this->assertFalse($this->toolResult(1)['ok']);
-        $this->assertSame('Tempolauf', $tempo->fresh()->title);
+        $this->assertTrue($this->toolResult(1)['ok']);
+        $this->assertNull($tempo->fresh()->workout_variant);
+        $this->assertSame(3, self::work($tempo->fresh())[0]['repetitions']);
     }
 
     public function test_a_title_that_promises_other_numbers_than_the_catalog_gives_is_replaced(): void

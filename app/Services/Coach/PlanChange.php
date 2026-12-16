@@ -154,6 +154,14 @@ class PlanChange
         // part gilt nur für Läufe; bike_workout nur fürs Rad.
         if (($out['sport'] ?? null) !== 'run') unset($out['part']);
         if (($out['sport'] ?? null) !== 'bike') unset($out['bike_workout']);
+        // Mit einem eigenen Ablauf sagen die Blöcke alles. Das Modell schickt
+        // trotzdem einen Baustein und die alten Zahlen mit (16.12.2026, Evals
+        // 43–46: workout „locker“ neben den Blöcken, duration_min 55) — die
+        // gelten dann nicht, statt das Paket abzulehnen.
+        if (! empty($out['blocks']) && in_array($out['sport'] ?? 'run', ['run'], true)) {
+            unset($out['workout'], $out['duration_min'], $out['distance_km'], $out['distance_m'],
+                $out['easy_pace'], $out['hard_pace'], $out['open_warmup'], $out['open_cooldown'], $out['exercises']);
+        }
 
         return $out;
     }

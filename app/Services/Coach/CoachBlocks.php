@@ -96,6 +96,12 @@ class CoachBlocks
                 return "Block " . ($n + 1) . ' ist kein Objekt.';
             }
             $type = (string) ($block['type'] ?? '');
+            // Das Modell schreibt eine Wiederholung auch als work mit
+            // repetitions und steps (16.12.2026, Evals 43–46) — gemeint ist
+            // dasselbe. Leere steps an einem einfachen Block zählen nicht.
+            if ($type !== 'repeat' && is_array($block['steps'] ?? null) && $block['steps'] !== []) {
+                $type = 'repeat';
+            }
 
             if ($type === 'repeat') {
                 $reps  = (int) ($block['repetitions'] ?? 0);
