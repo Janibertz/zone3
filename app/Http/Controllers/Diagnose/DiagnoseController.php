@@ -408,7 +408,9 @@ class DiagnoseController extends Controller
             return response()->json(['error' => 'keine COROS-Verbindung'], 404);
         }
 
-        $args = ['days' => max(1, min(7, (int) $request->query('days', 3)))];
+        // days=0: ohne Zeitraum (queryEvoLab liefert dann die aktuellen Werte).
+        $days = (int) $request->query('days', 3);
+        $args = $days > 0 ? ['days' => min(7, $days)] : [];
         foreach ($allowed[$tool] as $key => $values) {
             if (in_array($request->query($key), $values, true)) {
                 $args[$key] = $request->query($key);
