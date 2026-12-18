@@ -140,4 +140,31 @@ class DiagnoseEndpointTest extends TestCase
 
         $this->getJson('/diagnose/place-search')->assertNotFound();
     }
+
+    public function test_the_coros_probe_only_calls_allowed_reading_tools(): void
+    {
+        config(['services.diagnose.token' => self::TOKEN, 'services.coros.enabled' => true, 'services.coros.base_url' => 'https://mcpeu.coros.com']);
+        $user = User::factory()->onboarded()->create();
+        \App\Models\CorosConnection::create([
+            'user_id' => $user->id, 'client_id' => 'c', 'access_token' => 'tok',
+            'refresh_token' => 'ref', 'access_token_expires_at' => now()->addDays(20),
+        ]);
+        $called = [];
+        \Illuminate\Support\Facades\Http::fake(['mcpeu.coros.com/mcp' => function ($request) use (&$called) {
+            $called[] = [$request['params']['name'], $request['params']['arguments']];
+
+            return \Illuminate\Support\Facades\Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [['type' => 'text', 'text' => 'Resting HR: 50 bpm']]]]);
+        }]);
+        $h = ['Authorization' => 'Bearer ' . self::TOKEN];
+
+        $this->getJson("/diagnose/coros/{$user->id}?tool=queryDailyHealthData&metrics=heartRate&days=99", $h)
+            ->assertOk()
+            ->assertJsonPath('text', 'Resting HR: 50 bpm')
+            ->assertJsonPath('args.days', 7)
+            ->assertJsonPath('args.metrics', 'heartRate');
+
+        $this->getJson("/diagnose/coros/{$user->id}?tool=queryMenstruationCycles", $h)->assertStatus(422);
+        $this->getJson("/diagnose/coros/{$user->id}?tool=queryActivityFitFileDownloadUrls", $h)->assertStatus(422);
+        $this->assertCount(1, $called);
+    }
 }

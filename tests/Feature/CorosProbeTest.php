@@ -66,7 +66,9 @@ class CorosProbeTest extends TestCase
 
         $this->artisan('coros:probe', ['user' => $user->id])->assertSuccessful();
 
-        $this->assertContains('getActivityDetail', $tools);
+        $this->assertContains('queryActivitySummary', $tools);
+        $this->assertContains('queryEvoLab', $tools);
+        $this->assertNotContains('queryRestingHeartRate', $tools);
         $this->assertContains('querySleepHrv', $tools);
 
         $files = Storage::disk('local')->files('coros-probe');

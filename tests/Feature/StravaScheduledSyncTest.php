@@ -287,6 +287,44 @@ class StravaScheduledSyncTest extends TestCase
         $this->assertStringContainsString('Kontingent', $this->account->fresh()->sync_error);
     }
 
+    /**
+     * 18.12.2026: einmal 597 von Stravas Vorbau, die Läufe danach liefen.
+     * Ein einzelner Serverfehler ist nur eine Warnung und markiert das Konto
+     * nicht; erst der dritte Lauf in Folge ist ein Fehler.
+     */
+    public function test_a_single_server_error_is_only_a_warning(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        Http::fake(['www.strava.com/api/v3/athlete/activities*' => Http::response('', 597)]);
+        \Illuminate\Support\Facades\Log::spy();
+
+        $this->artisan('strava:sync')->assertSuccessful();
+        $this->artisan('strava:sync')->assertSuccessful();
+
+        $this->assertNull($this->account->fresh()->sync_error);
+        \Illuminate\Support\Facades\Log::shouldNotHaveReceived('error');
+
+        $this->artisan('strava:sync')->assertSuccessful();
+
+        $this->assertStringContainsString('597', $this->account->fresh()->sync_error);
+        \Illuminate\Support\Facades\Log::shouldHaveReceived('error')->withArgs(fn ($m) => $m === 'Strava-Sync fehlgeschlagen')->once();
+    }
+
+    public function test_a_successful_run_resets_the_count(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        Http::fake(['www.strava.com/api/v3/athlete/activities*' => Http::sequence()
+            ->push('', 503)->push('', 503)->push([], 200)->push('', 503)->push('', 503)]);
+
+        foreach (range(1, 5) as $i) {
+            $this->artisan('strava:sync')->assertSuccessful();
+        }
+
+        $this->assertNull($this->account->fresh()->sync_error);
+    }
+
     public function test_a_single_account_can_be_targeted(): void
     {
         $second = User::factory()->onboarded()->create();

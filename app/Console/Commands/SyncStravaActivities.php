@@ -84,7 +84,30 @@ class SyncStravaActivities extends Command
                 if ($account->sync_error !== null) {
                     $account->forceFill(['sync_error' => null, 'sync_error_at' => null])->save();
                 }
+                Cache::forget(self::outageKey($account->user_id));
             } catch (\Throwable $e) {
+                // Ein einzelner Serverfehler oder Netzaussetzer (18.12.2026:
+                // einmal 597 von Stravas Vorbau, danach lief alles) ist nur
+                // eine Warnung — der nächste Lauf kommt in 15 Minuten. Erst
+                // ab dem dritten Lauf in Folge ein Fehler mit Sofort-Push,
+                // wie bei COROS (CorosOutage).
+                if (self::transient($e)) {
+                    $key = self::outageKey($account->user_id);
+                    Cache::add($key, 0, now()->addDay());
+                    $count = (int) Cache::increment($key);
+
+                    if ($count < self::FAILURES_BEFORE_REPORT) {
+                        Log::warning('Strava-Sync: Strava nicht erreichbar, nächster Lauf versucht es wieder', [
+                            'user_id'  => $account->user_id,
+                            'in_folge' => $count,
+                            'error'    => mb_substr($e->getMessage(), 0, 200),
+                        ]);
+                        $this->warn("Konto {$account->user_id}: {$e->getMessage()}");
+
+                        continue;
+                    }
+                }
+
                 // Ein Konto darf die anderen nicht mitreissen.
                 Log::error('Strava-Sync fehlgeschlagen', [
                     'user_id'   => $account->user_id,
@@ -116,6 +139,25 @@ class SyncStravaActivities extends Command
      * Wiederholen etwas. Alles andere ist eine Stoerung, die von selbst
      * vorbeigeht.
      */
+    /** Ab so vielen Läufen in Folge ist ein Serverfehler ein Fehler. */
+    public const FAILURES_BEFORE_REPORT = 3;
+
+    /** Netzfehler oder 5xx (auch Stravas nicht genormte wie 597). */
+    private static function transient(\Throwable $e): bool
+    {
+        if ($e instanceof \Illuminate\Http\Client\ConnectionException) {
+            return true;
+        }
+
+        return $e instanceof \Illuminate\Http\Client\RequestException
+            && $e->response->status() >= 500;
+    }
+
+    private static function outageKey(int $userId): string
+    {
+        return "strava-sync-outage:{$userId}";
+    }
+
     private function describe(\Throwable $e): string
     {
         if ($e instanceof \Illuminate\Http\Client\RequestException) {

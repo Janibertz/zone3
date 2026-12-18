@@ -897,4 +897,5 @@ Route::prefix('diagnose')
         Route::get('activities/{activity}', 'activity');
         Route::get('thresholds', 'thresholds');
         Route::get('place-search', 'placeSearch');
+        Route::get('coros/{user}', 'coros');
     });

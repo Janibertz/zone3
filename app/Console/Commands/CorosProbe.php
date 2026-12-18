@@ -74,7 +74,7 @@ class CorosProbe extends Command
         }
 
         if ($labelId && $sport) {
-            $call('getActivityDetail', ['labelId' => $labelId, 'sportType' => $sport]);
+            $call('queryActivitySummary', ['labelId' => $labelId, 'sportType' => $sport]);
             $call('queryActivityLapData', ['labelId' => $labelId, 'sportType' => $sport]);
             $urls = $call('queryActivityFitFileDownloadUrls', ['labelId' => $labelId, 'sportType' => $sport]);
 
@@ -93,13 +93,15 @@ class CorosProbe extends Command
             $this->warn('Keine Aktivitaet erkannt, Details uebersprungen.');
         }
 
+        // Werkzeugnamen nach dem COROS-Update vom 17.12.2026 (Ruhepuls in
+        // queryDailyHealthData, Fitness/Erholung/Last in queryEvoLab).
         $call('queryDailyHealthData', ['days' => $days]);
+        $call('queryDailyHealthData', ['days' => $days, 'metrics' => 'heartRate']);
         $call('querySleepOverview', ['startDate' => $start, 'endDate' => $end]);
         $call('querySleepHrv', ['startDate' => $start, 'endDate' => $end]);
-        $call('queryRestingHeartRate', ['days' => $days]);
-        $call('queryRecoveryStatus');
-        $call('queryTrainingLoadAssessment', ['days' => $days]);
-        $call('queryFitnessAssessmentOverview');
+        $call('queryEvoLab', ['section' => 'overview']);
+        $call('queryEvoLab', ['section' => 'recovery']);
+        $call('queryEvoLab', ['section' => 'trainingLoad', 'days' => $days]);
         $call('queryDevices');
 
         Storage::disk('local')->put("{$base}.txt", implode("\n", $out));

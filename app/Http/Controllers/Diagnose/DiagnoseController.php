@@ -384,4 +384,43 @@ class DiagnoseController extends Controller
             'places' => $places,
         ]);
     }
+
+    /**
+     * Rohantwort eines lesenden COROS-Werkzeugs, um nach einer Änderung bei
+     * COROS das Textformat zu sehen (18.12.2026: zwei Werkzeuge entfernt,
+     * Jan: einmal testweise abrufen). Nur die Erholungswerkzeuge, die der
+     * Import liest, nie Zyklusdaten und keine FIT-Dateien (Tageslimit).
+     */
+    public function coros(Request $request, User $user, \App\Services\Coros\CorosClient $coros): JsonResponse
+    {
+        $allowed = [
+            'queryDailyHealthData' => ['metrics' => ['all', 'heartRate', 'stress', 'sleep', 'steps']],
+            'queryEvoLab'          => ['section' => ['overview', 'recovery', 'trainingLoad']],
+            'querySleepOverview'   => [],
+            'querySleepHrv'        => [],
+        ];
+
+        $tool = (string) $request->query('tool');
+        if (! array_key_exists($tool, $allowed)) {
+            return response()->json(['error' => 'tool', 'allowed' => array_keys($allowed)], 422);
+        }
+        if (! $user->corosConnection) {
+            return response()->json(['error' => 'keine COROS-Verbindung'], 404);
+        }
+
+        $args = ['days' => max(1, min(7, (int) $request->query('days', 3)))];
+        foreach ($allowed[$tool] as $key => $values) {
+            if (in_array($request->query($key), $values, true)) {
+                $args[$key] = $request->query($key);
+            }
+        }
+
+        try {
+            $text = $coros->callTool($user->corosConnection, $tool, $args);
+        } catch (\Throwable $e) {
+            return response()->json(['tool' => $tool, 'args' => $args, 'error' => $e->getMessage()]);
+        }
+
+        return response()->json(['tool' => $tool, 'args' => $args, 'text' => $text]);
+    }
 }
