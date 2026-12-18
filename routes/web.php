@@ -395,6 +395,8 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
 
         // Der Rückblick auf das Jahr, Ende Dezember einmal (18.12.2026, Jan).
         'wrappedTeaser' => app(\App\Services\WrappedService::class)->teaser($user),
+        // Nach „Später“ eine kleine Kachel, bis er geöffnet ist (18.12.2026, Jan).
+        'wrappedTile'   => app(\App\Services\WrappedService::class)->tile($user),
 
         'aiUsage' => (function () use ($user) {
             $limit = $user->ai_daily_limit ?? 20;

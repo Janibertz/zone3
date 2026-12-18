@@ -30,6 +30,7 @@ import WeekDoneMoment from '@/Components/Moments/WeekDoneMoment.vue';
 import WeekShareSheet from '@/Components/Share/WeekShareSheet.vue';
 import RaceDoneMoment from '@/Components/Moments/RaceDoneMoment.vue';
 import WrappedTeaser from '@/Components/Wrapped/WrappedTeaser.vue';
+import WrappedTile from '@/Components/Wrapped/WrappedTile.vue';
 import { activityHref } from '@/Composables/useActivityLink';
 import AppCard from '@/Components/UI/AppCard.vue';
 import EmptyState from '@/Components/UI/EmptyState.vue';
@@ -91,6 +92,7 @@ const props = defineProps({
     weekDone: { type: Object, default: null },
     raceRun:  { type: Object, default: null },
     wrappedTeaser: { type: Object, default: null },
+    wrappedTile: { type: Object, default: null },
     personalRecord: {
         type: Object,
         default: null,
@@ -132,6 +134,8 @@ const showRace = computed(() => !showPr.value && props.raceRun && !raceSeen.valu
 const showWeek = computed(() => !showPr.value && !showRace.value && props.weekDone && !weekSeen.value);
 const wrappedSeen = ref(false);
 const showWrapped = computed(() => !showPr.value && !showRace.value && !showWeek.value && props.wrappedTeaser && !wrappedSeen.value);
+// Nach „Später“ steht der Rückblick als kleine Kachel da, bis er geöffnet ist.
+const wrappedTileYear = computed(() => props.wrappedTile?.year ?? (wrappedSeen.value ? props.wrappedTeaser?.year : null) ?? null);
 function closeRace() {
     raceSeen.value = true;
     axios.post(route('moments.seen'), { kind: 'race', event_id: props.raceRun.event_id });
@@ -1327,6 +1331,8 @@ function weekSaved() {
                         </AppButton>
                     </div>
                 </div>
+
+                <WrappedTile v-if="wrappedTileYear" :year="wrappedTileYear" />
 
                 <!-- ══════════════════════════════════════════════════
                      HEUTIGES TRAINING (ohne Plan oder ohne Einheit)

@@ -29,6 +29,11 @@ class WrappedController extends Controller
         $month = isset($data['monat'], $data['jahr']) ? (int) $data['monat'] : null;
         $coach = $user->coach;
 
+        // Ein geöffneter Jahresrückblick nimmt die Kachel auf Heute weg.
+        if ($month === null) {
+            $this->wrapped->markOpened($user, (int) $year);
+        }
+
         return Inertia::render('Wrapped', [
             'initialStats'     => $this->wrapped->generate($user, $month ? 'month' : 'year', $year, $month),
             'availablePeriods' => $periods,

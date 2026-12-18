@@ -131,13 +131,51 @@ class WrappedService
      */
     public function teaser(User $user): ?array
     {
+        $year = $this->teaserYear($user);
+        if ($year === null || (int) $user->moment_wrapped_seen === $year) {
+            return null;
+        }
+
+        return ['year' => $year, 'name' => $this->firstName($user)];
+    }
+
+    /**
+     * Die kleine Kachel auf Heute (18.12.2026, Jan): nach „Später“ bleibt sie
+     * im selben Zeitraum stehen, bis der Rückblick des Jahres geöffnet wurde.
+     *
+     * @return array{year: int}|null
+     */
+    public function tile(User $user): ?array
+    {
+        $year = $this->teaserYear($user);
+        if ($year === null
+            || (int) $user->moment_wrapped_seen !== $year
+            || (int) $user->wrapped_opened === $year) {
+            return null;
+        }
+
+        return ['year' => $year];
+    }
+
+    /** Merkt, dass der Rückblick eines Jahres geöffnet wurde. */
+    public function markOpened(User $user, int $year): void
+    {
+        if ((int) $user->wrapped_opened >= $year) {
+            return;
+        }
+        $user->forceFill(['wrapped_opened' => $year])->save();
+    }
+
+    /** Das Jahr, dessen Rückblick gerade auf Heute dran ist, sonst null. */
+    private function teaserYear(User $user): ?int
+    {
         $today = now();
         $year  = match (true) {
             $today->month === 12 && $today->day >= self::TEASER_FROM_DAY => (int) $today->year,
             $today->month === 1 => (int) $today->year - 1,
             default => null,
         };
-        if ($year === null || (int) $user->moment_wrapped_seen === $year) {
+        if ($year === null || (int) $user->wrapped_opened === $year) {
             return null;
         }
 
@@ -146,7 +184,7 @@ class WrappedService
             ->get(['type', 'distance', 'moving_time', 'elapsed_time'])
             ->contains(fn (Activity $a) => ! $a->isEveryday());
 
-        return $has ? ['year' => $year, 'name' => $this->firstName($user)] : null;
+        return $has ? $year : null;
     }
 
     /** Jahre und abgeschlossene Monate mit Training, für die Auswahl oben. */

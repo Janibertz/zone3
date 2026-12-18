@@ -221,6 +221,44 @@ class WrappedTest extends TestCase
         $this->assertNull($wrapped->teaser(User::factory()->create()));
     }
 
+    public function test_after_later_a_small_tile_stays_until_the_review_is_opened(): void
+    {
+        $user = User::factory()->onboarded()->create(['name' => 'Lena Test']);
+        $this->add($user, 'Run', '2026-05-03 08:00:00', 10000, 3000);
+        $wrapped = app(WrappedService::class);
+
+        Carbon::setTestNow('2026-12-20 08:00:00');
+        $this->assertNull($wrapped->tile($user), 'erst das Vollbild, keine Kachel daneben');
+
+        $this->actingAs($user)->postJson(route('moments.seen'), ['kind' => 'wrapped', 'year' => 2026])->assertOk();
+        $this->assertSame(['year' => 2026], $wrapped->tile($user->fresh()));
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertInertia(fn ($page) => $page->where('wrappedTile.year', 2026)->where('wrappedTeaser', null));
+
+        // Ein Monatsrückblick zählt nicht, der Jahresrückblick schon.
+        $this->actingAs($user)->get(route('wrapped.index', ['jahr' => 2026, 'monat' => 5]))->assertOk();
+        $this->assertNotNull($wrapped->tile($user->fresh()));
+        $this->actingAs($user)->get(route('wrapped.index', ['jahr' => 2026]))->assertOk();
+        $this->assertNull($wrapped->tile($user->fresh()));
+
+        Carbon::setTestNow('2027-02-01 08:00:00');
+        $other = User::factory()->onboarded()->create(['moment_wrapped_seen' => 2026]);
+        $this->add($other, 'Run', '2026-05-03 08:00:00', 10000, 3000);
+        $this->assertNull($wrapped->tile($other), 'im Februar nicht mehr');
+    }
+
+    public function test_opening_the_review_first_skips_the_full_screen(): void
+    {
+        $user = User::factory()->onboarded()->create();
+        $this->add($user, 'Run', '2026-05-03 08:00:00', 10000, 3000);
+
+        Carbon::setTestNow('2026-12-21 08:00:00');
+        $this->actingAs($user)->get(route('wrapped.index'))->assertOk();
+
+        $this->assertNull(app(WrappedService::class)->teaser($user->fresh()));
+        $this->assertNull(app(WrappedService::class)->tile($user->fresh()));
+    }
+
     public function test_the_coach_sentence_comes_from_a_post_and_is_read_as_json(): void
     {
         config(['services.openai.api_key' => 'test-key']);
