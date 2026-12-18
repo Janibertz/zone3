@@ -545,36 +545,70 @@ PROMPT;
      * @param array  $stats       Output of WrappedService::generate()
      * @param string $periodLabel e.g. "2026" or "Juni 2026"
      */
-    public function generateWrappedReview(array $stats, string $periodLabel): ?string
+    /**
+     * Der Satz des Coaches im Rückblick (seit 18.12.2026 als JSON):
+     * `quote` (ein, zwei Sätze über den Zeitraum) und `next` (ein Satz nach
+     * vorn). Kurz, weil er groß auf einer Folie steht. Null, wenn die Antwort
+     * nicht passt — die Folie fällt dann weg.
+     *
+     * @param  array       $stats    {@see \App\Services\WrappedService::generate()}
+     * @param  string|null $upcoming das nächste Rennen mit Zielzeit, wenn es eins gibt
+     * @return array{quote: string, next: ?string}|null
+     */
+    public function generateWrappedReview(array $stats, string $periodLabel, ?string $upcoming = null): ?array
     {
         $t = $stats['totals'] ?? [];
         $lines = [
             "Zeitraum: {$periodLabel}",
-            'Läufe: ' . ($t['runs'] ?? 0) . ', Distanz: ' . ($t['km'] ?? 0) . ' km, Zeit: ' . ($t['hours'] ?? 0)
-                . ' h, Höhenmeter: ' . ($t['elevation'] ?? 0) . ' m, aktive Tage: ' . ($t['active_days'] ?? 0),
+            'Einheiten: ' . ($t['sessions'] ?? 0) . ', Stunden: ' . ($t['hours'] ?? 0) . ', Kilometer (alle Sportarten): ' . ($t['km'] ?? 0)
+                . ', Höhenmeter: ' . ($t['elevation'] ?? 0) . ', aktive Tage: ' . ($t['active_days'] ?? 0),
         ];
-        if (! empty($stats['longest_run']))      $lines[] = "Längster Lauf: {$stats['longest_run']['km']} km";
-        if (! empty($stats['fastest_run']))      $lines[] = "Schnellster Lauf: Pace {$stats['fastest_run']['pace']}/km über {$stats['fastest_run']['km']} km";
-        if (! empty($stats['favorite_weekday'])) $lines[] = "Lieblings-Wochentag: {$stats['favorite_weekday']['label']}";
-        if (! empty($stats['longest_streak']))   $lines[] = "Längste Serie: {$stats['longest_streak']} Tage in Folge";
-        if (! empty($stats['prs']['count']))     $lines[] = "Neue persönliche Rekorde: {$stats['prs']['count']}";
-        if (! empty($stats['vs_previous'])) {
-            $d = $stats['vs_previous']['delta_pct'];
-            $lines[] = "Vergleich zu {$stats['vs_previous']['prev_label']}: " . ($d >= 0 ? "+{$d}" : $d) . '% km';
+        foreach ($stats['mix']['rows'] ?? [] as $row) {
+            $lines[] = "Sport {$row['label']}: {$row['line']}";
         }
-        $data = implode("\n", $lines);
+        if (! empty($stats['type'])) {
+            $lines[] = "Trainingstyp: {$stats['type']['label']} ({$stats['type']['reason']})";
+        }
+        foreach ($stats['top'] ?? [] as $card) {
+            $lines[] = "Höhepunkt {$card['title']}: {$card['value']} {$card['unit']} ({$card['what']}, {$card['when']})";
+        }
+        foreach ($stats['book']['chapters'] ?? [] as $ch) {
+            $lines[] = "Abschnitt {$ch['range']}: {$ch['title']}";
+        }
+        if (! empty($stats['form'])) {
+            $lines[] = "Schwelle von {$stats['form']['from']} auf {$stats['form']['to']} min/km verbessert";
+        }
+        if ($upcoming) {
+            $lines[] = "Nächstes Ziel: {$upcoming}";
+        }
+        $data  = implode("\n", $lines);
+        $ahead = ($stats['period'] ?? 'year') === 'year' ? 'das nächste Jahr' : 'den nächsten Monat';
 
         $prompt = <<<PROMPT
 Daten des Athleten für den Rückblick:
 {$data}
 
-Schreibe einen kurzen, persönlichen und motivierenden Rückblick (3–5 Sätze) auf Deutsch. Sprich den Athleten direkt an (du). Hebe 1–2 Highlights hervor und schließe ermutigend ab. Keine Aufzählung, kein Markdown, nur Fließtext.
+Schreibe den Satz, den du als sein Coach im Rückblick auf diesen Zeitraum sagst. Er steht groß auf einem Bildschirm.
+- "quote": ein oder zwei Sätze, zusammen höchstens 25 Wörter. Sprich den Athleten mit du an. Greife genau eine Sache aus den Daten auf, die ihn ausgemacht hat, und sag, warum sie zählt. Keine Aufzählung von Zahlen, höchstens eine Zahl.
+- "next": ein kurzer Satz über {$ahead}, höchstens 10 Wörter. Eine Zielzeit nur, wenn sie oben als nächstes Ziel steht; sonst keine erfundenen Zahlen.
+Kein Emoji, kein Markdown, keine Anführungszeichen im Text.
+Antworte nur mit JSON: {"quote": "...", "next": "..."}
 PROMPT;
 
-        return $this->ai->chat('wrapped_review', [
-            ['role' => 'system', 'content' => $this->ai->systemPrompt('Du bist ein motivierender Lauf-Coach. Antworte auf Deutsch, warm und persönlich. Nur Fließtext.')],
+        $raw  = $this->ai->chat('wrapped_review', [
+            ['role' => 'system', 'content' => $this->ai->systemPrompt('Du bist Trainer für Ausdauersport. Antworte auf Deutsch, persönlich und knapp.')],
             ['role' => 'user',   'content' => $prompt],
         ], 0.8, 900, 45, $this->ai->mini());
+
+        $json  = $this->ai->jsonObject($raw);
+        $quote = trim((string) ($json['quote'] ?? ''), " \t\n\"„“");
+        $next  = trim((string) ($json['next'] ?? ''), " \t\n\"„“");
+
+        if ($quote === '' || str_word_count($quote, 0, 'äöüÄÖÜß') > 40) {
+            return null;
+        }
+
+        return ['quote' => $quote, 'next' => ($next !== '' && str_word_count($next, 0, 'äöüÄÖÜß') <= 16) ? $next : null];
     }
 
 }

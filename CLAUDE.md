@@ -208,6 +208,16 @@ Jan: „coole Loader-Animation für Ladezeiten“, Mockup „Zone3 Lade-Animatio
 - **Seitenwechsel:** Inertia-Balken in Akzentblau (`#0071E3`, dunkel `#0A84FF` per CSS in `app.css`), 3 px, unter der Safe Area.
 - Keyframes `z3-*` stehen in `app.css` und laufen auch bei `prefers-reduced-motion` (ein Ladezeichen muss sich bewegen). Kein App-Build nötig. Browser-Test „Beim Neuladen steht der große Loader über der alten Ansicht“.
 
+### Rückblick im Stil von Spotify Wrapped (seit 18.12.2026)
+
+Jan: der alte Rückblick „wirkt, als hätte irgendeine billige KI das gebaut“. Klickbarer Prototyp „Zone3 Rückblick“ (12 Folien) abgenommen, Antworten vom 18.12.2026: so umsetzen, Coach-Satz von der KI, Monatsrückblick bleibt, Ende Dezember einmal auf Heute.
+
+- **Für alle Sportarten**, ohne Alltag (`Activity::isEveryday()`). `App\Services\WrappedService::generate($user, $jahr, $monat)` rechnet alles ohne Modell: erste Einheit, Schätzfrage (Stunden), Summe mit Vergleich (Luftlinie ab Berlin bzw. Marathons), Mix je Sport, Trainingstyp (Morgenmensch, Langstrecke, Allrounder, Tempojäger, Uhrwerk, Wochenendheld), Top 5, Lieblingsmoment, Jahr als Buch in drei Kapiteln, Form (Schwelle aus `threshold_pace_history`, nur wenn schneller geworden), Teilen-Karte. Eine Folie ohne Daten fällt weg.
+- **Seite** `/rueckblick?jahr=&monat=` (`WrappedController`, `Pages/Wrapped.vue`): Vollbild-Story ohne App-Hülle mit eigenem Schließen (Verlauf zurück, sonst Heute). Am Desktop ein Telefonrahmen. Tippen links/rechts, Halten = Pause, Pfeiltasten, Escape. Hintergrund: schillernde Höhenlinien (`Composables/useContours.js`, `Components/Wrapped/ContourField.vue`, je Folie eine Szene, Puls beim Wechsel), CSS in `Components/Wrapped/wrapped.css` (alles unter `.wr`). Teilen: `useWrappedStory.js` zeichnet 1080 × 1920 im Browser.
+- **Coach-Satz:** `POST /api/wrapped/review` (`wrapped.review`) startet `GenerateWrappedReviewJob` (kleines Modell, `CoachingTextService::generateWrappedReview()`, JSON `quote`/`next`, 14 Tage im Cache), die Seite fragt alle 3 s nach. Kommt nichts, fällt die Folie weg. Kein Modell hinter GET.
+- **Auf Heute** (`Components/Wrapped/WrappedTeaser.vue`, Prop `wrappedTeaser` aus `WrappedService::teaser()`): ab 20.12. und den ganzen Januar das abgelaufene bzw. laufende Jahr, einmal je Jahr (`users.moment_wrapped_seen`, `POST /moments/seen` mit `kind = wrapped`), nach Bestzeit, Rennen und Woche.
+- Tests: `WrappedTest` (feste Gegenwart), Browser-Test „Der Rückblick läuft als Story und schließt wieder“.
+
 ### Key Data Flow
 
 1. User creates an **Event** (race date + distance + target time)
@@ -1285,7 +1295,7 @@ Gleich danach, Jans Antworten vom 02.12.2026. **`App\Services\Plan\TrainingToday
 - **Nichts oder alles ausgelassen:** Heute zeigt die nächste Einheit mit Datum, Telegram „Heute steht nichts im Plan“, Widget und Live Activity nichts.
 - **Reihenfolge:** offen vor erledigt, darin Lauf vor Rad vor anderem Ausdauersport vor Kraft/Rumpf/Mobilität, Ruhetag zuletzt.
 
-**Ein Lauf** ist `Activity::RUN_TYPES` (Run, TrailRun, VirtualRun; `TrainingSession::RUN_SPORTS` ist dieselbe Liste, in JS `isRunType()` aus `useActivityTypes.js`). Scope `runs()` für Umfang, Woche, Wiedereinstieg, Coach, Interview, Admin, Wrapped. **Tempo-Rechnungen** (Schwelle, Prognose, Bestzeiten) nur über `paceRuns()` / `Activity::countsForPace()` = Straße — Trail ist langsamer, Laufband-Strecke geschätzt. Nie wieder `where('type', 'Run')` schreiben. Tests: `TrainingTodayTest`.
+**Ein Lauf** ist `Activity::RUN_TYPES` (Run, TrailRun, VirtualRun; `TrainingSession::RUN_SPORTS` ist dieselbe Liste, in JS `isRunType()` aus `useActivityTypes.js`). Scope `runs()` für Umfang, Woche, Wiedereinstieg, Coach, Interview, Admin. **Tempo-Rechnungen** (Schwelle, Prognose, Bestzeiten) nur über `paceRuns()` / `Activity::countsForPace()` = Straße — Trail ist langsamer, Laufband-Strecke geschätzt. Nie wieder `where('type', 'Run')` schreiben. Tests: `TrainingTodayTest`.
 
 ### Pausentage heißen Pause (seit 04.12.2026)
 

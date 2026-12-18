@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Event;
 use App\Models\User;
 use App\Services\AI\CoachingTextService;
 use App\Services\WrappedService;
@@ -42,13 +43,30 @@ class GenerateWrappedReviewJob implements ShouldQueue
             if (empty($stats['has_data'])) return;
 
             $text->withCoach($user->coach?->personality_prompt)->forUser($user->id);
-            $review = $text->generateWrappedReview($stats, $stats['period_label']);
+            $review = $text->generateWrappedReview($stats, $stats['period_label'], $this->upcoming($user));
 
-            // Auch ein leerer Text wird gemerkt — sonst fragte die Seite
+            // Auch eine leere Antwort wird gemerkt — sonst fragte die Seite
             // bei jedem Öffnen erneut das Modell.
-            Cache::put($this->cacheKey, $review ?? '', now()->addDays(14));
+            Cache::put($this->cacheKey, $review ?? [], now()->addDays(14));
         } finally {
             Cache::forget($this->cacheKey . ':pending');
         }
+    }
+
+    /** Das nächste Rennen mit Zielzeit, damit der Ausblick keine Zahl erfindet. */
+    private function upcoming(User $user): ?string
+    {
+        $race = Event::races()->where('user_id', $user->id)
+            ->whereDate('event_date', '>=', now()->toDateString())
+            ->orderBy('event_date')
+            ->first();
+        if (! $race) return null;
+
+        $line    = $race->name . ' am ' . $race->event_date->format('d.m.Y');
+        $minutes = $race->target_minutes;
+
+        if (! $minutes) return $line;
+
+        return $line . ', Zielzeit ' . ($minutes >= 60 ? intdiv($minutes, 60) . ':' . sprintf('%02d', $minutes % 60) . ' h' : $minutes . ' min');
     }
 }

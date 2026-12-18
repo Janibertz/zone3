@@ -14,14 +14,17 @@ class MomentController extends Controller
     public function seen(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'kind'       => 'required|in:week,race',
+            'kind'       => 'required|in:week,race,wrapped',
             'week_start' => 'required_if:kind,week|date',
             'event_id'   => 'required_if:kind,race|integer',
+            'year'       => 'required_if:kind,wrapped|integer|min:2000|max:2100',
         ]);
 
         $user = $request->user();
         if ($data['kind'] === 'week') {
             $user->moment_week_seen = $data['week_start'];
+        } elseif ($data['kind'] === 'wrapped') {
+            $user->moment_wrapped_seen = (int) $data['year'];
         } else {
             abort_unless($user->events()->whereKey($data['event_id'])->exists(), 404);
             $user->moment_race_seen = (int) $data['event_id'];

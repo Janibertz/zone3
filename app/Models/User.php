@@ -26,7 +26,7 @@ use Illuminate\Notifications\Notifiable;
     'telegram_chat_id', 'telegram_link_token', 'telegram_linked_at', 'calendar_token', 'widget_token',
     'dashboard_layout', 'apple_health_consent_at', 'apple_health_synced_at', 'apple_activities_synced_at',
     'health_connect_consent_at', 'health_connect_synced_at', 'health_connect_activities_synced_at',
-    'moment_week_seen', 'moment_race_seen', 'review_prompted_at'])]
+    'moment_week_seen', 'moment_race_seen', 'moment_wrapped_seen', 'review_prompted_at'])]
 #[Hidden(['password', 'remember_token', 'unsubscribe_token', 'apple_sub',
     'telegram_chat_id', 'telegram_link_token', 'calendar_token', 'widget_token', 'friend_code'])]
 class User extends Authenticatable

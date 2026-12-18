@@ -393,6 +393,9 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
         'weekDone' => app(\App\Services\Moments\MomentService::class)->weekDone($user),
         'raceRun'  => app(\App\Services\Moments\MomentService::class)->raceRun($user),
 
+        // Der Rückblick auf das Jahr, Ende Dezember einmal (18.12.2026, Jan).
+        'wrappedTeaser' => app(\App\Services\WrappedService::class)->teaser($user),
+
         'aiUsage' => (function () use ($user) {
             $limit = $user->ai_daily_limit ?? 20;
             return ['used' => \App\Models\AiLog::todayCountForUser($user->id), 'limit' => $limit];

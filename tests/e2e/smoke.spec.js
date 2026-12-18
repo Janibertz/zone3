@@ -544,3 +544,20 @@ test('Die Woche lässt sich als Story teilen', async ({ page }, testInfo) => {
     await page.waitForTimeout(600);
     await page.screenshot({ path: testInfo.outputPath('teilen-woche.png') });
 });
+
+test('Der Rückblick läuft als Story und schließt wieder', async ({ page }) => {
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+    await page.goto('/rueckblick');
+    await expect(visible(page, 'Einzelner Monat')).toBeVisible();
+    // Mit Training geht es weiter, ohne steht der Satz für das leere Jahr.
+    const start = page.getByRole('button', { name: 'Los geht’s' });
+    if (await start.isVisible()) {
+        await start.click();
+        await expect(page.locator('.bars i').nth(1)).toBeVisible();
+    } else {
+        await expect(visible(page, /gibt es noch kein Training/)).toBeVisible();
+    }
+    await tapUntil(page, () => page.getByRole('button', { name: 'Schließen' }),
+        async () => !page.url().includes('/rueckblick'));
+});
