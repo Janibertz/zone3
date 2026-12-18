@@ -17,8 +17,12 @@ namespace App\Services\Coros;
 class CorosHealthParser
 {
     /**
-     * queryDailyHealthData: „--- 20260101 ---“, darunter „Steps: 1,234“ und
-     * „Stress: Avg 20“ (Beispielwerte).
+     * queryDailyHealthData: „--- 20260101 ---“, darunter „Steps: 1,234“,
+     * „Average Stress: 20“ und „Test RHR: 50 bpm“ (Beispielwerte; Format seit
+     * dem COROS-Update vom 17.12.2026, vorher „Stress: Avg 20“ — beides wird
+     * gelesen). Den Ruhepuls je Tag gibt es seitdem nur hier; das eigene
+     * Werkzeug `queryRestingHeartRate` hat COROS entfernt. Die Kopfzeile
+     * „Resting HR (current)“ ist kein Tageswert und zählt nicht.
      *
      * @return array<string, array<string, int>>
      */
@@ -36,8 +40,11 @@ class CorosHealthParser
             if (preg_match('/^\s*Steps:\s*([\d.,]+)/mi', $block, $m)) {
                 $values['steps'] = (int) preg_replace('/\D/', '', $m[1]);
             }
-            if (preg_match('/^\s*Stress:\s*Avg\s*(\d+)/mi', $block, $m) && (int) $m[1] > 0) {
+            if (preg_match('/^\s*(?:Average Stress:|Stress:\s*Avg)\s*(\d+)/mi', $block, $m) && (int) $m[1] > 0) {
                 $values['stress_avg'] = (int) $m[1];
+            }
+            if (preg_match('/^\s*(?:Test RHR|Resting HR):\s*(\d+)\s*bpm/mi', $block, $m) && (int) $m[1] > 0) {
+                $values['resting_hr'] = (int) $m[1];
             }
 
             // Ein Tag ohne jede Messung (Uhr nicht getragen) meldet 0 Schritte
@@ -102,26 +109,7 @@ class CorosHealthParser
         return $days;
     }
 
-    /**
-     * queryRestingHeartRate: „2026-01-01: 50 bpm“.
-     *
-     * @return array<string, array<string, int>>
-     */
-    public function restingHr(string $text): array
-    {
-        preg_match_all('/^\s*(\d{4}-\d{2}-\d{2}):\s*(\d+)\s*bpm/mi', $text, $m, PREG_SET_ORDER);
-
-        $days = [];
-        foreach ($m as [, $date, $bpm]) {
-            if ((int) $bpm > 0) {
-                $days[$date] = ['resting_hr' => (int) $bpm];
-            }
-        }
-
-        return $days;
-    }
-
-    /** queryFitnessAssessmentOverview: „VO2max: 45“ (Beispiel) — der aktuelle Wert, ohne Datum. */
+    /** queryEvoLab (section overview, ohne Zeitraum): „VO2max: 45“ (Beispiel) — der aktuelle Wert, ohne Datum. */
     public function vo2max(string $text): ?float
     {
         return preg_match('/^\s*VO2max:\s*([\d.]+)/mi', $text, $m) && (float) $m[1] > 0 ? (float) $m[1] : null;

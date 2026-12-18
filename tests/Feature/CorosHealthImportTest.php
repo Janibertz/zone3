@@ -16,7 +16,8 @@ use Tests\TestCase;
 
 /**
  * Erholungswerte von COROS (MCP). Die Texte haben den Aufbau der echten
- * Antworten vom 06.11.2026 (`coros:probe`), die Zahlen sind erfunden.
+ * Antworten vom 06.11.2026 (`coros:probe`) bzw. für die Tageswerte vom
+ * 18.12.2026 (nach dem COROS-Update), die Zahlen sind erfunden.
  */
 class CorosHealthImportTest extends TestCase
 {
@@ -31,9 +32,13 @@ class CorosHealthImportTest extends TestCase
 
         --- 20261105 ---
         Steps: 12,345 | Calories: 600 kcal | Exercise: 50 min
-        Stress: Avg 28
+        Average Stress: 28
+        Relaxed: 14h 5m (64%)
+        Heart Rate: Avg 57 bpm | Min 35 bpm | Max 98 bpm
+        Test RHR: 51 bpm
         Sleep Summary:
           Total: 7h 10min | Deep: 1h 0min | Light: 4h 0min | REM: 1h 50min | Awake: 20 min
+          Sleep HR: Avg 49 bpm | Min 43 bpm | Max 72 bpm
 
         --- 20261106 ---
         Steps: 2,000 | Calories: 200 kcal | Exercise: 0 min
@@ -79,14 +84,6 @@ class CorosHealthImportTest extends TestCase
           timestamp=1700000000, timezone=4, hrv=72 ms, status=4, confidence=95000
         TXT;
 
-    private const RHR = <<<'TXT'
-        Resting Heart Rate — Last 3 days
-        ========================
-
-        2026-11-06: 49 bpm
-        2026-11-05: 51 bpm
-        TXT;
-
     private const FITNESS = <<<'TXT'
         Fitness Assessment Overview
         ========================
@@ -126,8 +123,7 @@ class CorosHealthImportTest extends TestCase
                 'queryDailyHealthData'           => self::DAILY,
                 'querySleepOverview'             => self::SLEEP,
                 'querySleepHrv'                  => self::HRV,
-                'queryRestingHeartRate'          => self::RHR,
-                'queryFitnessAssessmentOverview' => self::FITNESS,
+                'queryEvoLab'                    => self::FITNESS,
                 default                          => '',
             };
 
@@ -140,11 +136,13 @@ class CorosHealthImportTest extends TestCase
         $p = new CorosHealthParser();
 
         // Ein Tag ohne Messung (0 Schritte, sonst nichts) ist „keine Daten“.
-        $this->assertSame(['2026-11-05' => ['steps' => 12345, 'stress_avg' => 28], '2026-11-06' => ['steps' => 2000]], $p->daily(self::DAILY));
+        // Ruhepuls je Tag aus „Test RHR“, nie aus der Kopfzeile; Puls im Schlaf zählt nicht.
+        $this->assertSame(['2026-11-05' => ['steps' => 12345, 'stress_avg' => 28, 'resting_hr' => 51], '2026-11-06' => ['steps' => 2000]], $p->daily(self::DAILY));
+        // Das Format vor dem 17.12.2026 bleibt lesbar.
+        $this->assertSame(['2026-11-05' => ['steps' => 10, 'stress_avg' => 30]], $p->daily("--- 20261105 ---\nSteps: 10 | Calories: 1 kcal | Exercise: 0 min\nStress: Avg 30"));
         $this->assertSame(['2026-11-05' => ['sleep_score' => 80, 'sleep_hours' => 6.83]], $p->sleep(self::SLEEP));
         // Die Zeitreihe darunter verfaelscht den Tageswert nicht.
         $this->assertSame(['2026-11-06' => ['hrv' => 88.0], '2026-11-05' => ['hrv' => 64.0]], $p->hrv(self::HRV));
-        $this->assertSame(['2026-11-06' => ['resting_hr' => 49], '2026-11-05' => ['resting_hr' => 51]], $p->restingHr(self::RHR));
         $this->assertSame(52.0, $p->vo2max(self::FITNESS));
     }
 
@@ -156,6 +154,9 @@ class CorosHealthImportTest extends TestCase
         app(CorosHealthImporter::class)->sync($this->user);
 
         $this->assertNotContains('queryMenstruationCycles', $tools);
+        // Seit dem 17.12.2026 bei COROS entfernt („Unknown tool“).
+        $this->assertNotContains('queryRestingHeartRate', $tools);
+        $this->assertNotContains('queryFitnessAssessmentOverview', $tools);
 
         $day = GarminDailyMetric::where('user_id', $this->user->id)->whereDate('date', '2026-11-05')->first();
         $this->assertSame('coros', $day->source);

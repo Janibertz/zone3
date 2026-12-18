@@ -61,8 +61,10 @@ class CorosHealthImporter
             ['queryDailyHealthData', ['days' => $days], fn ($t) => $this->parser->daily($t)],
             ['querySleepOverview', ['startDate' => $start, 'endDate' => $end], fn ($t) => $this->parser->sleep($t)],
             ['querySleepHrv', ['startDate' => $start, 'endDate' => $end], fn ($t) => $this->parser->hrv($t)],
-            ['queryRestingHeartRate', ['days' => $days], fn ($t) => $this->parser->restingHr($t)],
-            ['queryFitnessAssessmentOverview', [], fn ($t) => ($v = $this->parser->vo2max($t)) ? [now()->toDateString() => ['vo2max' => $v]] : []],
+            // Ruhepuls steht seit dem COROS-Update vom 17.12.2026 in
+            // queryDailyHealthData; die VO2max in queryEvoLab (vorher
+            // queryRestingHeartRate und queryFitnessAssessmentOverview).
+            ['queryEvoLab', ['section' => 'overview'], fn ($t) => ($v = $this->parser->vo2max($t)) ? [now()->toDateString() => ['vo2max' => $v]] : []],
         ];
 
         $failed = 0;
