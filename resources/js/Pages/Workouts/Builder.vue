@@ -52,8 +52,8 @@ const sport       = ref({ bike: 'bike', swim: 'swim' }[props.workout?.type] ?? (
 // Art eines Kraft-Workouts (Kraft, Rumpf, Mobilität), schon im Wizard wählbar.
 const strengthKind = ref(STRENGTH_KINDS.includes(props.workout?.type) ? props.workout.type : 'strength');
 const KIND_LABELS = { strength: 'Kraft', core: 'Rumpf', mobility: 'Mobilität' };
-const ftpHref     = route('profile.edit', { section: 'connections' }) + '#profil-rad';
-const cssHref     = route('profile.edit', { section: 'connections' }) + '#profil-schwimmen';
+const ftpHref     = route('more.bike', { feld: 'ftp' });
+const cssHref     = route('more.swim', { feld: 'schwimmtempo' });
 // Bahnlänge eines Schwimm-Workouts (25 oder 50 m).
 const poolLength  = ref(props.workout?.pool_length_m ?? 25);
 const description = ref(props.workout?.description ?? '');

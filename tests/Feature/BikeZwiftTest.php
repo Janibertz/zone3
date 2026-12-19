@@ -229,7 +229,7 @@ class BikeZwiftTest extends TestCase
         $this->ride($user, ['name' => 'Stark', 'weighted_average_watts' => 262]);
         $this->ride($user, ['name' => 'Zu alt', 'weighted_average_watts' => 300, 'start_date' => now()->subDays(60)]);
 
-        $this->actingAs($user)->get(route('profile.edit'))
+        $this->actingAs($user)->get(route('more.bike'))
             ->assertInertia(fn ($page) => $page
                 ->where('ftpSuggestion.estimate', 262)
                 ->where('ftpSuggestion.activity_name', 'Stark'));
@@ -240,7 +240,7 @@ class BikeZwiftTest extends TestCase
         $user = $this->athlete(270);
         $this->ride($user);
 
-        $this->actingAs($user)->get(route('profile.edit'))
+        $this->actingAs($user)->get(route('more.bike'))
             ->assertInertia(fn ($page) => $page->where('ftpSuggestion', null));
     }
 

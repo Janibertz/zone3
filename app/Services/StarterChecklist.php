@@ -163,8 +163,8 @@ class StarterChecklist
             'plan', 'plan_viewed', 'first_session',
             'first_week'                            => ['href' => route('plan.home')],
             'watch'                                 => ['href' => route('profile.edit', ['section' => 'connections'])],
-            'strength'                              => ['href' => route('profile.edit', ['section' => 'athlete']).'#profil-kraft'],
-            'bike'                                  => ['href' => route('profile.edit', ['section' => 'connections']).'#profil-rad'],
+            'strength'                              => ['href' => route('more.strength')],
+            'bike'                                  => ['href' => route('more.bike')],
             // Telegram und Push gleichrangig (Jan) — beide im selben Sheet.
             'notify'                                => ['action' => 'notify'],
             'coach_hi'                              => ['action' => 'chat'],

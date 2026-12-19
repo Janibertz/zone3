@@ -414,7 +414,7 @@ class GoalCheckService
             'day' => [
                 'label' => 'Umfang', 'tone' => 'warn',
                 'text'  => $budget
-                    ? "{$week}. Dein längster Trainingstag hat {$budget} Minuten, damit wird der lange Lauf höchstens {$peak} km, gut wären {$wanted}. Mehr Zeit stellst du im Athletenprofil ein."
+                    ? "{$week}. Dein längster Trainingstag hat {$budget} Minuten, damit wird der lange Lauf höchstens {$peak} km, gut wären {$wanted}. Mehr Zeit stellst du unter Ich → Deine Woche ein."
                     : "{$week}. Der lange Lauf wird höchstens {$peak} km, gut wären {$wanted}.",
             ],
             default => [

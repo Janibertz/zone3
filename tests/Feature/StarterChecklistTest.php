@@ -109,8 +109,8 @@ class StarterChecklistTest extends TestCase
             $this->assertTrue($items[$key]['optional']);
             $this->assertFalse($items[$key]['done']);
         }
-        $this->assertStringEndsWith('?section=athlete#profil-kraft', $items['strength']['target']['href']);
-        $this->assertStringEndsWith('?section=connections#profil-rad', $items['bike']['target']['href']);
+        $this->assertSame(route('more.strength'), $items['strength']['target']['href']);
+        $this->assertSame(route('more.bike'), $items['bike']['target']['href']);
 
         $profile = $user->runnerProfile ?? new \App\Models\RunnerProfile(['user_id' => $user->id]);
         $profile->forceFill(['user_id' => $user->id, 'strength_enabled' => true, 'bike_enabled' => true])->save();

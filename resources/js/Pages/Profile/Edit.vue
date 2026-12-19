@@ -1,7 +1,6 @@
 <script setup>
 import { usePush } from '@/Composables/usePush';
 import { isAndroidApp, isIosApp, isNativeApp } from '@/Composables/useNativeApp';
-import { zoneRange } from '@/Composables/usePaceZones';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, usePage, Link, router } from '@inertiajs/vue3';
 import InputError from '@/Components/InputError.vue';
@@ -9,8 +8,6 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
-import TrainingModelFields from '@/Components/Settings/TrainingModelFields.vue';
-import BikeFields from '@/Components/Settings/BikeFields.vue';
 import AppleHealthCard from '@/Components/Settings/AppleHealthCard.vue';
 import HealthConnectCard from '@/Components/Settings/HealthConnectCard.vue';
 import PolarConnection from '@/Components/Settings/PolarConnection.vue';
@@ -26,7 +23,6 @@ import FormRow from '@/Components/UI/FormRow.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
-import { clock, clockInput, paceFromMinutes } from '@/Composables/useFormat';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
@@ -34,14 +30,6 @@ const props = defineProps({
     mustVerifyEmail:       Boolean,
     hasPassword:           { type: Boolean, default: true },
     status:                String,
-    runnerProfile:         Object,
-    vdot:                  Object,
-    // Eine Fahrt der letzten sechs Wochen lag über der FTP.
-    ftpSuggestion:         Object,
-    // Schwellentempo im Wasser (CSS) mit Herkunft, siehe SwimWorkoutResolver.
-    swimTempo:             Object,
-    // Die Schwelle aus dem VDOT, mit Herkunft (Befund N10).
-    thresholdDisplay:      Object,
     stravaConnected:       Boolean,
     stravaAccount:         Object,
     notificationSettings:  Object,
@@ -54,7 +42,6 @@ const props = defineProps({
     personalRecords:       { type: Array, default: () => [] },
     prHistory:             { type: Object, default: () => ({}) },
     telegram:              { type: Object, default: () => ({ available: false, linked: false }) },
-    norwegianReadiness:    { type: Object, default: null },
     calendarFeed:          { type: Object, default: null },
     garminOfficial:        { type: Object, default: () => ({ available: false, connection: null }) },
     coros:                 { type: Object, default: () => ({ available: false, connection: null }) },
@@ -74,7 +61,7 @@ const user = computed(() => page.props.auth.user);
 // sonst sähe er die Rückmeldung zum Verbinden gar nicht.
 const backFromGarmin = !!props.garminOfficial?.status || !!props.coros?.status || !!props.polar?.status || !!props.whoop?.status || !!props.suunto?.status || !!props.intervals?.status || !!props.rouvy?.status;
 // „Ich“ und „Einstellungen“ verlinken direkt in einen Abschnitt (/profile?section=connections).
-const SECTION_KEYS = ['personal', 'coach', 'athlete', 'notifications', 'connections', 'security', 'account'];
+const SECTION_KEYS = ['personal', 'coach', 'notifications', 'connections', 'security', 'account'];
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 const requestedSection = query?.get('section') ?? null;
 // Zurück führt dorthin, woher die Zeile kam: „Einstellungen“ hängt `from` an, „Ich“ nicht.
@@ -103,7 +90,6 @@ const heroStats = computed(() => [
 const tabs = [
     { key: 'personal',      label: 'Persönlich',         hint: () => user.value?.name },
     { key: 'coach',         label: 'Mein Coach',         short: 'Coach',         hint: () => savedCoachName.value },
-    { key: 'athlete',       label: 'Athletenprofil',     short: 'Athlet',     hint: () => (props.runnerProfile?.threshold_speed ? 'Schwellenpace hinterlegt' : 'Noch unvollständig') },
     { key: 'notifications', label: 'Benachrichtigungen', short: 'Mitteilungen', hint: () => null },
     { key: 'connections',   label: 'Verbindungen',       hint: () => connectionsHint() },
     { key: 'security',      label: 'Sicherheit',         hint: () => null },
@@ -342,38 +328,6 @@ const updatePassword = () => {
     });
 };
 
-// ── Athlete / Runner profile form ────────────────────────────────────────────
-const formatPace = (minutes) => paceFromMinutes(minutes) ?? '';
-
-const athleteForm = useForm({
-    threshold_heart_rate: props.runnerProfile?.threshold_heart_rate ? String(props.runnerProfile.threshold_heart_rate) : '',
-    max_heart_rate:       props.runnerProfile?.max_heart_rate ? String(props.runnerProfile.max_heart_rate) : '',
-    threshold_speed:      props.runnerProfile?.threshold_speed ? formatPace(props.runnerProfile.threshold_speed) : '',
-});
-
-const submitAthlete = () => new Promise((resolve) => {
-    athleteForm.post(route('runner.profile.store'), {
-        preserveScroll: true,
-        preserveState: true,
-        onSuccess: () => athleteForm.defaults(),
-        onFinish: resolve,
-    });
-});
-// Der Accessor liefert die Zonen als Objekt (z1 … z5), nicht als Liste —
-// `.length` war darum undefined, und das Profil zeigte trotz VDOT „Speichere
-// dein Profil um deine Laufzonen zu berechnen" (gefunden 29.10.2026).
-const paceZones   = computed(() => Object.values(props.runnerProfile?.pace_zones ?? {}));
-const athleteSaved = computed(() => props.status === 'athlete-saved');
-// Hebt eine Bestzeit oder Garmins VO2max den VDOT, rechnen Zonen und Tempi
-// mit einer schnelleren Schwelle als der eingetragenen. Das muss hier stehen,
-// sonst sieht der Athlet zwei Schwellen und weiß nicht, welche gilt.
-const thresholdFooter = computed(() => {
-    const t = props.thresholdDisplay;
-    const base = 'Schwellenpace: das Tempo, das du etwa 60 Minuten halten kannst.';
-    if (!t || t.source === 'threshold') return base;
-    return `Für Zonen und Tempi gilt ${t.pace} /km, ${t.label.replace(/\.$/, '')}. ${base}`;
-});
-
 // ── Persönliche Rekorde ─────────────────────────────────────────────────────
 const hasAnyPr = computed(() => (props.personalRecords ?? []).some(d => d.entries.length > 0));
 const prDistances = computed(() => (props.personalRecords ?? []).filter(d => d.entries.length > 0));
@@ -441,333 +395,6 @@ function formatGain(sec) {
 function monthLabel(iso) {
     return new Date(iso + 'T00:00:00').toLocaleDateString('de-DE', { month: 'short', year: '2-digit' });
 }
-
-// ── Weekly availability ──────────────────────────────────────────────────────
-const availabilityDays = [
-    { key: 'monday',    label: 'Mo', full: 'Montag' },
-    { key: 'tuesday',   label: 'Di', full: 'Dienstag' },
-    { key: 'wednesday', label: 'Mi', full: 'Mittwoch' },
-    { key: 'thursday',  label: 'Do', full: 'Donnerstag' },
-    { key: 'friday',    label: 'Fr', full: 'Freitag' },
-    { key: 'saturday',  label: 'Sa', full: 'Samstag' },
-    { key: 'sunday',    label: 'So', full: 'Sonntag' },
-];
-const durationOptions = [30, 45, 60, 90, 120, 180];
-
-const defaultAvail = () => ({
-    monday:    { available: true,  duration_min: 60 },
-    tuesday:   { available: false, duration_min: 0  },
-    wednesday: { available: true,  duration_min: 60 },
-    thursday:  { available: false, duration_min: 0  },
-    friday:    { available: true,  duration_min: 60 },
-    saturday:  { available: true,  duration_min: 90 },
-    sunday:    { available: false, duration_min: 0  },
-});
-
-const availability = ref(
-    props.runnerProfile?.weekly_availability
-        ? { ...defaultAvail(), ...props.runnerProfile.weekly_availability }
-        : defaultAvail()
-);
-const availSaving = ref(false);
-const availSaved  = ref(false);
-
-function toggleAvailDay(key) {
-    availability.value[key].available = !availability.value[key].available;
-    if (!availability.value[key].available) {
-        availability.value[key].duration_min = 0;
-        delete availability.value[key].fixed;   // ohne Tag kein Termin
-        delete availability.value[key].second_min;
-    } else if (!availability.value[key].duration_min) {
-        availability.value[key].duration_min = 60;
-    }
-}
-
-// ── Feste Wochentermine ──────────────────────────────────────────────
-// Laufclub, Vereinstraining: der Tag ist belegt, aber der Inhalt wechselt
-// und wird nicht geplant. Ihn als Ruhetag einzutragen waere falsch — das
-// Geruest wuerde die Qualitaetseinheit dann ein zweites Mal auf einen
-// anderen Tag legen.
-const fixedTypes = [
-    { value: 'interval',  label: 'Intervalle' },
-    { value: 'tempo_run', label: 'Tempolauf' },
-    { value: 'easy_run',  label: 'Lockerer Lauf' },
-    { value: 'long_run',  label: 'Langer Lauf' },
-];
-
-function toggleFixed(key) {
-    const day = availability.value[key];
-    if (day.fixed) {
-        delete day.fixed;
-    } else {
-        day.fixed = { type: 'interval', label: '' };
-    }
-}
-
-const availError = ref('');
-// Mit laufendem Plan rechnet der Server nach einem geänderten Wochenraster
-// gleich neu, wie bei Kraft und Rad.
-const availReplan = ref(false);
-
-async function saveAvailability() {
-    availSaving.value = true;
-    availError.value  = '';
-    try {
-        const { data } = await axios.post(route('onboarding.availability'), { availability: availability.value });
-        availReplan.value = !!data?.plan_updating;
-        availSaved.value = true;
-        setTimeout(() => { availSaved.value = false; }, 2500);
-    } catch (e) {
-        // Ohne diesen Zweig lief ein abgelehntes Speichern voellig lautlos:
-        // der Knopf hoerte auf zu laden, nichts war gesichert, und beim
-        // naechsten Laden stand wieder der alte Stand da.
-        availError.value = Object.values(e?.response?.data?.errors ?? {})[0]?.[0]
-            ?? e?.response?.data?.message
-            ?? 'Speichern fehlgeschlagen.';
-    } finally {
-        availSaving.value = false;
-    }
-}
-
-// ── Trainingsmodell ──────────────────────────────────────────────────────────
-// Dieselben Felder wie im Onboarding, derselbe Endpunkt. Gilt ab dem
-// naechsten Wochenplan — eine laufende Woche wird nicht umgeworfen.
-const modelForm = ref({
-    // Ein offener Wechsel zeigt das gewählte Modell, nicht das noch gültige.
-    training_model:           props.runnerProfile?.training_model_next ?? props.runnerProfile?.training_model ?? 'polarized',
-    running_experience_years: props.runnerProfile?.running_experience_years ?? null,
-    has_lactate_meter:        props.runnerProfile?.has_lactate_meter ?? false,
-    hills_available:          props.runnerProfile?.hills_available ?? true,
-});
-const modelSaving = ref(false);
-const modelSaved  = ref(false);
-const modelError  = ref('');
-const modelNextFrom = ref(props.runnerProfile?.training_model_next ? props.runnerProfile?.training_model_next_from : null);
-
-const modelNextLabel = computed(() => {
-    if (!modelNextFrom.value) return null;
-    const d = new Date(String(modelNextFrom.value).slice(0, 10) + 'T00:00:00');
-    return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-});
-
-async function saveModel() {
-    modelSaving.value = true;
-    modelError.value  = '';
-    try {
-        const { data } = await axios.post(route('onboarding.training-model'), { ...modelForm.value });
-        modelNextFrom.value = data?.next ? data.next_from : null;
-        modelSaved.value = true;
-        setTimeout(() => { modelSaved.value = false; }, 2500);
-    } catch (e) {
-        modelError.value = Object.values(e?.response?.data?.errors ?? {})[0]?.[0] ?? 'Speichern fehlgeschlagen.';
-    } finally {
-        modelSaving.value = false;
-    }
-}
-
-// Zweites Zeitfenster am Abend — nur fuer die Doppel-Schwelle gebraucht.
-const secondOptions = [30, 45, 60];
-function toggleSecond(key) {
-    const day = availability.value[key];
-    if (day.second_min) delete day.second_min;
-    else day.second_min = 45;
-}
-
-// ── Rad / Zwift ──────────────────────────────────────────────────────────────
-const bikeForm = ref({
-    bike_enabled:        props.runnerProfile?.bike_enabled ?? false,
-    bike_season:         props.runnerProfile?.bike_season ?? 'winter',
-    bike_purpose:        props.runnerProfile?.bike_purpose ?? 'both',
-    bike_max_per_week:   props.runnerProfile?.bike_max_per_week ?? 2,
-    bike_preferred_days: [...(props.runnerProfile?.bike_preferred_days ?? [])],
-    ftp:                 props.runnerProfile?.ftp ?? null,
-});
-const bikeSaving = ref(false);
-const bikeSaved  = ref(false);
-const bikeError  = ref('');
-// Mit laufendem Plan rechnet der Server nach einer Änderung an Kraft, Rad
-// oder Wochenraster gleich neu (`plan_updating`). Der Hinweis bleibt dann
-// länger stehen.
-const bikeReplan     = ref(false);
-const strengthReplan = ref(false);
-const PLAN_UPDATING  = 'Dein Plan wird angepasst, das dauert ein bis zwei Minuten.';
-
-async function saveBike() {
-    bikeSaving.value = true;
-    bikeError.value  = '';
-    try {
-        const { data } = await axios.post(route('onboarding.bike'), { ...bikeForm.value, ftp: bikeForm.value.ftp || null });
-        bikeReplan.value = !!data?.plan_updating;
-        bikeSaved.value  = true;
-        setTimeout(() => { bikeSaved.value = false; }, bikeReplan.value ? 8000 : 2500);
-    } catch (e) {
-        bikeError.value = Object.values(e?.response?.data?.errors ?? {})[0]?.[0] ?? 'Speichern fehlgeschlagen.';
-    } finally {
-        bikeSaving.value = false;
-    }
-}
-
-// Den Vorschlag übernehmen heißt: Feld setzen und gleich speichern — ein
-// Vorschlag, der erst noch einen zweiten Knopf braucht, bleibt liegen.
-const ftpTaken = ref(false);
-async function takeFtpSuggestion() {
-    bikeForm.value.ftp = props.ftpSuggestion.estimate;
-    await saveBike();
-    if (!bikeError.value) ftpTaken.value = true;
-}
-
-// ── Schwimmen ────────────────────────────────────────────────────────────────
-// Schwellentempo je 100 m. Entweder direkt eingetragen oder aus einem Test
-// über 400 und 200 m; leer = aus den eigenen Schwimmeinheiten.
-const swimTempo = ref(props.swimTempo ?? null);
-const swimFromProfile = computed(() => swimTempo.value?.source === 'profile');
-const swimForm = ref({
-    css: swimFromProfile.value && swimTempo.value?.css ? clock(swimTempo.value.css) : '',
-    t400: '',
-    t200: '',
-});
-const swimSaving  = ref(false);
-const swimSaved   = ref('');
-const swimError   = ref('');
-const swimMode = ref('tempo');
-const swimUseTest = computed(() => swimMode.value === 'test');
-
-function toSeconds(text) {
-    const m = String(text ?? '').trim().match(/^(\d{1,2}):(\d{2})$/);
-    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-}
-
-const swimSourceText = computed(() => {
-    const t = swimTempo.value;
-    if (!t?.css) return 'Noch keins. Ohne Schwellentempo zeigen Schwimm-Workouts keine Tempi, nur Meter und eine geschätzte Dauer.';
-    if (t.source === 'profile') return `${clock(t.css)} /100 m, von dir eingetragen.`;
-    return `${clock(t.css)} /100 m, geschätzt aus deinen letzten Schwimmeinheiten.`;
-});
-
-async function saveSwim(clear = false) {
-    swimSaving.value = true;
-    swimError.value  = '';
-    const payload = clear ? { css_sec: null }
-        : swimUseTest.value
-            ? { test_400: toSeconds(swimForm.value.t400), test_200: toSeconds(swimForm.value.t200) }
-            : { css_sec: toSeconds(swimForm.value.css) };
-    if (!clear && swimUseTest.value && (!payload.test_400 || !payload.test_200)) {
-        swimError.value = 'Bitte beide Zeiten als M:SS eintragen.';
-        swimSaving.value = false;
-        return;
-    }
-    if (!clear && !swimUseTest.value && swimForm.value.css && !payload.css_sec) {
-        swimError.value = 'Bitte das Tempo als M:SS eintragen, z. B. 1:52.';
-        swimSaving.value = false;
-        return;
-    }
-    try {
-        const { data } = await axios.post(route('profile.swim'), payload);
-        swimTempo.value = data.swimTempo;
-        swimForm.value  = { css: data.swimTempo?.source === 'profile' ? clock(data.swimTempo.css) : '', t400: '', t200: '' };
-        swimMode.value = 'tempo';
-        swimSaved.value = data.updated
-            ? `Gespeichert. ${data.updated === 1 ? 'Eine eingeplante Einheit hat' : `${data.updated} eingeplante Einheiten haben`} die neuen Tempi.`
-            : 'Gespeichert.';
-        setTimeout(() => { swimSaved.value = ''; }, 4000);
-    } catch (e) {
-        swimError.value = Object.values(e?.response?.data?.errors ?? {})[0]?.[0] ?? 'Speichern fehlgeschlagen.';
-    } finally {
-        swimSaving.value = false;
-    }
-}
-
-// ── Strength & core ──────────────────────────────────────────────────────────
-const equipmentOptions = [
-    { value: 'kettlebell', label: 'Kettlebell' },
-    { value: 'dumbbells',  label: 'Kurzhanteln' },
-    { value: 'gym',        label: 'Gym' },
-    { value: 'bodyweight', label: 'Körpergewicht' },
-    { value: 'band',       label: 'Band' },
-];
-const strength = ref({
-    strength_enabled:       props.runnerProfile?.strength_enabled ?? false,
-    strength_days_per_week: props.runnerProfile?.strength_days_per_week ?? 2,
-    strength_equipment:     [...(props.runnerProfile?.strength_equipment ?? [])],
-    strength_experience:    props.runnerProfile?.strength_experience ?? 'intermediate',
-});
-const strengthSaving = ref(false);
-const strengthSaved  = ref(false);
-
-function toggleStrengthEquipment(value) {
-    const arr = strength.value.strength_equipment;
-    const i = arr.indexOf(value);
-    if (i === -1) arr.push(value); else arr.splice(i, 1);
-}
-
-async function saveStrength() {
-    strengthSaving.value = true;
-    try {
-        const { data } = await axios.post(route('onboarding.strength'), { ...strength.value });
-        strengthReplan.value = !!data?.plan_updating;
-        strengthSaved.value  = true;
-        setTimeout(() => { strengthSaved.value = false; }, 2500);
-    } finally {
-        strengthSaving.value = false;
-    }
-}
-
-// ── Ein Knopf für das ganze Athletenprofil ───────────────────────────────────
-// Vorher stand unter jedem Abschnitt ein eigenes „Sichern" — vier Knöpfe auf
-// einer Seite, und wer oben etwas änderte und unten sicherte, verlor es
-// (Usability-Befund N8). Jetzt sichert ein Knopf, was sich geändert hat;
-// die Endpunkte bleiben dieselben wie im Onboarding.
-const snap = (v) => JSON.stringify(v);
-const athleteBase = ref({
-    model:        snap(modelForm.value),
-    availability: snap(availability.value),
-    strength:     snap(strength.value),
-});
-const athleteDirty = computed(() => athleteForm.isDirty
-    || snap(modelForm.value) !== athleteBase.value.model
-    || snap(availability.value) !== athleteBase.value.availability
-    || snap(strength.value) !== athleteBase.value.strength);
-const athleteReplan = computed(() => strengthReplan.value || availReplan.value);
-const athleteTabSaving = ref(false);
-const athleteTabSaved  = ref(false);
-
-async function saveAthleteTab() {
-    athleteTabSaving.value = true;
-    athleteTabSaved.value  = false;
-    strengthReplan.value   = false;
-    availReplan.value      = false;
-    try {
-        if (snap(modelForm.value) !== athleteBase.value.model) {
-            await saveModel();
-            if (!modelError.value) athleteBase.value.model = snap(modelForm.value);
-        }
-        if (snap(availability.value) !== athleteBase.value.availability) {
-            await saveAvailability();
-            if (!availError.value) athleteBase.value.availability = snap(availability.value);
-        }
-        if (snap(strength.value) !== athleteBase.value.strength) {
-            await saveStrength();
-            athleteBase.value.strength = snap(strength.value);
-        }
-        // Zuletzt: Puls und Schwelle gehen über Inertia und laden die Zonen neu.
-        if (athleteForm.isDirty) await submitAthlete();
-        athleteTabSaved.value = !modelError.value && !availError.value && !Object.keys(athleteForm.errors).length;
-        if (athleteTabSaved.value) setTimeout(() => { athleteTabSaved.value = false; }, athleteReplan.value ? 8000 : 2500);
-    } finally {
-        athleteTabSaving.value = false;
-    }
-}
-
-// Dieselben Farben wie die Runden auf der Aktivitätsseite.
-const zoneDots  = ['bg-ink-3', 'bg-success', 'bg-accent', 'bg-warn', 'bg-danger'];
-const zoneNames = ['Zone 1 · Erholung', 'Zone 2 · Locker', 'Zone 3 · Tempo', 'Zone 4 · Schwelle', 'Zone 5 · VO2max'];
-const zoneColors = [
-    'bg-info-soft border-info/25 text-info',
-    'bg-success-soft border-success/25 text-success',
-    'bg-warn-soft border-warn/25 text-warn-ink',
-    'bg-warn-soft border-warn/25 text-warn',
-    'bg-danger-soft border-danger/25 text-danger',
-];
 
 // ── Delete account ───────────────────────────────────────────────────────────
 const confirmingDeletion  = ref(false);
@@ -1004,6 +631,15 @@ const inputClass = 'z-input';
                     </Link>
                 </FormGroup>
 
+                <!-- Das Training steht seit 19.12.2026 unter „Ich“; wer es hier sucht, findet den Weg. -->
+                <FormGroup v-if="!sectionOpen" title="Training" footer="Woche, Laufen und Tempo, Kraft, Rad und Schwimmen stellst du unter Ich ein.">
+                    <Link :href="route('more')"
+                        class="flex min-h-[48px] w-full items-center gap-3 px-4 py-2 text-left transition-colors active:bg-surface-2">
+                        <span class="min-w-0 flex-1 truncate text-[17px] text-ink">Dein Training</span>
+                        <svg class="h-4 w-4 shrink-0 text-ink-3/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+                    </Link>
+                </FormGroup>
+
                 <!-- ══ Abschnitte — Telefon: Liste ══ -->
                 <FormGroup v-if="!sectionOpen" title="Einstellungen" class="lg:hidden">
                     <button v-for="tab in tabs" :key="tab.key" type="button"
@@ -1093,136 +729,6 @@ const inputClass = 'z-input';
                             </button>
                         </FormGroup>
                         <p v-if="coachSaved && savedCoachName" class="mx-4 -mt-5 text-[13px] text-success-ink">{{ savedCoachName }} ist jetzt dein Coach.</p>
-                    </template>
-
-                    <!-- ── ATHLETENPROFIL ── -->
-                    <template v-else-if="activeTab === 'athlete'">
-                        <form class="space-y-3" @submit.prevent="saveAthleteTab">
-                            <FormGroup title="Schwelle und Puls" :footer="thresholdFooter">
-                                <FormRow as="label" label="Schwellen-HF">
-                                    <input v-model="athleteForm.threshold_heart_rate" type="number" inputmode="numeric" min="100" max="220" placeholder="165" class="z-inline w-16" />
-                                    <span class="text-[17px] text-ink-3">bpm</span>
-                                </FormRow>
-                                <FormRow as="label" label="Maximale HF">
-                                    <input v-model="athleteForm.max_heart_rate" type="number" inputmode="numeric" min="100" max="220" placeholder="195" class="z-inline w-16" />
-                                    <span class="text-[17px] text-ink-3">bpm</span>
-                                </FormRow>
-                                <FormRow as="label" label="Schwellenpace">
-                                    <input :value="athleteForm.threshold_speed" @input="athleteForm.threshold_speed = clockInput($event)" type="text" inputmode="numeric" autocomplete="off" placeholder="5:30" class="z-inline w-16" />
-                                    <span class="text-[17px] text-ink-3">/km</span>
-                                </FormRow>
-                            </FormGroup>
-                            <InputError :message="athleteForm.errors.threshold_heart_rate || athleteForm.errors.max_heart_rate || athleteForm.errors.threshold_speed" />
-                        </form>
-
-                        <FormGroup v-if="paceZones.length > 0" title="Laufzonen">
-                            <div v-for="(zone, idx) in paceZones" :key="idx" class="flex min-h-[48px] items-center gap-3 px-4 py-2">
-                                <span class="h-3 w-3 shrink-0 rounded-full" :class="zoneDots[idx]" />
-                                <span class="min-w-0 flex-1 truncate text-[17px] text-ink">{{ zoneNames[idx] }}</span>
-                                <span class="shrink-0 text-[17px] tabular-nums text-ink-3">{{ zoneRange(zone) }}</span>
-                            </div>
-                            <template v-if="vdot" #footer>
-                                Nach Daniels aus VDOT {{ vdot.value.toFixed(1).replace('.', ',') }}, {{ vdot.label }}. Pace in min/km.
-                            </template>
-                        </FormGroup>
-                        <FormGroup v-else title="Laufzonen" plain>
-                            <p class="text-[15px] text-ink-3">Sichere Puls und Schwellenpace, dann berechnet Zone3 deine Zonen.</p>
-                        </FormGroup>
-
-                        <section class="space-y-3">
-                            <h2 class="mx-4 -mb-1.5 text-[13px] text-ink-3">Trainingsmodell · gilt ab dem nächsten Wochenplan</h2>
-                            <TrainingModelFields v-model="modelForm" :readiness="props.norwegianReadiness" />
-                            <p v-if="modelNextLabel" class="rounded-card bg-accent-soft px-4 py-3 text-[15px] leading-snug text-accent-ink">
-                                Der Wechsel gilt ab {{ modelNextLabel }}. Bis dahin plant Zone3 die laufende Woche mit dem bisherigen Modell weiter.
-                            </p>
-                            <p v-if="modelError" class="z-error mx-4">{{ modelError }}</p>
-                        </section>
-
-                        <!-- Wochenraster -->
-                        <section class="space-y-3">
-                            <FormGroup title="Wann du trainieren kannst" :footer="`${availabilityDays.filter(d => availability[d.key].available).length} Tage · ${availabilityDays.reduce((s, d) => s + (availability[d.key].available ? (Number(availability[d.key].duration_min) || 0) : 0), 0)} min pro Woche. Der Plan hält sich an diese Zeiten.`">
-                                <template v-for="day in availabilityDays" :key="day.key">
-                                    <div class="px-4 py-2">
-                                        <div class="flex min-h-[32px] items-center gap-3">
-                                            <span class="flex-1 text-[17px]" :class="availability[day.key].available ? 'text-ink' : 'text-ink-3'">{{ day.full }}</span>
-                                            <span v-if="availability[day.key].fixed" class="truncate text-[15px] text-accent">{{ availability[day.key].fixed.label || 'Fester Termin' }}</span>
-                                            <Toggle :model-value="availability[day.key].available" :label="`${day.full} verfügbar`" @update:model-value="toggleAvailDay(day.key)" />
-                                        </div>
-                                        <div v-if="availability[day.key].available" class="mt-2 space-y-2 pb-1">
-                                            <SegmentedControl v-model="availability[day.key].duration_min"
-                                                :options="durationOptions.map(d => ({ value: d, label: d < 60 ? `${d}′` : `${d / 60 % 1 ? (d / 60).toLocaleString('de-DE') : d / 60} h` }))" />
-                                            <div class="flex flex-wrap gap-2">
-                                                <button type="button" @click="toggleFixed(day.key)"
-                                                    class="h-8 rounded-full px-3 text-[13px] font-semibold transition active:scale-[0.97]"
-                                                    :class="availability[day.key].fixed ? 'bg-accent-soft text-accent-ink' : 'bg-surface-2 text-ink-2'">
-                                                    {{ availability[day.key].fixed ? 'Fester Termin ✓' : '+ Fester Termin' }}
-                                                </button>
-                                                <button v-if="modelForm.training_model === 'norwegian'" type="button" @click="toggleSecond(day.key)"
-                                                    class="h-8 rounded-full px-3 text-[13px] font-semibold transition active:scale-[0.97]"
-                                                    :class="availability[day.key].second_min ? 'bg-accent-soft text-accent-ink' : 'bg-surface-2 text-ink-2'">
-                                                    {{ availability[day.key].second_min ? 'Abends ✓' : '+ Abends' }}
-                                                </button>
-                                            </div>
-                                            <SegmentedControl v-if="modelForm.training_model === 'norwegian' && availability[day.key].second_min"
-                                                v-model="availability[day.key].second_min"
-                                                :options="secondOptions.map(m => ({ value: m, label: `abends ${m}′` }))" />
-                                            <div v-if="availability[day.key].fixed" class="space-y-2 rounded-field bg-surface-2 p-3">
-                                                <div class="flex gap-2">
-                                                    <input v-model="availability[day.key].fixed.label" type="text" maxlength="40" placeholder="z. B. Laufclub"
-                                                        class="z-input min-w-0 flex-1 bg-surface py-2" />
-                                                    <select v-model="availability[day.key].fixed.type" class="z-input w-36 bg-surface py-2">
-                                                        <option v-for="t in fixedTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
-                                                    </select>
-                                                </div>
-                                                <p class="text-[13px] leading-snug text-ink-3">
-                                                    Dieser Tag wird nicht verplant. Die Einheit zählt als deine Qualitätseinheit der Woche, der Coach legt keine zweite daneben.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </template>
-                            </FormGroup>
-                            <p v-if="availError" class="z-error mx-4">{{ availError }}</p>
-                        </section>
-
-                        <!-- Kraft & Core. Anker für „Kraft in den Plan nehmen“ aus der Einsteiger-Checkliste. -->
-                        <section id="profil-kraft" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3">
-                            <FormGroup title="Kraft und Rumpf · dein Plan passt sich an">
-                                <FormRow label="Im Plan" hint="Ergänzendes Kraft- und Rumpftraining">
-                                    <Toggle v-model="strength.strength_enabled" label="Kraft und Rumpf im Plan" />
-                                </FormRow>
-                                <template v-if="strength.strength_enabled">
-                                    <FormRow as="label" label="Pro Woche">
-                                        <select v-model.number="strength.strength_days_per_week" class="z-inline appearance-none text-ink-3">
-                                            <option v-for="n in 4" :key="n" :value="n">{{ n }}×</option>
-                                        </select>
-                                    </FormRow>
-                                    <FormRow as="label" label="Erfahrung">
-                                        <select v-model="strength.strength_experience" class="z-inline appearance-none text-ink-3">
-                                            <option value="beginner">Anfänger</option>
-                                            <option value="intermediate">Mittel</option>
-                                            <option value="advanced">Fortgeschritten</option>
-                                        </select>
-                                    </FormRow>
-                                    <FormRow label="Ausrüstung" stacked>
-                                        <div class="flex flex-wrap gap-2">
-                                            <button v-for="opt in equipmentOptions" :key="opt.value" type="button" @click="toggleStrengthEquipment(opt.value)"
-                                                class="h-8 rounded-full px-3 text-[15px] font-semibold transition active:scale-[0.97]"
-                                                :class="strength.strength_equipment.includes(opt.value) ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'">
-                                                {{ opt.label }}
-                                            </button>
-                                        </div>
-                                    </FormRow>
-                                </template>
-                            </FormGroup>
-                        </section>
-
-                        <!-- Ein Knopf für die ganze Seite, unten fest über der Tab-Leiste. -->
-                        <div v-if="athleteDirty || athleteTabSaving || athleteTabSaved"
-                            class="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 -mx-4 space-y-2 bg-canvas/90 px-4 py-2 backdrop-blur-xl lg:bottom-0">
-                            <p v-if="athleteTabSaved" class="mx-4 text-[13px] text-success-ink" role="status">Gespeichert<template v-if="athleteSaved">, Zonen neu berechnet</template>.<template v-if="athleteReplan">{{ ' ' + PLAN_UPDATING }}</template></p>
-                            <AppButton block :loading="athleteTabSaving" :disabled="!athleteDirty" @click="saveAthleteTab">Sichern</AppButton>
-                        </div>
                     </template>
 
                     <!-- ── BENACHRICHTIGUNGEN ── -->
@@ -1441,49 +947,6 @@ const inputClass = 'z-input';
                             footer="Neue Läufe kommen nur aus dieser Quelle, damit nichts doppelt im Plan steht. Lädt die Uhr zu beiden hoch, wird dieselbe Einheit zusammengeführt.">
                             <SegmentedControl v-model="activitySourceValue" :options="activitySourceOptions" />
                         </FormGroup>
-
-                        <section id="profil-rad" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3">
-                            <h2 class="mx-4 -mb-1.5 text-[13px] text-ink-3">Rad / Zwift · dein Plan passt sich an</h2>
-                            <!-- Ohne FTP, aber mit Vorschlag: nur der Vorschlag, nicht zusätzlich „Ohne FTP …“ (Befund N8). -->
-                            <BikeFields v-model="bikeForm" :ftp-hint-elsewhere="!!ftpSuggestion && !ftpTaken" />
-                            <div v-if="ftpSuggestion && !ftpTaken" class="rounded-card bg-warn-soft px-4 py-3">
-                                <p class="text-[17px] font-semibold text-warn-ink">{{ ftpSuggestion.current ? 'FTP wirkt zu niedrig' : 'FTP aus deinen Fahrten' }}</p>
-                                <p class="mt-1 text-[15px] leading-snug text-ink-2">
-                                    „{{ ftpSuggestion.activity_name }}“ am {{ ftpSuggestion.date }} spricht für mindestens
-                                    <span class="font-semibold tabular-nums">{{ ftpSuggestion.estimate }} W</span><template v-if="ftpSuggestion.current">, eingetragen sind {{ ftpSuggestion.current }} W</template>.
-                                </p>
-                                <button type="button" :disabled="bikeSaving" class="mt-2 text-[15px] font-semibold text-accent active:opacity-60 disabled:opacity-50" @click="takeFtpSuggestion">
-                                    {{ ftpSuggestion.estimate }} W übernehmen
-                                </button>
-                            </div>
-                            <p v-if="bikeError" class="z-error mx-4">{{ bikeError }}</p>
-                            <p v-if="bikeSaved" class="mx-4 text-[13px] text-success-ink" role="status">Gespeichert.<template v-if="bikeReplan">{{ ' ' + PLAN_UPDATING }}</template></p>
-                            <AppButton block :loading="bikeSaving" @click="saveBike">Rad sichern</AppButton>
-                        </section>
-
-                        <section id="profil-schwimmen" class="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3">
-                            <FormGroup title="Schwimmen · Schwellentempo" :footer="swimSourceText">
-                                <FormRow label="Eingabe">
-                                    <SegmentedControl v-model="swimMode" :options="[{ value: 'tempo', label: 'Tempo' }, { value: 'test', label: 'Test 400/200' }]" />
-                                </FormRow>
-                                <FormRow v-if="!swimUseTest" as="label" label="Je 100 m">
-                                    <input :value="swimForm.css" inputmode="numeric" placeholder="z. B. 1:52" class="z-inline w-1/2 tabular-nums" @input="swimForm.css = clockInput($event)" />
-                                </FormRow>
-                                <template v-else>
-                                    <FormRow as="label" label="400 m">
-                                        <input :value="swimForm.t400" inputmode="numeric" placeholder="z. B. 7:40" class="z-inline w-1/2 tabular-nums" @input="swimForm.t400 = clockInput($event)" />
-                                    </FormRow>
-                                    <FormRow as="label" label="200 m">
-                                        <input :value="swimForm.t200" inputmode="numeric" placeholder="z. B. 3:30" class="z-inline w-1/2 tabular-nums" @input="swimForm.t200 = clockInput($event)" />
-                                    </FormRow>
-                                </template>
-                            </FormGroup>
-                            <p v-if="swimUseTest" class="mx-4 text-[13px] text-ink-3">Erst 400 m so schnell wie gleichmäßig möglich, Pause, dann 200 m. Zone3 rechnet: (400 m − 200 m) ÷ 2.</p>
-                            <p v-if="swimError" class="z-error mx-4">{{ swimError }}</p>
-                            <p v-if="swimSaved" class="mx-4 text-[13px] text-success-ink" role="status">{{ swimSaved }}</p>
-                            <AppButton block :loading="swimSaving" @click="saveSwim()">Schwimmen sichern</AppButton>
-                            <button v-if="swimFromProfile" type="button" class="mx-4 text-[15px] text-accent active:opacity-60" @click="saveSwim(true)">Aus meinen Schwimmeinheiten schätzen</button>
-                        </section>
                     </template>
 
                     <!-- ── SICHERHEIT ── -->

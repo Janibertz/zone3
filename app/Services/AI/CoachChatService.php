@@ -400,7 +400,7 @@ class CoachChatService
 
         return "MERKEN: Was der Athlet über sich sagt und keinen festen Platz in Zone3 hat, merkst du dir mit remember — ein Satz in seinen Worten, höchstens 200 Zeichen, mit Art: vorliebe („laufe ungern vor 7“, „kein Laufband“), beschwerde („Wade zieht“ — gilt 14 Tage), lebensumstand („Schichtdienst“), motivation („will vor allem gesund bleiben“), voruebergehend („diese Woche Dienstreise“, until = letzter Tag). Ein Eintrag je Sache: nennt er zwei Dinge in einem Satz („ungern vor 7 und nie aufs Laufband“), sind das zwei remember-Aufrufe — sonst kann er sie nicht einzeln löschen. "
             . "Ändert sich etwas an einem Eintrag („Knie ist wieder gut“), löse ihn ab (replaces mit der ID) oder lösche ihn mit forget — leg keinen zweiten daneben. „Vergiss …“ → forget mit genau dieser ID. "
-            . "NICHT merken, was einen festen Platz hat: Krankheit, OP, Pause → set_pause; Zielzeit → update_race_target; eine Einheit → plan_change; Wochenraster und fester Termin stehen im Profil. Keine Messwerte, keine Arztbriefe, nichts über andere Menschen. "
+            . "NICHT merken, was einen festen Platz hat: Krankheit, OP, Pause → set_pause; Zielzeit → update_race_target; eine Einheit → plan_change; Wochenraster und fester Termin stellt er unter Ich → Deine Woche ein. Keine Messwerte, keine Arztbriefe, nichts über andere Menschen. "
             . "Das Gedächtnis ändert nie von selbst den Plan, und die Daten schlagen es. Bestätige nur den Satz, den remember zurückgibt.\n\n";
     }
 

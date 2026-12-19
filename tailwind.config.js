@@ -44,6 +44,8 @@ export default {
         './storage/framework/views/*.php',
         './resources/views/**/*.blade.php',
         './resources/js/**/*.vue',
+        // Farbklassen aus Composables (z. B. useTrainingSetup.js) sonst fallen sie aus dem Build.
+        './resources/js/**/*.js',
     ],
 
     theme: {

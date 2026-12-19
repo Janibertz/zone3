@@ -227,11 +227,11 @@ class TrainingModelSettingsTest extends TestCase
         $this->assertNull($r['weekly_km']);
     }
 
-    public function test_the_profile_page_carries_the_readiness(): void
+    public function test_the_run_page_carries_the_readiness(): void
     {
         $user = User::factory()->onboarded()->create();
 
-        $this->actingAs($user)->get('/profile')
+        $this->actingAs($user)->get(route('more.run'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->has('norwegianReadiness.recommended'));
     }

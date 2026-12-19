@@ -230,7 +230,7 @@ class GoalCheckTest extends TestCase
 
         $this->assertSame('pace_ok_base_thin', $check['kind']);
         $this->assertStringContainsString('85 Minuten', $check['rows'][1]['text']);
-        $this->assertStringContainsString('Athletenprofil', $check['rows'][1]['text']);
+        $this->assertStringContainsString('Deine Woche', $check['rows'][1]['text']);
         $this->assertSame('confirm', $check['primary']['action']);
     }
 

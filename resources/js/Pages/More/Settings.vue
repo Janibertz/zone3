@@ -7,7 +7,6 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import RowGroup from '@/Components/More/RowGroup.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import { useDarkMode } from '@/Composables/useDarkMode';
-import { fmtNum } from '@/Composables/useFormat';
 
 /**
  * „Einstellungen“ hinter einer Zeile auf „Ich“ (Design-Prüfung Dezember
@@ -17,6 +16,7 @@ import { fmtNum } from '@/Composables/useFormat';
  */
 const props = defineProps({
     summary: { type: Object, required: true },
+    values:  { type: Object, default: () => ({}) },
 });
 
 const s = computed(() => props.summary);
@@ -30,10 +30,15 @@ const themeOptions = [
 
 const profile = (section) => route('profile.edit', { section, from: 'einstellungen' });
 
+// Dein Training: dieselben Unterseiten wie „Deine Sportarten“ auf Ich (seit 19.12.2026).
+const v = computed(() => props.values ?? {});
 const training = computed(() => [
-    { name: 'Athletenprofil', href: profile('athlete'),
-      value: s.value.vdot ? `VDOT ${fmtNum(s.value.vdot)}` : 'unvollständig',
-      foot: [s.value.model, s.value.days ? `${s.value.days} Tage` : null, s.value.bike ? 'Rad' : null].filter(Boolean).join(' · ') },
+    { name: 'Deine Woche', href: route('more.week'), value: v.value.week },
+    { name: 'Laufen und Tempo', href: route('more.run'), value: v.value.threshold ? `Schwelle ${v.value.threshold}` : null,
+      foot: v.value.model ?? null },
+    { name: 'Kraft', href: route('more.strength'), value: v.value.strength },
+    { name: 'Rad', href: route('more.bike'), value: v.value.bike },
+    { name: 'Schwimmen', href: route('more.swim'), value: v.value.swim },
 ]);
 
 const app = computed(() => [

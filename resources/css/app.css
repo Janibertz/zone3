@@ -243,6 +243,12 @@
      Kalender dasselbe Muster (Jan, 04.12.2026). */
   .bg-pause-stripes  { background-image: repeating-linear-gradient(135deg, rgb(var(--z-surface-3)) 0 5px, rgb(var(--z-surface-2)) 5px 10px); }
 
+  /* Aus der Suche angesprungen: das Feld leuchtet kurz auf (Konzept 3). */
+  .field-flash { animation: z3-field-flash 1.8s ease-out; }
+
+  /* Rad in der Woche unter „Ich“: lila gestreift wie im Mockup (Konzept 3). */
+  .bg-bike-stripes   { background-image: repeating-linear-gradient(135deg, rgb(var(--z-fitness)) 0 6px, rgb(var(--z-fitness) / 0.55) 6px 12px); }
+
   /* Sheets: content must clear the home indicator */
   .pb-safe-sheet     { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
 
@@ -402,3 +408,8 @@
 html.dark #nprogress .bar { background: #0A84FF !important; }
 html.dark #nprogress .peg { box-shadow: 0 0 10px #0A84FF, 0 0 5px #0A84FF !important; }
 #nprogress .bar { height: 3px !important; border-radius: 0 3px 3px 0; top: env(safe-area-inset-top, 0) !important; }
+
+@keyframes z3-field-flash {
+  0%, 30% { box-shadow: 0 0 0 3px rgb(var(--z-accent)); }
+  100%    { box-shadow: 0 0 0 3px rgb(var(--z-accent) / 0); }
+}

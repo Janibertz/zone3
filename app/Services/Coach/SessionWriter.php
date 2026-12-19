@@ -298,7 +298,7 @@ class SessionWriter
     {
         $main = collect($workout['steps'])->firstWhere('type', 'work');
 
-        return ! empty($main['watts']) ? " ({$main['watts']})" : ' (ohne FTP im Profil nur in % FTP)';
+        return ! empty($main['watts']) ? " ({$main['watts']})" : ' (ohne FTP unter Ich → Rad nur in % FTP)';
     }
 
     public function invalidateCoachCaches(\App\Models\User $user): void

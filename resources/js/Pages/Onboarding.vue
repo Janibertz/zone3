@@ -791,7 +791,7 @@ const bar = computed(() => {
                         Fester Termin wie ein Laufclub? Tage einzeln einstellen
                     </button>
                     <p class="mx-1 text-[13px] leading-[1.45] text-ink-3">
-                        Kraft und Rad kannst du nach dem ersten Plan auf Heute dazunehmen, das Trainingsmodell im Profil.
+                        Kraft und Rad kannst du nach dem ersten Plan auf Heute dazunehmen, das Trainingsmodell unter Ich.
                         Vorgabe bis dahin: 80/20, nur Laufen.
                     </p>
                 </template>

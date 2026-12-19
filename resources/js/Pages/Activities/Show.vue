@@ -529,8 +529,8 @@ const routeSegments = computed(() => {
                             Sie spricht für mindestens <span class="font-semibold tabular-nums">{{ ftpHint.estimate }} W</span><template v-if="ftpHint.current">, eingetragen sind {{ ftpHint.current }} W</template>.
                             Mit einer zu niedrigen FTP fallen die Radintervalle zu leicht aus.
                         </p>
-                        <Link :href="route('profile.edit')" class="mt-2 inline-block text-[13px] font-semibold text-accent active:opacity-60">
-                            FTP im Profil anpassen
+                        <Link :href="route('more.bike', { feld: 'ftp' })" class="mt-2 inline-block text-[13px] font-semibold text-accent active:opacity-60">
+                            FTP anpassen
                         </Link>
                     </div>
 

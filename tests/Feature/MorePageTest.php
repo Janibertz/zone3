@@ -96,7 +96,8 @@ class MorePageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('More/Settings')
-                ->where('summary.model', '80/20')
+                ->where('values.model', '80/20')
+                ->where('values.threshold', '4:12')
                 ->where('summary.telegram', false)
                 ->where('summary.calendar', false)
                 ->where('summary.push', true)

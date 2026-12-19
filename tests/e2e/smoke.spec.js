@@ -195,6 +195,29 @@ test('Einstellungen führen ins Profil und zurück', async ({ page }) => {
     await expect(visible(page, 'Abmelden')).toBeVisible();
 });
 
+test('Ich zeigt Woche, Sportarten und die Suche', async ({ page }) => {
+    await page.goto('/mehr');
+    await expect(visible(page, 'Deine Sportarten')).toBeVisible();
+    await expect(visible(page, 'Suchen: Rad, FTP, Laufclub …')).toBeVisible();
+});
+
+test('Die Suche findet die FTP und führt zum Rad', async ({ page }) => {
+    await page.goto('/mehr');
+    await tapUntil(page, () => visible(page, 'Suchen: Rad, FTP, Laufclub …'),
+        () => page.getByRole('searchbox', { name: 'Einstellungen suchen' }).isVisible());
+    await page.getByRole('searchbox', { name: 'Einstellungen suchen' }).fill('ftp');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/mehr\/rad\?feld=ftp/);
+    await expect(visible(page, 'Zusätzlich zum Laufen')).toBeVisible();
+});
+
+for (const [path, text] of [['/mehr/woche', 'h pro Woche'], ['/mehr/laufen', 'Woher die Schwelle kommt'], ['/mehr/kraft', 'Kraft und Rumpf'], ['/mehr/rad', 'Zusätzlich zum Laufen'], ['/mehr/schwimmen', 'Für deine Schwimm-Workouts']]) {
+    test(`Dein Training: ${path} lädt`, async ({ page }) => {
+        await page.goto(path);
+        await expect(visible(page, text)).toBeVisible();
+    });
+}
+
 // Impressum, Datenschutz und Nutzungsbedingungen stehen außerhalb der
 // App-Hülle. In der App gibt es keine Browserleiste: ohne „Zurück“ kam man
 // von dort nicht mehr weg (05.12.2026).
@@ -225,7 +248,7 @@ test('Geräte & Apps zeigt die Kacheln', async ({ page }) => {
 
 test('Profil lädt', async ({ page }) => {
     await page.goto('/profile');
-    await expect(visible(page, /Athletenprofil/)).toBeVisible();
+    await expect(visible(page, /Dein Training/)).toBeVisible();
 });
 
 test('Rennen zeigen das Ziel', async ({ page }) => {

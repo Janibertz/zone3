@@ -171,6 +171,17 @@ Letzter Schritt der Design-Prüfung (Mockups „Plan Woche und Monat“ und „I
 - **Wo diese Datei weiter unten „Mehr“ sagt, ist „Ich“ gemeint** (Adresse und Routenname sind geblieben). Für den Athleten heißt es überall „Ich“: `ZoneFacts` (vier Tabs, „Plan → Monat“, „Ich → Einstellungen“, „Ich → Hilfe & Feedback“), FAQ, `/privacy`, Telegram, Einsteiger-Checkliste. Eval 36 („Wo ist der Kalender hin?“).
 - Tests: `PlanTabTest` (feste Gegenwart), `MorePageTest`, Browser-Tests „Plan wechselt zwischen Woche und Monat“, „Die Leiste hat vier Tabs“, „Ich zeigt Form, Rennen und Monat“, „Einstellungen führen ins Profil und zurück“.
 
+### Dein Training unter „Ich“ (seit 19.12.2026)
+
+Jan: Profil und Dateneingabe „gruselig, sehr unübersichtlich“, Rad und Schwimmen nicht wiedergefunden, Athletenprofil viel zu lang. Konzept 3 („Dein Training als Instrument“, https://claude.ai/artifact/S5HYTrnwDhV8vu9iRtTir3) abgenommen: kleine Unterseiten je Thema plus Suche, hell und dunkel nach App-Einstellung, kein „Einfach sagen“.
+
+- **„Ich“** (`More.vue`): Suchfeld (`Components/Training/SettingsSearch.vue`, `useSettingsSearch.js`, Werte vom Server `TrainingSetup::searchValues()`; ein Treffer öffnet die Unterseite mit `?feld=…`, `useFieldFocus` scrollt zu `[data-feld]` und lässt es aufleuchten), Wochenring (`WeekRing.vue`, „Gestalten“ → Woche) und „Deine Sportarten“ als Kartenstapel (`SportCards.vue`; ausgeschaltete Karten sind deckend mit blasser Schrift, nie halb durchsichtig).
+- **Unterseiten** (`TrainingSetupController`, `Pages/More/Training/`): `more.week` `/mehr/woche` (Säulen zum Streichen, `WeekBars.vue`; Vorschau vorher/nachher ohne Modell über POST `more.week.preview`, speichert nichts), `more.run` `/mehr/laufen` (Schwelle mit Herkunft, Zonen, Puls, Trainingsmodell, Erfahrung, Hügel), `more.strength`, `more.bike` (FTP, Saison, Wofür, Lieblingstage; am Desktop Rad auf einen Tag ziehen), `more.swim` (Schwimmtempo/CSS). Gesichert wird ohne Knopf (`useAutosave`) über die bisherigen Endpunkte (`onboarding.availability|strength|bike|training-model`, `profile.swim`, `runner.profile.store` als JSON) — die Regeln zum Neuberechnen des Plans gelten unverändert.
+- **`App\Services\Training\TrainingSetup`** ist die eine Stelle für Übersicht, Raster, Zusammenfassung, Sportarten und Suchwerte.
+- **Das Athletenprofil im Profil ist weg**, ebenso `#profil-rad` und `#profil-schwimmen`; `profile.edit?section=athlete` leitet auf `more.run`. Im Profil steht nur noch die Zeile „Dein Training“. **Links auf Trainingseinstellungen zeigen auf die Unterseiten** (Checkliste, Builder, FTP-Hinweis, Zielprüfung); `ZoneFacts` und Coach-Texte nennen „Ich → …“.
+- **Bewusst anders als das Mockup:** Schwelle per „Selbst eintragen“ statt ziehbarer Linie, Zone „Tempo“ statt „Marathon“, Ziehen auf einen Tag nur Rad und nur am Desktop, „Nur eine Woche anders?“ führt zu den späteren Wochen.
+- Tests: `TrainingSetupPagesTest` (feste Gegenwart), Browser-Tests „Ich zeigt Woche, Sportarten und die Suche“, „Die Suche findet die FTP und führt zum Rad“, je Unterseite einer.
+
 ### Bewegung — drei Kurven, und wann welche gilt
 
 Am 09.10.2026 gegen `emil-design-eng` geprüft. Hier geht es um die Schicht über dem visuellen System.

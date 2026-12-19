@@ -67,12 +67,22 @@ class RunnerProfileController extends Controller
                 'threshold_speed' => $profile->threshold_speed,
             ]);
 
-            return redirect()->route('profile.edit')->with('status', 'athlete-saved');
+            // Die Seite „Laufen“ unter Ich sichert per JSON und lädt danach
+            // Schwelle und Zonen neu (Konzept 3, 19.12.2026).
+            if ($request->wantsJson()) {
+                return response()->json(['success' => true]);
+            }
+
+            return redirect()->back()->with('status', 'athlete-saved');
         } catch (\Exception $e) {
             \Log::error('Error saving profile', [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+            if ($request->wantsJson()) {
+                return response()->json(['message' => 'Speichern fehlgeschlagen.'], 500);
+            }
+
             return redirect()->back()->with('error', 'Fehler beim Speichern: ' . $e->getMessage());
         }
     }

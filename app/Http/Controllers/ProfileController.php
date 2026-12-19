@@ -18,8 +18,14 @@ use App\Services\PaceFormat;
 
 class ProfileController extends Controller
 {
-    public function edit(Request $request, BestEffortService $bestEfforts): Response
+    public function edit(Request $request, BestEffortService $bestEfforts): Response|RedirectResponse
     {
+        // Das Athletenprofil ist seit 19.12.2026 in kleine Seiten unter „Ich“
+        // aufgeteilt. Alte Links (Lesezeichen, Mitteilungen) landen beim Laufen.
+        if ($request->query('section') === 'athlete') {
+            return redirect()->route('more.run');
+        }
+
         $user = $request->user();
 
         // Athletenzahlen — ausschliesslich Laeufe.
@@ -53,14 +59,6 @@ class ProfileController extends Controller
             'mustVerifyEmail'  => $user instanceof MustVerifyEmail,
             'status'           => session('status'),
             'hasPassword'      => (bool) ($user->has_password ?? true),
-            'runnerProfile'    => $user->runnerProfile,
-            // Woher Zonen und Prognosen kommen — siehe VdotService.
-            'vdot'             => $user->runnerProfile?->vdotInfo(),
-            'thresholdDisplay' => $user->runnerProfile?->thresholdDisplay(),
-            'ftpSuggestion'    => app(\App\Services\Bike\FtpCheck::class)->suggestionFor($user),
-            // Schwellentempo im Wasser (CSS) und woher es kommt — für Schwimm-Workouts.
-            'swimTempo'        => \App\Services\Swim\SwimWorkoutResolver::choices($user),
-            'norwegianReadiness' => app(\App\Services\TrainingModelService::class)->norwegianReadiness($user->runnerProfile, $user->id),
             'stravaConnected'  => (bool) $user->stravaAccount,
             // Offizielle Garmin-Verbindung. `available` ist false, solange
             // GARMIN_CLIENT_ID/SECRET fehlen — dann bleibt nur der alte Login.

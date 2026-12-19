@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Workout;
 use App\Services\PaceFormat;
 use App\Services\RacePredictionService;
+use App\Services\Training\TrainingSetup;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -31,8 +32,14 @@ class MoreController extends Controller
         $profile = $user->runnerProfile;
         $vdot    = $profile?->vdot();
         $race    = $this->goal($user);
+        $setup   = app(TrainingSetup::class);
+        $overview = $setup->overview($user);
 
         return Inertia::render('More', [
+            // Konzept 3 (19.12.2026): Wochenring, Sportarten und die Suche.
+            'overview' => $overview,
+            'sports'   => TrainingSetup::sports($profile, $overview['counts']),
+            'search'   => TrainingSetup::searchValues($user, $overview),
             'summary' => [
                 'vdot'        => $vdot ? round($vdot, 1) : null,
                 // Für die erledigte Einsteiger-Checkliste (Jan, 07.11.2026).
@@ -53,20 +60,12 @@ class MoreController extends Controller
     /** „Einstellungen“: was man einmal einrichtet. Jede Zeile führt in ihren Abschnitt des Profils. */
     public function settings()
     {
-        $user    = Auth::user();
-        $profile = $user->runnerProfile;
-        $vdot    = $profile?->vdot();
-
-        $days = collect($profile?->weekly_availability ?? [])
-            ->filter(fn ($d) => ($d['available'] ?? false) && ($d['minutes'] ?? 0) > 0)
-            ->count();
+        $user  = Auth::user();
+        $setup = app(TrainingSetup::class);
 
         return Inertia::render('More/Settings', [
+            'values'  => TrainingSetup::searchValues($user, $setup->overview($user)),
             'summary' => [
-                'vdot'     => $vdot ? round($vdot, 1) : null,
-                'model'    => $profile?->trainingModelOn(today()) === 'norwegian' ? 'Norwegisch' : '80/20',
-                'days'     => $days,
-                'bike'     => (bool) $profile?->bike_enabled,
                 'telegram' => $user->telegram_chat_id !== null,
                 'calendar' => $user->calendar_token !== null,
                 'push'     => (bool) $user->push_notifications_enabled,

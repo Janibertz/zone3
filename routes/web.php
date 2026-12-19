@@ -449,6 +449,13 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/mehr/einstellungen', [\App\Http\Controllers\MoreController::class, 'settings'])->name('more.settings');
     Route::get('/mehr/hilfe', [\App\Http\Controllers\MoreController::class, 'help'])->name('more.help');
     Route::get('/mehr/einladen', [\App\Http\Controllers\MoreController::class, 'invite'])->name('more.invite');
+    // Dein Training: kleine Unterseiten statt des langen Athletenprofils (Konzept 3, 19.12.2026).
+    Route::get('/mehr/woche', [\App\Http\Controllers\TrainingSetupController::class, 'week'])->name('more.week');
+    Route::post('/mehr/woche/vorschau', [\App\Http\Controllers\TrainingSetupController::class, 'preview'])->name('more.week.preview')->middleware('throttle:60,1');
+    Route::get('/mehr/laufen', [\App\Http\Controllers\TrainingSetupController::class, 'run'])->name('more.run');
+    Route::get('/mehr/kraft', [\App\Http\Controllers\TrainingSetupController::class, 'strength'])->name('more.strength');
+    Route::get('/mehr/rad', [\App\Http\Controllers\TrainingSetupController::class, 'bike'])->name('more.bike');
+    Route::get('/mehr/schwimmen', [\App\Http\Controllers\TrainingSetupController::class, 'swim'])->name('more.swim');
     // Gedächtnis des Coaches (Stufe 3): sehen, schreiben, ändern, löschen.
     Route::get('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'index'])->name('more.memory');
     Route::post('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'store'])->name('more.memory.store');

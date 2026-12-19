@@ -10,6 +10,9 @@ import RowGroup from '@/Components/More/RowGroup.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { fmtNum } from '@/Composables/useFormat';
 import { useDeviceStatus } from '@/Composables/useDeviceStatus';
+import WeekRing from '@/Components/Training/WeekRing.vue';
+import SportCards from '@/Components/Training/SportCards.vue';
+import SettingsSearch from '@/Components/Training/SettingsSearch.vue';
 
 // App Store (Guideline 2.2): in der iOS-App ist von keiner Beta die Rede.
 const inApp = isIosApp();
@@ -25,8 +28,14 @@ const showDonate = !isNativeApp();
  * Ebene tiefer unter „Einstellungen“, Rechtliches unter „Hilfe & Feedback“.
  */
 const props = defineProps({
-    summary: { type: Object, required: true },
+    summary:  { type: Object, required: true },
+    // Konzept 3 (19.12.2026): Wochenring, Sportarten, Stand für die Suche.
+    overview: { type: Object, required: true },
+    sports:   { type: Object, required: true },
+    search:   { type: Object, default: () => ({}) },
 });
+
+const today = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
@@ -91,11 +100,20 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <PageHeader width="max-w-2xl" title="Ich" />
+            <PageHeader width="max-w-2xl" title="Ich" :eyebrow="today" />
 
             <div class="mx-auto max-w-2xl space-y-[18px] px-4 pb-8 pt-3 lg:px-8">
-                <!-- Wer ich bin und wie ich in Form bin: führt ins Athletenprofil -->
-                <Link :href="route('profile.edit', { section: 'athlete' })"
+                <!-- Konzept 3: alles, was den Plan formt, oben — Suche, Woche, Sportarten -->
+                <SettingsSearch :values="search" />
+                <WeekRing :overview="overview" />
+
+                <section>
+                    <h2 class="mb-3 text-[22px] font-extrabold text-ink">Deine Sportarten</h2>
+                    <SportCards :sports="sports" variant="stack" />
+                </section>
+
+                <!-- Wer ich bin und wie ich in Form bin: führt zu Laufen (Schwelle, Puls, Modell) -->
+                <Link :href="route('more.run')"
                     class="flex min-h-[76px] items-center gap-3.5 rounded-card bg-surface px-4 py-3.5 transition-colors active:bg-surface-2">
                     <UserAvatar :user="user" size="lg" class="!h-[60px] !w-[60px] !text-[22px]" />
                     <span class="min-w-0 flex-1">
