@@ -153,6 +153,8 @@ class CreateTestDevUser extends Command
     {
         // Ohne Modell-Ereignis: sonst stünde das Testkonto unter „Gelöschte Konten“.
         User::where('email', self::FRIEND_EMAIL)->delete();
+        // Das Testkonto hat eigene Freunde; die Freundin aus `demo:create` geht wieder.
+        User::where('email', CreateDemoUser::FRIEND_EMAIL)->delete();
         \App\Models\Cheer::where('to_user_id', $user->id)->delete();
 
         $user->forceFill(['friends_enabled' => true])->save();

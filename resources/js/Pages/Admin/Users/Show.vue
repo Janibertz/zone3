@@ -61,7 +61,7 @@ const toolGroups = computed(() => [
     ] },
     { title: 'Zugang', rows: [
         { label: props.user.strava_allowed ? 'Strava ausblenden' : 'Strava freischalten', value: props.user.strava_allowed ? 'freigeschaltet' : 'aus', run: toggleStrava },
-        { label: props.user.friends_enabled ? 'Freunde ausblenden' : 'Freunde freischalten', value: props.user.friends_enabled ? 'freigeschaltet' : 'aus', run: toggleFriends },
+        { label: props.user.friends_enabled ? 'Freunde ausblenden' : 'Freunde einblenden', value: props.user.friends_enabled ? 'an' : 'ausgeblendet', run: toggleFriends },
         { label: 'KI-Grenze', value: `${props.user.ai_daily_limit ?? 20} Aufrufe · ${aiBudgetEffective.value > 0 ? euro(aiBudgetEffective.value) : 'unbegrenzt'}`, run: openAiLimit },
         { label: `Push an ${first.value}`, href: route('admin.push.index', { user: props.user.id }) },
         { label: 'Link zum Passwort schicken', run: sendPasswordReset },

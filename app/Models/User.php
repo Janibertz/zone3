@@ -35,6 +35,13 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     /**
+     * Freunde sind für alle offen (19.12.2026). Die Vorgabe steht auch hier,
+     * nicht nur in der Spalte: ein gerade angelegtes Modell kennt die
+     * Vorgabe der Datenbank noch nicht.
+     */
+    protected $attributes = ['friends_enabled' => true];
+
+    /**
      * Alles andere hängt per `cascadeOnDelete` am Konto. Nur zwei Tabellen
      * sind `nullOnDelete`, damit Statistik und Webhook-Protokoll das Konto
      * überleben — `ai_logs` trägt dabei den vollständigen Prompt samt
@@ -128,7 +135,7 @@ class User extends Authenticatable
         return (bool) $this->strava_allowed || $this->stravaAccount()->exists();
     }
 
-    /** Freunde: je Konto im Admin freigeschaltet (Jan, 09.12.2026). */
+    /** Freunde: seit 19.12.2026 für alle offen; ein Admin kann sie je Konto ausblenden. */
     public function hasFriends(): bool
     {
         return (bool) $this->friends_enabled && $this->is_active !== false && ! $this->isWaitlisted();

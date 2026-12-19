@@ -64,6 +64,22 @@ class Faq
                 ],
             ],
             [
+                'id' => 'freunde',
+                'title' => 'Freunde',
+                'items' => [
+                    ['q' => 'Kann ich mit Freunden trainieren?',
+                     'a' => 'Ja. Über den Knopf „Freunde“ auf Heute verbindest du dich mit anderen, die Zone3 nutzen. Ihr seht gegenseitig, was ihr erledigt habt, könnt reagieren, kurz kommentieren und euch vor einer Einheit anfeuern. Die Anfeuerung kommt am Morgen der Einheit an. In der Bestenliste zählt die Plantreue, also wie viel vom eigenen Plan jemand geschafft hat, nicht das Tempo.'],
+                    ['q' => 'Wie verbinde ich mich mit jemandem?',
+                     'a' => 'Unter Freunde → Freunde findest du deinen Link, einen QR-Code und deinen Freundescode. Schick den Link weiter, lass den QR-Code scannen oder gib den Code durch. Wer ihn öffnet und „Verbinden“ drückt, ist mit dir verbunden. Eine Suche nach Namen gibt es bewusst nicht: niemand findet dich, dem du den Link nicht gegeben hast. Trennen und blockieren kannst du jederzeit.'],
+                    ['q' => 'Was sehen meine Freunde von mir?',
+                     'a' => 'Deinen Namen, dein Profilbild und deine erledigten Einheiten mit Art, Strecke, Zeit und Tempo. Das Teilen, die Zahlen und die Bestenliste kannst du unter Freunde → Sichtbarkeit abschalten, einzelne Einheiten auch. Deinen Plan sehen Freunde nur, wenn du ihn je Freund freigibst; die Vorgabe ist „Nichts“. Nie sichtbar sind Tagesform, Erholungswerte, Puls, die Strecke auf der Karte, deine Gespräche mit dem Coach und der Grund einer Pause.'],
+                    ['q' => 'Können wir zusammen laufen?',
+                     'a' => 'Ja. Mit „Zusammen laufen“ planst du einen Lauf mit Tag, Uhrzeit und Treffpunkt und lädst Freunde ein. Wer zusagt, bekommt die Einheit mit seinen eigenen Tempi in den Plan; sagt er wieder ab, steht der Plan wie vorher da. Auf dem Treffpunkt steht ein gemeinsamer lockerer Tempobereich, nie das Tempo eines Einzelnen. Als offener Lauf bekommt er einen Link, über den auch Leute ohne Konto mit ihrem Vornamen zusagen können.'],
+                    ['q' => 'Was ist eine Crew?',
+                     'a' => 'Eine feste Gruppe aus 3 bis 12 Freunden mit einem gemeinsamen Wochenziel: wie viel Prozent ihrer geplanten Einheiten die Crew zusammen schafft. Kilometer und Tempo spielen keine Rolle, und wer krank ist oder pausiert, zählt nicht gegen die Crew. Jede Crew hat einen Chat für kurze Nachrichten. Gründen und beitreten kannst du unter Freunde → Crew.'],
+                ],
+            ],
+            [
                 'id' => 'geraete',
                 'title' => 'Uhren und Apps',
                 'items' => [

@@ -59,10 +59,10 @@ const back = computed(() => (props.state === 'disabled' ? route('dashboard') : r
                         <p class="mt-1">Schick ihn jemandem, mit dem du dich verbinden willst.</p>
                     </template>
                     <template v-else-if="state === 'disabled'">
-                        <p class="text-[17px] font-semibold text-ink">Freunde sind für dich noch nicht freigeschaltet</p>
+                        <p class="text-[17px] font-semibold text-ink">Freunde sind für dein Konto ausgeschaltet</p>
                         <p class="mt-1">
                             <template v-if="owner">{{ owner.first }} hat dich eingeladen. </template>
-                            Die Funktion wird gerade mit wenigen Testern ausprobiert. Schreib uns unter Hilfe &amp; Feedback, wenn du dabei sein willst.
+                            Schreib uns unter Hilfe &amp; Feedback, wenn du sie wieder nutzen willst.
                         </p>
                     </template>
                     <template v-else>

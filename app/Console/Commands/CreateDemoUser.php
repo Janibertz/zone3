@@ -31,6 +31,9 @@ class CreateDemoUser extends Command
 
     protected $description = 'Demo-Konto mit Beispielplan für die App-Prüfung anlegen';
 
+    /** Die Freundin des Demo-Kontos; `@zone3.test` bekommt nie Mail. */
+    public const FRIEND_EMAIL = 'demo-freundin@zone3.test';
+
     /** Eine Woche Plan: Wochentag (1 = Mo) → Typ und Dauer. */
     private const WEEK = [
         1 => null,
@@ -119,6 +122,8 @@ class CreateDemoUser extends Command
                 $structure->apply($session);
                 $session->save();
             }
+
+            $this->friend($user);
         });
 
         $this->info("Demo-Konto bereit: {$email}");
@@ -126,5 +131,47 @@ class CreateDemoUser extends Command
         $this->line('Anmelden über „Schon ein Konto mit Passwort?“ auf /login.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Freunde sind seit 19.12.2026 für alle offen: der Prüfer soll die
+     * Funktion mit Inhalt sehen. Eine erfundene Freundin (Adresse ohne
+     * Postfach), die gestern gelaufen ist, morgen etwas vorhat und heute anfeuert.
+     */
+    private function friend(User $user): void
+    {
+        // Ohne Modell-Ereignis: sonst stünde sie unter „Gelöschte Konten“.
+        User::where('email', self::FRIEND_EMAIL)->delete();
+        \App\Models\Cheer::where('to_user_id', $user->id)->delete();
+
+        // Ohne Factory: Faker gibt es in der Produktion nicht.
+        $friend = new User(['name' => 'Lena Beispiel', 'email' => self::FRIEND_EMAIL, 'password' => Str::password(32)]);
+        $friend->forceFill(['onboarding_completed_at' => now(), 'email_verified_at' => now(), 'waitlisted_at' => null])->save();
+
+        $friends = app(\App\Services\Friends\Friends::class);
+        $friends->connect($user, $friend);
+        $friends->setPlanLevel($friend, $user, 'week');
+
+        $today = CarbonImmutable::today();
+        $start = $today->subDay()->setTime(18, 5);
+        $run   = \App\Models\Activity::create([
+            'user_id' => $friend->id, 'source' => \App\Models\Activity::SOURCE_FILE, 'file_start' => $start->getTimestamp(),
+            'name' => 'Abendrunde am Kanal', 'type' => 'Run', 'distance' => 9300, 'moving_time' => 3050, 'elapsed_time' => 3100,
+            'average_speed' => 3.05, 'start_date' => $start,
+        ]);
+        $base = ['user_id' => $friend->id, 'intensity' => 'low', 'pinned_at' => now()];
+        TrainingSession::create($base + [
+            'planned_date' => $today->subDay()->toDateString(), 'type' => 'easy_run', 'title' => 'Locker am Kanal', 'status' => 'completed',
+            'activity_id' => $run->id, 'distance_km' => 9.3, 'duration_min' => 51, 'rating' => 4, 'friends_note' => 'Endlich wieder ohne Regen.',
+        ]);
+        TrainingSession::create($base + [
+            'planned_date' => $today->addDay()->toDateString(), 'type' => 'tempo_run', 'title' => 'Schwelle 3 × 10 min', 'status' => 'planned',
+            'intensity' => 'high', 'distance_km' => 11, 'duration_min' => 60,
+        ]);
+
+        \App\Models\Cheer::create([
+            'from_user_id' => $friend->id, 'to_user_id' => $user->id, 'for_date' => $today->toDateString(),
+            'session_title' => 'Heute', 'message' => 'Zieh durch!', 'delivered_at' => now(),
+        ]);
     }
 }

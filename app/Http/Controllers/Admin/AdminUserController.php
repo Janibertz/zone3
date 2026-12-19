@@ -187,8 +187,8 @@ class AdminUserController extends Controller
     }
 
     /**
-     * Freunde für diesen Athleten freischalten oder ausblenden (Jan,
-     * 09.12.2026: Tester werden einzeln freigeschaltet). Ausblenden löscht
+     * Freunde für diesen Athleten ausblenden oder wieder einblenden. Seit
+     * 19.12.2026 sind Freunde für alle offen (Jan). Ausblenden löscht
      * nichts: Freundschaften und Einstellungen bleiben, nur sieht sie niemand.
      */
     public function toggleFriends(User $user)
@@ -199,7 +199,7 @@ class AdminUserController extends Controller
             app(\App\Services\Friends\Friends::class)->code($user);
         }
 
-        return back()->with('success', $user->friends_enabled ? 'Freunde freigeschaltet.' : 'Freunde ausgeblendet.');
+        return back()->with('success', $user->friends_enabled ? 'Freunde eingeblendet.' : 'Freunde ausgeblendet.');
     }
 
     public function resetRecommendation(User $user)

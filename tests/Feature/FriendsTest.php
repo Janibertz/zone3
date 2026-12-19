@@ -111,6 +111,16 @@ class FriendsTest extends TestCase
         $this->actingAs($on)->get('/dashboard')->assertInertia(fn (AssertableInertia $p) => $p->where('friends.count', 0)->where('auth.friends', true));
     }
 
+    /** Seit 19.12.2026 für alle offen: ein neues Konto hat Freunde, ohne dass ein Admin etwas tut. */
+    public function test_a_new_account_has_friends_without_an_admin(): void
+    {
+        $user = User::factory()->onboarded()->create();
+
+        $this->assertTrue($user->fresh()->hasFriends());
+        $this->actingAs($user)->get('/freunde')->assertOk();
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (AssertableInertia $p) => $p->where('auth.friends', true));
+    }
+
     public function test_an_admin_enables_friends_for_one_account(): void
     {
         $admin = User::factory()->onboarded()->create(['is_admin' => true]);
