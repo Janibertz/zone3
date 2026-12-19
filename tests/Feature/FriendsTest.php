@@ -610,6 +610,6 @@ class FriendsTest extends TestCase
     public function test_the_landing_page_no_longer_carries_a_friends_switch(): void
     {
         $this->get('/')->assertOk()->assertInertia(fn ($page) => $page->missing('friends'));
-        $this->assertStringContainsString('Aktuell in der Entwicklung', file_get_contents(resource_path('js/Pages/Welcome.vue')));
+        $this->assertStringContainsString('id="freunde"', file_get_contents(resource_path('js/Pages/Welcome.vue')));
     }
 }
