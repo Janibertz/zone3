@@ -8,6 +8,10 @@
 	<string>Zone3 liest Schlaf, HRV, Ruhepuls, VO2max, Blutsauerstoff, Atemfrequenz und deine Trainings, damit dein Coach Plan und Tagesform an deine Läufe und deine Erholung anpassen kann.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Zone3 schreibt nichts in Apple Health.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Zone3 braucht die Kamera nur, wenn du selbst ein Foto aufnimmst, zum Beispiel für dein Profilbild oder ein Bild zum Teilen deines Laufs.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Zone3 öffnet deine Fotos nur, wenn du selbst eins auswählst, zum Beispiel für dein Profilbild oder ein Bild zum Teilen deines Laufs.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
