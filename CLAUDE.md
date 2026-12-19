@@ -512,6 +512,17 @@ Jans Entscheidungen: drei Ausrichtungen (**Grundlage aufbauen**, **Schneller wer
 - **Übergabe an ein Rennen** (`App\Services\Plan\OpenGoalHandover`): ein offener Plan sperrt „Plan erstellen" nicht. Beim Erstellen setzt der Controller den Start des Rennens auf frühestens nächsten Montag (das Interview bietet nichts Früheres an); erst wenn der Rennplan steht, schaltet der Job den offenen Plan ab, die laufende Woche bleibt als gepinnte Einheiten ohne Plan, alles ab Montag fällt weg, das offene Ziel endet am Sonntag ohne Test.
 - Ein späterer Start im Interview verschiebt das Ende des ersten Blocks mit (solange kein Plan läuft). Prognose auf der Planseite ist die für 5 km; der KI-Prognosetext läuft nicht.
 
+### Triathlon und Hyrox, Paket T0 Fundament (seit 19.12.2026)
+
+Konzept „Zone3: Triathlon und Hyrox – Konzept“ (https://claude.ai/artifact/X4vzuWd3euruA29eBgbttz), Jans zwölf Antworten und sein Go vom 19.12.2026 („Was wichtig ist, dass aktuell an den Plänen und Abläufen nichts kaputt geht“). Pakete: **T0** Fundament (hier), **T1** Sprint/Olympisch mit Gerüst und Oberfläche (Mockup vor Bau), T2 Uhren, H1 Hyrox, T3 Mittel/Lang, T4 Auswertung/Coach.
+
+- **`events.sport`** (`run` · `triathlon` · `hyrox`, Vorgabe `run` in Spalte und `$attributes`), dazu `swim_m`, `bike_km`, `run_km` für einen Triathlon mit freien Teilstrecken. **Kein Weg legt bisher ein anderes Ziel als `run` an:** Rennen-Seite, Onboarding und Coach lassen `sport` nicht durch und kennen die `tri_*`-Distanzen nicht (`TriathlonFoundationTest::test_no_route_creates_a_triathlon_goal_yet`). Wer in T1 die Oberfläche baut, öffnet genau diese Validierung — vorher prüft jede Stelle, die `race_distance` liest, was sie mit einem Triathlon tut.
+- **`App\Services\Triathlon\TriathlonDistance`** ist die eine Stelle für die Distanzen (`tri_volks`, `tri_sprint`, `tri_olympic`, `tri_middle`, `tri_long`, `tri_custom`): Teilstrecken, Vorbereitung, Spitzenstunden, Anteile je Sportart. Volkstriathlon und eigene Distanz nehmen die eingetragenen Teilstrecken (Vorschlag 500 m / 20 km / 5 km). `Event::isTriathlon()`, `triathlonLegs()`; `race_km` ist beim Triathlon die Laufstrecke, `target_pace_seconds` null (die Zielzeit ist die Gesamtzeit).
+- **`App\Services\Multisport\WeeklyHours`**: Wochenstunden statt Laufkilometer — Start beim heutigen Stand (mindestens 60 % der unteren Spitze), +8 % je Belastungswoche, gedeckelt von Verfügbarkeit, Spitzenstunden und Phase (Grundlage 80 %, Aufbau 90 %, Spitze 100 %, Taper 70 %, Rennwoche 45 %), Entlastung halbiert; `split()` verteilt auf die drei Sportarten.
+- **`App\Services\Multisport\MultisportLoad`**: 80/20 über Schwimmen, Rad und Laufen zusammen (`hardMinutesCap()`), TSS-Deckel `7 × CTL + 42 × 5` (Fitness steigt höchstens 5 Punkte je Woche).
+- **`App\Services\Multisport\MultisportGroups`**: Aktivitäten verschiedener Sportarten, die höchstens 15 min nach dem Ende der vorigen beginnen, sind eine Gruppe (Koppel/Rennen), die Lücke ist die Wechselzeit; Alltag zählt nie. Nur Lesen, kein Import ändert sich (Jans Antwort 9: nicht jede Uhr kann Multisport).
+- Noch ohne Aufrufer im Produkt: das Gerüst (`TriathlonSchedule`) und die Oberfläche kommen mit T1.
+
 ### Kennenlernlauf — der erste Lauf im ersten Plan (seit 05.12.2026)
 
 Aus der Design-Prüfung (Befund „Tag 1 ist ein Ruhetag“, Mockup „Heute an Tag 1“, Jan: „Go“). Wer sich anmeldete und seinen Plan bekam, fand am ersten Tag oft „Ruhe“ vor. Jetzt steht dort ein kurzer lockerer Lauf, und danach fragt der Coach, wie sich das Tempo angefühlt hat.

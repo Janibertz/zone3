@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Services\RacePredictionService;
+use App\Services\Triathlon\TriathlonDistance;
 
 class Event extends Model
 {
@@ -59,6 +60,7 @@ class Event extends Model
     protected $fillable = [
         'user_id',
         'goal_type',
+        'sport',
         'open_focus',
         'open_test',
         'block_number',
@@ -68,6 +70,9 @@ class Event extends Model
         'early_recovery_week',
         'race_distance',
         'distance_km',
+        'swim_m',
+        'bike_km',
+        'run_km',
         'goal_check_week',
         'goal_confirmed_at',
         'priority',
@@ -87,6 +92,9 @@ class Event extends Model
         'plan_start_date'     => 'date',
         'early_recovery_week' => 'date',
         'distance_km'         => 'float',
+        'swim_m'              => 'integer',
+        'bike_km'             => 'float',
+        'run_km'              => 'float',
         'goal_confirmed_at'   => 'datetime',
         'target_time_hours'   => 'integer',
         'target_time_minutes' => 'integer',
@@ -94,6 +102,34 @@ class Event extends Model
         'plan_generating'     => 'boolean',
         'plan_generating_at'  => 'datetime',
     ];
+
+    /**
+     * Sportart eines Ziels (seit 19.12.2026, Paket T0 Triathlon/Hyrox).
+     * Jedes bestehende Ziel ist ein Lauf; Triathlon und Hyrox legt erst eine
+     * spätere Oberfläche an. Bis dahin ändert sich an keinem Plan etwas.
+     */
+    public const SPORT_RUN       = 'run';
+    public const SPORT_TRIATHLON = 'triathlon';
+    public const SPORT_HYROX     = 'hyrox';
+
+    protected $attributes = [
+        'sport' => self::SPORT_RUN,
+    ];
+
+    public function isTriathlon(): bool
+    {
+        return $this->sport === self::SPORT_TRIATHLON;
+    }
+
+    /**
+     * Die Teilstrecken eines Triathlons, sonst null.
+     *
+     * @return array{swim_m: int, bike_km: float, run_km: float}|null
+     */
+    public function triathlonLegs(): ?array
+    {
+        return $this->isTriathlon() ? TriathlonDistance::legs($this) : null;
+    }
 
     /** Ein Block ohne Rennen dauert zwölf Wochen (Jan, 10.11.2026). */
     public const BLOCK_WEEKS = 12;
@@ -299,6 +335,11 @@ class Event extends Model
             return $this->target_distance_km;
         }
 
+        // Beim Triathlon zählt für den Laufumfang nur die Laufstrecke.
+        if ($this->isTriathlon()) {
+            return $this->triathlonLegs()['run_km'] ?? null;
+        }
+
         // Ohne Rennen ist der einzige „Renntag" der Testlauf.
         if ($this->isOpen()) {
             return self::OPEN_TEST_KM;
@@ -340,6 +381,11 @@ class Event extends Model
      */
     public function getTargetPaceSecondsAttribute(): ?float
     {
+        // Die Zielzeit eines Triathlons ist die Gesamtzeit, kein Lauftempo.
+        if (! in_array($this->sport, [null, self::SPORT_RUN], true)) {
+            return null;
+        }
+
         $minutes = $this->target_minutes;
         $km      = $this->race_km;
 
@@ -354,6 +400,10 @@ class Event extends Model
     {
         if ($this->isOpen()) {
             return $this->openFocusLabel();
+        }
+
+        if ($this->isTriathlon() && TriathlonDistance::isKey($this->race_distance)) {
+            return TriathlonDistance::label($this->race_distance);
         }
 
         return match ($this->race_distance) {
