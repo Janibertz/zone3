@@ -269,6 +269,11 @@ test('Freunde zeigen Timeline, Liste und Bestenliste', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Freunde' }).filter({ visible: true })).toBeVisible();
     await expect(visible(page, 'Schwelle 3 × 10 min')).toBeVisible();
     await expect(visible(page, 'Endlich wieder ohne Regen.')).toBeVisible();
+    // „Neu für dich“ erklärt die Zahl am Freunde-Knopf (Jan, 19.12.2026). Die
+    // Crew-Einladung bleibt, bis man antwortet, also auch im zweiten Durchgang.
+    await expect(page.locator('[data-friends-news]').filter({ visible: true })).toBeVisible();
+    await expect(visible(page, 'Tim lädt dich in die Crew „Feierabendrunde“ ein')).toBeVisible();
+    await expect(visible(page, /\d+ am Freunde-Knopf/)).toBeVisible();
 
     // Über die Reiter wechseln, wie am Telefon: ein goto direkt nach dem ersten
     // Laden kann mit dem Neuladen des Service Workers zusammenfallen.

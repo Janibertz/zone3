@@ -204,6 +204,8 @@ class DiagnoseController extends Controller
                 ->map->only(['id', 'question_id', 'reply_id', 'channel', 'engine', 'steps', 'tools', 'changes', 'nudges', 'flagged', 'fallback', 'cost_eur', 'duration_ms', 'created_at']),
             // Wochenrückblick, Einstellungsvorschläge, Aufräumen — nur Zahlen und Daten, kein Text.
             'coach_learning' => self::coachLearning($user),
+            // Freunde: was die Zahl am Freunde-Knopf zählt, nur Arten, Zahlen und Daten, keine Texte (Jan, 19.12.2026).
+            'friends' => self::friends($user),
             'plan_revisions' => PlanRevision::where('user_id', $user->id)->latest('id')->limit(5)->get()
                 ->map->only(['id', 'triggered_by', 'corrections', 'created_at']),
             'ai_logs' => AiLog::where('user_id', $user->id)->latest('id')->limit(min(50, $request->integer('ai', 10)))->get()
@@ -299,6 +301,49 @@ class DiagnoseController extends Controller
      * ohne Text — kein Rückblick, kein Gedächtniseintrag, keine Frage.
      * Ohne Konto: die letzten sieben Tage über alle Konten.
      */
+    /**
+     * Freunde eines Kontos für `users/{id}`: Freigabe, Zahl der Freunde, die
+     * Zahl am Freunde-Knopf mit ihren Zeilen, Crews und was in den letzten
+     * sieben Tagen ankam. Nur IDs, Arten, Zahlen und Zeitpunkte.
+     *
+     * @return array<string, mixed>
+     */
+    private static function friends(User $user): array
+    {
+        $friends = app(\App\Services\Friends\Friends::class);
+        $feed    = app(\App\Services\Friends\FriendFeed::class);
+        $chat    = app(\App\Services\Friends\CrewChat::class);
+        $since   = now()->subDays(7);
+        $news    = $user->friends_enabled ? $feed->news($user) : [];
+
+        return [
+            'enabled'    => (bool) $user->friends_enabled,
+            'count'      => $friends->count($user),
+            'friend_ids' => $friends->ids($user)->values(),
+            'seen_at'    => $friends->settings($user)->seen_at?->toIso8601String(),
+            'badge'      => (int) collect($news)->sum('count'),
+            'news'       => collect($news)->map(fn ($n) => ['kind' => $n['kind'], 'count' => $n['count'], 'at' => $n['at'], 'href' => $n['href']])->all(),
+            'crews'      => \App\Models\CrewMember::with('crew')->where('user_id', $user->id)->get()
+                ->filter(fn ($m) => $m->crew)
+                ->map(fn ($m) => [
+                    'crew_id'      => $m->crew_id,
+                    'status'       => $m->status,
+                    'founder'      => $m->crew->isFounder($user),
+                    'chat_muted'   => (bool) $m->chat_muted,
+                    'chat_read_at' => $m->chat_read_at?->toIso8601String(),
+                    'unread'       => $m->status === \App\Models\CrewMember::ACTIVE ? $chat->unread($m->crew, $user, $m) : 0,
+                ])->values(),
+            'last_7_days' => [
+                'cheers_received' => \App\Models\Cheer::where('to_user_id', $user->id)->where('created_at', '>', $since)->get()
+                    ->map(fn ($c) => ['from' => $c->from_user_id, 'for_date' => (string) $c->for_date, 'at' => $c->created_at?->toIso8601String()]),
+                'comments_received' => \App\Models\SessionComment::whereHas('session', fn ($q) => $q->where('user_id', $user->id))
+                    ->where('user_id', '!=', $user->id)->where('created_at', '>', $since)->count(),
+                'reactions_received' => \App\Models\SessionReaction::whereHas('session', fn ($q) => $q->where('user_id', $user->id))
+                    ->where('user_id', '!=', $user->id)->where('created_at', '>', $since)->count(),
+            ],
+        ];
+    }
+
     private static function coachLearning(?User $user = null): array
     {
         $since = now()->subDays($user ? 30 : 7);

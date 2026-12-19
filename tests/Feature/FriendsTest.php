@@ -538,15 +538,54 @@ class FriendsTest extends TestCase
         $this->actingAs($jan)->get("/freunde/{$tim->id}")->assertNotFound();
     }
 
-    public function test_opening_the_timeline_clears_the_badge(): void
-    {
-        [$jan, , , $lenaPlan] = $this->pair();
-        $this->done($lenaPlan, self::TODAY);
+    // ── Die Zahl am Freunde-Knopf (Jan, 19.12.2026) ──────────────────
 
-        $this->assertSame(1, app(FriendFeed::class)->unseen($jan));
-        Carbon::setTestNow(self::TODAY . ' 10:00:00');
-        $this->actingAs($jan)->get('/freunde')->assertOk();
+    public function test_a_friends_run_and_reactions_do_not_count_on_the_badge(): void
+    {
+        [$jan, $janPlan, $lena, $lenaPlan] = $this->pair();
+        $this->done($lenaPlan, self::TODAY);
+        $mine = $this->done($janPlan, self::TODAY);
+        \App\Models\SessionReaction::create(['training_session_id' => $mine->id, 'user_id' => $lena->id, 'kind' => 'fire']);
+
         $this->assertSame(0, app(FriendFeed::class)->unseen($jan));
+        $this->assertSame([], app(FriendFeed::class)->news($jan));
+    }
+
+    public function test_the_badge_is_the_sum_of_the_news_lines(): void
+    {
+        [$jan, $janPlan, $lena] = $this->pair();
+        [$tim] = $this->athlete('Tim Dritter');
+        app(Friends::class)->connect($jan, $tim);
+        $mine = $this->done($janPlan, self::MONDAY, ['type' => 'tempo_run', 'title' => 'Schwelle']);
+        SessionComment::create(['training_session_id' => $mine->id, 'user_id' => $lena->id, 'body' => 'Stark!']);
+        SessionComment::create(['training_session_id' => $mine->id, 'user_id' => $tim->id, 'body' => 'Wow']);
+        Cheer::create(['from_user_id' => $lena->id, 'to_user_id' => $jan->id, 'for_date' => self::TOMORROW, 'message' => 'Hau rein']);
+
+        $news = app(FriendFeed::class)->news($jan);
+        $this->assertSame(3, app(FriendFeed::class)->unseen($jan));
+        $this->assertCount(2, $news);
+        $comment = collect($news)->firstWhere('kind', 'comment');
+        $this->assertSame(2, $comment['count']);
+        $this->assertSame('Lena und Tim haben deine Einheit „Tempolauf“ kommentiert', $comment['line']);
+        $this->assertSame('Wow', $comment['quote']);
+        $this->assertStringContainsString('einheit=' . $mine->id, $comment['href']);
+        $cheer = collect($news)->firstWhere('kind', 'cheer');
+        $this->assertSame('Lena feuert dich morgen an', $cheer['line']);
+        $this->assertSame('Hau rein', $cheer['quote']);
+    }
+
+    public function test_the_friends_page_shows_the_news_and_then_clears_them(): void
+    {
+        [$jan, $janPlan, $lena] = $this->pair();
+        $mine = $this->done($janPlan, self::MONDAY);
+        SessionComment::create(['training_session_id' => $mine->id, 'user_id' => $lena->id, 'body' => 'Stark!']);
+
+        $this->actingAs($jan)->get('/dashboard')->assertInertia(fn (AssertableInertia $p) => $p->where('friends.unseen', 1));
+        Carbon::setTestNow(self::TODAY . ' 10:00:00');
+        $this->actingAs($jan)->get('/freunde')->assertInertia(fn (AssertableInertia $p) => $p
+            ->has('news', 1)->where('news.0.kind', 'comment')->where('news.0.count', 1));
+        $this->assertSame(0, app(FriendFeed::class)->unseen($jan));
+        $this->actingAs($jan)->get('/freunde')->assertInertia(fn (AssertableInertia $p) => $p->has('news', 0));
     }
 
     public function test_nothing_a_friend_receives_carries_health_or_coach_data(): void
