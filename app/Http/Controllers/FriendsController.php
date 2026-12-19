@@ -61,6 +61,8 @@ class FriendsController extends Controller
             $props['upcoming'] = $this->feed->upcoming($user);
             $props['meetups']  = app(\App\Services\Friends\Meetups::class)->upcoming($user);
             $props['feed']     = $this->feed->timeline($user);
+            // „Neu für dich“: genau das, was die Zahl am Freunde-Knopf zählt.
+            $props['news']     = $this->feed->news($user);
             $this->feed->markSeen($user);
         } elseif ($tab === 'freunde') {
             $props['friends'] = $this->friendRows($user);

@@ -126,6 +126,29 @@ class DiagnoseEndpointTest extends TestCase
         }
     }
 
+    public function test_friends_show_what_the_badge_counts_but_no_text(): void
+    {
+        config(['services.diagnose.token' => self::TOKEN]);
+        $jan  = User::factory()->onboarded()->create(['name' => 'Jan Anders', 'friends_enabled' => true]);
+        $lena = User::factory()->onboarded()->create(['name' => 'Lena Muster', 'friends_enabled' => true]);
+        app(\App\Services\Friends\Friends::class)->connect($jan, $lena);
+        $session = \App\Models\TrainingSession::create([
+            'user_id' => $jan->id, 'planned_date' => now()->subDay()->toDateString(), 'type' => 'easy_run',
+            'title' => 'Locker', 'status' => 'completed', 'duration_min' => 40, 'intensity' => 'low',
+        ]);
+        \App\Models\SessionComment::create(['training_session_id' => $session->id, 'user_id' => $lena->id, 'body' => 'GEHEIMER KOMMENTAR']);
+        \App\Models\Cheer::create(['from_user_id' => $lena->id, 'to_user_id' => $jan->id, 'for_date' => now()->addDay()->toDateString(), 'message' => 'GEHEIMES ANFEUERN']);
+
+        $one = $this->getJson("/diagnose/users/{$jan->id}", ['Authorization' => 'Bearer ' . self::TOKEN])->assertOk();
+        $this->assertTrue($one->json('friends.enabled'));
+        $this->assertSame(1, $one->json('friends.count'));
+        $this->assertSame(2, $one->json('friends.badge'));
+        $this->assertEqualsCanonicalizing(['cheer', 'comment'], array_column($one->json('friends.news'), 'kind'));
+        $this->assertSame(1, $one->json('friends.last_7_days.comments_received'));
+        $this->assertStringNotContainsString('GEHEIM', json_encode($one->json('friends')));
+        $this->assertStringNotContainsString('Lena', json_encode($one->json('friends')));
+    }
+
     public function test_the_place_search_probe_shows_what_the_search_finds(): void
     {
         config(['services.diagnose.token' => self::TOKEN]);

@@ -12,6 +12,7 @@ import InviteCard from '@/Components/Friends/InviteCard.vue';
 import MeetupCard from '@/Components/Friends/MeetupCard.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 import CrewCard from '@/Components/Friends/CrewCard.vue';
+import NewsList from '@/Components/Friends/NewsList.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import { clock } from '@/Composables/useFormat';
 import { dayLabel, memberCount, planLevel } from '@/Composables/useFriends';
@@ -30,6 +31,8 @@ const props = defineProps({
     link:      { type: String, required: true },
     code:      { type: String, default: '' },
     upcoming:  { type: Array, default: () => [] },
+    /** „Neu für dich“ (`FriendFeed::news()`): was die Zahl am Freunde-Knopf zählt. */
+    news:      { type: Array, default: () => [] },
     feed:      { type: Array, default: () => [] },
     /** Paket B: kommende gemeinsame Läufe (`Meetups::upcoming()`). */
     meetups:   { type: Array, default: () => [] },
@@ -73,8 +76,9 @@ const days = computed(() => {
 });
 
 // Eine Mitteilung („Lena hat kommentiert“) öffnet die Einheit direkt.
-onMounted(async () => {
-    const id = Number(new URLSearchParams(window.location.search).get('einheit'));
+onMounted(() => openSession(Number(new URLSearchParams(window.location.search).get('einheit'))));
+
+async function openSession(id) {
     if (!id) return;
     const known = feed.value.find((c) => c.id === id);
     if (known) {
@@ -87,7 +91,7 @@ onMounted(async () => {
     } catch {
         // Nicht mehr geteilt oder gelöscht: die Timeline reicht.
     }
-});
+}
 
 // ── Crew ──────────────────────────────────────────────────────────────
 const keep = { preserveScroll: true };
@@ -170,6 +174,8 @@ const intro = computed(() => {
                     </div>
 
                     <template v-else>
+                        <NewsList v-if="news.length" :items="news" @open="openSession" />
+
                         <section aria-label="Zusammen laufen">
                             <div class="mx-1 mb-2 flex items-baseline justify-between">
                                 <h2 class="text-[13px] font-semibold text-ink-3">Zusammen laufen</h2>

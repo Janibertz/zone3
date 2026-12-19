@@ -332,29 +332,157 @@ class FriendFeed
     }
 
     /**
-     * Was seit dem letzten Blick auf die Freunde-Seite dazukam: Einheiten
-     * der Freunde, Reaktionen und Kommentare an den eigenen, Anfeuern.
+     * Die Zahl am Freunde-Knopf: genau die Summe der Zeilen von {@see news()}
+     * (Jan, 19.12.2026: „eine 2, und ich wusste nicht, wofür“). Sie zählt nur,
+     * was eine Antwort von einem verlangt, keine Läufe der Freunde und keine
+     * Reaktionen.
      */
     public function unseen(User $user): int
     {
-        $ids = $this->friends->ids($user);
-        if ($ids->isEmpty()) {
-            return 0;
-        }
-        $since = $this->friends->settings($user)->seen_at ?? now()->subDays(7);
+        return (int) collect($this->news($user))->sum('count');
+    }
 
+    /**
+     * „Neu für dich“ oben auf der Freunde-Seite: was die Zahl am Knopf zählt,
+     * Zeile für Zeile, jede mit dem Weg dorthin, neueste zuerst.
+     *
+     * Bis zum nächsten Blick auf die Seite: Anfeuerungen und Kommentare an
+     * die eigenen Einheiten. Bis man es erledigt hat: Einladungen zu Läufen
+     * und Crews, Beitrittsanfragen an die eigene Crew, ungelesene Crew-Chats
+     * (ohne stumme).
+     *
+     * @return list<array{kind:string, count:int, line:string, quote:?string, href:string, at:string, person:?array<string, mixed>}>
+     */
+    public function news(User $user): array
+    {
+        $since = $this->friends->settings($user)->seen_at ?? now()->subDays(7);
+        $ids   = $this->friends->ids($user);
+        $out   = [];
+
+        // Anfeuern
+        if ($ids->isNotEmpty()) {
+            Cheer::with('from:id,name,avatar')->where('to_user_id', $user->id)->whereIn('from_user_id', $ids)
+                ->where('created_at', '>', $since)->get()
+                ->each(function (Cheer $c) use (&$out) {
+                    if (! $c->from) {
+                        return;
+                    }
+                    $day = CarbonImmutable::parse($c->for_date)->locale('de');
+                    $when = $day->isToday() ? 'heute' : ($day->isTomorrow() ? 'morgen' : 'für ' . $day->isoFormat('dddd'));
+                    $out[] = [
+                        'kind'   => 'cheer',
+                        'count'  => 1,
+                        'line'   => Friends::first($c->from) . ' feuert dich ' . $when . ' an',
+                        'quote'  => $c->message ?: null,
+                        'href'   => route('friends.show', $c->from_user_id),
+                        'at'     => $c->updated_at->toIso8601String(),
+                        'person' => Friends::person($c->from),
+                    ];
+                });
+        }
+
+        // Kommentare an eigenen Einheiten, je Einheit eine Zeile
         $own = TrainingSession::where('user_id', $user->id)->where('status', 'completed')
             ->whereDate('planned_date', '>=', CarbonImmutable::today()->subDays(self::DAYS_BACK)->toDateString())
             ->pluck('id');
+        if ($own->isNotEmpty()) {
+            SessionComment::with(['user:id,name,avatar', 'session:id,type,sport_type,title'])
+                ->whereIn('training_session_id', $own)->where('user_id', '!=', $user->id)
+                ->where('created_at', '>', $since)
+                ->where(fn ($q) => $q->whereNull('reported_by')->orWhere('reported_by', '!=', $user->id))
+                ->orderBy('id')->get()
+                ->filter(fn (SessionComment $c) => $c->user && $c->session)
+                ->groupBy('training_session_id')
+                ->each(function (Collection $comments) use (&$out) {
+                    $last  = $comments->last();
+                    $names = $comments->map(fn (SessionComment $c) => Friends::first($c->user));
+                    $out[] = [
+                        'kind'   => 'comment',
+                        'count'  => $comments->count(),
+                        'line'   => self::names($names) . ' ' . ($names->unique()->count() === 1 ? 'hat' : 'haben') . ' deine Einheit „' . self::label($last->session) . '“ kommentiert',
+                        'quote'  => $last->body,
+                        'href'   => route('friends.index', ['einheit' => $last->training_session_id]),
+                        'at'     => $last->created_at->toIso8601String(),
+                        'person' => Friends::person($last->user),
+                    ];
+                });
+        }
 
-        return collect($this->timeline($user, 40))
-                ->filter(fn ($c) => ! $c['mine'] && CarbonImmutable::parse($c['at'])->gt($since))->count()
-            + SessionReaction::whereIn('training_session_id', $own)->where('user_id', '!=', $user->id)->where('created_at', '>', $since)->count()
-            + SessionComment::whereIn('training_session_id', $own)->where('user_id', '!=', $user->id)->where('created_at', '>', $since)->count()
-            + Cheer::where('to_user_id', $user->id)->whereIn('from_user_id', $ids)->where('created_at', '>', $since)->count()
-            + app(Meetups::class)->openInvitations($user)
-            // Ungelesenes im Chat der eigenen Crews (bleibt, bis der Chat gelesen ist).
-            + app(CrewChat::class)->unreadAll($user);
+        // Einladungen zu gemeinsamen Läufen
+        \App\Models\MeetupParticipant::with('meetup.host:id,name,avatar')
+            ->where('user_id', $user->id)->where('answer', 'invited')->where('invited', true)
+            ->whereHas('meetup', fn ($q) => $q->whereNull('cancelled_at')->where('starts_at', '>', now()))
+            ->get()
+            ->each(function ($p) use (&$out) {
+                $m = $p->meetup;
+                $out[] = [
+                    'kind'   => 'meetup',
+                    'count'  => 1,
+                    'line'   => ($m->host ? Friends::first($m->host) : 'Jemand') . ' lädt dich zum Laufen ein: ' . Meetups::when($m),
+                    'quote'  => $m->place_name,
+                    'href'   => route('friends.meetups.show', $m->id),
+                    'at'     => $p->created_at->toIso8601String(),
+                    'person' => $m->host ? Friends::person($m->host) : null,
+                ];
+            });
+
+        // Crews: Einladungen, Anfragen an die eigene Crew, ungelesene Chats
+        $chat = app(CrewChat::class);
+        \App\Models\CrewMember::with(['crew.founder:id,name,avatar', 'inviter:id,name,avatar'])
+            ->where('user_id', $user->id)->get()
+            ->filter(fn ($m) => $m->crew)
+            ->each(function ($m) use (&$out, $user, $chat) {
+                $crew = $m->crew;
+                if ($m->status === \App\Models\CrewMember::INVITED) {
+                    $by = $m->inviter ?? $crew->founder;
+                    $out[] = [
+                        'kind'   => 'crew_invite',
+                        'count'  => 1,
+                        'line'   => ($by ? Friends::first($by) . ' lädt dich in die Crew „' : 'Einladung in die Crew „') . $crew->name . '“' . ($by ? ' ein' : ''),
+                        'quote'  => null,
+                        'href'   => route('friends.index', ['tab' => 'crew']),
+                        'at'     => $m->updated_at->toIso8601String(),
+                        'person' => $by ? Friends::person($by) : null,
+                    ];
+
+                    return;
+                }
+                if ($m->status !== \App\Models\CrewMember::ACTIVE) {
+                    return;
+                }
+                if ($crew->isFounder($user)) {
+                    $asks = \App\Models\CrewMember::with('user:id,name,avatar')->where('crew_id', $crew->id)
+                        ->where('status', \App\Models\CrewMember::REQUESTED)->orderBy('id')->get()->filter(fn ($r) => $r->user);
+                    if ($asks->isNotEmpty()) {
+                        $names = $asks->map(fn ($r) => Friends::first($r->user));
+                        $out[] = [
+                            'kind'   => 'crew_request',
+                            'count'  => $asks->count(),
+                            'line'   => self::names($names) . ' ' . ($asks->count() === 1 ? 'möchte' : 'möchten') . ' in deine Crew „' . $crew->name . '“',
+                            'quote'  => null,
+                            'href'   => route('friends.crews.manage', $crew->id),
+                            'at'     => $asks->last()->updated_at->toIso8601String(),
+                            'person' => Friends::person($asks->last()->user),
+                        ];
+                    }
+                }
+                if (! $m->chat_muted && ($n = $chat->unread($crew, $user, $m)) > 0) {
+                    $last = $chat->summary($crew, $user)['last'];
+                    $out[] = [
+                        'kind'   => 'crew_chat',
+                        'count'  => $n,
+                        'line'   => ($n === 1 ? 'Eine neue Nachricht' : "{$n} neue Nachrichten") . ' in „' . $crew->name . '“',
+                        'quote'  => $last ? $last['author']['first'] . ': ' . $last['text'] : null,
+                        'href'   => route('friends.crews.show', ['crew' => $crew->id, 'tab' => 'chat']),
+                        'at'     => $last['at'] ?? now()->toIso8601String(),
+                        'person' => null,
+                    ];
+                }
+            });
+
+        usort($out, fn ($a, $b) => strcmp($b['at'], $a['at']));
+
+        return $out;
     }
 
     public function markSeen(User $user): void
