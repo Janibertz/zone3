@@ -118,7 +118,7 @@ class AiEndpointsTest extends TestCase
 
         $this->assertStringContainsString(
             'Trainiert am liebsten morgens',
-            $user->refresh()->runnerProfile->coach_notes,
+            \App\Models\MemoryEntry::where('user_id', $user->id)->pluck('text')->implode("\n"),
         );
     }
 

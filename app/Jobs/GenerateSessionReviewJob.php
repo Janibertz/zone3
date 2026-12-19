@@ -18,7 +18,7 @@ use App\Services\Review\SessionHighlights;
  * session: actual metrics vs. the athlete's usual baseline, aerobic decoupling
  * (HR drift), wellbeing, training load and weather. The coach highlights
  * anything unusual and — when a deviation has several plausible causes — asks a
- * short follow-up question (answered later, stored to coach_notes).
+ * short follow-up question (answered later, stored in the coach's memory).
  *
  * Runs off the request/webhook cycle (OpenAI + weather HTTP). Idempotent:
  * exits immediately if the session was already reviewed.
@@ -579,8 +579,7 @@ class GenerateSessionReviewJob implements ShouldQueue
 
         // Stufe 3: was der Coach sich gemerkt hat (Beschwerden zuerst) —
         // nur aufgreifen, wenn es zu dieser Einheit passt, nie aufzählen.
-        if (\App\Services\Coach\CoachMemory::enabled()
-            && ($memory = \App\Services\Coach\CoachMemory::promptLines($user, 5))) {
+        if ($memory = \App\Services\Coach\CoachMemory::promptLines($user, 5)) {
             $lines[] = 'Was du dir über den Athleten gemerkt hast (nur aufgreifen, wenn es zu dieser Einheit passt; eine abgelaufene Beschwerde nicht als aktuell behandeln): '
                 . implode(' · ', array_map(fn ($l) => ltrim($l, '- '), $memory));
         }

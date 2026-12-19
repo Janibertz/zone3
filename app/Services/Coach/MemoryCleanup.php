@@ -29,7 +29,7 @@ class MemoryCleanup
     {
         $today   = $today ?? CarbonImmutable::today();
         $profile = $user->runnerProfile;
-        if (! $profile || ! CoachMemory::enabled()) {
+        if (! $profile) {
             return null;
         }
 

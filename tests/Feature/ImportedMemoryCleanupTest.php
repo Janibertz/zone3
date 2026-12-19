@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\MemoryEntry;
-use App\Models\RunnerProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -30,19 +29,14 @@ class ImportedMemoryCleanupTest extends TestCase
         ]);
     }
 
-    private function admin(string $notes = ''): User
+    private function admin(): User
     {
-        $user = User::factory()->create(['id' => 1, 'is_admin' => true]);
-        $profile = new RunnerProfile(['user_id' => $user->id]);
-        $profile->user_id = $user->id;
-        $profile->forceFill(['coach_notes' => $notes ?: null])->save();
-
-        return $user;
+        return User::factory()->create(['id' => 1, 'is_admin' => true]);
     }
 
-    public function test_the_imported_entries_of_the_first_admin_are_gone_with_their_lines(): void
+    public function test_the_imported_entries_of_the_first_admin_are_gone(): void
     {
-        $user = $this->admin("- [01.10.2026] Alter Satz eins\n- [02.10.2026] Alter Satz zwei\n- [05.12.2026] Neuer Satz");
+        $user = $this->admin();
         $this->imported($user, 'Alter Satz eins');
         $this->imported($user, 'Alter Satz zwei');
         $own = MemoryEntry::create(['user_id' => $user->id, 'kind' => 'vorliebe', 'text' => 'Neuer Satz', 'source' => 'athlet']);
@@ -50,7 +44,6 @@ class ImportedMemoryCleanupTest extends TestCase
         $this->migrate();
 
         $this->assertSame([$own->id], MemoryEntry::where('user_id', $user->id)->pluck('id')->all());
-        $this->assertSame('- [05.12.2026] Neuer Satz', $user->runnerProfile->fresh()->coach_notes);
     }
 
     /** Was seit der Übernahme geändert wurde, hat jemand bewusst so hingeschrieben. */

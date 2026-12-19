@@ -41,8 +41,9 @@ class CoachChatController extends Controller
 
         return response()->json([
             'messages' => $messages,
-            // Stufe 3: der Kopf führt dann zur Seite „Was der Coach sich merkt“.
-            'memory'   => \App\Services\Coach\CoachMemory::enabled(),
+            // Der Kopf führt zur Seite „Was der Coach sich merkt“. Bleibt true,
+            // damit eine noch offene Seite mit altem JS den Eintrag zeigt.
+            'memory'   => true,
         ]);
     }
 

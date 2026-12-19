@@ -2,12 +2,11 @@
 
 namespace App\Services\Coach;
 
-use App\Models\AppSetting;
 use App\Models\MemoryEntry;
-use App\Models\RunnerProfile;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Das Gedächtnis des Coaches (Stufe 3, Jans Go 30.11.2026).
@@ -21,9 +20,8 @@ use Illuminate\Support\Collection;
  *
  * Das Gedächtnis ändert, was der Coach sagt — nie von selbst den Plan.
  *
- * Notausgang: `app_settings.coach_memory = notes` (oder OPENAI_COACH_MEMORY)
- * liest wieder das alte Textfeld. Darum schreibt jeder neue Eintrag
- * zusätzlich eine Zeile in `runner_profiles.coach_notes`.
+ * Das alte Textfeld `runner_profiles.coach_notes` und sein Notausgang sind
+ * seit 19.12.2026 weg (Jan): seit dem 01.12. las es niemand mehr.
  */
 class CoachMemory
 {
@@ -37,13 +35,6 @@ class CoachMemory
 
     /** Reihenfolge im Kontext und in den Prompts: was gerade drückt, zuerst. */
     private const ORDER = ['beschwerde', 'voruebergehend', 'vorliebe', 'lebensumstand', 'motivation', 'alt'];
-
-    public static function enabled(): bool
-    {
-        $v = AppSetting::get('coach_memory') ?: config('services.openai.coach_memory', 'v3');
-
-        return $v !== 'notes';
-    }
 
     /**
      * Einen Eintrag anlegen, einen Doppelten auffrischen oder einen alten ablösen.
@@ -108,8 +99,6 @@ class CoachMemory
         ]);
         $old?->update(['replaced_by' => $entry->id]);
 
-        self::appendNote($user, $text);
-
         return ['ok' => true, 'entry' => $entry, 'refreshed' => false, 'replaced' => $old];
     }
 
@@ -126,12 +115,6 @@ class CoachMemory
             return;
         }
 
-        if (! self::enabled()) {
-            self::appendNote($user, $text);
-
-            return;
-        }
-
         $text = trim(preg_replace('/\s+/u', ' ', $text));
         if (mb_strlen($text) > self::MAX_LENGTH) {
             $text = rtrim(mb_substr($text, 0, self::MAX_LENGTH - 1)) . '…';
@@ -144,7 +127,7 @@ class CoachMemory
             if ($oldest) {
                 self::remember($user, $kind, $text, $source, $until, $oldest->id);
             } else {
-                self::appendNote($user, $text);
+                Log::warning('Gedächtnis voll, nicht gemerkt', ['user_id' => $user->id, 'source' => $source]);
             }
         }
     }
@@ -160,12 +143,7 @@ class CoachMemory
         if ($validUntil === false) {
             return ['ok' => false, 'error' => 'Das Datum liegt in der Vergangenheit.'];
         }
-        $before = $entry->text;
         $entry->update(['kind' => $kind, 'text' => $text, 'valid_until' => $validUntil]);
-        if ($before !== $text && $entry->user) {
-            self::dropNotes($entry->user, [$before]);
-            self::appendNote($entry->user, $text);
-        }
 
         return ['ok' => true, 'entry' => $entry];
     }
@@ -178,10 +156,8 @@ class CoachMemory
         }
         // Ein abgelöster Vorgänger zeigt auf diesen Eintrag — er geht mit, sonst
         // käme beim Aufräumen ein Satz zurück, den der Athlet gerade gelöscht hat.
-        $gone = MemoryEntry::where('user_id', $user->id)->where('replaced_by', $entry->id)->pluck('text')->push($entry->text);
         MemoryEntry::where('user_id', $user->id)->where('replaced_by', $entry->id)->delete();
         $entry->delete();
-        self::dropNotes($user, $gone->all());
 
         return $entry;
     }
@@ -199,16 +175,12 @@ class CoachMemory
         } else {
             $entry->update(['valid_until' => CarbonImmutable::yesterday()->toDateString(), 'cleaned_up_at' => now()]);
         }
-        self::dropNotes($user, [$entry->text]);
     }
 
-    /** „Alles vergessen“: Einträge und das alte Textfeld. */
+    /** „Alles vergessen“: alle Einträge. */
     public static function forgetAll(User $user): int
     {
-        $count = MemoryEntry::where('user_id', $user->id)->delete();
-        $user->runnerProfile?->update(['coach_notes' => null]);
-
-        return $count;
+        return MemoryEntry::where('user_id', $user->id)->delete();
     }
 
     public static function active(User $user)
@@ -280,16 +252,10 @@ class CoachMemory
 
     /**
      * Was Plan, Review und Tagesvorschlag als „Was der Athlet gesagt hat“
-     * lesen: mit v3 die aktiven Einträge, sonst das alte Textfeld.
+     * lesen: die aktiven Einträge.
      */
     public static function forPrompts(User|int|null $user, int $max = 10): string
     {
-        if (! self::enabled()) {
-            $user = $user instanceof User ? $user : ($user ? User::find($user) : null);
-
-            return trim((string) $user?->runnerProfile?->coach_notes);
-        }
-
         return implode("\n", self::promptLines($user, $max));
     }
 
@@ -358,35 +324,5 @@ class CoachMemory
     private static function normalize(string $text): string
     {
         return trim(preg_replace('/[^\p{L}\p{N} ]+/u', '', mb_strtolower($text)));
-    }
-
-    /**
-     * Gelöscht ist gelöscht: die Zeile im alten Textfeld (das v3 mitschreibt,
-     * damit der Notausgang nichts verliert) geht mit — sonst käme der Satz
-     * nach einem Umschalten auf `notes` zurück.
-     *
-     * @param  list<string>  $texts
-     */
-    private static function dropNotes(User $user, array $texts): void
-    {
-        $profile = RunnerProfile::where('user_id', $user->id)->first();
-        if (! $profile || ! $profile->coach_notes) {
-            return;
-        }
-        $texts = array_filter(array_map(fn ($t) => self::normalize((string) $t), $texts));
-        $lines = preg_split('/\R/', (string) $profile->coach_notes, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $keep  = array_filter($lines, function ($line) use ($texts) {
-            $body = self::normalize((string) preg_replace('/^-\s*\[[^\]]*\]\s*/', '', $line));
-
-            return ! in_array($body, $texts, true);
-        });
-        if (count($keep) !== count($lines)) {
-            $profile->update(['coach_notes' => $keep ? implode("\n", $keep) : null]);
-        }
-    }
-
-    private static function appendNote(User $user, string $text): void
-    {
-        RunnerProfile::firstOrCreate(['user_id' => $user->id])->rememberNote($text);
     }
 }

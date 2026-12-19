@@ -32,7 +32,6 @@ class CoachMemoryController extends Controller
 
         return Inertia::render('More/Memory', [
             'entries'  => $entries,
-            'enabled'  => CoachMemory::enabled(),
             'kinds'    => collect(MemoryEntry::WRITABLE_KINDS)->map(fn ($k) => ['value' => $k, 'label' => MemoryEntry::KIND_LABELS[$k]])->values(),
             'coach'    => $user->coach?->name,
             'max'      => CoachMemory::MAX_ACTIVE,

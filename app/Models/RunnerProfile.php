@@ -17,7 +17,7 @@ class RunnerProfile extends Model
      * nicht über `user.runner_profile` auf der Admin-Seite (Stufe 3: Admin
      * und Diagnose sehen nur die Anzahl).
      */
-    protected $hidden = ['coach_notes', 'paces_vdot', 'plan_comeback_key'];
+    protected $hidden = ['paces_vdot', 'plan_comeback_key'];
 
     protected $fillable = [
         'user_id',
@@ -43,7 +43,6 @@ class RunnerProfile extends Model
         'strength_experience',
         'pending_pr_activity_id',
         'pending_pr_message',
-        'coach_notes',
         'memory_reviewed_at',
         'return_to_run_dismissed_at',
         'training_paused_from',
@@ -428,35 +427,6 @@ class RunnerProfile extends Model
         $this->training_model           = $current;
         $this->training_model_next      = $model === $current ? null : $model;
         $this->training_model_next_from = $model === $current ? null : now()->startOfWeek()->addWeek();
-    }
-
-    /**
-     * Wie viele Notizen der Coach behält.
-     *
-     * Die Liste wuchs bisher unbegrenzt: jede Antwort auf eine Rückfrage und
-     * jede im Chat gemerkte Kleinigkeit blieb für immer stehen. Solange das
-     * nur der Chat las, war es Ballast. Seit auch die Planerstellung es liest,
-     * wäre es schädlich — ein Knieproblem vom März würde noch im September
-     * jede Intervalleinheit dämpfen. Die neuesten Notizen stehen unten.
-     */
-    public const MAX_COACH_NOTES = 25;
-
-    /**
-     * Eine Notiz anhängen und die Liste auf die jüngsten Einträge kürzen.
-     */
-    public function rememberNote(string $note): void
-    {
-        $note = trim($note);
-        if ($note === '') {
-            return;
-        }
-
-        $lines   = preg_split('/\R/', (string) $this->coach_notes, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $lines[] = '- [' . now()->format('d.m.Y') . '] ' . $note;
-
-        $this->update([
-            'coach_notes' => implode("\n", array_slice($lines, -self::MAX_COACH_NOTES)),
-        ]);
     }
 
     /**

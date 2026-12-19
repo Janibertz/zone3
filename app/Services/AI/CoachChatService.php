@@ -105,13 +105,8 @@ class CoachChatService
 
         // Build context
         $ctx = [];
-        if (\App\Services\Coach\CoachMemory::enabled()) {
-            // Stufe 3: Einträge mit ID, Art und Ablauf statt des Textfelds.
-            if ($memory = \App\Services\Coach\CoachMemory::contextBlock($user)) $ctx[] = $memory;
-        } else {
-            $coachNotes = $profile?->coach_notes ? trim($profile->coach_notes) : null;
-            if ($coachNotes) $ctx[] = "WAS ICH ÜBER DICH WEISS:\n{$coachNotes}";
-        }
+        // Stufe 3: Einträge mit ID, Art und Ablauf.
+        if ($memory = \App\Services\Coach\CoachMemory::contextBlock($user)) $ctx[] = $memory;
         if ($v2) {
             // Stufe 4: was die Daten über Wochen zeigen und was der Coach
             // aus den letzten Wochen mitnimmt.
@@ -391,13 +386,9 @@ class CoachChatService
         return (bool) preg_match('/\b(habe|hab|ist|sind|wurde|wurden|steht|stehen)\b[^.!?\n]{0,60}\b(eingetragen|geändert|gestrichen|gelöscht|verschoben|angelegt|ersetzt|angepasst|entfernt|eingeplant|umgestellt)\b|^\s*erledigt\b/u', $m);
     }
 
-    /** Wie der Coach sich etwas merkt — mit Stufe 3 Einträge mit Art, sonst die alte Notiz. */
+    /** Wie der Coach sich etwas merkt: Einträge mit Art (Stufe 3). */
     private function memoryInstructions(): string
     {
-        if (! \App\Services\Coach\CoachMemory::enabled()) {
-            return "MERKEN: Dauerhafte Vorlieben → remember.\n\n";
-        }
-
         return "MERKEN: Was der Athlet über sich sagt und keinen festen Platz in Zone3 hat, merkst du dir mit remember — ein Satz in seinen Worten, höchstens 200 Zeichen, mit Art: vorliebe („laufe ungern vor 7“, „kein Laufband“), beschwerde („Wade zieht“ — gilt 14 Tage), lebensumstand („Schichtdienst“), motivation („will vor allem gesund bleiben“), voruebergehend („diese Woche Dienstreise“, until = letzter Tag). Ein Eintrag je Sache: nennt er zwei Dinge in einem Satz („ungern vor 7 und nie aufs Laufband“), sind das zwei remember-Aufrufe — sonst kann er sie nicht einzeln löschen. "
             . "Ändert sich etwas an einem Eintrag („Knie ist wieder gut“), löse ihn ab (replaces mit der ID) oder lösche ihn mit forget — leg keinen zweiten daneben. „Vergiss …“ → forget mit genau dieser ID. "
             . "NICHT merken, was einen festen Platz hat: Krankheit, OP, Pause → set_pause; Zielzeit → update_race_target; eine Einheit → plan_change; Wochenraster und fester Termin stellt er unter Ich → Deine Woche ein. Keine Messwerte, keine Arztbriefe, nichts über andere Menschen. "

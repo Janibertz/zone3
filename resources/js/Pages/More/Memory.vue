@@ -16,7 +16,6 @@ import { useFinePointer } from '@/Composables/useFinePointer';
  */
 const props = defineProps({
     entries:   { type: Array, default: () => [] },
-    enabled:   { type: Boolean, default: true },
     kinds:     { type: Array, default: () => [] },
     coach:     { type: String, default: null },
     max:       { type: Number, default: 40 },
@@ -119,7 +118,7 @@ function forgetAll() {
         <div class="min-h-screen bg-canvas">
             <PageHeader width="max-w-2xl" title="Gedächtnis" :back="route('more')">
                 <template #action>
-                    <AppButton v-if="enabled" variant="plain" @click="openNew">Neu</AppButton>
+                    <AppButton variant="plain" @click="openNew">Neu</AppButton>
                 </template>
             </PageHeader>
 
@@ -128,11 +127,7 @@ function forgetAll() {
                     Was du {{ coachName }} über dich erzählst und keinen festen Platz in Zone3 hat, merkt er sich hier. Er richtet seine Antworten, deinen Plan und die Nachrichten nach Einheiten danach. Den Plan ändert ein Eintrag nie von selbst.
                 </p>
 
-                <div v-if="!enabled" class="rounded-card bg-surface px-4 py-4 text-[15px] text-ink-2">
-                    Das Gedächtnis ist gerade abgeschaltet. Dein Coach nutzt so lange seine alten Notizen.
-                </div>
-
-                <div v-else-if="!entries.length" class="rounded-card bg-surface px-4 py-6 text-center">
+                <div v-if="!entries.length" class="rounded-card bg-surface px-4 py-6 text-center">
                     <p class="text-[17px] font-semibold text-ink">Noch nichts gemerkt</p>
                     <p class="mt-1 text-[15px] text-ink-3">
                         Erzähl {{ coachName }} im Chat zum Beispiel, wann du am liebsten läufst oder was du nicht magst. Oder trag es selbst ein.
@@ -178,7 +173,7 @@ function forgetAll() {
                     </p>
                 </section>
 
-                <div v-if="enabled && (entries.length || reviews.length)" class="space-y-2">
+                <div v-if="entries.length || reviews.length" class="space-y-2">
                     <p class="mx-1 text-[13px] text-ink-3">
                         {{ fine ? 'Antippen zum Ändern und Löschen.' : 'Antippen zum Ändern, nach links wischen zum Löschen.' }} Gelöschtes ist sofort weg. {{ entries.length }} von {{ max }} Einträgen.
                     </p>

@@ -232,7 +232,7 @@ class PlanInterviewTest extends TestCase
     }
 
     /** Freitexte gehen an den Coach — und nur die. */
-    public function test_free_text_reaches_the_coach_notes(): void
+    public function test_free_text_reaches_the_coach_memory(): void
     {
         $user = $this->athlete();
 
@@ -241,7 +241,7 @@ class PlanInterviewTest extends TestCase
             'free_note'   => 'Ich will unter 20 Minuten auf 5 km.',
         ])->assertRedirect();
 
-        $notes = $user->runnerProfile->fresh()->coach_notes;
+        $notes = \App\Models\MemoryEntry::where('user_id', $user->id)->pluck('text')->implode("\n");
 
         $this->assertStringContainsString('unter 20 Minuten', $notes);
         $this->assertStringContainsString('Zeit / Beruf', $notes, 'Der Ausfallgrund wird mitgegeben');
@@ -289,10 +289,10 @@ class PlanInterviewTest extends TestCase
         $service = app(PlanInterviewService::class);
 
         $service->apply($interview);
-        $after = $user->runnerProfile->fresh()->coach_notes;
+        $after = \App\Models\MemoryEntry::where('user_id', $user->id)->pluck('text')->implode("\n");
 
         $this->assertSame([], $service->apply($interview->fresh()), 'Der zweite Lauf tut nichts');
-        $this->assertSame($after, $user->runnerProfile->fresh()->coach_notes);
+        $this->assertSame($after, \App\Models\MemoryEntry::where('user_id', $user->id)->pluck('text')->implode("\n"));
     }
 
     /**

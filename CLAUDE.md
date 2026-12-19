@@ -241,7 +241,8 @@ Jan: der alte Rückblick „wirkt, als hätte irgendeine billige KI das gebaut�
 ### Models & Relationships
 
 ```
-User → RunnerProfile (threshold_speed, pace_zones JSON, heart_rate_zones JSON, coach_notes)
+User → RunnerProfile (threshold_speed, pace_zones JSON, heart_rate_zones JSON)
+     → MemoryEntries (coach_memories, das Gedächtnis des Coaches)
      → Events → TrainingPlans → TrainingSessions
      → Activities (from Strava) → BestEfforts
      → Coach (personality prompt for OpenAI)
@@ -1003,11 +1004,11 @@ Plan „Coach Stufe 3: Gedächtnis“ mit Jans Antworten vom 30.11.2026. Statt e
 - **Arten und Dauer:** `vorliebe`, `lebensumstand`, `motivation` bis gelöscht; `beschwerde` 14 Tage, danach steht sie einen Tag als „ABGELAUFEN … einmal nachfragen“ im Kontext; `voruebergehend` bis zum Datum, sonst 7 Tage. `alt` = aus den alten Notizen übernommen (Migration `2026_12_01_090000`, letzte 40 Zeilen ohne Doppelte), nur der Athlet kann es ändern. Übernommene Antworten auf Rückfragen nach einem Lauf („Rückmeldung zu …“) laufen seit 05.12.2026 wie neue nach zwei Wochen ab dem Tag der Antwort aus (Migration `2026_12_05_070000`, Jan); alles andere unter `alt` bleibt bis gelöscht. Höchstens 200 Zeichen, 40 aktive Einträge; ein fast gleicher Text derselben Art frischt auf (`similar_text` ≥ 85 %).
 - **Nicht ins Gedächtnis:** Krankheit, OP, Pause (`set_pause`), Zielzeit (`update_race_target`), Wochenraster und feste Termine (Profil), eine bestimmte Einheit (`plan_change`); `CoachTools::misplaced()` lehnt das ab. Nie Messwerte, Arztbefunde, Dritte, nichts aus Strava.
 - **Werkzeuge (v2):** `remember(kind, text, until?, replaces?)` und `forget(id)`. Der Kontextblock `GEDÄCHTNIS` nennt jeden Eintrag mit `[M<id>]`, Art und Datum. Fremdtext (Bild, weitergeleitete Sprache) erreicht beide nicht. Die Aktion `memory` steht als „Gemerkt: …“ im Chat (Knopf „Vergessen“, `DELETE more.memory.destroy` als JSON) und in Telegram (Knopf `cmf:<id>`). Ein Eintrag zählt in `coach_turns.changes` nicht als Änderung.
-- **Überall genutzt, nie bestimmend:** Chat (Kontext), Plan (`CoachMemory::forPrompts()` statt `coach_notes` in `PlanContextBuilder`, höchstens 10, Beschwerden zuerst), Nachricht nach einer Einheit (5 Einträge, nur aufgreifen, wenn es passt), Tagesvorschlag und Tagesform-Vorschlag (6). Daten schlagen das Gedächtnis; ein Eintrag ändert den Plan nie von selbst.
-- **Seite** `/mehr/gedaechtnis` (`More/Memory.vue`, `CoachMemoryController`): nach Art gruppiert, Tipp = ändern, Wischen = vergessen, „Neu“, „Alles vergessen“. Erreichbar über Mehr und den Kopf des Coach-Chats. Löschen ist hart, auch die Zeile im alten Textfeld (`dropNotes()`); Konto löschen kaskadiert.
+- **Überall genutzt, nie bestimmend:** Chat (Kontext), Plan (`CoachMemory::forPrompts()` in `PlanContextBuilder`, höchstens 10, Beschwerden zuerst), Nachricht nach einer Einheit (5 Einträge, nur aufgreifen, wenn es passt), Tagesvorschlag und Tagesform-Vorschlag (6). Daten schlagen das Gedächtnis; ein Eintrag ändert den Plan nie von selbst.
+- **Seite** `/mehr/gedaechtnis` (`More/Memory.vue`, `CoachMemoryController`): nach Art gruppiert, Tipp = ändern, Wischen = vergessen, „Neu“, „Alles vergessen“. Erreichbar über Mehr und den Kopf des Coach-Chats. Löschen ist hart; Konto löschen kaskadiert.
 - **Aufräumen:** `coach:prune-memories` (04:50) löscht abgelöste und abgelaufene Einträge nach 30 Tagen.
-- **Admin und Diagnose nur die Anzahl** (`CoachMemory::counts()`), `coach_notes` ist an `RunnerProfile` `$hidden`, die Diagnose streicht die Labels der Gedächtnis-Aktionen.
-- **Notausgang:** `app_settings.coach_memory = notes` (oder `OPENAI_COACH_MEMORY=notes`) schaltet zurück auf das Textfeld und das alte `remember(fact)`. v3 schreibt `coach_notes` mit, damit dabei nichts fehlt. `phpunit.xml` setzt `notes` für die älteren Tests; `CoachStageThreeTest` und die Evals (20–24) laufen mit `v3`. Das alte Textfeld fällt nach zwei fehlerfreien Wochen weg.
+- **Admin und Diagnose nur die Anzahl** (`CoachMemory::counts()`), die Diagnose streicht die Labels der Gedächtnis-Aktionen.
+- **Das alte Textfeld ist weg** (Jan, 19.12.2026, nach drei Wochen ohne Fehler): kein Notausgang `coach_memory = notes` mehr, kein Mitschreiben in `runner_profiles.coach_notes`, `remember`/`forget` sind immer die Werkzeuge des Gedächtnisses. Ist das Gedächtnis voll und lässt sich kein Eintrag ablösen, wird eine Notiz aus Interview, Review-Antwort oder altem Werkzeug nicht mehr gemerkt (vorher landete sie im Textfeld); das steht als Warnung „Gedächtnis voll, nicht gemerkt“ im Log. Die Spalte löscht eine eigene Migration nach dem Code (wie bei `daily_message`). Die alten Migrationen, die das Feld lesen, laufen auf einer frischen Datenbank weiter vor der Löschung.
 - `/privacy` (Abschnitt 4 und 7) und die FAQ („Merkt sich der Coach, was ich ihm erzähle?“) beschreiben es; wer an Dauer oder Arten etwas ändert, zieht beide nach.
 
 ### Der neue Coach, Stufe 4: Lernen (seit 01.12.2026)

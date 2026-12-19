@@ -769,9 +769,7 @@ PROMPT;
             return '';
         }
 
-        $head = \App\Services\Coach\CoachMemory::enabled()
-            ? "**Was sich der Coach über den Athleten gemerkt hat** (Gerüst und Zahlen gehen vor; nur für Titel, Beschreibung und die Wahl unter erlaubten Bausteinen):"
-            : '**Was der Athlet zuletzt über sich gesagt hat:**';
+        $head = "**Was sich der Coach über den Athleten gemerkt hat** (Gerüst und Zahlen gehen vor; nur für Titel, Beschreibung und die Wahl unter erlaubten Bausteinen):";
 
         return "\n\n{$head}\n" . implode("\n", $keep);
     }

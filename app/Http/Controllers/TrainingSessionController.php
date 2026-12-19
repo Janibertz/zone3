@@ -282,7 +282,7 @@ class TrainingSessionController extends Controller
 
         $session->answerReview($request->input('feedback'));
 
-        // Die Antwort fliesst ueber coach_notes in die naechste planmaessige
+        // Die Antwort fliesst ueber das Gedaechtnis des Coaches in die naechste planmaessige
         // Neuberechnung ein — sie loest keine eigene aus. Wer schreibt, dass
         // die Einheit zu hart war, meint damit die kommenden Wochen und
         // nicht den Plan fuer morgen frueh.

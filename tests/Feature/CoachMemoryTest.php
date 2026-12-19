@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Jobs\RegeneratePlanJob;
 use App\Models\CoachMessage;
 use App\Models\Event;
+use App\Models\MemoryEntry;
 use App\Models\RunnerProfile;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\Coach\CoachMemory;
 use App\Services\GarminHealthSummary;
 use App\Services\PlanContextBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -75,14 +77,13 @@ class CoachMemoryTest extends TestCase
     public function test_clearing_the_notes_keeps_the_conversation(): void
     {
         $user    = User::factory()->onboarded()->create();
-        $profile = $this->profile($user);
-        $profile->update(['coach_notes' => '- Läuft am liebsten morgens']);
+        CoachMemory::remember($user, 'vorliebe', 'Läuft am liebsten morgens', 'athlet');
 
         CoachMessage::create(['user_id' => $user->id, 'role' => 'user', 'content' => 'Hallo']);
 
         $this->actingAs($user)->deleteJson(route('coach.notes.destroy'))->assertOk();
 
-        $this->assertNull($profile->refresh()->coach_notes);
+        $this->assertSame(0, MemoryEntry::where('user_id', $user->id)->count());
         $this->assertSame(1, CoachMessage::where('user_id', $user->id)->count());
     }
 
@@ -92,39 +93,13 @@ class CoachMemoryTest extends TestCase
         $this->deleteJson(route('coach.notes.destroy'))->assertUnauthorized();
     }
 
-    // ── Notizen wachsen nicht unbegrenzt ─────────────────────────────────
-
-    public function test_notes_are_capped_at_the_most_recent_entries(): void
-    {
-        $profile = $this->profile(User::factory()->onboarded()->create());
-
-        for ($i = 1; $i <= RunnerProfile::MAX_COACH_NOTES + 8; $i++) {
-            $profile->rememberNote("Notiz {$i}");
-        }
-
-        $lines = preg_split('/\R/', $profile->refresh()->coach_notes, -1, PREG_SPLIT_NO_EMPTY);
-
-        $this->assertCount(RunnerProfile::MAX_COACH_NOTES, $lines);
-        $this->assertStringContainsString('Notiz ' . (RunnerProfile::MAX_COACH_NOTES + 8), end($lines));
-        $this->assertStringNotContainsString('Notiz 1]', $profile->coach_notes);
-    }
-
-    public function test_an_empty_note_is_ignored(): void
-    {
-        $profile = $this->profile(User::factory()->onboarded()->create());
-
-        $profile->rememberNote('   ');
-
-        $this->assertNull($profile->refresh()->coach_notes);
-    }
-
     // ── Die Notizen erreichen die Planerstellung ─────────────────────────
 
     public function test_the_plan_context_carries_the_coach_notes(): void
     {
         $user    = User::factory()->onboarded()->create();
-        $profile = $this->profile($user);
-        $profile->rememberNote('Linkes Knie zwickt nach Intervallen');
+        $this->profile($user);
+        CoachMemory::note($user, 'Linkes Knie zwickt nach Intervallen', 'beschwerde', 'chat');
 
         $event = Event::create([
             'user_id'             => $user->id,
@@ -189,11 +164,11 @@ class CoachMemoryTest extends TestCase
 
         $this->assertStringContainsString(
             'zu hart',
-            (string) $user->fresh()->runnerProfile->coach_notes,
+            MemoryEntry::where('user_id', $user->id)->pluck('text')->implode(' '),
             'Die Antwort muss im Gedächtnis des Coaches landen'
         );
 
-        // Und der Plan bleibt stehen. Die Antwort wirkt ueber coach_notes auf
+        // Und der Plan bleibt stehen. Die Antwort wirkt ueber das Gedaechtnis auf
         // die naechste planmaessige Berechnung — sie wirft nicht die laufende
         // Woche um. Wer schreibt, dass die Einheit zu hart war, meint die
         // kommenden Wochen und nicht den Plan fuer morgen frueh.

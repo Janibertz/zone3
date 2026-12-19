@@ -37,7 +37,6 @@ class CoachStageThreeTest extends TestCase
         Carbon::setTestNow(self::TODAY . ' 09:00:00');
         config(['services.openai.api_key' => 'test', 'services.openai.coach_tools' => 'v2']);
         AppSetting::set('coach_engine', 'chat');
-        AppSetting::set('coach_memory', 'v3');
 
         Http::fake(['api.openai.com/v1/chat/completions' => function (Request $r) {
             $this->requests[] = $r->data();
@@ -132,7 +131,6 @@ class CoachStageThreeTest extends TestCase
 
         CoachMemory::forget($user, $new->id);
         $this->assertSame(0, MemoryEntry::count());
-        $this->assertStringNotContainsString('Knie', (string) $user->runnerProfile->fresh()->coach_notes);
     }
 
     public function test_the_memory_holds_forty_entries(): void
@@ -145,17 +143,6 @@ class CoachStageThreeTest extends TestCase
         $this->assertStringContainsString('voll', CoachMemory::remember($user, 'motivation', 'Will Spaß haben', 'chat')['error']);
         $this->assertSame(200, CoachMemory::MAX_LENGTH);
         $this->assertFalse(CoachMemory::remember($user, 'motivation', str_repeat('x', 201), 'chat')['ok']);
-    }
-
-    public function test_v3_still_writes_the_old_notes_so_the_switch_back_loses_nothing(): void
-    {
-        $user = $this->athlete();
-        CoachMemory::remember($user, 'vorliebe', 'Nie aufs Laufband', 'chat');
-
-        $this->assertStringContainsString('Nie aufs Laufband', $user->runnerProfile->fresh()->coach_notes);
-
-        AppSetting::set('coach_memory', 'notes');
-        $this->assertStringContainsString('Nie aufs Laufband', CoachMemory::forPrompts($user));
     }
 
     public function test_pruning_removes_retired_and_long_expired_entries_only(): void
@@ -171,22 +158,6 @@ class CoachStageThreeTest extends TestCase
         $this->assertNull($expired->fresh());
         $this->assertNotNull($recent->fresh());
     }
-
-    public function test_the_old_notes_are_taken_over_by_the_migration(): void
-    {
-        $user = $this->athlete();
-        $user->runnerProfile->update(['coach_notes' => "- [12.10.2026] Läuft gern im Wald\n- [12.10.2026] Läuft gern im Wald\n- [03.11.2026] Schichtdienst"]);
-
-        (require database_path('migrations/2026_12_01_090000_create_coach_memories_table.php'))->down();
-        (require database_path('migrations/2026_12_01_090000_create_coach_memories_table.php'))->up();
-
-        $entries = MemoryEntry::where('user_id', $user->id)->orderBy('id')->get();
-        $this->assertSame(['Läuft gern im Wald', 'Schichtdienst'], $entries->pluck('text')->all());
-        $this->assertSame('alt', $entries[0]->kind);
-        $this->assertSame('2026-11-03', $entries[1]->created_at->toDateString());
-    }
-
-    // ── Werkzeuge im Chat ───────────────────────────────────────────────
 
     public function test_remember_shows_a_receipt_with_forget_and_the_context_carries_ids(): void
     {
@@ -249,19 +220,6 @@ class CoachStageThreeTest extends TestCase
         $this->assertSame(0, MemoryEntry::count());
     }
 
-    public function test_the_kill_switch_brings_back_the_old_tool(): void
-    {
-        $user = $this->athlete();
-        AppSetting::set('coach_memory', 'notes');
-        $this->script = ['Hallo.'];
-
-        $this->ask($user, 'Hallo');
-
-        $tools = collect($this->requests[0]['tools'])->pluck('function.name');
-        $this->assertContains('remember', $tools);
-        $this->assertNotContains('forget', $tools);
-    }
-
     // ── Seite, Chat, Telegram ───────────────────────────────────────────
 
     public function test_the_page_lists_writes_edits_and_deletes(): void
@@ -273,7 +231,7 @@ class CoachStageThreeTest extends TestCase
             ->assertInertia(fn ($p) => $p->component('More/Memory')
                 ->where('entries.0.text', 'Wade fest')
                 ->where('entries.0.source', 'aus dem Chat')
-                ->where('enabled', true));
+                ->missing('enabled'));
 
         $this->actingAs($user)->post(route('more.memory.store'), ['kind' => 'vorliebe', 'text' => 'Mag Hügel'])->assertSessionHasNoErrors();
         $this->assertSame('athlet', MemoryEntry::where('text', 'Mag Hügel')->value('source'));
@@ -288,7 +246,6 @@ class CoachStageThreeTest extends TestCase
 
         $this->actingAs($user)->delete(route('more.memory.destroy-all'));
         $this->assertSame(0, MemoryEntry::count());
-        $this->assertNull($user->runnerProfile->fresh()->coach_notes);
     }
 
     public function test_someone_elses_entry_is_not_found(): void

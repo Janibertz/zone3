@@ -337,7 +337,7 @@ class CoachReviewToneTest extends TestCase
         ]], ['X-Telegram-Bot-Api-Secret-Token' => app(TelegramClient::class)->webhookSecret()])->assertOk();
 
         $this->assertSame('Kaum', $run->refresh()->review_feedback);
-        $this->assertStringContainsString('Kaum', $user->runnerProfile->refresh()->coach_notes);
+        $this->assertStringContainsString('Kaum', \App\Models\MemoryEntry::where('user_id', $user->id)->pluck('text')->implode("\n"));
         $this->assertTrue(CoachMessage::where('role', 'user')->where('content', 'like', '%Kaum%')->exists());
     }
 

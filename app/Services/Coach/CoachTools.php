@@ -93,17 +93,13 @@ class CoachTools
                 'hours'    => ['type' => 'integer'],
                 'minutes'  => ['type' => 'integer'],
             ], ['event_id', 'hours', 'minutes']),
-            ...(CoachMemory::enabled() ? [
-                $fn('remember', 'Etwas merken, das der Athlet über sich sagt und das keinen festen Platz in Zone3 hat. Ein Satz in seinen Worten, höchstens 200 Zeichen, eine Sache je Eintrag (zwei Vorlieben = zwei Aufrufe). kind: vorliebe, beschwerde (gilt 14 Tage), lebensumstand, motivation, voruebergehend (bis until, sonst 7 Tage). replaces = ID eines Eintrags aus GEDÄCHTNIS, den dieser ablöst. Die Antwort nennt den gespeicherten Satz.', [
-                    'kind'     => ['type' => 'string', 'enum' => \App\Models\MemoryEntry::WRITABLE_KINDS],
-                    'text'     => ['type' => 'string'],
-                    'until'    => $date + ['description' => 'Letzter Tag (nur voruebergehend/beschwerde, wenn der Athlet einen nennt)'],
-                    'replaces' => ['type' => 'integer', 'description' => 'ID [M…] des abgelösten Eintrags'],
-                ], ['kind', 'text']),
-                $fn('forget', 'Einen Eintrag aus dem Gedächtnis löschen („vergiss das mit …“, Beschwerde vorbei). id = die Zahl aus [M…].', ['id' => ['type' => 'integer']], ['id']),
-            ] : [
-                $fn('remember', 'Eine dauerhafte Tatsache über den Athleten merken (Vorlieben, Verletzungen, feste Termine).', ['fact' => ['type' => 'string']], ['fact']),
-            ]),
+            $fn('remember', 'Etwas merken, das der Athlet über sich sagt und das keinen festen Platz in Zone3 hat. Ein Satz in seinen Worten, höchstens 200 Zeichen, eine Sache je Eintrag (zwei Vorlieben = zwei Aufrufe). kind: vorliebe, beschwerde (gilt 14 Tage), lebensumstand, motivation, voruebergehend (bis until, sonst 7 Tage). replaces = ID eines Eintrags aus GEDÄCHTNIS, den dieser ablöst. Die Antwort nennt den gespeicherten Satz.', [
+                'kind'     => ['type' => 'string', 'enum' => \App\Models\MemoryEntry::WRITABLE_KINDS],
+                'text'     => ['type' => 'string'],
+                'until'    => $date + ['description' => 'Letzter Tag (nur voruebergehend/beschwerde, wenn der Athlet einen nennt)'],
+                'replaces' => ['type' => 'integer', 'description' => 'ID [M…] des abgelösten Eintrags'],
+            ], ['kind', 'text']),
+            $fn('forget', 'Einen Eintrag aus dem Gedächtnis löschen („vergiss das mit …“, Beschwerde vorbei). id = die Zahl aus [M…].', ['id' => ['type' => 'integer']], ['id']),
             $fn('save_workout', 'Eine Laufeinheit als eigenes Workout des Athleten speichern (Ich → Workouts), damit er sie wieder einplanen kann. NUR wenn der Athlet ausdrücklich darum bittet („speicher das als Workout“), nie von dir aus. Die Einheit selbst bleibt, wie sie ist.', [
                 'session_id' => ['type' => 'integer'],
                 'name'       => ['type' => 'string', 'description' => 'Name, wenn der Athlet einen nennt; sonst der Titel der Einheit'],
@@ -141,7 +137,7 @@ class CoachTools
                 'plan_change'        => $this->planChange($user, $args, $json),
                 'set_pause'          => $this->setPause($user, $args),
                 'update_race_target' => $this->updateRaceTarget($user, $args),
-                'remember'           => CoachMemory::enabled() ? $this->rememberEntry($user, $args) : $this->remember($user, (string) ($args['fact'] ?? '')),
+                'remember'           => $this->rememberEntry($user, $args),
                 'forget'             => $this->forget($user, (int) ($args['id'] ?? 0)),
                 'undo_change'        => $this->undo($user, $args),
                 default              => ['message' => 'Unbekanntes Werkzeug.', 'action' => null],
@@ -360,18 +356,6 @@ class CoachTools
         return ['message' => "Zielzeit gespeichert: {$formatted}.", 'action' => ['type' => 'event_updated', 'label' => "Zielzeit {$event->name}: {$formatted}", 'reload' => true]];
     }
 
-    private function remember(User $user, string $fact): array
-    {
-        $fact = trim($fact);
-        if ($fact === '') {
-            return ['message' => 'Keine Angabe.', 'action' => null];
-        }
-        $profile = $user->runnerProfile ?? RunnerProfile::firstOrCreate(['user_id' => $user->id]);
-        $profile->rememberNote($fact);
-
-        return ['message' => 'Gemerkt.', 'action' => ['type' => 'memory', 'label' => 'Gemerkt: ' . mb_substr($fact, 0, 80)]];
-    }
-
     /**
      * Stufe 3: ein Eintrag mit Art. Was einen festen Platz hat (Pause,
      * Zielzeit, eine Einheit), lehnt das Werkzeug ab und nennt den richtigen
@@ -412,9 +396,6 @@ class CoachTools
 
     private function forget(User $user, int $id): array
     {
-        if (! CoachMemory::enabled()) {
-            return ['message' => 'Unbekanntes Werkzeug.', 'action' => null];
-        }
         $entry = CoachMemory::forget($user, $id);
         if (! $entry) {
             return ['message' => "Eintrag {$id} gibt es nicht — IDs stehen im GEDÄCHTNIS. Nichts gelöscht.", 'action' => null];

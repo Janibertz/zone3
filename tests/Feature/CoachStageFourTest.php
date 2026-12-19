@@ -51,7 +51,6 @@ class CoachStageFourTest extends TestCase
             'services.telegram.bot_token' => 'test-token',
         ]);
         AppSetting::set('coach_engine', 'chat');
-        AppSetting::set('coach_memory', 'v3');
 
         Http::fake([
             'api.openai.com/v1/chat/completions' => function (Request $r) {

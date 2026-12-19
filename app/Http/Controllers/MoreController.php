@@ -50,8 +50,8 @@ class MoreController extends Controller
                 'month'       => $this->month($user),
                 'workouts'    => Workout::where('user_id', $user->id)->count(),
                 'coach'       => $user->coach?->name,
-                // Gedächtnis des Coaches: Anzahl, null = Notausgang (altes Textfeld).
-                'memories'    => \App\Services\Coach\CoachMemory::enabled() ? \App\Services\Coach\CoachMemory::active($user)->count() : null,
+                // Gedächtnis des Coaches: Anzahl der aktiven Einträge.
+                'memories'    => \App\Services\Coach\CoachMemory::active($user)->count(),
                 'devices'     => $this->deviceStatus($user),
             ],
         ]);

@@ -32,10 +32,10 @@ class SessionReviewTest extends TestCase
         ], $overrides));
     }
 
-    public function test_review_feedback_is_saved_and_remembered_in_coach_notes(): void
+    public function test_review_feedback_is_saved_and_remembered_in_the_coach_memory(): void
     {
         $user = User::factory()->onboarded()->create();
-        RunnerProfile::create(['user_id' => $user->id, 'coach_notes' => null]);
+        RunnerProfile::create(['user_id' => $user->id]);
         $sessionId = $this->completedSessionWithQuestion($user);
 
         $this->actingAs($user)
@@ -47,8 +47,8 @@ class SessionReviewTest extends TestCase
         $session = TrainingSession::find($sessionId);
         $this->assertSame('Schlaf', $session->review_feedback);
 
-        $notes = $user->fresh()->runnerProfile->coach_notes;
-        $this->assertNotNull($notes);
+        $notes = \App\Models\MemoryEntry::where('user_id', $user->id)->pluck('text')->implode("\n");
+        $this->assertNotSame('', $notes);
         $this->assertStringContainsString('Schlaf', $notes);
         $this->assertStringContainsString('Lag das am Schlaf oder am Wetter?', $notes);
     }

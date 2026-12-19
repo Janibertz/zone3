@@ -218,7 +218,8 @@ class TodayDecisionTest extends TestCase
         $this->assertSame(['Kraft'], array_column(app(\App\Services\Today\TodayView::class)->for($user->fresh())['hero']['slides'], 'title'));
         $this->assertSame(['Kraft'], array_column($v['widget_items'], 'title'));
         $this->assertStringNotContainsString('Laufclub', $v['telegram']);
-        $this->assertStringNotContainsString('fester Termin', $v['coach']);
+        // Nur die Zeile von heute fällt weg; die Anweisungen nennen „fester Termin“ allgemein.
+        $this->assertStringNotContainsString('Dazu heute der feste Termin', $v['coach']);
     }
 
     public function test_a_run_or_a_rest_day_still_replaces_the_fixed_appointment(): void

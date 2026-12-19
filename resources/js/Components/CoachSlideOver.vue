@@ -162,7 +162,6 @@ async function fetchMessages() {
     try {
         const res = await axios.get(route('coach.messages'));
         messages.value = res.data.messages ?? [];
-        memoryEnabled.value = !!res.data.memory;
     } catch {
         // leer lassen
     } finally {
@@ -375,7 +374,6 @@ async function undoChange(action) {
 }
 
 /* ── Gedächtnis (Stufe 3): „Gemerkt: …“ mit Vergessen ─────────────────── */
-const memoryEnabled = ref(false);
 const forgetting = ref(null);
 const canForget = (a) => a.type === 'memory' && a.memory_id && !a.forgotten;
 
@@ -445,24 +443,18 @@ function closePanel() {
     close();
 }
 
-// Verlauf und Gemerktes sind zwei verschiedene Dinge: der Verlauf ist die
-// Unterhaltung, die Notizen sind das, was der Coach über dich gelernt hat.
-const confirming = ref(null);   // 'messages' | 'notes' | null
+// Verlauf und Gemerktes sind zwei verschiedene Dinge: hier wird nur der
+// Verlauf gelöscht, das Gemerkte steht auf der Seite „Was … sich merkt“.
+const confirming = ref(null);   // 'messages' | null
 const clearing = ref(false);
 
-const confirmText = computed(() => confirming.value === 'notes'
-    ? 'Alles löschen, was sich der Coach über dich gemerkt hat? Der Gesprächsverlauf bleibt.'
-    : 'Den gesamten Gesprächsverlauf löschen? Was sich der Coach gemerkt hat, bleibt.');
+const confirmText = computed(() => 'Den gesamten Gesprächsverlauf löschen? Was sich der Coach gemerkt hat, bleibt.');
 
 async function confirmClear() {
     clearing.value = true;
     try {
-        if (confirming.value === 'notes') {
-            await axios.delete(route('coach.notes.destroy'));
-        } else {
-            await axios.delete(route('coach.messages.destroy'));
-            messages.value = [];
-        }
+        await axios.delete(route('coach.messages.destroy'));
+        messages.value = [];
         confirming.value = null;
         sheet.value = null;
     } finally {
@@ -848,13 +840,9 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             <button class="block w-full px-4 py-3 text-left text-[17px] text-danger active:bg-surface-2 sm:text-[15px]" @click="confirming = 'messages'">
                                 Gesprächsverlauf löschen
                             </button>
-                            <button v-if="memoryEnabled" class="block w-full border-t-[0.5px] border-line px-4 py-3 text-left text-[17px] text-accent active:bg-surface-2 sm:text-[15px]" @click="openMemory">
+                            <button class="block w-full border-t-[0.5px] border-line px-4 py-3 text-left text-[17px] text-accent active:bg-surface-2 sm:text-[15px]" @click="openMemory">
                                 Was {{ coachName }} sich merkt
                                 <span class="mt-0.5 block text-[13px] text-ink-3">Ansehen, ändern, vergessen</span>
-                            </button>
-                            <button v-else class="block w-full border-t-[0.5px] border-line px-4 py-3 text-left text-[17px] text-danger active:bg-surface-2 sm:text-[15px]" @click="confirming = 'notes'">
-                                Gemerktes löschen
-                                <span class="mt-0.5 block text-[13px] text-ink-3">Was {{ coachName }} über dich weiß</span>
                             </button>
                         </div>
                         <button class="mt-2 mb-1 h-12 w-full rounded-[12px] bg-canvas text-[17px] font-semibold text-accent active:bg-surface-2 sm:text-[15px]" @click="sheet = null; confirming = null">Fertig</button>

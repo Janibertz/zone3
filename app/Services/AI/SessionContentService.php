@@ -300,9 +300,7 @@ PROMPT;
         }
 
         // Stufe 3: eine gemerkte Beschwerde oder Vorliebe gehört zur Abwägung.
-        $memory = \App\Services\Coach\CoachMemory::enabled()
-            ? \App\Services\Coach\CoachMemory::forPrompts($wellbeing->user_id, 6)
-            : '';
+        $memory = \App\Services\Coach\CoachMemory::forPrompts($wellbeing->user_id, 6);
         if ($memory !== '') {
             $garminText .= "\n\n**Was du dir über den Athleten gemerkt hast** (die Tagesform und die Werte von heute gehen vor):\n{$memory}";
         }

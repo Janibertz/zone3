@@ -100,11 +100,12 @@ class PlanGenerationSmokeTest extends TestCase
     {
         $user  = $this->athlete();
         $event = $this->event($user);
-        $user->runnerProfile->update(['coach_notes' => implode("\n", [
-            '- [01.01.2026] Uralte Rückmeldung',
-            '- [' . now()->subDays(3)->format('d.m.Y') . '] Hüfte zwickt',
-            '- [' . now()->subDays(2)->format('d.m.Y') . '] Hüfte zwickt',
-        ])]);
+        // Einträge im Gedächtnis: ein uralter, der nicht mehr gilt, und zwei
+        // fast gleiche, die zu einem werden.
+        \App\Models\MemoryEntry::create(['user_id' => $user->id, 'kind' => 'beschwerde', 'text' => 'Uralte Rückmeldung',
+            'source' => 'chat', 'valid_until' => now()->subMonths(6)->toDateString()]);
+        \App\Services\Coach\CoachMemory::note($user, 'Hüfte zwickt', 'beschwerde', 'chat');
+        \App\Services\Coach\CoachMemory::note($user, 'Hüfte zwickt', 'beschwerde', 'chat');
 
         $this->fakeReply([]);
 
