@@ -52,7 +52,7 @@ const connections = computed(() => [
 ]);
 
 const account = [
-    { name: 'Persönliche Daten', href: profile('personal') },
+    { name: 'Persönliche Daten', href: profile('personal'), foot: 'Profilbild, Name, Wohnort' },
     { name: 'Sicherheit', href: profile('security') },
     { name: 'Konto', href: profile('account') },
 ];

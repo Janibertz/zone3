@@ -674,6 +674,21 @@ const inputClass = 'z-input';
                         <p v-if="props.status === 'profile-information-updated' || props.status === 'avatar-updated'"
                             class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">Profil gespeichert.</p>
 
+                        <!-- Profilbild am Telefon: die Profil-Übersicht mit dem großen Bild
+                             sieht dort niemand, weil jede Zeile direkt in einen Abschnitt führt. -->
+                        <div class="flex flex-col items-center gap-2 lg:hidden">
+                            <button type="button" @click="triggerAvatarUpload"
+                                class="relative flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-full bg-accent transition active:scale-[0.97]"
+                                aria-label="Profilbild ändern">
+                                <img v-if="avatarUrl" :src="avatarUrl" alt="" class="absolute inset-0 h-full w-full object-cover" @error="avatarImgError = true" />
+                                <span v-else class="select-none text-[30px] font-bold text-white">{{ initials }}</span>
+                                <span v-if="avatarUploading" class="absolute inset-0 flex items-center justify-center bg-black/50">
+                                    <ZoneSpinner class="h-6 w-6 text-white" />
+                                </span>
+                            </button>
+                            <button type="button" class="text-[15px] text-accent active:opacity-60" @click="triggerAvatarUpload">Foto ändern</button>
+                        </div>
+
                         <FormGroup>
                             <FormRow as="label" label="Name">
                                 <input v-model="profileForm.name" type="text" required autocomplete="name" class="z-inline w-1/2" />

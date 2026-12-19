@@ -112,10 +112,18 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
                     <SportCards :sports="sports" variant="stack" />
                 </section>
 
-                <!-- Wer ich bin und wie ich in Form bin: führt zu Laufen (Schwelle, Puls, Modell) -->
+                <!-- Wer ich bin und wie ich in Form bin. Das Bild führt zu den persönlichen
+                     Daten (Profilbild ändern), der Rest zu Laufen (Schwelle, Puls, Modell). -->
+                <div class="flex min-h-[76px] items-center rounded-card bg-surface">
+                    <Link :href="route('profile.edit', { section: 'personal' })"
+                        class="relative shrink-0 py-3.5 pl-4 pr-1.5 active:opacity-70" aria-label="Profilbild ändern">
+                        <UserAvatar :user="user" size="lg" class="!h-[60px] !w-[60px] !text-[22px]" />
+                        <span class="absolute bottom-3 right-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-surface-2 ring-2 ring-surface" aria-hidden="true">
+                            <svg class="h-3.5 w-3.5 text-ink-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" /></svg>
+                        </span>
+                    </Link>
                 <Link :href="route('more.run')"
-                    class="flex min-h-[76px] items-center gap-3.5 rounded-card bg-surface px-4 py-3.5 transition-colors active:bg-surface-2">
-                    <UserAvatar :user="user" size="lg" class="!h-[60px] !w-[60px] !text-[22px]" />
+                    class="flex min-h-[76px] min-w-0 flex-1 items-center gap-3.5 rounded-r-card py-3.5 pl-2 pr-4 transition-colors active:bg-surface-2">
                     <span class="min-w-0 flex-1">
                         <span class="flex items-center gap-2">
                             <span class="truncate text-[20px] font-extrabold text-ink">{{ user.name }}</span>
@@ -128,6 +136,7 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
                     </span>
                     <svg class="h-4 w-4 shrink-0 text-ink-3/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
                 </Link>
+                </div>
 
                 <!-- Rennen und Monat: die zwei Zahlen, nach denen man sonst sucht -->
                 <div class="grid grid-cols-2 gap-2.5">
