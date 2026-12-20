@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Models\TrainingPlan;
+use App\Services\Triathlon\TriathlonGoal;
 use App\Services\PaceFormat;
 use App\Services\PeriodizationService;
 use App\Services\RacePredictionService;
@@ -64,6 +65,14 @@ class EventController extends Controller
             return redirect()->route('events.index')->with('status', 'event-created');
         }
 
+        // Triathlon: geschlossene Beta, nur freigeschaltete Konten (20.12.2026).
+        if (TriathlonGoal::requested($request)) {
+            abort_unless(TriathlonGoal::allowed(Auth::user()), 403);
+            Auth::user()->events()->create(TriathlonGoal::validate($request, nameRequired: true));
+
+            return redirect()->route('events.index')->with('status', 'event-created');
+        }
+
         $validated = $request->validate([
             'name'                => 'required|string|max:150',
             'event_date'          => 'required|date|after:today',
@@ -96,6 +105,14 @@ class EventController extends Controller
                 'race_distance' => $attrs['race_distance'],
                 'name'          => $attrs['name'],
             ]);
+
+            return redirect()->route('events.index')->with('status', 'event-updated');
+        }
+
+        // Ein Triathlon bleibt änderbar, auch wenn die Beta danach ausgeblendet wird.
+        if ($event->isTriathlon() || TriathlonGoal::requested($request)) {
+            abort_unless(TriathlonGoal::allowed(Auth::user(), $event), 403);
+            $event->update(TriathlonGoal::validate($request, nameRequired: true, future: false));
 
             return redirect()->route('events.index')->with('status', 'event-updated');
         }
@@ -141,7 +158,7 @@ class EventController extends Controller
         $plan = $e->latestPlan;
 
         // Alles in Sekunden — die Seite schreibt es wie eine Uhr (1:29:59).
-        $prediction = ($vdot && $e->days_until >= 0 && ! $e->isBackyard() && ! $e->isOpen())
+        $prediction = ($vdot && $e->days_until >= 0 && ! $e->isBackyard() && ! $e->isOpen() && ! $e->isTriathlon())
             ? app(RacePredictionService::class)->forVdot($vdot, $e->race_distance, $e->distance_km)
             : null;
         $resultMin = $plan && ($plan->actual_time_hours || $plan->actual_time_minutes)
@@ -158,6 +175,8 @@ class EventController extends Controller
             'event_date'             => $e->event_date->format('Y-m-d'),
             'race_distance'          => $e->race_distance,
             'distance_km'            => $e->distance_km,
+            'sport'                  => $e->sport ?? Event::SPORT_RUN,
+            'legs'                   => $e->triathlonLegs(),
             'distance_label'         => $e->distance_label,
             'priority'               => $e->priority,
             'target_time_hours'      => $e->target_time_hours,

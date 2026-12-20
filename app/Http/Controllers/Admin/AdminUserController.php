@@ -202,6 +202,18 @@ class AdminUserController extends Controller
         return back()->with('success', $user->friends_enabled ? 'Freunde eingeblendet.' : 'Freunde ausgeblendet.');
     }
 
+    /**
+     * Triathlon freischalten oder wieder ausblenden (geschlossene Beta, Jan
+     * 20.12.2026). Ausblenden löscht nichts: ein Triathlon-Ziel samt Plan
+     * bleibt, nur ein neues lässt sich nicht mehr anlegen.
+     */
+    public function toggleTriathlon(User $user)
+    {
+        $user->update(['triathlon_enabled' => ! $user->triathlon_enabled]);
+
+        return back()->with('success', $user->triathlon_enabled ? 'Triathlon freigeschaltet.' : 'Triathlon ausgeblendet.');
+    }
+
     public function resetRecommendation(User $user)
     {
         $user->runnerProfile?->update([

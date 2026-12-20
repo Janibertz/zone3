@@ -21,7 +21,7 @@ use Illuminate\Notifications\Notifiable;
     'push_notifications_enabled', 'wellbeing_reminder_time', 'notify_threshold_pace', 'notify_plan_updated',
     'notify_monthly_review', 'notify_coach_checkins',
     'avatar', 'bio', 'location', 'birth_year', 'favorite_distance', 'coach_id',
-    'ai_daily_limit', 'ai_daily_budget_eur', 'activity_source', 'garmin_workout_sync', 'apple_watch_sync', 'strava_allowed', 'friends_enabled', 'friend_code',
+    'ai_daily_limit', 'ai_daily_budget_eur', 'activity_source', 'garmin_workout_sync', 'apple_watch_sync', 'strava_allowed', 'friends_enabled', 'friend_code', 'triathlon_enabled',
     'newsletter_opt_in', 'unsubscribe_token',
     'telegram_chat_id', 'telegram_link_token', 'telegram_linked_at', 'calendar_token', 'widget_token',
     'dashboard_layout', 'apple_health_consent_at', 'apple_health_synced_at', 'apple_activities_synced_at',
@@ -102,6 +102,7 @@ class User extends Authenticatable
             'apple_watch_sync'              => 'boolean',
             'strava_allowed'                => 'boolean',
             'friends_enabled'               => 'boolean',
+            'triathlon_enabled'             => 'boolean',
             'starter_plan_viewed_at'        => 'datetime',
             'starter_dismissed_at'          => 'datetime',
             'beta_badge_at'                 => 'datetime',
@@ -139,6 +140,15 @@ class User extends Authenticatable
     public function hasFriends(): bool
     {
         return (bool) $this->friends_enabled && $this->is_active !== false && ! $this->isWaitlisted();
+    }
+
+    /**
+     * Triathlon ist eine geschlossene Beta (Jan, 20.12.2026): nur wen ein
+     * Admin freischaltet, sieht Triathlon in der Zielwahl.
+     */
+    public function hasTriathlon(): bool
+    {
+        return (bool) $this->triathlon_enabled && $this->is_active !== false && ! $this->isWaitlisted();
     }
 
     public function friendSetting()

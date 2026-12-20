@@ -310,8 +310,14 @@ class ActivityImportService
     {
         $open = $this->openSessionsOn($activity->user_id, $activity->start_date->toDateString());
 
+        // Ein Triathlon-Rennen ist keine Laufeinheit; es nimmt die erste
+        // Aktivität des Renntags aus Schwimmen, Rad oder Laufen.
+        $race = $open->first(fn ($s) => $s->sport_type === TrainingSession::SPORT_TRIATHLON);
+        $open = $open->reject(fn ($s) => $s->sport_type === TrainingSession::SPORT_TRIATHLON)->values();
+
         if (in_array($activity->type, TrainingSession::RUN_SPORTS, true)) {
             return $open->first(fn ($s) => ! in_array($s->type, ['rest', 'strength', 'core', 'mobility', 'cross_training'], true))
+                ?? $race
                 ?? $open->first(fn ($s) => $s->type === 'rest');
         }
 
@@ -326,9 +332,78 @@ class ActivityImportService
             default => null,
         };
 
-        return $family
-            ? $open->first(fn ($s) => $s->type === 'cross_training' && in_array($s->sport_type, $family, true))
-            : null;
+        if (! $family) {
+            return null;
+        }
+
+        return $open->first(fn ($s) => $s->type === 'cross_training' && in_array($s->sport_type, $family, true))
+            // Das Rad einer Koppel erfüllt die Koppel; der Lauf danach hängt sich an.
+            ?? ($family === TrainingSession::BIKE_SPORTS
+                ? $open->first(fn ($s) => $s->sport_type === TrainingSession::SPORT_BRICK)
+                : null)
+            ?? $race;
+    }
+
+    /**
+     * Kam der Lauf der Koppel vor dem Rad an, steht er als ungeplante
+     * Einheit da: er wandert in die Koppel, die Zusatzeinheit fällt weg.
+     */
+    private function attachBrickRun(TrainingSession $brick): void
+    {
+        if ($brick->brick_run_activity_id) {
+            return;
+        }
+
+        $runs = Activity::where('user_id', $brick->user_id)
+            ->whereIn('type', TrainingSession::RUN_SPORTS)
+            ->whereDate('start_date', $brick->planned_date->toDateString())
+            ->orderBy('start_date')
+            ->get();
+
+        foreach ($runs as $run) {
+            if ($this->brickFor($run)?->id !== $brick->id) {
+                continue;
+            }
+            $holder = TrainingSession::where('user_id', $brick->user_id)->where('activity_id', $run->id)->first();
+            if ($holder && ! $holder->was_unplanned) {
+                continue; // erfüllt eine geplante Einheit, die bleibt
+            }
+            $holder?->delete();
+            $brick->update(['brick_run_activity_id' => $run->id]);
+
+            return;
+        }
+    }
+
+    /**
+     * Die Koppel, zu der dieser Lauf gehört: am selben Tag mit dem Rad
+     * erledigt, und der Lauf beginnt höchstens 15 min nach dessen Ende
+     * (dieselbe Grenze wie {@see \App\Services\Multisport\MultisportGroups}).
+     */
+    public function brickFor(Activity $activity): ?TrainingSession
+    {
+        if (! in_array($activity->type, TrainingSession::RUN_SPORTS, true)) {
+            return null;
+        }
+
+        $brick = TrainingSession::where('user_id', $activity->user_id)
+            ->whereDate('planned_date', $activity->start_date->toDateString())
+            ->where('sport_type', TrainingSession::SPORT_BRICK)
+            ->where('status', 'completed')
+            ->whereNotNull('activity_id')
+            ->whereNull('brick_run_activity_id')
+            ->with('activity')
+            ->first();
+
+        $ride = $brick?->activity;
+        if (! $ride || ! $ride->start_date) {
+            return null;
+        }
+
+        $end = $ride->start_date->copy()->addSeconds((int) ($ride->elapsed_time ?: $ride->moving_time));
+        $gap = $end->diffInSeconds($activity->start_date, false);
+
+        return $gap >= -60 && $gap <= \App\Services\Multisport\MultisportGroups::MAX_GAP_SECONDS ? $brick : null;
     }
 
     /**
@@ -385,12 +460,19 @@ class ActivityImportService
             // NULL heißt Laufen; ein Trail- oder Laufbandlauf trägt seine Art.
             $update['sport_type']  = $activity->type === 'Run' ? null : $activity->type;
         } else {
-            $update['sport_type']  = $activity->type;
+            // Koppel und Triathlon-Rennen bleiben, was sie sind: das Rad bzw.
+            // die erste Disziplin erfüllt sie nur.
+            $keeps = in_array($session->sport_type, [TrainingSession::SPORT_BRICK, TrainingSession::SPORT_TRIATHLON], true);
+            $update['sport_type']  = $keeps ? $session->sport_type : $activity->type;
             // Nur Laufkilometer zählen in den Wochenumfang.
-            $update['distance_km'] = $isRunLike ? ($distKm ?? $session->distance_km) : null;
+            $update['distance_km'] = $isRunLike && ! $keeps ? ($distKm ?? $session->distance_km) : null;
         }
 
         $session->update($update);
+
+        if ($session->sport_type === TrainingSession::SPORT_BRICK) {
+            $this->attachBrickRun($session->fresh());
+        }
 
         // Testlauf erledigt: Schwelle sofort neu rechnen, ohne Wartezeit.
         if ($session->type === 'test_run') {
@@ -535,7 +617,17 @@ class ActivityImportService
     public function matchActivityToSession(int $userId, Activity $activity, bool $flagPlan = true): void
     {
         // Schon zugeordnet (Import läuft doppelt, Strava und Garmin): nichts tun.
-        if (TrainingSession::where('user_id', $userId)->where('activity_id', $activity->id)->exists()) {
+        if (TrainingSession::where('user_id', $userId)
+            ->where(fn ($q) => $q->where('activity_id', $activity->id)->orWhere('brick_run_activity_id', $activity->id))
+            ->exists()) {
+            return;
+        }
+
+        // Der Lauf direkt nach dem Rad einer Koppel gehört zur Koppel, nicht
+        // als eigene Einheit daneben.
+        if ($brick = $this->brickFor($activity)) {
+            $brick->update(['brick_run_activity_id' => $activity->id]);
+
             return;
         }
 

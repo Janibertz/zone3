@@ -159,6 +159,7 @@ class TrainingPlanController extends Controller
                 'block_number'          => $event->block_number,
                 'event_date'            => $event->event_date->format('Y-m-d'),
                 'race_distance'         => $event->race_distance,
+                'sport'                 => $event->sport ?? Event::SPORT_RUN,
                 'distance_label'        => $event->distance_label,
                 'priority'              => $event->priority,
                 'target_time_hours'     => $event->target_time_hours,
@@ -181,6 +182,10 @@ class TrainingPlanController extends Controller
                     : null,
             ],
             'backyard' => $backyard,
+            // Triathlon (T1): die laufende Woche in Stunden, nur beim aktiven Plan.
+            'triWeek'  => $plan && $plan->is_active && ! $isPastEvent
+                ? \App\Services\Triathlon\TriathlonWeek::for(Auth::user(), $event)
+                : null,
             // True when the race is beyond the rolling window, so the plan only covers
             // the next stretch and will be extended automatically over time.
             'planIsRolling' => (bool) ($plan && ! $isPastEvent && $event->days_until >= Event::PLAN_HORIZON_DAYS),

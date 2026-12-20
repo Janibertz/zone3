@@ -48,6 +48,8 @@ Schedule::command('plan:roll-blocks')->dailyAt('00:05');
 Schedule::command('recommendations:expire')->dailyAt('00:10');
 // Freunde: Anfeuern kommt am Morgen der Einheit an.
 Schedule::command('friends:deliver-cheers')->dailyAt('06:30');
+// Triathlon T1: ein ausgefallener FTP-Test bekommt eine Erinnerung (Jan, 20.12.2026).
+Schedule::command('triathlon:ftp-reminders')->dailyAt('18:00');
 Schedule::command('friends:meetup-reminders')->everyFiveMinutes();
 // Crew: am Sonntagabend schließt die Woche, sobald sie entschieden ist; was
 // noch an offenen Einheiten hängt, am Montagmorgen.

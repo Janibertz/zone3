@@ -311,7 +311,7 @@ class TrainingSetup
     }
 
     /** Was die Sportarten-Karten zeigen — ohne Gerüst, aus dem Profil. */
-    public static function sports(?RunnerProfile $profile, ?array $counts): array
+    public static function sports(?RunnerProfile $profile, ?array $counts, bool $triathlon = false): array
     {
         $vdot      = $profile?->vdotInfo();
         $threshold = $profile?->thresholdDisplay();
@@ -328,7 +328,7 @@ class TrainingSetup
 
         $css = $profile?->swim_css_sec;
 
-        return [
+        $sports = [
             'run' => [
                 'on'    => true,
                 'title' => $counts ? ($counts['runs'] . '× pro Woche') : 'Tempo und Zonen',
@@ -370,6 +370,28 @@ class TrainingSetup
                 'short' => $css ? sprintf('%d:%02d', intdiv($css, 60), $css % 60) : '–',
             ],
         ];
+
+        // Im Triathlonplan plant der Plan Rad und Schwimmen selbst, egal was
+        // die Schalter für den Laufplan sagen (Triathlon T1, 20.12.2026).
+        if ($triathlon) {
+            $sports['bike'] = array_merge($sports['bike'], [
+                'on'    => true,
+                'title' => 'im Triathlonplan',
+                'line'  => $profile?->ftp ? 'FTP ' . $profile->ftp . ' W' : 'FTP fehlt noch',
+                'short' => 'Tri',
+            ]);
+            $sports['swim']['line'] = 'im Triathlonplan';
+        }
+
+        return $sports;
+    }
+
+    /** Läuft gerade ein Triathlonplan? Dann gehören Rad und Schwimmen dazu. */
+    public static function triathlonPlan(int $userId): bool
+    {
+        return \App\Models\TrainingPlan::where('user_id', $userId)->where('is_active', true)
+            ->whereHas('event', fn ($q) => $q->where('sport', \App\Models\Event::SPORT_TRIATHLON))
+            ->exists();
     }
 
     /**

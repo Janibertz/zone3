@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\RegeneratePlanJob;
 use App\Models\Coach;
 use App\Models\Event;
+use App\Services\Triathlon\TriathlonGoal;
 use App\Models\RunnerProfile;
 use App\Services\Coach\CoachVoice;
 use App\Services\OnboardingTexts;
@@ -131,7 +132,21 @@ class OnboardingController extends Controller
                 'target_time_hours'   => $event->target_minutes ? (int) $event->target_time_hours : null,
                 'target_time_minutes' => $event->target_minutes ? (int) $event->target_time_minutes : null,
                 'target_yards'        => $event->target_yards,
+                'sport'               => $event->sport ?: Event::SPORT_RUN,
+                'swim_m'              => $event->swim_m,
+                'bike_km'             => $event->bike_km !== null ? (float) $event->bike_km : null,
+                'run_km'              => $event->run_km !== null ? (float) $event->run_km : null,
             ] : null,
+            // Triathlon (geschlossene Beta): was der Zeit-Schritt zusätzlich fragt,
+            // und ob das laufende Ziel ein Triathlon ist (Einrichtung wiederholt).
+            'tri' => [
+                'pool_days'         => array_values((array) ($profile?->tri_pool_days ?? [])),
+                'bike_outdoor_days' => array_values((array) ($profile?->tri_bike_outdoor_days ?? [])),
+                'doubles'           => (bool) ($profile?->tri_doubles ?? false),
+                'pool_length'       => (int) ($profile?->tri_pool_length ?: 25),
+                'indoor_tool'       => $profile?->tri_indoor_tool ?: 'zwift',
+                'active'            => (bool) $user->activeTrainingPlan()->first()?->event?->isTriathlon(),
+            ],
             'availability'    => $profile?->weekly_availability ?: null,
             'starting_volume' => $volume,
             // Wer die Einrichtung mit laufendem Plan wiederholt, bekommt am Ende keinen neuen.
@@ -672,6 +687,28 @@ class OnboardingController extends Controller
             return response()->json(['success' => true]);
         }
 
+        // Triathlon: geschlossene Beta (Jan, 20.12.2026).
+        if (TriathlonGoal::requested($request)) {
+            abort_unless(TriathlonGoal::allowed(Auth::user()), 403);
+            $attributes = TriathlonGoal::validate($request, nameRequired: false);
+            $name       = $attributes['name'] ?? null;
+            unset($attributes['name']);
+
+            $event   = $this->goalOfThisRun($request, open: false);
+            $ownName = $event->exists && ! $event->isOpen() && filled($event->name) && $event->name !== self::raceName($event);
+            $event->fill($attributes);
+            if (filled($name)) {
+                $event->name = $name;
+            } elseif (! $ownName) {
+                $event->name = self::raceName($event);
+            }
+            $event->user_id = Auth::id();
+            $event->save();
+            $this->rememberGoal($request, $event);
+
+            return response()->json(['success' => true]);
+        }
+
         $validated = $request->validate([
             'name'                => 'nullable|string|max:150',
             'race_distance'       => 'required|string|in:5km,10km,half_marathon,marathon,custom,backyard_ultra',
@@ -692,6 +729,10 @@ class OnboardingController extends Controller
         $attributes = [
             'goal_type'           => 'race',
             'open_focus'          => null,
+            'sport'               => Event::SPORT_RUN,
+            'swim_m'              => null,
+            'bike_km'             => null,
+            'run_km'              => null,
             'event_date'          => $validated['race_date'],
             'race_distance'       => $validated['race_distance'],
             'distance_km'         => $validated['distance_km'] ?? null,

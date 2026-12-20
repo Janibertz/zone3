@@ -48,6 +48,8 @@ class TrainingSession extends Model
         'TrailRun'       => 'Trailrun',
         'VirtualRun'     => 'Laufband',
         'Swim'           => 'Schwimmen',
+        'Brick'          => 'Koppel',
+        'Triathlon'      => 'Triathlon',
         'Ride'           => 'Radfahren',
         'VirtualRide'    => 'Indoor-Radfahren',
         'GravelRide'     => 'Gravelbike',
@@ -80,6 +82,11 @@ class TrainingSession extends Model
 
     /** Schwimmen — erfüllt eine geplante Schwimmeinheit (cross_training + Swim). */
     public const SWIM_SPORTS = ['Swim'];
+
+    /** Koppel (Rad + Lauf direkt danach) und Triathlon-Rennen, T1. */
+    public const SPORT_BRICK = 'Brick';
+
+    public const SPORT_TRIATHLON = 'Triathlon';
 
     /**
      * Der feste Wochentermin (Laufclub)? Den Inhalt gibt der Trainer vor
@@ -410,6 +417,7 @@ class TrainingSession extends Model
         'training_plan_id',
         'event_id',
         'activity_id',
+        'brick_run_activity_id',
         'planned_date',
         'type',
         'sport_type',
@@ -469,6 +477,9 @@ class TrainingSession extends Model
     public function trainingPlan(){ return $this->belongsTo(TrainingPlan::class); }
     public function event()       { return $this->belongsTo(Event::class); }
     public function activity()    { return $this->belongsTo(Activity::class); }
+
+    /** Der Laufteil einer Koppel (Triathlon): die Laufaktivität direkt nach der Fahrt. */
+    public function brickRunActivity() { return $this->belongsTo(Activity::class, 'brick_run_activity_id'); }
 
     /** Freunde: Reaktionen und Kommentare unter der erledigten Einheit. */
     public function friendReactions() { return $this->hasMany(SessionReaction::class); }

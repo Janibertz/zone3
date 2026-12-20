@@ -14,6 +14,8 @@ defineProps({
     back:  { type: Boolean, default: false },
     /** Auf dem Foto: helle Abschnitte statt grauer. */
     onPhoto: { type: Boolean, default: false },
+    /** Triathlon (dunkel, Mockup T1): orange Abschnitte. */
+    tri: { type: Boolean, default: false },
 });
 
 defineEmits(['back']);
@@ -23,14 +25,14 @@ defineEmits(['back']);
     <div class="flex items-center gap-2.5" role="group" :aria-label="step ? `Schritt ${step} von ${total}` : `${total} Schritte`">
         <button v-if="back" type="button" aria-label="Zurück"
             class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:opacity-60"
-            :class="onPhoto ? 'bg-white/20 text-white' : 'bg-surface-2 text-ink-2'"
+            :class="onPhoto ? 'bg-white/20 text-white' : (tri ? 'bg-[#1C1C26] text-white' : 'bg-surface-2 text-ink-2')"
             @click="$emit('back')">
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7" /></svg>
         </button>
         <div class="flex flex-1 gap-[5px]" aria-hidden="true">
             <i v-for="n in total" :key="n" class="block h-1 flex-1 rounded-full transition-colors duration-300"
-                :class="n <= step ? (onPhoto ? 'bg-white' : 'bg-accent') : (onPhoto ? 'bg-white/30' : 'bg-surface-3')" />
+                :class="n <= step ? (onPhoto ? 'bg-white' : (tri ? 'bg-[#FF7A1A]' : 'bg-accent')) : (onPhoto ? 'bg-white/30' : (tri ? 'bg-[#2A2A35]' : 'bg-surface-3'))" />
         </div>
-        <span v-if="step" class="shrink-0 text-[13px] tabular-nums" :class="onPhoto ? 'text-white/80' : 'text-ink-3'">{{ step }}/{{ total }}</span>
+        <span v-if="step" class="shrink-0 text-[13px] tabular-nums" :class="onPhoto ? 'text-white/80' : (tri ? 'text-[#A1A1AA]' : 'text-ink-3')">{{ step }}/{{ total }}</span>
     </div>
 </template>

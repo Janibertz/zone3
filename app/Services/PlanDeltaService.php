@@ -132,6 +132,15 @@ class PlanDeltaService
             return false;
         }
 
+        // Einheiten vom System (Triathlon: Schwimmen, Rad, Koppel, Rennen)
+        // tragen denselben Typ; ob es noch dieselbe ist, sagt erst der Sport.
+        foreach ($slots as $slot) {
+            if (! empty($slot['system'])
+                && ! $sessions->contains(fn ($s) => $s->type === $slot['type'] && $s->sport_type === ($slot['sport'] ?? null))) {
+                return false;
+            }
+        }
+
         return $this->targetsStillFit($slots, $sessions);
     }
 

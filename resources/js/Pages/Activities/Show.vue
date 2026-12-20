@@ -15,9 +15,10 @@ import ActivityChart from '@/Components/Activity/ActivityChart.vue';
 import ShareRunSheet from '@/Components/Share/ShareRunSheet.vue';
 import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
 import { activityType } from '@/Composables/useActivityTypes';
-import { sessionType } from '@/Composables/useSessionTypes';
+import { sessionType, sportName } from '@/Composables/useSessionTypes';
 import { fmtNum, clock, speedOf, distanceOf, paceFromSpeed } from '@/Composables/useFormat';
 import { safeBack } from '@/Composables/useActivityLink';
+import BrickCard from '@/Components/Triathlon/BrickCard.vue';
 import { activityPhoto } from '@/Composables/useMomentPhotos';
 
 /**
@@ -43,6 +44,8 @@ const props = defineProps({
     exerciseGroups:    { type: Object, default: () => ({}) },
     // Soll und Ist je Block mit Umsetzungswert (WorkoutExecution).
     execution:     Object,
+    // Triathlon: Rad + Lauf einer Koppel (BrickSummary).
+    brick:         { type: Object, default: null },
     // Verlaufskurve aus den Messpunkten der Uhr (ActivityChart) und dieselbe
     // Einheit beim letzten Mal.
     chart:         Object,
@@ -273,7 +276,10 @@ const planned = computed(() => props.linkedSession && !props.linkedSession.was_u
 const label = computed(() => {
     if (planned.value) {
         const t = sessionType(props.linkedSession.type);
-        return { text: `${t.label} · geplant und erledigt`, color: t.text, dot: t.dot };
+        // Koppel und Triathlon heißen so, nicht „Alternativtraining“.
+        const name = ['Brick', 'Triathlon'].includes(props.linkedSession.sport_type)
+            ? sportName(props.linkedSession.sport_type) : t.label;
+        return { text: `${name} · geplant und erledigt`, color: t.text, dot: t.dot };
     }
     return { text: activityType(props.activity.type).label, color: 'text-accent', dot: 'bg-accent' };
 });
@@ -533,6 +539,8 @@ const routeSegments = computed(() => {
                             FTP anpassen
                         </Link>
                     </div>
+
+                    <BrickCard v-if="brick" :brick="brick" :current="activity.id" />
 
                     <!-- ── Coach ──────────────────────────────────── -->
                     <section v-if="linkedSession?.coach_review">

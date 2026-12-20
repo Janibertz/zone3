@@ -157,6 +157,7 @@ class WeeklyPatternService
     public function __construct(
         private readonly PeriodizationService $periodization,
         private readonly BikeSchedule $bikeSchedule,
+        private readonly \App\Services\Triathlon\TriathlonSchedule $triathlon,
     ) {}
 
     private const ISO_TO_KEY = [
@@ -193,6 +194,12 @@ class WeeklyPatternService
         ?array $intro = null,
     ): array {
         $days      = $this->availabilityPerDate($from, $to, $weeklyAvailability, $overrides, $finalizedDates, $races, $recovery);
+
+        // Triathlon (Paket T1, geschlossene Beta): eigene Woche aus Stunden.
+        // Ein Laufplan kommt nie hier hinein.
+        if ($event->isTriathlon()) {
+            return $this->buildTriathlon($event, $from, $to, $days, $comeback, $planningPaceSec, $strength);
+        }
 
         // Der Kennenlernlauf steht, bevor die Woche geplant wird: er zählt
         // als ihr lockerer Lauf, und nichts Zweites kommt auf seinen Tag.
@@ -349,6 +356,60 @@ class WeeklyPatternService
             'long_runs' => $longRuns,
             'periods'   => $periods,
             'model'     => $norwegian ? ['name' => 'norwegian'] + ($model ?? []) : ['name' => 'polarized'],
+        ];
+    }
+
+    /**
+     * Das Gerüst eines Triathlon-Plans ({@see \App\Services\Triathlon\TriathlonSchedule}).
+     * Dieselbe Form wie ein Laufgerüst, damit Validator, Prompt und
+     * Neuberechnung unverändert damit arbeiten.
+     */
+    private function buildTriathlon(
+        Event $event,
+        CarbonImmutable $from,
+        CarbonImmutable $to,
+        array $days,
+        ?array $comeback,
+        ?int $planningPaceSec,
+        ?array $strength,
+    ): array {
+        $periods = $this->periodization->forWindow($event, $from, $to);
+        $this->triathlon->context($event, $planningPaceSec, $comeback);
+        $runKey = \App\Services\Triathlon\TriathlonSchedule::runDistanceKey($event);
+
+        $weeks = [];
+        foreach ($this->groupByWeek($days) as $weekKey => $dates) {
+            $period = $periods[$weekKey] ?? null;
+            $usable = array_values(array_filter($dates, fn ($d) => $days[$d]['available'] && ! $days[$d]['finalized']));
+
+            // Rennen und Laufclub zuerst, wie im Laufplan.
+            $this->placeFixed($days, $usable);
+            $weeks[$weekKey] = $this->triathlon->planWeek($days, $dates, $period);
+
+            foreach ($dates as $d) {
+                foreach ($days[$d]['slots'] as $i => $slot) {
+                    $days[$d]['slots'][$i]['phase']    = $period['phase'] ?? null;
+                    $days[$d]['slots'][$i]['distance'] = $runKey;
+                }
+            }
+        }
+
+        $this->applyRaceRecovery($days);
+        $this->capRecoveryRuns($days);
+
+        if (! empty($strength['enabled'])) {
+            $this->applyStrength($days, (int) ($strength['days_per_week'] ?? 2), $periods);
+        }
+
+        return [
+            'days'      => $days,
+            'weeks'     => $weeks,
+            'priority'  => ['long_run', 'tempo_run', 'easy_run'],
+            'comeback'  => $comeback,
+            'long_runs' => null,
+            'periods'   => $periods,
+            'model'     => ['name' => 'polarized'],
+            'sport'     => 'triathlon',
         ];
     }
 
@@ -1092,7 +1153,7 @@ class WeeklyPatternService
         foreach ($dates as $source) {
             foreach ($days[$source]['slots'] ?? [] as $i => $slot) {
                 if ($slot['type'] !== 'easy_run' || ! empty($slot['fixed']) || isset($slot['comeback'])
-                    || ! empty($slot['double']) || ! empty($slot['bike']) || ! empty($slot['intro'])) {
+                    || ! empty($slot['double']) || ! empty($slot['bike']) || ! empty($slot['system']) || ! empty($slot['intro'])) {
                     continue;
                 }
 
@@ -2038,7 +2099,7 @@ class WeeklyPatternService
 
             $slots = [];
             foreach ($day['slots'] as $slot) {
-                if (! empty($slot['race']) || ! empty($slot['fixed'])) {
+                if (! empty($slot['race']) || ! empty($slot['fixed']) || ! empty($slot['system'])) {
                     $slots[] = $slot;
                     continue;
                 }
@@ -2245,7 +2306,7 @@ class WeeklyPatternService
         $dates   = array_keys($days);
 
         $hasRun = fn (array $day) => collect($day['slots'])
-            ->contains(fn ($s) => in_array($s['type'], self::RUN_SLOT_TYPES, true) || ! empty($s['bike']) || ! empty($s['race']));
+            ->contains(fn ($s) => in_array($s['type'], self::RUN_SLOT_TYPES, true) || ! empty($s['bike']) || ! empty($s['system']) || ! empty($s['race']));
         $isStrength = fn (array $slot) => in_array($slot['type'], ['strength', 'core'], true);
 
         // Renntage im Fenster — auch die eines Nebenrennens.
@@ -2545,6 +2606,14 @@ class WeeklyPatternService
                 $slotCap = $slotMax > 0 && ($day['budget_min'] === 0 || $slotMax < $day['budget_min'])
                     ? ", max. {$slotMax} min"
                     : '';
+
+                // Triathlon: Schwimmen, Rad, Koppel, FTP-Test und Renntag
+                // setzt der Code. Das Modell schreibt dafür nichts.
+                if (! empty($slot['system'])) {
+                    $parts[] = "EINHEIT VOM SYSTEM (\"{$slot['workout']['title']}\", {$slot['target_min']} min) — "
+                        . 'gib dafuer KEINEN Eintrag zurueck';
+                    continue;
+                }
 
                 // Eine Radeinheit steht fest — sie kommt aus den Vorlagen in
                 // % FTP und wird vom System eingesetzt, nicht vom Modell.

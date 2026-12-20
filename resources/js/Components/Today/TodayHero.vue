@@ -6,7 +6,7 @@
  * der Ablauf als Band in Zonenfarben. Knöpfe kommen über den Slot.
  */
 import { computed } from 'vue';
-import { paceValue, sessionType, stepBand, swimSummary, withDayPart, zoneSpan } from '@/Composables/useSessionTypes';
+import { paceValue, sessionType, sportName, stepBand, swimSummary, withDayPart, zoneSpan } from '@/Composables/useSessionTypes';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import { heroPhoto } from '@/Composables/useMomentPhotos';
 import { fmtNum } from '@/Composables/useFormat';
@@ -35,7 +35,7 @@ const chip = computed(() => {
     // Eine Trainingspause heißt „Pause“, nicht „Ruhetag“ (Jan, 04.12.2026).
     if (props.session.pause) return 'Pause';
     const label = withDayPart(props.session.activity_type ? activityType(props.session.activity_type).label
-        : ride.value ? 'Rad' : props.session.sport_type === 'Swim' ? 'Schwimmen' : meta.value.label, props.session);
+        : sportName(props.session.sport_type) ?? meta.value.label, props.session);
     return zone && !rest.value ? `${label} · Zone ${zone}` : label;
 });
 

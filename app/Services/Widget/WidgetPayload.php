@@ -83,6 +83,9 @@ class WidgetPayload
         if ($sportType === 'Swim') {
             return 'swim';
         }
+        if ($sportType === TrainingSession::SPORT_BRICK) {
+            return 'ride';
+        }
 
         return self::SCENES[$type] ?? 'field';
     }
@@ -305,16 +308,18 @@ class WidgetPayload
             'id'     => $s->id,
             'activity_id' => $s->status === 'completed' ? $s->activity_id : null,
             'type'   => $s->type,
-            'label'  => $ride ? 'Rad' : ($swim ? 'Schwimmen' : (self::LABELS[$s->type] ?? 'Training')),
+            'label'  => $ride ? 'Rad' : ($swim ? 'Schwimmen'
+                : ($s->sport_type === TrainingSession::SPORT_BRICK ? 'Koppel' : (self::LABELS[$s->type] ?? 'Training'))),
             'accent' => self::ACCENTS[$s->type] ?? 'success',
             'photo'  => $ride ? 'field' : (self::PHOTOS[$s->type] ?? 'field'),
             'scene'  => self::scene($s->type, $s->sport_type),
             'run'    => $s->isRun(),
             'title'  => $withDayPart ? $s->titleWithDayPart() : $s->title,
-            'km'     => $s->distance_km && ! $ride ? round((float) $s->distance_km, 1) : null,
+            'km'     => $s->distance_km && ! $ride && $s->sport_type !== TrainingSession::SPORT_BRICK ? round((float) $s->distance_km, 1) : null,
             'min'    => $s->duration_min ? (int) $s->duration_min : null,
             // Schwimmen hat kein Tempo je km; das Widget kennt nur /km.
-            'pace'   => $ride || $swim ? null : self::paceValue($s->pace_target, $steps),
+            'pace'   => $ride || $swim || in_array($s->sport_type, [TrainingSession::SPORT_BRICK, TrainingSession::SPORT_TRIATHLON], true)
+                ? null : self::paceValue($s->pace_target, $steps),
             'zone'   => $s->type === 'rest' ? null : self::zoneSpan($steps, $s->zone),
             'band'   => self::band($steps),
             'status' => $s->status,

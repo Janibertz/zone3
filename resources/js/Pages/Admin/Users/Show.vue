@@ -62,6 +62,7 @@ const toolGroups = computed(() => [
     { title: 'Zugang', rows: [
         { label: props.user.strava_allowed ? 'Strava ausblenden' : 'Strava freischalten', value: props.user.strava_allowed ? 'freigeschaltet' : 'aus', run: toggleStrava },
         { label: props.user.friends_enabled ? 'Freunde ausblenden' : 'Freunde einblenden', value: props.user.friends_enabled ? 'an' : 'ausgeblendet', run: toggleFriends },
+        { label: props.user.triathlon_enabled ? 'Triathlon ausblenden' : 'Triathlon freischalten', value: props.user.triathlon_enabled ? 'Beta an' : 'aus', run: toggleTriathlon },
         { label: 'KI-Grenze', value: `${props.user.ai_daily_limit ?? 20} Aufrufe · ${aiBudgetEffective.value > 0 ? euro(aiBudgetEffective.value) : 'unbegrenzt'}`, run: openAiLimit },
         { label: `Push an ${first.value}`, href: route('admin.push.index', { user: props.user.id }) },
         { label: 'Link zum Passwort schicken', run: sendPasswordReset },
@@ -115,6 +116,7 @@ function impersonate() {
 }
 function toggleActive() { router.patch(route('admin.users.toggle-active', props.user.id), {}, { preserveScroll: true }); }
 function toggleFriends() { router.patch(route('admin.users.toggle-friends', props.user.id), {}, { preserveScroll: true }); }
+function toggleTriathlon() { router.patch(route('admin.users.toggle-triathlon', props.user.id), {}, { preserveScroll: true }); }
 function toggleStrava() { router.patch(route('admin.users.toggle-strava', props.user.id), {}, { preserveScroll: true }); }
 function deleteUser() {
     if (deleteName.value.trim().toLowerCase() !== first.value.toLowerCase()) return;

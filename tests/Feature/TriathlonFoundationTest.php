@@ -78,7 +78,8 @@ class TriathlonFoundationTest extends TestCase
         $this->assertSame('Backyard Ultra', $backyard->distance_label);
     }
 
-    public function test_no_route_creates_a_triathlon_goal_yet(): void
+    /** Seit T1 (20.12.2026) legt nur ein freigeschaltetes Konto einen Triathlon an. */
+    public function test_without_the_beta_no_route_creates_a_triathlon_goal(): void
     {
         $user = User::factory()->create(['onboarding_completed_at' => now()]);
 
@@ -88,11 +89,11 @@ class TriathlonFoundationTest extends TestCase
         ])->assertSessionHasErrors('race_distance');
 
         $this->actingAs($user)->post(route('events.store'), [
-            'name' => 'Lauf', 'event_date' => '2027-06-06', 'race_distance' => '10km', 'sport' => 'triathlon',
-            'priority' => 'A', 'target_time_hours' => 0, 'target_time_minutes' => 45,
-        ])->assertRedirect(route('events.index'));
+            'name' => 'Sprint', 'event_date' => '2027-06-06', 'race_distance' => 'tri_sprint', 'sport' => 'triathlon',
+            'priority' => 'A', 'target_time_hours' => 1, 'target_time_minutes' => 20,
+        ])->assertForbidden();
 
-        $this->assertSame('run', $user->events()->sole()->sport);
+        $this->assertSame(0, $user->events()->count());
     }
 
     // ── Triathlon-Ziel ───────────────────────────────────────────────

@@ -38,6 +38,9 @@ import { isAndroidApp, isIosApp } from '@/Composables/useNativeApp';
 import { clockInput } from '@/Composables/useFormat';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AiConsentText from '@/Components/Consent/AiConsentText.vue';
+import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
+import TriTimeStep from '@/Components/Triathlon/TriTimeStep.vue';
+import { triTimeFrom, triGrid, triSettings, TRI_DISTANCES } from '@/Composables/useTriathlon';
 
 const props = defineProps({
     coaches:     Array,
@@ -128,6 +131,20 @@ const goalForm = ref({
 const goalErrors  = ref({});
 const goalLoading = ref(false);
 
+// Triathlon: geschlossene Beta, nur für freigeschaltete Konten (Jan, 20.12.2026).
+// Dunkel und in Sportfarben wie das Mockup „Zone3 Triathlon T1“.
+const triOffered = computed(() => !!page.props.auth?.triathlon || saved?.sport === 'triathlon');
+const sport = ref(saved?.sport === 'triathlon' ? 'triathlon' : 'run');
+const triGoal = ref({
+    race_distance: saved?.sport === 'triathlon' ? saved.race_distance : 'tri_sprint',
+    swim_m:  saved?.swim_m ?? null,
+    bike_km: saved?.bike_km ?? null,
+    run_km:  saved?.run_km ?? null,
+    race_date: saved?.sport === 'triathlon' ? saved.race_date : (savedRace?.race_date ?? ''),
+});
+if (!TRI_DISTANCES.some(d => d.value === triGoal.value.race_distance)) triGoal.value.race_distance = 'tri_sprint';
+watch(triGoal, () => { goalErrors.value = {}; }, { deep: true });
+
 const otherRace  = computed(() => OTHER_RACES.some(r => r.value === goalForm.value.race_distance));
 const isBackyard = computed(() => goalForm.value.race_distance === 'backyard_ultra');
 const backyardKm = computed(() => goalForm.value.target_yards
@@ -170,6 +187,17 @@ async function submitGoal() {
     goalErrors.value  = {};
     goalLoading.value = true;
     try {
+        if (sport.value === 'triathlon') {
+            const t = triGoal.value;
+            await axios.post(route('onboarding.goal'), {
+                sport: 'triathlon',
+                race_distance: t.race_distance,
+                race_date: t.race_date,
+                swim_m: t.swim_m, bike_km: t.bike_km, run_km: t.run_km,
+            });
+            nextStep();
+            return;
+        }
         const f = goalForm.value;
         const timed = !isBackyard.value && f.target_time_hours !== null;
         await axios.post(route('onboarding.goal'), goalKind.value === 'race'
@@ -311,7 +339,11 @@ const VOLUMES = [
     { value: '25to40', label: '25–40 km' },
     { value: 'more',   label: 'Mehr' },
 ];
-const askVolume = !props.prefill?.has_runs;
+const askVolumeRun = !props.prefill?.has_runs;
+// Ein Triathlonplan rechnet in Stunden, nicht mit dem Laufumfang — dort fragt der Schritt nicht danach.
+const triPlan = computed(() => sport.value === 'triathlon' || (hasPlan && !!props.prefill?.tri?.active));
+const triTime = ref(triTimeFrom(savedGrid, props.prefill?.tri ?? {}));
+const askVolume = askVolumeRun;
 const volume    = ref(props.prefill?.starting_volume ?? null);
 
 const availabilityReply   = computed(() => availabilityFeedback(availability.value, days, askVolume ? volume.value : null));
@@ -321,6 +353,7 @@ watch([availability, volume], () => { availabilityErrors.value = []; }, { deep: 
 
 async function submitAvailability() {
     availabilityErrors.value = [];
+    if (triPlan.value) return submitTriTime();
     if (!anyDay.value) availabilityErrors.value.push('Wähle mindestens einen Tag.');
     if (askVolume && !volume.value) availabilityErrors.value.push('Wähle bitte, wie viel du zurzeit läufst.');
     if (availabilityErrors.value.length) return showError();
@@ -341,6 +374,31 @@ async function submitAvailability() {
         availabilityLoading.value = false;
     }
 }
+
+async function submitTriTime() {
+    const grid = triGrid(triTime.value);
+    if (!Object.values(grid).some(d => d.available)) {
+        availabilityErrors.value = ['Wähle mindestens einen Tag.'];
+        return showError();
+    }
+    availabilityLoading.value = true;
+    try {
+        await axios.post(route('onboarding.availability'), { availability: grid, starting_volume: null });
+        await axios.post(route('triathlon.settings'), triSettings(triTime.value));
+        nextStep();
+    } catch (err) {
+        availabilityErrors.value = err.response?.status === 422
+            ? [...new Set(Object.values(err.response.data.errors ?? {}).map(e => e?.[0]).filter(Boolean))]
+            : ['Speichern fehlgeschlagen. Bitte versuch es noch einmal.'];
+        showError();
+    } finally {
+        availabilityLoading.value = false;
+    }
+}
+
+/** Ziel und Zeit eines Triathlons stehen dunkel, wie im Mockup. */
+const darkStep = computed(() => (stepKey.value === 'goal' && sport.value === 'triathlon')
+    || (stepKey.value === 'availability' && triPlan.value));
 
 // ════════════════════════════════════════════════════════════════════════
 // 3 — Uhr
@@ -565,7 +623,7 @@ const bar = computed(() => {
 <template>
     <Head title="Willkommen" />
 
-    <div class="min-h-screen bg-canvas text-ink">
+    <div class="min-h-screen transition-colors duration-300" :class="darkStep ? 'bg-[#0B0B12] text-white' : 'bg-canvas text-ink'">
 
         <!-- ── Willkommen ──
              Vollbild mit Foto (09.11.2026, Mockup 5): der erste Eindruck nach
@@ -610,14 +668,30 @@ const bar = computed(() => {
 
         <template v-else>
             <div class="mx-auto max-w-xl px-5 pt-[max(env(safe-area-inset-top),16px)]">
-                <StepBar class="mt-3.5" :step="current" :total="totalSteps" back @back="back" />
+                <StepBar class="mt-3.5" :step="current" :total="totalSteps" back :tri="darkStep" @back="back" />
             </div>
 
             <main class="mx-auto flex max-w-xl flex-col gap-[18px] px-5 pt-[22px]" :class="stepKey === 'coach' ? 'pb-64' : 'pb-40'">
 
                 <!-- ══ 1 · Ziel ══ -->
-                <template v-if="stepKey === 'goal'">
+                <!-- ══ 1 · Ziel, Triathlon (geschlossene Beta) ══ -->
+                <template v-if="stepKey === 'goal' && sport === 'triathlon'">
+                    <h1 class="text-[38px] font-black leading-[0.95] tracking-[-0.045em]">Was willst<br>du finishen?</h1>
+                    <div class="flex gap-1.5" role="radiogroup" aria-label="Sportart">
+                        <button type="button" role="radio" aria-checked="false" class="tri-k rounded-full bg-[#1C1C26] px-3 py-2 text-[#A1A1AA] active:scale-[0.97]" @click="sport = 'run'">Laufen</button>
+                        <button type="button" role="radio" aria-checked="true" class="tri-k rounded-full bg-white px-3 py-2 text-[#0B0B12]">Triathlon</button>
+                        <span class="tri-k rounded-full border-[1.5px] border-dashed border-[#3F3F4A] px-3 py-2 text-[#8B8B96]">Hyrox · bald</span>
+                    </div>
+                    <TriGoalPicker v-model="triGoal" sticker :min-date="minDate" />
+                    <p v-for="msg in goalErrorList" :key="msg" data-error role="alert" class="mx-1 text-[15px] leading-snug text-[#FF8A80]">{{ msg }}</p>
+                </template>
+
+                <template v-else-if="stepKey === 'goal'">
                     <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Worauf trainierst du hin?</h1>
+                    <div v-if="triOffered" class="flex gap-1.5" role="radiogroup" aria-label="Sportart">
+                        <button type="button" role="radio" aria-checked="true" class="h-9 rounded-full bg-accent px-3.5 text-[15px] font-semibold text-white">Laufen</button>
+                        <button type="button" role="radio" aria-checked="false" class="h-9 rounded-full bg-surface-2 px-3.5 text-[15px] font-semibold text-ink-2 active:scale-[0.97]" @click="sport = 'triathlon'">Triathlon <span class="text-[12px] text-ink-3">Beta</span></button>
+                    </div>
                     <CoachBubble :name="firstName" :text="say('goal')" />
 
                     <div class="overflow-hidden rounded-[14px] bg-surface" role="radiogroup" aria-label="Dein Ziel">
@@ -708,6 +782,13 @@ const bar = computed(() => {
                 </template>
 
                 <!-- ══ 2 · Zeit ══ -->
+                <!-- ══ 2 · Zeit, Triathlon ══ -->
+                <template v-else-if="stepKey === 'availability' && triPlan">
+                    <h1 class="text-[38px] font-black leading-[0.95] tracking-[-0.045em]">Wann hast<br>du Zeit?</h1>
+                    <TriTimeStep v-model="triTime" :distance="sport === 'triathlon' ? triGoal.race_distance : (prefill?.goal?.race_distance ?? 'tri_sprint')" />
+                    <p v-for="msg in availabilityErrors" :key="msg" data-error role="alert" class="mx-1 text-[15px] leading-snug text-[#FF8A80]">{{ msg }}</p>
+                </template>
+
                 <template v-else-if="stepKey === 'availability'">
                     <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Wann kannst du laufen?</h1>
                     <CoachBubble :name="firstName" :text="say('availability')" />
@@ -798,7 +879,7 @@ const bar = computed(() => {
 
                 <!-- ══ 3 · Uhr ══ -->
                 <template v-else-if="stepKey === 'connect'">
-                    <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Woher kommen deine Läufe?</h1>
+                    <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">{{ triPlan ? 'Woher kommt dein Training?' : 'Woher kommen deine Läufe?' }}</h1>
                     <CoachBubble :name="firstName" :text="say('connect')" />
 
                     <FormGroup>
@@ -1001,15 +1082,18 @@ const bar = computed(() => {
             </main>
 
             <!-- Knopf unten fest. Beim Coach steht der Haken direkt darüber (Befund 03). -->
-            <div class="fixed inset-x-0 bottom-0 z-10 bg-canvas pb-[max(env(safe-area-inset-bottom),16px)] pt-1">
+            <div class="fixed inset-x-0 bottom-0 z-10 pb-[max(env(safe-area-inset-bottom),16px)] pt-1" :class="darkStep ? 'bg-[#0B0B12]' : 'bg-canvas'">
                 <!-- Deckend statt Material: unter einem halb durchsichtigen Balken stand die Erklärung zur KI lesbar hinter dem Knopf. -->
-                <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-canvas to-transparent" aria-hidden="true"></div>
+                <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t to-transparent" :class="darkStep ? 'from-[#0B0B12]' : 'from-canvas'" aria-hidden="true"></div>
                 <div class="mx-auto max-w-xl space-y-2.5 px-5">
                     <template v-if="stepKey === 'coach'">
                         <p v-if="coachError" role="alert" class="mx-1 text-[15px] leading-snug text-danger">{{ coachError }}</p>
                         <AiConsentText v-model="aiConsent" only="check" />
                     </template>
-                    <AppButton v-if="bar.label" size="lg" block class="!h-[54px] !text-[18px] !font-bold"
+                    <button v-if="bar.label && darkStep" type="button" :disabled="bar.loading"
+                        class="flex h-[54px] w-full items-center justify-center rounded-full bg-[#FF7A1A] text-[18px] font-black text-[#0B0B12] transition active:scale-[0.97] disabled:opacity-60"
+                        @click="bar.run">{{ bar.loading ? 'Einen Moment …' : bar.label }}</button>
+                    <AppButton v-else-if="bar.label" size="lg" block class="!h-[54px] !text-[18px] !font-bold"
                         :disabled="bar.disabled" :loading="bar.loading" @click="bar.run">{{ bar.label }}</AppButton>
                 </div>
             </div>

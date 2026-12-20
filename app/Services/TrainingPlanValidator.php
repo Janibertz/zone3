@@ -56,6 +56,7 @@ class TrainingPlanValidator
 
         $sessions = $this->dropUnknownDates($sessions, $days, $raceDate);
         $sessions = $this->clearBikeDays($sessions, $days);
+        $sessions = $this->clearSystemDays($sessions, $days);
         $sessions = $this->clearIntroDays($sessions, $days);
         $sessions = $this->fixTypes($sessions, $days);
         $sessions = $this->enforceAvailability($sessions, $days);
@@ -73,9 +74,14 @@ class TrainingPlanValidator
         $sessions = $this->enforceDailyBudget($sessions, $days);
         // 80/20 nach Zeit erst, wenn alle Dauern feststehen — jede Kürzung
         // davor verschiebt den Anteil.
-        $sessions = ($skeleton['model']['name'] ?? 'polarized') === 'norwegian'
-            ? $this->enforceNorwegianShares($sessions, $days)
-            : $this->enforceEightyTwenty($sessions, $days);
+        // Triathlon: die harte Zeit begrenzt das Gerüst über alle drei
+        // Sportarten (TriathlonSchedule::MAX_HARD); 80/20 nur über die
+        // Laufminuten würde dort die Laufqualität zu Unrecht kürzen.
+        $sessions = match (true) {
+            ($skeleton['sport'] ?? null) === 'triathlon' => $sessions,
+            ($skeleton['model']['name'] ?? 'polarized') === 'norwegian' => $this->enforceNorwegianShares($sessions, $days),
+            default => $this->enforceEightyTwenty($sessions, $days),
+        };
         $sessions = $this->enforceMinimumUsefulRunDuration($sessions);
         $sessions = $this->fillMissingDays($sessions, $days);
         // Zuletzt der Ablauf: aus den Zahlen, die jetzt feststehen.
@@ -228,6 +234,36 @@ class TrainingPlanValidator
     }
 
     /**
+     * Triathlon (Paket T1): Schwimmen, Rad, Koppel, FTP-Test und Renntag
+     * setzt der Code (`system` am Slot). Was das Modell an solchen Tagen
+     * schreibt, bleibt nur, wenn daneben ein Lauf-Slot steht (mit „Zwei am
+     * Tag“) oder es Kraft ist.
+     */
+    private function clearSystemDays(array $sessions, array $days): array
+    {
+        return array_values(array_filter($sessions, function ($s) use ($days) {
+            $slots  = collect($days[$s['date']]['slots'] ?? []);
+            if (! $slots->contains(fn ($slot) => ! empty($slot['system']))) {
+                return true;
+            }
+
+            $type = $s['type'] ?? '';
+            if (in_array($type, ['strength', 'core', 'mobility'], true)) {
+                return true;
+            }
+
+            if (in_array($type, self::RUN_TYPES, true)
+                && $slots->contains(fn ($slot) => empty($slot['system']) && in_array($slot['type'], self::RUN_TYPES, true))) {
+                return true;
+            }
+
+            $this->note("{$s['date']}: {$type} an einem Tag mit Einheit vom System → entfernt");
+
+            return false;
+        }));
+    }
+
+    /**
      * Am Tag des Kennenlernlaufs steht nur der Lauf
      * ({@see \App\Services\Plan\IntroRun}). Das Gerüst legt dort weder
      * Kraft noch Rad dazu; was das Modell trotzdem danebenschreibt, fällt weg.
@@ -261,7 +297,7 @@ class TrainingPlanValidator
             }
 
             foreach ($day['slots'] ?? [] as $slot) {
-                if (empty($slot['bike'])) {
+                if (empty($slot['bike']) && empty($slot['system'])) {
                     continue;
                 }
 
@@ -269,8 +305,9 @@ class TrainingPlanValidator
 
                 $sessions[] = [
                     'date'         => $date,
-                    'type'         => 'cross_training',
+                    'type'         => ! empty($slot['system']) ? $slot['type'] : 'cross_training',
                     'sport_type'   => $slot['sport'] ?? 'VirtualRide',
+                    'workout'      => $w['variant'] ?? null,
                     'title'        => $w['title'],
                     'description'  => $w['description'],
                     'distance_km'  => 0,
@@ -995,7 +1032,7 @@ class TrainingPlanValidator
 
             foreach ($day['slots'] as $slot) {
                 // Radeinheiten setzt insertBikeSessions() ein.
-                if (! empty($slot['optional']) || ! empty($slot['bike'])) {
+                if (! empty($slot['optional']) || ! empty($slot['bike']) || ! empty($slot['system'])) {
                     continue;
                 }
 

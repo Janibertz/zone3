@@ -194,6 +194,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/onboarding/strength', [OnboardingController::class, 'saveStrength'])->name('onboarding.strength');
     Route::post('/onboarding/training-model', [OnboardingController::class, 'saveTrainingModel'])->name('onboarding.training-model');
     Route::post('/onboarding/bike', [OnboardingController::class, 'saveBike'])->name('onboarding.bike');
+    // Triathlon (geschlossene Beta): Beckentage, Rad draußen, zwei am Tag.
+    Route::post('/triathlon/settings', [\App\Http\Controllers\Triathlon\TriathlonSettingsController::class, 'update'])->name('triathlon.settings');
     Route::post('/onboarding/goal', [OnboardingController::class, 'saveGoal'])->name('onboarding.goal');
     Route::post('/onboarding/reset', [OnboardingController::class, 'reset'])->name('onboarding.reset');
     Route::post('/onboarding/complete', [OnboardingController::class, 'complete'])->name('onboarding.complete');
@@ -337,7 +339,8 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
             ->map(fn ($s) => [
                 'id'            => $s->id,
                 'title'         => $s->title,
-                'activity_name' => $s->activity?->display_name,
+                // Eine Koppel heißt nach der Einheit, nicht nach der Radfahrt.
+                'activity_name' => $s->sport_type === TrainingSession::SPORT_BRICK ? null : $s->activity?->display_name,
                 'type'          => $s->type,
                 'planned_date'  => $s->planned_date->format('Y-m-d'),
                 'distance_km'   => $s->distance_km,
@@ -456,6 +459,9 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/mehr/kraft', [\App\Http\Controllers\TrainingSetupController::class, 'strength'])->name('more.strength');
     Route::get('/mehr/rad', [\App\Http\Controllers\TrainingSetupController::class, 'bike'])->name('more.bike');
     Route::get('/mehr/schwimmen', [\App\Http\Controllers\TrainingSetupController::class, 'swim'])->name('more.swim');
+    // Triathlon-Beta (T1): die drei Schwellen, FTP-Test einplanen.
+    Route::get('/mehr/triathlon', [\App\Http\Controllers\Triathlon\TriathlonMotorsController::class, 'show'])->name('more.triathlon');
+    Route::post('/mehr/triathlon/ftp-test', [\App\Http\Controllers\Triathlon\TriathlonMotorsController::class, 'scheduleFtpTest'])->name('more.triathlon.ftp-test')->middleware('throttle:10,1');
     // Gedächtnis des Coaches (Stufe 3): sehen, schreiben, ändern, löschen.
     Route::get('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'index'])->name('more.memory');
     Route::post('/mehr/gedaechtnis', [\App\Http\Controllers\CoachMemoryController::class, 'store'])->name('more.memory.store');

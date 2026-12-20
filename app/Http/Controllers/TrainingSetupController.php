@@ -33,7 +33,7 @@ class TrainingSetupController extends Controller
         return Inertia::render('More/Training/Week', [
             'overview'  => $overview,
             'grid'      => $this->setup->grid($profile?->weekly_availability),
-            'sports'    => TrainingSetup::sports($profile, $overview['counts']),
+            'sports'    => TrainingSetup::sports($profile, $overview['counts'], TrainingSetup::triathlonPlan($user->id)),
             'bike'      => $this->bikeSettings($profile),
             'norwegian' => ($profile?->trainingModelOn(now()->toImmutable()) ?? 'polarized') === 'norwegian'
                 || $profile?->training_model_next === 'norwegian',

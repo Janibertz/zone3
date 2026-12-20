@@ -9,8 +9,9 @@ import EmptyState from '@/Components/UI/EmptyState.vue';
 import ListRow from '@/Components/UI/ListRow.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import OpenGoalFields from '@/Components/Goal/OpenGoalFields.vue';
+import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
 import { fmtNum, clock } from '@/Composables/useFormat';
-import { Head, Link, useForm, router } from '@inertiajs/vue3';
+import { Head, Link, useForm, router, usePage } from '@inertiajs/vue3';
 import { ref, computed, watch, onMounted } from 'vue';
 
 const props = defineProps({
@@ -55,6 +56,21 @@ const form = useForm({
 });
 
 const isOpenForm = computed(() => form.goal_type === 'open');
+
+// ── Triathlon (Paket T1, geschlossene Beta) ─────────────────────────────────
+// Nur wer im Admin freigeschaltet ist, sieht „Triathlon“; ein bestehendes
+// Triathlon-Ziel bleibt bearbeitbar. Im Formular ist es ein dritter Zustand
+// von `goal_type`, an den Server geht es als `sport = triathlon`.
+const page = usePage();
+const triOffered = computed(() => !!page.props.auth?.triathlon);
+const isTriForm = computed(() => form.goal_type === 'tri');
+const triGoal = ref({ race_distance: 'tri_sprint', swim_m: null, bike_km: null, run_km: null, race_date: '' });
+const goalKinds = computed(() => [
+    { value: 'race', label: 'Ein Rennen' },
+    ...(triOffered.value ? [{ value: 'tri', label: 'Triathlon' }] : []),
+    { value: 'open', label: 'Ohne Rennen' },
+]);
+const todayIso = new Date(Date.now() + 864e5).toLocaleDateString('sv-SE');
 const openFields = computed({
     get: () => ({ open_focus: form.open_focus, race_distance: form.race_distance, open_test: form.open_test, plan_start_date: form.plan_start_date }),
     set: (v) => { form.open_focus = v.open_focus; form.race_distance = v.race_distance; form.open_test = v.open_test; form.plan_start_date = v.plan_start_date; },
@@ -62,7 +78,11 @@ const openFields = computed({
 watch(() => form.goal_type, (t) => {
     if (editingEvent.value) return;
     form.race_distance = '10km';
-    if (t === 'race') form.name = '';
+    if (t === 'race' || t === 'tri') form.name = '';
+    if (t === 'tri') {
+        form.priority = 'A';
+        triGoal.value = { race_distance: 'tri_sprint', swim_m: null, bike_km: null, run_km: null, race_date: '' };
+    }
 });
 
 function openCreate(type = 'race') {
@@ -86,6 +106,15 @@ onMounted(() => {
 
 function openEdit(event) {
     editingEvent.value = event;
+    if (event.sport === 'triathlon') {
+        triGoal.value = {
+            race_distance: event.race_distance,
+            swim_m:  event.race_distance === 'tri_volks' ? event.legs?.swim_m ?? null : null,
+            bike_km: event.race_distance === 'tri_volks' ? event.legs?.bike_km ?? null : null,
+            run_km:  event.race_distance === 'tri_volks' ? event.legs?.run_km ?? null : null,
+            race_date: event.event_date,
+        };
+    }
     form.name                = event.name;
     form.event_date          = event.event_date;
     form.race_distance       = event.race_distance;
@@ -98,6 +127,7 @@ function openEdit(event) {
     form.goal_type           = event.goal_type ?? 'race';
     form.open_focus          = event.open_focus ?? 'base';
     form.open_test           = event.open_test ?? true;
+    if (event.sport === 'triathlon') form.goal_type = 'tri';
     showModal.value = true;
 }
 
@@ -108,7 +138,25 @@ function closeModal() {
     form.clearErrors();
 }
 
+function triPayload(data) {
+    if (data.goal_type !== 'tri') return data;
+    return {
+        sport: 'triathlon',
+        name: data.name,
+        event_date: triGoal.value.race_date,
+        race_distance: triGoal.value.race_distance,
+        swim_m: triGoal.value.swim_m,
+        bike_km: triGoal.value.bike_km,
+        run_km: triGoal.value.run_km,
+        priority: data.priority,
+        target_time_hours: data.target_time_hours,
+        target_time_minutes: data.target_time_minutes,
+        notes: data.notes,
+    };
+}
+
 function submitForm() {
+    form.transform(triPayload);
     if (editingEvent.value) {
         form.patch(route('events.update', editingEvent.value.id), {
             onSuccess: closeModal,
@@ -182,6 +230,8 @@ function countdown(days) {
 }
 
 function distance(e) {
+    // Triathlon: „Sprint“, nicht die Laufstrecke (race_km ist dort der Lauf).
+    if (e.sport === 'triathlon') return e.distance_label;
     return e.race_km ? `${fmtNum(e.race_km)} km` : e.distance_label;
 }
 
@@ -396,18 +446,34 @@ watch(() => form.race_distance, (val) => {
         <!-- ── Create/Edit Sheet ─────────────────────────────────────────── -->
         <AppSheet
             :show="showModal"
-            :title="isOpenForm ? (editingEvent ? 'Ziel bearbeiten' : 'Ohne Rennen trainieren') : (editingEvent ? 'Rennen bearbeiten' : 'Neues Rennen')"
+            :title="isOpenForm ? (editingEvent ? 'Ziel bearbeiten' : 'Ohne Rennen trainieren') : isTriForm ? (editingEvent ? 'Triathlon bearbeiten' : 'Neuer Triathlon') : (editingEvent ? 'Rennen bearbeiten' : 'Neues Rennen')"
             max-width="lg"
             @close="closeModal"
         >
             <form id="event-form" @submit.prevent="submitForm" class="space-y-4 pt-1">
-                <SegmentedControl v-if="!editingEvent" v-model="form.goal_type"
-                    :options="[{ value: 'race', label: 'Ein Rennen' }, { value: 'open', label: 'Ohne Rennen' }]" />
+                <SegmentedControl v-if="!editingEvent" v-model="form.goal_type" :options="goalKinds" />
 
                 <template v-if="isOpenForm">
                     <OpenGoalFields v-model="openFields" :with-start="!editingEvent" />
                     <p v-for="(msg, key) in form.errors" :key="key" class="z-error">{{ msg }}</p>
                 </template>
+
+                <template v-else-if="isTriForm">
+                    <div>
+                        <label class="z-label">Name</label>
+                        <input v-model="form.name" type="text" required placeholder="z.B. Triathlon Hannover" class="z-input" />
+                        <p v-if="form.errors.name" class="z-error">{{ form.errors.name }}</p>
+                    </div>
+                    <div class="rounded-[26px] bg-[#0B0B12] p-3.5 text-white">
+                        <TriGoalPicker v-model="triGoal" :min-date="editingEvent ? '' : todayIso" />
+                    </div>
+                    <p v-for="key in ['event_date', 'race_date', 'race_distance', 'swim_m', 'bike_km', 'run_km']" v-show="form.errors[key]" :key="key" class="z-error">{{ form.errors[key] }}</p>
+                    <div>
+                        <label class="z-label">Notizen <span class="font-normal text-ink-3">(optional)</span></label>
+                        <textarea v-model="form.notes" rows="2" placeholder="z.B. Freiwasser, Neo erlaubt …" class="z-input resize-none" />
+                    </div>
+                </template>
+
 
                 <template v-else>
                 <!-- Priority -->

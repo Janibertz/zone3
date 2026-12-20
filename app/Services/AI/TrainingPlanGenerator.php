@@ -160,6 +160,9 @@ class TrainingPlanGenerator
                 . "- Eine Schwelleneinheit pro Woche hält das Tempo. Harte VO2-Intervalle sind hier zweitrangig und kosten Erholung, die der lange Lauf braucht.\n"
                 . "- VERPFLEGUNG: Ab 90 Minuten Laufzeit gehört Essen und Trinken in die description — dieselben Gels/Getränke wie im Rennen, etwa 60–90 g Kohlenhydrate pro Stunde. Der Magen muss das mittrainieren.",
             'backyard_ultra' => "- Time on feet und Pacing-Disziplin schlagen jede Tempoarbeit.",
+            'tri_volks', 'tri_sprint', 'tri_olympic', 'tri_custom' => "- Triathlon: Schwimm-, Rad- und Koppeleinheiten stellt das System selbst ein (EINHEIT VOM SYSTEM) — du schreibst nur die Läufe, Kraft und Ruhetage.\n"
+                . "- Die Läufe sind kürzer als in einem reinen Laufplan; die Ausdauer kommt aus allen drei Sportarten zusammen.\n"
+                . "- Erwähne in den Läufen keine Rad- oder Schwimmzahlen.",
             default => "- Baue lockeres Volumen als Grundlage auf und setze eine Qualitätseinheit pro Woche, die dem Renntempo entspricht.",
         };
 

@@ -17,6 +17,7 @@ import UpcomingSessions from '@/Components/Plan/UpcomingSessions.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import TodayHero from '@/Components/Today/TodayHero.vue';
+import BrickHero from '@/Components/Triathlon/BrickHero.vue';
 import SnapSlider from '@/Components/UI/SnapSlider.vue';
 import RaceCard from '@/Components/Today/RaceCard.vue';
 import CoachLine from '@/Components/Today/CoachLine.vue';
@@ -1018,7 +1019,9 @@ function weekSaved() {
                     <SnapSlider :items="heroSlides" :item-key="(s) => s.key" label="Heute" overlay class="max-lg:-mx-4"
                         :class="props.raceCard ? 'lg:col-span-2' : 'lg:col-span-3'">
                     <template #default="{ item }">
-                    <TodayHero :session="item" :badge="item.badge" :context="heroContext" immersive flush>
+                    <!-- Triathlon: eine offene Koppel hat ihren eigenen Aufmacher (T1-Mockup, Bildschirm 5). -->
+                    <component :is="item.sport_type === 'Brick' && item.status !== 'completed' ? BrickHero : TodayHero"
+                        :session="item" :badge="item.badge" :context="heroContext" immersive flush>
                         <template #top>
                             <!-- Ohne Avatar: „Ich“ ist seit Dezember 2026 ein Tab in der Leiste. -->
                             <div class="flex items-start justify-between gap-3">
@@ -1110,7 +1113,7 @@ function weekSaved() {
                                 </WatchButton>
                             </template>
                         </div>
-                    </TodayHero>
+                    </component>
                     </template>
                     </SnapSlider>
                     <RaceCard v-if="props.raceCard" :race="props.raceCard" class="max-lg:hidden" />

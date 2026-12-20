@@ -11,7 +11,7 @@
  */
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { sessionType } from '@/Composables/useSessionTypes';
+import { sessionType, sportName } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
 import { tilePhoto } from '@/Composables/useMomentPhotos';
 
@@ -52,7 +52,7 @@ const tiles = computed(() => {
         return {
             ...s,
             meta,
-            label: ride ? 'Rad' : meta.label,
+            label: ride ? 'Rad' : (sportName(s.sport_type) ?? meta.label),
             day: dayLabel(s.date),
             km: s.distance_km && !ride ? fmtNum(s.distance_km) : null,
             dur: duration(s.duration_min),

@@ -136,7 +136,9 @@ class ActivityController extends Controller
 
         $stream    = $activity->stream;
         $chart     = app(\App\Services\Run\ActivityChart::class);
-        $execution = $linkedSession && ! $linkedSession->was_unplanned
+        // Triathlon: eine Koppel hat Rad und Lauf in zwei Aktivitäten, Soll/Ist steht im Koppel-Block.
+        $brick     = \App\Services\Triathlon\BrickSummary::forActivity($activity);
+        $execution = $linkedSession && ! $linkedSession->was_unplanned && ! $brick
             ? app(\App\Services\Run\WorkoutExecution::class)->compare($linkedSession->steps, $activity, $paceZones, $stream?->data)
             : null;
 
@@ -188,19 +190,22 @@ class ActivityController extends Controller
             // Soll und Ist je Block mit Umsetzungswert (Mockup 25.11.2026),
             // aus den Runden der Uhr, ohne Modellaufruf.
             'execution'     => $execution,
+            // „Koppel erkannt“ (T1-Mockup, Bildschirm 6): Rad + Lauf als ein Strang.
+            'brick'         => $brick,
             // Verlaufskurve (Etappe 4): Messpunkte der Uhr, Zielband aus
             // `execution.windows`, gestrichelt die letzte gleiche Einheit.
             'chart'         => $chart->series($stream, $activity->isRun()),
-            'comparison'    => $linkedSession && ! $linkedSession->was_unplanned && $stream ? $chart->comparison($linkedSession, $activity) : null,
+            'comparison'    => $linkedSession && ! $linkedSession->was_unplanned && ! $brick && $stream ? $chart->comparison($linkedSession, $activity) : null,
             // Von Hand verbinden (28.11.2026): offene Einheiten rund um den Tag,
             // solange die Aktivität keiner geplanten Einheit gehört.
-            'linkable'      => ! $linkedSession || $linkedSession->was_unplanned
+            'linkable'      => ! $brick && (! $linkedSession || $linkedSession->was_unplanned)
                 ? $this->linkableSessions($activity)
                 : [],
             'linkedSession' => $linkedSession ? [
                 'id'               => $linkedSession->id,
                 'title'            => $linkedSession->title,
                 'type'             => $linkedSession->type,
+                'sport_type'       => $linkedSession->sport_type,
                 'rating'           => $linkedSession->rating,
                 'effort_perceived' => $linkedSession->effort_perceived,
                 'feeling_notes'    => $linkedSession->feeling_notes,

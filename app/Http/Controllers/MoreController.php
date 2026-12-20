@@ -38,7 +38,7 @@ class MoreController extends Controller
         return Inertia::render('More', [
             // Konzept 3 (19.12.2026): Wochenring, Sportarten und die Suche.
             'overview' => $overview,
-            'sports'   => TrainingSetup::sports($profile, $overview['counts']),
+            'sports'   => TrainingSetup::sports($profile, $overview['counts'], TrainingSetup::triathlonPlan($user->id)),
             'search'   => TrainingSetup::searchValues($user, $overview),
             'summary' => [
                 'vdot'        => $vdot ? round($vdot, 1) : null,

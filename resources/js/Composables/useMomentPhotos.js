@@ -35,8 +35,9 @@ const BY_TYPE = {
 const RIDES = ['Ride', 'VirtualRide'];
 
 function key(type, sportType) {
-    if (RIDES.includes(sportType)) return 'ride';
+    if (RIDES.includes(sportType) || sportType === 'Brick') return 'ride';
     if (sportType === 'Swim') return 'swim';
+    if (sportType === 'Triathlon') return 'race';
     return BY_TYPE[type] ?? 'field';
 }
 

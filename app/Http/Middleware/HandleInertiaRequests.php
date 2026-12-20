@@ -104,6 +104,8 @@ class HandleInertiaRequests extends Middleware
                 'strava'         => (bool) $request->user()?->canUseStrava(),
                 // Freunde: für alle offen (19.12.2026), je Konto im Admin ausblendbar.
                 'friends'        => (bool) $request->user()?->hasFriends(),
+                // Triathlon: geschlossene Beta, je Konto im Admin freigeschaltet (20.12.2026).
+                'triathlon'      => (bool) $request->user()?->hasTriathlon(),
                 // Irgendeine Garmin-Verbindung, unabhängig von den Freigaben.
                 'garminLinked'   => (bool) $request->user()?->garminConnection,
                 // Apple Health (iOS-App) und Health Connect (Android-App): was

@@ -103,6 +103,8 @@ class ActivityDeletionService
         $session->update([
             'status'           => TrainingSession::openStatusOn($session->planned_date, $snapshot['type'] ?? $session->type),
             'activity_id'      => null,
+            // Ohne das Rad ist auch der angehängte Koppellauf nicht mehr Teil davon.
+            'brick_run_activity_id' => null,
             'planned_snapshot' => null,
             'was_unplanned'    => false,
 

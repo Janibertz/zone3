@@ -110,6 +110,20 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
                 <section>
                     <h2 class="mb-3 text-[22px] font-extrabold text-ink">Deine Sportarten</h2>
                     <SportCards :sports="sports" variant="stack" />
+                    <!-- Triathlon-Beta (T1): die drei Schwellen auf einer Seite. -->
+                    <Link v-if="page.props.auth?.triathlon" :href="route('more.triathlon')"
+                        class="mt-3 flex items-center gap-3.5 rounded-[22px] bg-[#0B0B12] px-4 py-3.5 text-white active:scale-[0.99]">
+                        <span class="flex gap-1">
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#00B4D8]" />
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#7B5CFF]" />
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#2BD67B]" />
+                        </span>
+                        <span class="flex-1">
+                            <span class="block text-[17px] font-black tracking-[-0.02em]">Deine drei Motoren</span>
+                            <span class="block text-[13px] text-[#A1A1AA]">Schwimmen, Rad, Laufen · Triathlon-Beta</span>
+                        </span>
+                        <span class="text-xl text-[#FF7A1A]">›</span>
+                    </Link>
                 </section>
 
                 <!-- Wer ich bin und wie ich in Form bin. Das Bild führt zu den persönlichen

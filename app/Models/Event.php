@@ -233,6 +233,7 @@ class Event extends Model
 
         return [
             'goal_type'           => 'open',
+            'sport'               => self::SPORT_RUN,
             'open_focus'          => $focus,
             'open_test'           => $test,
             'block_number'        => 1,

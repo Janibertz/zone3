@@ -413,3 +413,23 @@ html.dark #nprogress .peg { box-shadow: 0 0 10px #0A84FF, 0 0 5px #0A84FF !impor
   0%, 30% { box-shadow: 0 0 0 3px rgb(var(--z-accent)); }
   100%    { box-shadow: 0 0 0 3px rgb(var(--z-accent) / 0); }
 }
+
+/* Triathlon (Mockup T1, 20.12.2026): Etiketten und der wackelnde Sticker. */
+@layer components {
+    .tri-k {
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+    .tri-sticker {
+        animation: tri-wob 3s ease-in-out infinite;
+    }
+}
+@keyframes tri-wob {
+    0%, 100% { transform: rotate(-8deg); }
+    50%      { transform: rotate(-3deg) scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tri-sticker { animation: none; transform: rotate(-8deg); }
+}

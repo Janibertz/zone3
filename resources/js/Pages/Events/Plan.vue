@@ -15,6 +15,7 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PlanDesktopOverview from '@/Components/Plan/PlanDesktopOverview.vue';
 import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
+import TriWeek from '@/Components/Triathlon/TriWeek.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
@@ -66,7 +67,15 @@ const props = defineProps({
     revisions:    { type: Array, default: () => [] },
     // Gesetzt, wenn die Rennzeit soeben aus Strava uebernommen wurde.
     resultSource: { type: Object, default: null },
+    /** Triathlon (T1): die laufende Woche in Stunden (`TriathlonWeek`). */
+    triWeek:      { type: Object, default: null },
 });
+
+/** Ein Balken der Triathlon-Woche öffnet die Einheit wie die Liste. */
+function openTriItem(id) {
+    const s = overviewSessions.value.find(x => x.id === id);
+    if (s) openDetail(s);
+}
 
 const revisionsOpen = ref(false);
 
@@ -1286,7 +1295,8 @@ const lapHeightPct = computed(() => {
                         darunter nicht ankam (29.10.2026).
                     -->
                     <!-- Am Desktop: Fotoband, diese Woche, nächste Wochen (Mockup „mehr Leben“, 10.11.2026). -->
-                    <PlanDesktopOverview v-if="!isPastEvent" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
+                    <TriWeek v-if="triWeek" :week="triWeek" class="mb-6 lg:max-w-xl" @open="openTriItem" />
+                    <PlanDesktopOverview v-if="!isPastEvent && !triWeek" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
                         :prediction="backyard ? null : prediction" :is-open-goal="isOpenGoal" :sharing="sharingPlan"
                         :later-from="laterFrom" :later-hint="laterWeeksHint"
                         class="mb-8" @open="openDetail" @share="sharePlan" @later="openLaterWeeks" />
@@ -1302,7 +1312,7 @@ const lapHeightPct = computed(() => {
                         „Diese Woche“ und die Wochenbalken gibt es nur noch am
                         Desktop (`PlanDesktopOverview`).
                     -->
-                    <section v-if="!isPastEvent && (event.phase_segments?.length || prediction || event.progress)" class="overflow-hidden rounded-card bg-surface lg:hidden">
+                    <section v-if="!isPastEvent && !triWeek && (event.phase_segments?.length || prediction || event.progress)" class="overflow-hidden rounded-card bg-surface lg:hidden">
                         <button type="button" class="block w-full px-4 pb-2.5 pt-3 text-left transition-colors active:bg-surface-2"
                             :aria-expanded="summaryOpen" aria-controls="plan-summary-more" @click="summaryOpen = !summaryOpen">
                             <span class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px] text-ink-3">

@@ -49,6 +49,15 @@ export const SESSION_TYPES = {
         icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />` },
 };
 
+/**
+ * Name einer Sportart, die nicht am Typ hängt: Rad, Schwimmen, Koppel
+ * (Rad + Lauf), Triathlon-Rennen. null = der Typ sagt es (Laufen, Kraft).
+ */
+const SPORT_NAMES = { Ride: 'Rad', VirtualRide: 'Rad', Swim: 'Schwimmen', Brick: 'Koppel', Triathlon: 'Triathlon' };
+export function sportName(sportType) {
+    return SPORT_NAMES[sportType] ?? null;
+}
+
 /** Tailwind-Klassen je Akzent, alle aus den Design-Tokens. */
 const ACCENTS = {
     success: { bg: 'bg-success-soft', text: 'text-success-ink', dot: 'bg-success', pill: 'bg-success-soft text-success-ink', border: 'border-success/25' },

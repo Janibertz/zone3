@@ -63,6 +63,12 @@ class RunnerProfile extends Model
         'bike_purpose',
         'bike_max_per_week',
         'bike_preferred_days',
+        'tri_pool_days',
+        'tri_bike_outdoor_days',
+        'tri_doubles',
+        'tri_pool_length',
+        'tri_indoor_tool',
+        'tri_ftp_reminded_on',
     ];
 
     /** Polarisiert nach Seiler/Daniels oder norwegisch mit Sub-Schwelle. */
@@ -118,6 +124,11 @@ class RunnerProfile extends Model
         'starting_weekly_km_on'      => 'date',
         'ftp'                        => 'integer',
         'swim_css_sec'               => 'integer',
+        'tri_pool_days'              => 'array',
+        'tri_bike_outdoor_days'      => 'array',
+        'tri_doubles'                => 'boolean',
+        'tri_pool_length'            => 'integer',
+        'tri_ftp_reminded_on'        => 'date',
     ];
 
     public function user()
