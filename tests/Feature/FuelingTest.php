@@ -129,7 +129,7 @@ class FuelingTest extends TestCase
         $this->assertSame('400–800 ml', $f['drink']);
         $this->assertStringContainsString('300–600 mg Natrium', $f['text']);
         $this->assertSame('30–60 g', $f['carbs']['amount']);
-        $this->assertSame([], $f['chips']);
+        $this->assertSame(['Vorher: 2–3 h kohlenhydratreich'], $f['chips']);
         $this->assertStringStartsWith('Heiß morgen (28°): 400–800 ml pro Stunde', $f['line']);
     }
 

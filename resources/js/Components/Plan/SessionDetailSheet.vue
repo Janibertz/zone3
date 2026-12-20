@@ -20,11 +20,12 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
-import StepProfile from '@/Components/UI/StepProfile.vue';
+import SessionHero from '@/Components/Session/SessionHero.vue';
+import SessionSteps from '@/Components/Session/SessionSteps.vue';
+import ActionTiles from '@/Components/Session/ActionTiles.vue';
 import StrengthSession from '@/Components/Strength/StrengthSession.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
-import { isMissed, paceValue, sessionType, stepAmount, swimSummary, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
-import { fmtNum } from '@/Composables/useFormat';
+import { isMissed, swimSummary } from '@/Composables/useSessionTypes';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
@@ -89,7 +90,6 @@ watch(() => props.sessionId, async (id) => {
     }
 }, { immediate: true });
 
-const meta = computed(() => sessionType(session.value?.type));
 const isStrength = computed(() => STRENGTH.includes(session.value?.type));
 const isOpen = computed(() => session.value?.status === 'planned');
 // Freunde, Paket B: aus einem geplanten Lauf einen gemeinsamen Lauf machen.
@@ -108,12 +108,6 @@ const dateLine = computed(() => {
     return new Date(session.value.planned_date + 'T00:00:00')
         .toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 });
-const typeLine = computed(() => {
-    const s = session.value;
-    if (!s) return '';
-    const zone = isStrength.value ? null : zoneSpan(s, steps.value);
-    return withDayPart(s.sport_label || meta.value.label, s) + (zone ? ` · Zone ${zone}` : '');
-});
 const statusLine = computed(() => {
     const s = session.value;
     if (!s) return null;
@@ -126,53 +120,8 @@ const statusLine = computed(() => {
     return { text: start ? `Eingeplant · vor dem Planstart am ${start}` : 'Eingeplant', tone: 'bg-accent-soft text-accent-ink' };
 });
 
-/**
- * Eine Zahl wie im Mockup („5:30“): die Zielpace der Einheit, wenn sie eine
- * ist; sonst die des härtesten Abschnitts (wie auf der Planseite).
- */
-const pace = computed(() => {
-    const own = paceValue(session.value?.pace_target);
-    if (own && !own.includes('–')) return own;
-    const work = (steps.value ?? [])
-        .filter((x) => x.type === 'work' && paceValue(x.pace_target))
-        .sort((a, b) => (Number(b.zone) || 0) - (Number(a.zone) || 0))[0];
-    return work ? paceValue(work.pace_target) : paceValue(session.value?.pace_target);
-});
-const showKm = computed(() => session.value?.distance_km && !['Ride', 'VirtualRide'].includes(session.value?.sport_type));
 // Schwimmen (Paket 4): Meter und Tempo je 100 m stehen in den Abschnitten.
 const swim = computed(() => swimSummary(steps.value));
-
-const STEP_NAME = { warmup: 'Einlaufen', work: 'Belastung', rest: 'Pause', cooldown: 'Auslaufen' };
-const SWIM_STEP_NAME = { warmup: 'Einschwimmen', cooldown: 'Ausschwimmen' };
-const stepPower = (s) => s.watts
-    ?? (s.power_low != null ? `${Math.round(s.power_low * 100)}–${Math.round(s.power_high * 100)} % FTP` : null);
-const stepColor = (s) => (s.type === 'rest' ? 'bg-ink-3'
-    : s.type === 'work' ? (ZONE_BAR[Number(s.zone)] || meta.value.dot)
-    : (ZONE_BAR[Number(s.zone)] || 'bg-success'));
-
-/** Eine Wiederholung mit ihrer Pause ist eine Zeile, wie auf der Planseite. */
-const rows = computed(() => {
-    const list = steps.value ?? [];
-    const out = [];
-    for (let i = 0; i < list.length; i++) {
-        const s = list[i];
-        const reps = Number(s.repetitions) > 1 ? Number(s.repetitions) : 1;
-        if (s.type === 'work' && reps > 1) {
-            const rest = list[i + 1]?.type === 'rest' ? list[i + 1] : null;
-            out.push({ step: s, reps, rest });
-            if (rest) i++;
-            continue;
-        }
-        out.push({ step: s, reps: 1, rest: null });
-    }
-    return out.map(({ step, reps, rest }) => ({
-        color: stepColor(step),
-        name: [reps > 1 ? `${reps} ×` : null, step.label || (step.swim ? SWIM_STEP_NAME[step.type] : null) || STEP_NAME[step.type]].filter(Boolean).join(' '),
-        sub: [step.swim ? (step.detail !== step.label ? step.detail : null) : (step.zone ? `Zone ${step.zone}` : null), rest ? `Pause ${stepAmount(rest)}` : null].filter(Boolean).join(' · ') || null,
-        amount: step.open ? 'bis Lap-Taste' : stepAmount(step),
-        pace: step.pace_100m ? `${step.pace_100m} /100 m` : (paceValue(step.pace_target) ? `${paceValue(step.pace_target)} /km` : stepPower(step)),
-    }));
-});
 
 // ── Uhr: dieselbe Regel wie in den Details der Planseite ─────────────────
 const garminConnected = computed(() => !!page.props.auth?.garminConnected);
@@ -287,6 +236,18 @@ async function confirmDelete() {
     }
 }
 
+/** Mockup: die drei häufigsten Aktionen als Kacheln. */
+const tiles = computed(() => [
+    { key: 'move', label: 'Anderer Tag', icon: 'calendar' },
+    canMeet.value ? { key: 'meet', label: 'Zusammen laufen', icon: 'people' } : null,
+    shareable.value ? { key: 'share', label: 'Teilen', icon: 'share' } : null,
+].filter(Boolean));
+function pickTile(key) {
+    if (key === 'move') openMove();
+    else if (key === 'meet') meetupOpen.value = true;
+    else if (key === 'share') shareOpen.value = true;
+}
+
 const completing = ref(false);
 async function complete() {
     completing.value = true;
@@ -302,7 +263,6 @@ async function complete() {
 
 // Kraft: Übungen getauscht oder geführtes Training fertig.
 const strengthRef = ref(null);
-const strengthSets = computed(() => (session.value?.exercises ?? []).reduce((n, e) => n + (Number(e.sets) || 0), 0));
 function onStrengthUpdated(updated) {
     const wasOpen = ['planned', 'missed'].includes(session.value?.status);
     session.value = updated;
@@ -316,17 +276,7 @@ function onStrengthUpdated(updated) {
             <ShareIconButton v-if="shareable" @click="shareOpen = true" />
         </template>
         <template #header>
-            <div v-if="session">
-                <p class="text-[13px] text-ink-3">{{ dateLine }}</p>
-                <p class="mt-1 flex items-center gap-1.5 text-[15px] font-semibold" :class="meta.text">
-                    <span class="h-2 w-2 rounded-full" :class="meta.dot" />
-                    {{ typeLine }}
-                </p>
-                <h2 class="mt-1 text-[28px] font-extrabold leading-[34px] tracking-[-0.03em] text-ink">{{ session.title }}</h2>
-                <span v-if="statusLine" class="mt-2 inline-flex rounded-full px-2.5 py-1 text-[13px] font-semibold" :class="statusLine.tone">
-                    {{ statusLine.text }}
-                </span>
-            </div>
+            <p v-if="session" class="text-[15px] text-ink-3">{{ dateLine }}</p>
         </template>
 
         <div v-if="loading && !session" class="flex items-center gap-2 py-6 text-[15px] text-ink-3">
@@ -335,91 +285,33 @@ function onStrengthUpdated(updated) {
         </div>
         <p v-else-if="error" class="py-6 text-[15px] text-danger">{{ error }}</p>
 
-        <div v-else-if="session" class="space-y-6">
-            <div v-if="isStrength && session.exercises?.length" class="grid grid-cols-3 gap-3 sm:max-w-lg">
-                <div v-if="session.duration_min" class="min-w-0">
-                    <p class="text-[13px] text-ink-3">Dauer</p>
-                    <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ session.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
-                </div>
-                <div class="min-w-0">
-                    <p class="text-[13px] text-ink-3">Übungen</p>
-                    <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ session.exercises.length }}</p>
-                </div>
-                <div class="min-w-0">
-                    <p class="text-[13px] text-ink-3">Sätze</p>
-                    <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ strengthSets }}</p>
-                </div>
-            </div>
-            <div v-else-if="swim" class="flex flex-wrap gap-x-7 gap-y-2">
-                <div>
-                    <p class="text-[13px] text-ink-3">Strecke</p>
-                    <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ fmtNum(swim.meters, 0) }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">m</span></p>
-                </div>
-                <div v-if="session.duration_min">
-                    <p class="text-[13px] text-ink-3">Dauer</p>
-                    <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">~{{ session.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
-                </div>
-                <div v-if="swim.pace">
-                    <p class="text-[13px] text-ink-3">Tempo</p>
-                    <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ swim.pace }}</span><span class="ml-1 text-[13px] font-semibold text-ink-3">/100 m</span></p>
-                </div>
-            </div>
-            <div v-else-if="session.type !== 'rest'" class="grid grid-cols-[1fr_1fr_1.5fr] gap-3 sm:max-w-lg">
-                <div v-if="showKm" class="min-w-0">
-                    <p class="text-[13px] text-ink-3">Distanz</p>
-                    <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ fmtNum(session.distance_km) }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">km</span></p>
-                </div>
-                <div v-if="session.duration_min" class="min-w-0">
-                    <p class="text-[13px] text-ink-3">Dauer</p>
-                    <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ session.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
-                </div>
-                <div v-if="pace && !isStrength" class="min-w-0">
-                    <p class="text-[13px] text-ink-3">Pace</p>
-                    <p class="whitespace-nowrap"><span class="font-rounded font-bold tracking-tight tabular-nums text-ink"
-                        :class="pace.length > 5 ? 'text-[20px] leading-9' : 'text-[30px] leading-9'">{{ pace }}</span><span class="ml-1 text-[13px] font-semibold text-ink-3">/km</span></p>
-                </div>
-            </div>
+        <!-- Mockup „Zone3 Einheit-Details neu“ (Jan, 20.12.2026), wie auf der Planseite. -->
+        <div v-else-if="session" class="max-w-2xl">
+            <SessionHero :session="session" :steps="steps" :badge="statusLine?.text ?? null" />
 
-            <FuelingCard v-if="isOpen && !isStrength && session.type !== 'race_prep' && session.type !== 'rest'" :session-id="session.id" />
+            <p v-if="session.description" class="mx-1 mt-[18px] break-words text-[17px] leading-[1.45] text-ink-2">
+                {{ session.description }}
+            </p>
 
-            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
-                <p v-if="session.description" class="text-[17px] leading-[25px] text-ink-2"
-                    :class="{ 'lg:col-span-2': isStrength || !rows.length }">
-                    {{ session.description }}
-                </p>
+            <section v-if="isStrength && session.exercises?.length">
+                <h3 class="mx-1 mb-2.5 mt-[26px] text-[22px] font-black tracking-[-0.03em] text-ink">Übungen</h3>
+                <StrengthSession ref="strengthRef" :session="session" @updated="onStrengthUpdated" />
+            </section>
 
-                <section v-if="isStrength && session.exercises?.length" class="lg:col-span-2">
-                    <h3 class="mb-3 text-[22px] font-bold tracking-tight text-ink">Übungen</h3>
-                    <StrengthSession ref="strengthRef" :session="session" @updated="onStrengthUpdated" />
-                </section>
+            <section v-if="!isStrength && (steps?.length || stepsNote)">
+                <h3 class="mx-1 mb-2.5 mt-[26px] text-[22px] font-black tracking-[-0.03em] text-ink">Ablauf</h3>
+                <p v-if="stepsNote" class="mx-1 text-[15px] text-ink-3">{{ stepsNote }}</p>
+                <SessionSteps v-else :steps="steps" />
+            </section>
 
-                <section v-if="!isStrength && (rows.length || stepsNote)" :class="{ 'lg:col-span-2': !session.description }">
-                    <h3 class="mb-3 text-[22px] font-bold tracking-tight text-ink">Ablauf</h3>
-                    <p v-if="stepsNote" class="text-[15px] text-ink-3">{{ stepsNote }}</p>
-                    <template v-else>
-                        <StepProfile :steps="steps" :height="34" class="mb-3" />
-                        <div class="divide-y divide-line overflow-hidden rounded-card bg-surface-2">
-                            <div v-for="(r, i) in rows" :key="i" class="flex items-center gap-3 px-4 py-3">
-                                <span class="w-1 self-stretch rounded-full" :class="r.color" aria-hidden="true" />
-                                <div class="min-w-0 flex-1">
-                                    <p class="truncate text-[17px] font-semibold text-ink">{{ r.name }}</p>
-                                    <p v-if="r.sub" class="text-[13px] text-ink-3">{{ r.sub }}</p>
-                                </div>
-                                <div class="shrink-0 text-right">
-                                    <p class="text-[17px] font-semibold tabular-nums text-ink">{{ r.amount }}</p>
-                                    <p v-if="r.pace" class="text-[13px] tabular-nums text-ink-3">{{ r.pace }}</p>
-                                </div>
-                            </div>
-                        </div>
-                    </template>
-                </section>
-            </div>
+            <!-- Verpflegung unter dem Ablauf, zu beim Öffnen (Jan, 20.12.2026). -->
+            <FuelingCard v-if="isOpen && !isStrength && session.type !== 'race_prep' && session.type !== 'rest'" class="mt-3" :session-id="session.id" />
 
-            <div v-if="isOpen">
+            <div v-if="isOpen" class="mt-3">
                 <div v-if="isStrength" class="space-y-2">
                     <template v-if="session.exercises?.length">
-                        <div v-if="garminSync && onGarminSoon" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
-                            <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                        <div v-if="garminSync && onGarminSoon" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                            <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                             <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                         </div>
                         <AppButton v-else-if="garminConnected" variant="secondary" block @click="openGarmin">Zu Garmin senden</AppButton>
@@ -438,12 +330,12 @@ function onStrengthUpdated(updated) {
                 </div>
 
                 <div v-else-if="watchable" class="space-y-2">
-                    <div v-if="garminSync && onGarminSoon" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
-                        <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                    <div v-if="garminSync && onGarminSoon" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                        <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                     </div>
-                    <div v-else-if="corosSync && onCorosSoon && !isSwimSession" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
-                        <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                    <div v-else-if="corosSync && onCorosSoon && !isSwimSession" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                        <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         <p class="text-[15px] text-ink-2">Steht automatisch auf deiner COROS-Uhr.</p>
                     </div>
                     <template v-else>
@@ -456,22 +348,21 @@ function onStrengthUpdated(updated) {
                         </AppButton>
                     </template>
                 </div>
-
             </div>
 
             <!-- Verpasst: zählt weiter zum Wochenziel, lässt sich nachholen (Jan, 04.12.2026). -->
-            <div v-if="missed" class="space-y-3">
-                <p class="text-[15px] leading-[22px] text-ink-3">
+            <div v-if="missed" class="mt-6 space-y-3">
+                <p class="mx-1 text-[15px] leading-[22px] text-ink-3">
                     Der Tag ist ohne dieses Training vergangen. Die Einheit zählt weiter zu deinem Wochenziel<template v-if="session.can_move">, und du kannst sie nachholen</template>.
                 </p>
                 <AppButton v-if="isStrength" block variant="secondary" :loading="completing" @click="complete">Als erledigt markieren</AppButton>
-                <div class="divide-y divide-line overflow-hidden rounded-card bg-surface-2">
-                    <button v-if="session.can_move" type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                <div class="divide-y divide-line overflow-hidden rounded-[20px] bg-surface-2">
+                    <button v-if="session.can_move" type="button" class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[16px] text-ink transition-colors active:bg-surface-3"
                         @click="openMove">
                         Nachholen
                         <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                     </button>
-                    <button type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                    <button type="button" class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[16px] text-ink transition-colors active:bg-surface-3"
                         @click="openSkip">
                         Bewusst ausgelassen
                         <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
@@ -479,30 +370,24 @@ function onStrengthUpdated(updated) {
                 </div>
             </div>
 
-            <p v-if="actionError" class="text-[15px] text-danger">{{ actionError }}</p>
+            <p v-if="actionError" class="mx-1 mt-3 text-[15px] text-danger">{{ actionError }}</p>
 
-            <div v-if="isOpen && session.can_change" class="divide-y divide-line overflow-hidden rounded-card bg-surface-2">
-                <button type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
-                    @click="openMove">
-                    Auf einen anderen Tag legen
-                    <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
-                </button>
-                <button v-if="canMeet" type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
-                    @click="meetupOpen = true">
-                    Zusammen laufen
-                    <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
-                </button>
-                <button type="button" class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
-                    @click="openSkip">
-                    {{ daysAhead === 0 ? 'Kein Training heute' : 'Kein Training' }}
-                    <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
-                </button>
-                <SaveAsWorkoutRow v-if="!isStrength && session.type !== 'race_prep' && !session.sport_label" :session-id="session.id" :steps="steps" />
-                <button type="button" class="flex min-h-[52px] w-full items-center px-4 text-left text-[17px] text-danger transition-colors active:bg-surface-3"
-                    @click="deleteOpen = true">
-                    Aus dem Kalender löschen
-                </button>
-            </div>
+            <!-- Die drei häufigsten Aktionen als Kacheln, der Rest als Liste (Mockup). -->
+            <template v-if="isOpen && session.can_change">
+                <ActionTiles class="mt-[22px]" :tiles="tiles" @pick="pickTile" />
+                <div class="mt-2 divide-y divide-line overflow-hidden rounded-[20px] bg-surface-2">
+                    <SaveAsWorkoutRow v-if="!isStrength && session.type !== 'race_prep' && !session.sport_label" :session-id="session.id" :steps="steps" />
+                    <button type="button" class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[16px] text-ink transition-colors active:bg-surface-3"
+                        @click="openSkip">
+                        {{ daysAhead === 0 ? 'Kein Training heute' : 'Kein Training' }}
+                        <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
+                    </button>
+                    <button type="button" class="flex min-h-[52px] w-full items-center px-4 text-left text-[16px] text-danger transition-colors active:bg-surface-3"
+                        @click="deleteOpen = true">
+                        Aus dem Kalender löschen
+                    </button>
+                </div>
+            </template>
         </div>
 
     </AppSheet>

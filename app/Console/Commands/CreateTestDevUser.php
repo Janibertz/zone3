@@ -71,6 +71,11 @@ class CreateTestDevUser extends Command
         $user->forceFill([
             'name'                => 'Testdev Läufer',
             'ai_coach_consent_at' => now(),
+            // Der Rückblick steht vom 20.12. bis Ende Januar als Vollbild über
+            // Heute und schluckt jeden Tipp der Browser-Tests (20.12.2026).
+            // Sein eigener Test öffnet /rueckblick direkt.
+            'moment_wrapped_seen' => now()->month === 1 ? now()->year - 1 : now()->year,
+            'wrapped_opened'      => now()->month === 1 ? now()->year - 1 : now()->year,
         ])->save();
 
         Event::where('user_id', $user->id)->update(['name' => 'Testdev-Halbmarathon']);

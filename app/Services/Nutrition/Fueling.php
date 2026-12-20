@@ -132,8 +132,8 @@ class Fueling
                 'text'   => 'Mit Elektrolyten, 300–600 mg Natrium pro Stunde. Nicht mehr als 800 ml.',
                 'source' => $indoor ? 'Ohne Fahrtwind schwitzt du mehr als draußen.' : 'Vorhersage für deinen Ort.',
                 'carbs'  => $carbs,
-                // Wie im Mockup „Hitze“: rote Karte und Kohlenhydrate, keine Pillen.
-                'chips'  => [],
+                // Mockup „Einheit-Details neu“: aufgeklappt stehen die Hinweise darunter.
+                'chips'  => $chips,
             ]);
         }
 

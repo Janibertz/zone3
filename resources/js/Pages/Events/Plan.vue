@@ -5,7 +5,7 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
 import SaveAsWorkoutRow from '@/Components/Workouts/SaveAsWorkoutRow.vue';
-import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, stepAmount, stepRows, swimSummary, unfoldSteps, withDayPart, zoneSpan, ZONE_BAR } from '@/Composables/useSessionTypes';
+import { isMissed, isRunSession, paceValue, paceWithUnit, plannedRunKm, sessionType, swimSummary, withDayPart } from '@/Composables/useSessionTypes';
 import AppButton from '@/Components/UI/AppButton.vue';
 import WatchButton from '@/Components/Native/WatchButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
@@ -22,6 +22,9 @@ import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
 import ShareIconButton from '@/Components/Share/ShareIconButton.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
+import SessionHero from '@/Components/Session/SessionHero.vue';
+import SessionSteps from '@/Components/Session/SessionSteps.vue';
+import ActionTiles from '@/Components/Session/ActionTiles.vue';
 import GarminSendSheet from '@/Components/UI/GarminSendSheet.vue';
 import SwipeRow from '@/Components/SwipeRow.vue';
 import DragGhost from '@/Components/UI/DragGhost.vue';
@@ -748,10 +751,60 @@ const skipReasons = ['Keine Zeit', 'Krank', 'Verletzt', 'Erschöpft', 'Sonstiges
 // ── Session detail modal ──────────────────────────────────────────────────────
 const detailSession      = ref(null);
 
-// Radeinheit: Watt, wenn die FTP bekannt ist, sonst der Anteil der FTP.
-// Schwimmen: das Tempo je 100 m steht an derselben Stelle wie Watt und Pace.
-const stepPower = (step) => (step.pace_100m ? `${step.pace_100m} /100 m` : null) ?? step.watts
-    ?? (step.power_low != null ? `${Math.round(step.power_low * 100)}–${Math.round(step.power_high * 100)} % FTP` : null);
+/** Oben auf der Farbfläche: was mit der Einheit ist, wenn sie nicht ansteht. */
+const detailBadge = computed(() => {
+    const s = detailSession.value;
+    if (!s) return null;
+    if (s.status === 'skipped') return s.skip_reason ? `Ausgelassen · ${s.skip_reason}` : 'Ausgelassen';
+    if (s.status === 'completed') return 'Erledigt';
+    return null;
+});
+
+/** Mockup „Einheit-Details neu“: die drei häufigsten Aktionen als Kacheln. */
+const detailTiles = computed(() => {
+    const s = detailSession.value;
+    if (!s) return [];
+    return [
+        canChange(s) ? { key: 'move', label: 'Anderer Tag', icon: 'calendar' } : null,
+        friendsOn.value && s.status === 'planned' && !props.isPastEvent && isRunSession(s) && s.type !== 'race_prep'
+            ? { key: 'meet', label: 'Zusammen laufen', icon: 'people' } : null,
+        shareable(s) ? { key: 'share', label: 'Teilen', icon: 'share' } : null,
+    ].filter(Boolean);
+});
+function pickDetailTile(key) {
+    if (key === 'move') switchFromDetail(openMoveModal);
+    else if (key === 'meet') switchFromDetail((s) => { meetupFor.value = s.id; });
+    else if (key === 'share') switchFromDetail((s) => { shareFor.value = s.id; });
+}
+
+// „Anderer Tag“: dieselbe Regel und derselbe Weg wie Ziehen auf einen Tag.
+const moveFor = ref(null);
+const moveDate = ref('');
+const moveBusy = ref(false);
+const moveError = ref('');
+function openMoveModal(s) {
+    moveFor.value = s;
+    moveDate.value = s.planned_date;
+    moveError.value = '';
+}
+async function confirmMove() {
+    const s = moveFor.value;
+    if (!s || !moveDate.value || moveDate.value === s.planned_date) {
+        moveFor.value = null;
+        return;
+    }
+    moveBusy.value = true;
+    moveError.value = '';
+    try {
+        await axios.patch(route('training-sessions.move', s.id), { date: moveDate.value });
+        moveFor.value = null;
+        reloadSessions();
+    } catch (e) {
+        moveError.value = e?.response?.data?.error ?? 'Verschieben hat nicht geklappt.';
+    } finally {
+        moveBusy.value = false;
+    }
+}
 
 const aiSteps        = ref(null);
 const stepsLoading   = ref(false);
@@ -869,21 +922,6 @@ const detailIsStrength = computed(() => isStrengthType(detailSession.value?.type
 // Schwimmen geht nur als eigenes Workout und nur auf Garmin (Paket 4).
 const detailIsSwim = computed(() => detailSession.value?.sport_type === 'Swim');
 const detailSwim = computed(() => (detailSession.value?.status !== 'completed' ? swimSummary(aiSteps.value) : null));
-
-/** Oben groß: die Pace des Hauptteils, sonst die schnellste aus pace_target. */
-const detailPace = computed(() => {
-    const s = detailSession.value;
-    if (!s) return null;
-    if (s.status !== 'completed') {
-        // Der Abschnitt mit der höchsten Zone: beim langen Lauf mit Renntempo
-        // ist das das Renntempo, nicht der lockere Anfang.
-        const work = (aiSteps.value ?? [])
-            .filter((x) => x.type === 'work' && paceValue(x.pace_target))
-            .sort((a, b) => (Number(b.zone) || 0) - (Number(a.zone) || 0))[0];
-        if (work) return paceValue(work.pace_target);
-    }
-    return paceValue(s.pace_target);
-});
 
 async function openDetail(session) {
     // Der Laufclub vor dem Planstart hat keine Details: den Ablauf gibt der Termin vor.
@@ -1058,61 +1096,6 @@ const predictionDeltaText = computed(() => {
 });
 
 const secToPaceStr = (sec) => paceOf(sec) ?? '–';
-
-// Abschnittsfarben wie auf der Karte: Ein- und Auslaufen grün, Pause grau,
-// die Belastung in der Farbe ihrer Zone (wie bei den Runden einer Aktivität),
-// sonst in der Farbe der Einheit.
-const stepBarColor = computed(() => ({
-    warmup:   'bg-success',
-    work:     detailSession.value ? typeOf(detailSession.value.type).dot : 'bg-accent',
-    rest:     'bg-ink-3',
-    cooldown: 'bg-success',
-}));
-const stepLabel = { warmup: 'Aufwärmen', work: 'Hauptteil', rest: 'Pause', cooldown: 'Auslaufen' };
-const stepColor = (s) => (s.type === 'work' && ZONE_BAR[Number(s.zone)]) || stepBarColor.value[s.type] || 'bg-accent';
-
-// Bar height % by step type (bars grow from bottom)
-
-// Expand steps for bar chart — work+rest pairs are interleaved per repetition
-const stepsWithReps = computed(() => unfoldSteps(aiSteps.value ?? []));
-
-const totalStepDuration = computed(() =>
-    stepsWithReps.value.reduce((sum, s) => sum + (s.duration_min || 0), 0)
-);
-
-/**
- * Balkenbreite in Prozent. Ohne Schwellenpace tragen Streckenabschnitte
- * keine geschaetzte Dauer — dann waere die Summe 0 und jede Breite NaN.
- * In dem Fall bekommt jeder Abschnitt denselben Anteil.
- */
-function stepWidthPct(step) {
-    if (!totalStepDuration.value) {
-        return (100 / stepsWithReps.value.length).toFixed(1);
-    }
-
-    return ((step.duration_min || 0) / totalStepDuration.value * 100).toFixed(1);
-}
-
-// Grouped steps for list display (collapse repetitions)
-const groupedSteps = computed(() => {
-    if (!aiSteps.value) return [];
-    const result = [];
-    let i = 0;
-    while (i < aiSteps.value.length) {
-        const s = aiSteps.value[i];
-        if (s.type === 'work' && s.repetitions && s.repetitions > 1) {
-            // Look ahead for matching rest step
-            const rest = aiSteps.value[i + 1]?.type === 'rest' ? aiSteps.value[i + 1] : null;
-            result.push({ ...s, pairedRest: rest, isGroup: true });
-            if (rest) i += 2;
-            else i++;
-        } else {
-            result.push({ ...s, isGroup: false });
-            i++;
-        }
-    }
-    return result;
-});
 
 // ── Splits (real laps from the matched Strava activity, completed sessions) ─────
 const isCompletedSession = computed(() => detailSession.value?.status === 'completed');
@@ -1838,168 +1821,100 @@ const lapHeightPct = computed(() => {
                 <ShareIconButton v-if="shareable(detailSession)" @click="switchFromDetail((s) => { shareFor = s.id; })" />
             </template>
             <template #header>
-                <!-- Wie die Karte: Typ farbig, großer Titel, Datum. Keine Pillen. -->
-                <div v-if="detailSession">
-                    <p class="text-[13px] text-ink-3">{{ formatDate(detailSession.planned_date) }}</p>
-                    <p class="mt-1 flex items-center gap-1.5 text-[15px] font-semibold" :class="typeOf(detailSession.type).text">
-                        <span class="h-2 w-2 rounded-full" :class="typeOf(detailSession.type).dot" />
-                        <!-- Bei Fremdsport die Sportart statt "Alternativtraining". -->
-                        {{ withDayPart(detailSession.sport_label || typeOf(detailSession.type).label, detailSession) }}<template v-if="zoneSpan(detailSession, aiSteps)"> · Zone {{ zoneSpan(detailSession, aiSteps) }}</template>
-                    </p>
-                    <h2 class="mt-1 text-[28px] font-extrabold leading-[34px] tracking-[-0.03em] text-ink">{{ detailSession.title }}</h2>
-                </div>
+                <p v-if="detailSession" class="text-[15px] text-ink-3">{{ formatDate(detailSession.planned_date) }}</p>
             </template>
 
-            <div v-if="detailSession" class="space-y-6">
+            <!-- Mockup „Zone3 Einheit-Details neu“ (Jan, 20.12.2026): Farbfläche je Typ,
+                 Ablauf mit Zonenfeldern, Verpflegung klappbar darunter, Aktionen als Kacheln. -->
+            <div v-if="detailSession" class="max-w-2xl">
+                <SessionHero :session="detailSession" :steps="aiSteps" :badge="detailBadge" />
 
-                <!--
-                    Eckdaten: drei große Zahlen wie im Mockup. Die Pace ist
-                    EINE Zahl — die des Hauptteils (paceValue); welche Pace
-                    für Ein- und Auslaufen gilt, steht im Ablauf. Vorher
-                    stand hier der ganze Text („E 4:59–5:58 min/km; T 4:20")
-                    und lief am iPhone aus dem Bild.
-                -->
-                <div v-if="detailIsStrength && detailSession.exercises?.length" class="grid grid-cols-3 gap-3 sm:max-w-lg">
-                    <div v-if="detailSession.duration_min" class="min-w-0">
-                        <p class="text-[13px] text-ink-3">Dauer</p>
-                        <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSession.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
+                <p v-if="detailSession.description" class="mx-1 mt-[18px] break-words text-[17px] leading-[1.45] text-ink-2">
+                    {{ detailSession.description }}
+                </p>
+
+                <!-- Übungen: Liste mit Bild, am Desktop Übung rechts (Mockup „Kraft neu“) -->
+                <section v-if="detailIsStrength && detailSession.exercises && detailSession.exercises.length">
+                    <h3 class="mx-1 mb-2.5 mt-[26px] text-[22px] font-black tracking-[-0.03em] text-ink">Übungen</h3>
+                    <StrengthSession ref="strengthRef" :session="detailSession" @updated="onStrengthUpdated" />
+                </section>
+
+                <section v-if="!isRaceSession && !isCompletedSession && !detailIsStrength">
+                    <h3 class="mx-1 mb-2.5 mt-[26px] text-[22px] font-black tracking-[-0.03em] text-ink">Ablauf</h3>
+                    <div v-if="stepsLoading" class="mx-1 flex items-center gap-2 py-4 text-[15px] text-ink-3">
+                        <ZoneSpinner class="h-4 w-4 shrink-0 text-accent" />
+                        Ablauf wird geladen…
                     </div>
-                    <div class="min-w-0">
-                        <p class="text-[13px] text-ink-3">Übungen</p>
-                        <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSession.exercises.length }}</p>
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-[13px] text-ink-3">Sätze</p>
-                        <p class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSession.exercises.reduce((n, e) => n + (Number(e.sets) || 0), 0) }}</p>
-                    </div>
-                </div>
-                <div v-else-if="detailSwim" class="flex flex-wrap gap-x-7 gap-y-2">
-                    <div>
-                        <p class="text-[13px] text-ink-3">Strecke</p>
-                        <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ fmtNum(detailSwim.meters, 0) }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">m</span></p>
-                    </div>
-                    <div v-if="detailSession.duration_min">
-                        <p class="text-[13px] text-ink-3">Dauer</p>
-                        <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">~{{ detailSession.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
-                    </div>
-                    <div v-if="detailSwim.pace">
-                        <p class="text-[13px] text-ink-3">Tempo</p>
-                        <p class="whitespace-nowrap"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSwim.pace }}</span><span class="ml-1 text-[13px] font-semibold text-ink-3">/100 m</span></p>
-                    </div>
-                </div>
-                <div v-else class="grid grid-cols-[1fr_1fr_1.5fr] gap-3 sm:max-w-lg">
-                    <div v-if="detailSession.distance_km" class="min-w-0">
-                        <p class="text-[13px] text-ink-3">Distanz</p>
-                        <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ fmtNum(detailSession.distance_km) }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">km</span></p>
-                    </div>
-                    <div v-if="detailSession.duration_min" class="min-w-0">
-                        <p class="text-[13px] text-ink-3">Dauer</p>
-                        <p class="truncate"><span class="font-rounded text-[30px] font-bold leading-9 tracking-tight tabular-nums text-ink">{{ detailSession.duration_min }}</span><span class="ml-1 text-[15px] font-semibold text-ink-3">min</span></p>
-                    </div>
-                    <div v-if="detailPace" class="min-w-0">
-                        <p class="text-[13px] text-ink-3">Pace</p>
-                        <p class="whitespace-nowrap"><span class="font-rounded font-bold tracking-tight tabular-nums text-ink"
-                            :class="detailPace.length > 5 ? 'text-[20px] leading-9' : 'text-[30px] leading-9'">{{ detailPace }}</span><span class="ml-1 text-[13px] font-semibold text-ink-3">/km</span></p>
-                    </div>
-                </div>
+                    <p v-else-if="stepsError" class="mx-1 text-[15px] text-danger">{{ stepsError }}</p>
+                    <p v-else-if="stepsNote" class="mx-1 text-[15px] text-ink-3">{{ stepsNote }}</p>
+                    <SessionSteps v-else-if="aiSteps && aiSteps.length" :steps="aiSteps" />
+                </section>
 
-                <!--
-                    Verpflegung aus festen Regeln (seit 20.12.2026, Mockup
-                    „Zone3 Verpflegung“): unter den Zahlen, vor dem Ablauf.
-                    Unter 75 Minuten steht nichts, außer an heißen Tagen.
-                -->
-                <FuelingCard v-if="!isCompletedSession && !isRaceSession && !detailIsStrength" :session-id="detailSession.id" />
+                <!-- Verpflegung unter dem Ablauf, zu beim Öffnen (Jan, 20.12.2026). -->
+                <FuelingCard v-if="!isCompletedSession && !isRaceSession && !detailIsStrength && detailSession.status === 'planned'"
+                    class="mt-3" :session-id="detailSession.id" />
 
-                <!--
-                    Ab lg zweispaltig: links der Text des Coaches, rechts der
-                    Ablauf.
-                -->
-                <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
-
-                    <p v-if="detailSession.description" class="text-[17px] leading-[25px] text-ink-2"
-                        :class="{ 'lg:col-span-2': isCompletedSession || isRaceSession || detailIsStrength }">
-                        {{ detailSession.description }}
-                    </p>
-
-                    <!-- Übungen: Liste mit Bild, am Desktop Übung rechts (Mockup „Kraft neu“) -->
-                    <section v-if="detailIsStrength && detailSession.exercises && detailSession.exercises.length" class="lg:col-span-2">
-                        <h3 class="mb-3 text-[22px] font-bold tracking-tight text-ink">Übungen</h3>
-                        <StrengthSession ref="strengthRef" :session="detailSession" @updated="onStrengthUpdated" />
-                    </section>
-
-                    <!-- Trainingsstruktur -->
-                    <section v-if="!isRaceSession && !isCompletedSession && !detailIsStrength"
-                        :class="{ 'lg:col-span-2': !detailSession.description }">
-                        <h3 class="mb-3 text-[22px] font-bold tracking-tight text-ink">Ablauf</h3>
-
-                        <div v-if="stepsLoading" class="flex items-center gap-2 py-4 text-[13px] text-ink-3">
-                            <ZoneSpinner class="h-4 w-4 shrink-0 text-accent" />
-                            Struktur wird geladen…
-                        </div>
-
-                        <p v-else-if="stepsError" class="text-[13px] text-danger">{{ stepsError }}</p>
-
-                        <p v-else-if="stepsNote" class="text-[15px] text-ink-3">{{ stepsNote }}</p>
-
-                        <div v-else-if="aiSteps && aiSteps.length">
-                            <!-- Verlaufsbalken: Breite = Zeitanteil, Höhe = Intensität -->
-                            <div class="mb-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
-                                <div
-                                    v-for="(s, i) in stepsWithReps"
-                                    :key="i"
-                                    :style="{ width: stepWidthPct(s) + '%' }"
-                                    :class="stepColor(s)"
-                                    :title="`${s.label}: ${stepAmount(s) ?? ''}`"
-                                />
+                <!-- Uhr und Abhaken, wie im Mockup direkt unter dem Ablauf. -->
+                <div v-if="detailSession.status === 'planned' && !isPastEvent" class="mt-3">
+                    <div v-if="detailIsStrength" class="space-y-2">
+                        <template v-if="detailSession.exercises?.length">
+                            <div v-if="garminSync && detailOnWatchSoon" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                                <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                                <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                             </div>
+                            <AppButton v-else-if="garminConnected" variant="secondary" block @click="openGarminModal">Zu Garmin senden</AppButton>
+                        </template>
+                        <AppButton v-if="detailSession.can_train" block @click="strengthRef?.start()">Training starten</AppButton>
+                        <AppButton block :variant="detailSession.can_train ? 'secondary' : 'primary'"
+                            :loading="completingId === detailSession.id" @click="completeSession(detailSession)">
+                            Als erledigt markieren
+                        </AppButton>
+                    </div>
 
-                            <div class="divide-y divide-line overflow-hidden rounded-card bg-surface-2">
-                                <div v-for="(step, idx) in groupedSteps" :key="idx" class="px-4 py-3">
-                                    <template v-if="step.isGroup">
-                                        <div class="mb-2.5 flex items-center gap-2">
-                                            <span class="font-rounded text-[17px] font-bold tabular-nums text-ink">{{ step.repetitions }} ×</span>
-                                            <span class="text-[15px] font-semibold text-ink">{{ step.group_label || 'Intervall' }}</span>
-                                        </div>
-                                        <div class="space-y-2 pl-1">
-                                            <div class="flex items-center gap-2.5">
-                                                <span class="h-2 w-2 shrink-0 rounded-full" :class="stepColor(step)" />
-                                                <span class="min-w-0 truncate text-[13px] font-medium text-ink-2">{{ step.label }}</span>
-                                                <span class="ml-auto shrink-0 whitespace-nowrap text-[13px] tabular-nums text-ink-3">{{ stepAmount(step) }}</span>
-                                                <span v-if="step.pace_target || stepPower(step)" class="min-w-16 whitespace-nowrap text-right text-[13px] font-semibold tabular-nums text-ink">
-                                                    {{ paceValue(step.pace_target) || stepPower(step) }}
-                                                </span>
-                                            </div>
-                                            <div v-if="step.pairedRest" class="flex items-center gap-2.5">
-                                                <span class="h-2 w-2 shrink-0 rounded-full bg-surface-3" />
-                                                <span class="min-w-0 truncate text-[13px] text-ink-3">{{ step.pairedRest.label }}</span>
-                                                <span class="ml-auto shrink-0 whitespace-nowrap text-[13px] tabular-nums text-ink-3">{{ stepAmount(step.pairedRest) }}</span>
-                                                <span class="w-16" />
-                                            </div>
-                                        </div>
-                                    </template>
+                    <!-- Radeinheit: ein Zwift-Workout statt eines Laufs für die Uhr. -->
+                    <div v-else-if="detailSession.zwo_url" class="space-y-2">
+                        <p v-if="$page.props.auth.zwiftSync" class="text-center text-[13px] leading-snug text-ink-3">
+                            Kommt über intervals.icu von selbst in Zwift, ROUVY oder MyWhoosh, sieben Tage vorher.
+                        </p>
+                        <AppButton :href="detailSession.zwo_url" external download block :variant="$page.props.auth.zwiftSync ? 'secondary' : 'primary'">
+                            Für Zwift herunterladen
+                        </AppButton>
+                    </div>
 
-                                    <template v-else>
-                                        <div class="flex items-center gap-2.5">
-                                            <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="stepColor(step)" />
-                                            <div class="min-w-0 flex-1">
-                                                <p class="text-[13px] text-ink-3">
-                                                    {{ stepLabel[step.type] ?? step.type }}<template v-if="step.swim && step.detail && step.detail !== step.label"> · {{ step.detail }}</template><template v-else-if="step.type === 'work' && step.zone && !step.swim"> · Zone {{ step.zone }}</template>
-                                                </p>
-                                                <p class="text-[13px] font-medium text-ink">{{ step.label }}</p>
-                                            </div>
-                                            <span class="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-ink-3">{{ stepAmount(step) }}</span>
-                                            <span v-if="step.pace_target || stepPower(step)" class="min-w-16 shrink-0 whitespace-nowrap text-right text-[13px] font-semibold tabular-nums text-ink">
-                                                {{ paceValue(step.pace_target) || stepPower(step) }}
-                                            </span>
-                                        </div>
-                                    </template>
-                                </div>
-                            </div>
+                    <!--
+                        Der Knopf richtet sich nach der Uhr (Usability-Befund P2-11):
+                        mit Garmin-Abgleich steht die Einheit der nächsten sieben
+                        Tage schon auf der Uhr, ohne Garmin ist die Apple Watch der
+                        Weg. „Zu Garmin senden“ bleibt für Tage hinter dem Fenster.
+                    -->
+                    <div v-else-if="!isRaceSession && (!detailIsSwim || detailSwim)" class="space-y-2">
+                        <div v-if="garminSync && detailOnWatchSoon" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                            <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                            <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                         </div>
-                    </section>
+                        <div v-else-if="corosSync && detailOnCorosSoon && !detailIsSwim" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                            <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                            <p class="text-[15px] text-ink-2">Steht automatisch auf deiner COROS-Uhr.</p>
+                        </div>
+                        <template v-else>
+                            <!-- In der App per WorkoutKit direkt auf die Watch, sonst .workout-Datei. -->
+                            <WatchButton v-if="detailSession.watch_url" :key="detailSession.id" :session-id="detailSession.id"
+                                :href="detailSession.watch_url" block v-slot="{ done, note }">
+                                {{ done ? 'Auf der Apple Watch ✓' : (note || 'Auf die Apple Watch') }}
+                            </WatchButton>
+                            <AppButton v-if="garminConnected" :variant="detailSession.watch_url ? 'secondary' : 'primary'" block @click="openGarminModal">
+                                Zu Garmin senden
+                            </AppButton>
+                            <AppButton v-else :href="route('profile.edit', { section: 'connections' })" variant="plain" block>
+                                Garmin-Uhr verbinden
+                            </AppButton>
+                        </template>
+                    </div>
+                </div>
 
+                <div v-if="isCompletedSession" class="mt-6 space-y-6">
                     <!-- Coach-Review -->
-                    <section v-if="isCompletedSession && detailSession.coach_review" class="lg:col-span-2">
+                    <section v-if="detailSession.coach_review">
                         <h3 class="mb-3 text-[15px] font-semibold text-ink">{{ coachName }} über diese Einheit</h3>
 
                         <div class="rounded-card bg-accent-soft p-4">
@@ -2041,7 +1956,7 @@ const lapHeightPct = computed(() => {
                     </section>
 
                     <!-- Splits -->
-                    <section v-if="isCompletedSession && detailLaps.length" class="lg:col-span-2">
+                    <section v-if="detailLaps.length">
                         <h3 class="mb-3 text-[15px] font-semibold text-ink">
                             Splits <span class="font-normal text-ink-3">· {{ detailLaps.length }} Runden</span>
                         </h3>
@@ -2087,7 +2002,7 @@ const lapHeightPct = computed(() => {
                 </div>
 
                 <!-- Bewertung -->
-                <section v-if="detailSession.status === 'completed'" class="border-t border-line pt-5">
+                <section v-if="detailSession.status === 'completed'" class="mt-6 border-t border-line pt-5">
                     <h3 class="mb-4 text-[15px] font-semibold text-ink">Einheit bewerten</h3>
 
                     <p class="z-label">Wie gut ist die Einheit gelaufen?</p>
@@ -2118,118 +2033,40 @@ const lapHeightPct = computed(() => {
                     </AppButton>
                 </section>
 
-                <!--
-                    Was vorher als Knopfreihe unter jeder Karte stand. „Kein
-                    Training" und „Löschen" gehen in der Liste auch per Wischen.
-                -->
-                <!--
-                    Aktionen als gruppierte Liste (Mockup vom 28.10.2026) statt
-                    einer Reihe blauer Wörter. Löschen steht für sich, in Rot.
-                -->
-                <div v-if="detailSession.type !== 'rest'" class="mt-2 space-y-3">
-                    <div class="divide-y divide-line overflow-hidden rounded-card bg-surface-2">
+                <!-- Die drei häufigsten Aktionen als Kacheln, der Rest als Liste (Mockup). -->
+                <template v-if="detailSession.type !== 'rest'">
+                    <ActionTiles v-if="detailTiles.length" class="mt-[22px]" :tiles="detailTiles" @pick="pickDetailTile" />
+                    <div class="mt-2 divide-y divide-line overflow-hidden rounded-[20px] bg-surface-2">
                         <button v-if="detailSession.status === 'planned' && !isPastEvent && !detailIsStrength" type="button"
-                            class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                            class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[16px] text-ink transition-colors active:bg-surface-3"
                             @click="switchFromDetail(openWorkoutPicker)">
                             Eigenes Workout einsetzen
-                            <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
-                        </button>
-                        <button v-if="friendsOn && detailSession.status === 'planned' && !isPastEvent && isRunSession(detailSession) && detailSession.type !== 'race_prep'" type="button"
-                            class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
-                            @click="switchFromDetail((s) => { meetupFor = s.id; })">
-                            Zusammen laufen
-                            <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
-                        </button>
-                        <button v-if="shareable(detailSession)" type="button"
-                            class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
-                            @click="switchFromDetail((s) => { shareFor = s.id; })">
-                            <span>Teilen <span class="block text-[13px] text-ink-3">Freunde, Crew, Story oder Link</span></span>
                             <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                         </button>
                         <SaveAsWorkoutRow v-if="isRunSession(detailSession) && detailSession.type !== 'race_prep'"
                             :session-id="detailSession.id" :steps="detailSession.steps?.length ? detailSession.steps : aiSteps" />
                         <button v-if="detailSession.status === 'planned' && detailSession.planned_date !== event.event_date" type="button"
-                            class="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-[17px] text-ink transition-colors active:bg-surface-3"
+                            class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[16px] text-ink transition-colors active:bg-surface-3"
                             @click="switchFromDetail(openSkipModal)">
-                            Kein Training
+                            {{ detailSession.planned_date === today ? 'Kein Training heute' : 'Kein Training' }}
                             <svg class="h-3.5 w-2 shrink-0 text-ink-3" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                         </button>
+                        <button v-if="canChange(detailSession)" type="button"
+                            class="flex min-h-[52px] w-full items-center px-4 text-left text-[16px] text-danger transition-colors active:bg-surface-3"
+                            @click="switchFromDetail((s) => deleteSession(s, true))">
+                            Aus dem Kalender löschen
+                        </button>
                     </div>
-                    <button v-if="canChange(detailSession)" type="button"
-                        class="flex min-h-[52px] w-full items-center justify-center rounded-card bg-surface-2 text-[17px] text-danger transition-colors active:bg-surface-3"
-                        @click="switchFromDetail((s) => deleteSession(s, true))">
-                        Einheit löschen
-                    </button>
-                </div>
+                </template>
             </div>
+        </AppSheet>
 
-            <template v-if="detailSession" #footer>
-                <!-- Kraft: abhaken, und mit Garmin dieselbe Uhr-Zeile wie beim Lauf (GarminStrengthBuilder). -->
-                <div v-if="detailIsStrength && detailSession.status === 'planned' && !isPastEvent" class="space-y-2">
-                    <template v-if="detailSession.exercises?.length">
-                        <div v-if="garminSync && detailOnWatchSoon" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
-                            <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
-                        </div>
-                        <AppButton v-else-if="garminConnected" variant="secondary" block @click="openGarminModal">
-                            Zu Garmin senden
-                        </AppButton>
-                    </template>
-                    <AppButton v-if="detailSession.can_train" block @click="strengthRef?.start()">Training starten</AppButton>
-                    <AppButton
-                        block
-                        :variant="detailSession.can_train ? 'secondary' : 'primary'"
-                        :loading="completingId === detailSession.id"
-                        @click="completeSession(detailSession)"
-                    >
-                        Als erledigt markieren
-                    </AppButton>
-                </div>
-
-                <!-- Radeinheit: ein Zwift-Workout statt eines Laufs für die Uhr. -->
-                <div v-else-if="detailSession.zwo_url" class="space-y-2">
-                    <p v-if="$page.props.auth.zwiftSync" class="text-center text-[13px] leading-snug text-ink-3">
-                        Kommt über intervals.icu von selbst in Zwift, ROUVY oder MyWhoosh, sieben Tage vorher.
-                    </p>
-                    <AppButton :href="detailSession.zwo_url" external download block :variant="$page.props.auth.zwiftSync ? 'secondary' : 'primary'">
-                        Für Zwift herunterladen
-                    </AppButton>
-                </div>
-
-<!--
-                    Der Knopf richtet sich nach der Uhr (Usability-Befund P2-11):
-                    mit Garmin-Abgleich steht die Einheit der nächsten sieben
-                    Tage schon auf der Uhr, ohne Garmin ist die Apple Watch der
-                    Weg. „Zu Garmin senden“ bleibt für Tage hinter dem Fenster.
-                -->
-                <div v-else-if="!detailIsStrength && !isRaceSession && (!detailIsSwim || detailSwim)" class="space-y-2">
-                    <div v-if="garminSync && detailOnWatchSoon" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
-                        <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                        <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
-                    </div>
-                    <div v-else-if="corosSync && detailOnCorosSoon && !detailIsSwim" class="flex items-center gap-2.5 rounded-card bg-surface-2 px-4 py-3">
-                        <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                        <p class="text-[15px] text-ink-2">Steht automatisch auf deiner COROS-Uhr.</p>
-                    </div>
-                    <template v-else>
-                        <!-- In der App per WorkoutKit direkt auf die Watch, sonst .workout-Datei
-                             (auf dem iPhone antippen → Fitness → Hinzufügen). Neben Garmin
-                             nur, wenn dort „Plan automatisch auf die Uhr“ aus ist. -->
-                        <WatchButton v-if="detailSession.watch_url" :key="detailSession.id" :session-id="detailSession.id"
-                            :href="detailSession.watch_url" block v-slot="{ done, note }">
-                            {{ done ? 'Auf der Apple Watch ✓' : (note || 'Auf die Apple Watch') }}
-                        </WatchButton>
-                        <AppButton v-if="garminConnected" :variant="detailSession.watch_url ? 'secondary' : 'primary'" block @click="openGarminModal">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
-                            </svg>
-                            Zu Garmin senden
-                        </AppButton>
-                        <AppButton v-else :href="route('profile.edit', { section: 'connections' })" variant="plain" block>
-                            Garmin-Uhr verbinden
-                        </AppButton>
-                    </template>
-                </div>
+        <AppSheet dialog :show="!!moveFor" title="Anderer Tag" :subtitle="moveFor?.title" @close="moveFor = null">
+            <label for="plan-move-date" class="z-label">Neuer Tag</label>
+            <input id="plan-move-date" v-model="moveDate" type="date" :min="today" class="z-input" />
+            <p v-if="moveError" class="mt-2 text-[13px] text-danger">{{ moveError }}</p>
+            <template #footer>
+                <AppButton block :loading="moveBusy" :disabled="!moveDate" @click="confirmMove">Verschieben</AppButton>
             </template>
         </AppSheet>
 
