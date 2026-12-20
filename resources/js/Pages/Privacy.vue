@@ -77,7 +77,7 @@ const empfaenger = [
     {
         name: 'Open-Meteo',
         ort: 'Schweiz',
-        zweck: 'Wetterdaten zu Trainings und Rennen. Der Server übermittelt dabei nur Koordinaten bzw. einen Ortsnamen, keine Angaben zu deiner Person.',
+        zweck: 'Wetterdaten zu Trainings und Rennen, dazu die Höchsttemperatur der nächsten Tage für den Trinkhinweis bei Hitze. Der Server übermittelt dabei nur Koordinaten bzw. einen Ortsnamen, keine Angaben zu deiner Person.',
     },
     {
         name: 'Hyperknot Software Kft. (OpenFreeMap)',

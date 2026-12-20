@@ -386,7 +386,6 @@ class CoachBlocks
         // wie aus dem Builder (workout_variant leer), nur ohne Workout dahinter.
         $session->workout_variant = null;
         $session->workout_id      = null;
-        $session->nutrition_tips  = null;
         $session->pinned_at       = now();
 
         $session->intensity       = app(SessionWriter::class)->intensityFor($session->type);

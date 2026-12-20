@@ -303,7 +303,7 @@ Gemeldet: in der Planliste „Tempolauf 10,7 km", in den Details 12 km. Die Absc
   - Bergsprints und Lauf-ABC zählen als locker (wie Steigerungen) und verbrauchen keine Hartzeit.
 - **Der Hauptteil ist `hard_min`** aus dem Gerüst (80/20 bzw. norwegische Anteile) und passt in die Dauer — die Einheit wird nie länger, Ein- und Auslaufen schrumpfen zuerst (bis 5 min). Pausen bei Strecken-Intervallen sind Strecken (400 m), bei Zeit-Intervallen Zeiten.
 - `TrainingPlanValidator::buildStructures()` baut den Ablauf am Ende der Prüfung; Dauer, Distanz, Pace und Zone der Einheit kommen **aus den Abschnitten**. `PlanContextBuilder` legt dafür die Paces ins Gerüst. Gespeichert wird die Variante als `training_sessions.workout_variant`.
-- **Die Beschreibung trägt Zweck und Gefühl, keine Zahlen** — die stehen in den Abschnitten. Ab 90 min ein Satz zur Verpflegung. **Der Prompt allein reicht nicht** (gemeldet direkt nach dem Umbau: links „2×12:30 bei exakt 4:20, zusammen 55 min", rechts 25 min am Stück): `SessionText::clean()` streicht jeden Satz mit Minuten, Strecken, Paces oder Wiederholungen, im Validator und in `SessionStructure::apply()`. Bleibt nichts, gilt `RunWorkouts::PURPOSE` des Bausteins. Eine Zielzeit ohne Einheit („dein Weg zur 1:25") bleibt stehen. Der frühere Satz „Hauptteil höchstens X min (80/20)" in der Beschreibung ist weg — der gekürzte Hauptteil steht im Ablauf.
+- **Die Beschreibung trägt Zweck und Gefühl, keine Zahlen** — die stehen in den Abschnitten. Zur Verpflegung schreibt das Modell nichts (seit 20.12.2026, siehe „Verpflegung aus festen Regeln“). **Der Prompt allein reicht nicht** (gemeldet direkt nach dem Umbau: links „2×12:30 bei exakt 4:20, zusammen 55 min", rechts 25 min am Stück): `SessionText::clean()` streicht jeden Satz mit Minuten, Strecken, Paces oder Wiederholungen, im Validator und in `SessionStructure::apply()`. Bleibt nichts, gilt `RunWorkouts::PURPOSE` des Bausteins. Eine Zielzeit ohne Einheit („dein Weg zur 1:25") bleibt stehen. Der frühere Satz „Hauptteil höchstens X min (80/20)" in der Beschreibung ist weg — der gekürzte Hauptteil steht im Ablauf.
 - Alte Einheiten: `guessVariant()` liest den Baustein aus dem alten Text („2×12:30" → Blöcke), und `PlanDeltaService` behandelt einen ungepinnten Lauf mit Zahlen im Text als veraltet, damit die nächste Neuberechnung ihn neu schreibt.
 - **Außerhalb des Plans** baut `SessionStructure::apply()` denselben Ablauf: Coach-Chat (Werkzeuge nehmen `workout` statt `pace_target`/`zone`; eine eigene Struktur wie „8×400 m" seit 15.12.2026 über `blocks`, siehe „eigener Ablauf mit Blöcken“; nennt der Athlet ein Tempo für locker, ersetzt `easy_pace` die lockeren Paces im Ablauf, `hard_pace` alle harten (Schwelle, Intervalle, Renntempo; Ein-/Auslaufen und Pausen bleiben), auch in einem angenommenen Vorschlag — seit 13.11.2026, vorher bestätigte der Coach „6 bis 6:30“ und die Abschnitte blieben beim VDOT), Tagesform-Vorschlag und Coach-Vorschlag (der Vorschlag zeigt schon die Zahlen, die nach dem Annehmen gelten), „härter/leichter". Verschieben behält den Ablauf.
 - `GET /training-sessions/{id}/steps` ruft **kein Modell** mehr: einer älteren Einheit ohne Schritte baut der Katalog sie beim Öffnen. Der Admin-Knopf „KI-Inhalte neu erzeugen" ist weg.
@@ -322,7 +322,7 @@ Seit 25.10.2026 heißt der tägliche Check-in in allem, was ein Mensch liest, **
 
 `RecommendForWellbeingJob` now writes a `SessionRecommendation` instead: `before`, `after`, a one-sentence `reason`, status `pending`. The dashboard shows it with both sides and two buttons. Nothing touches the plan until the athlete says so.
 
-- **Accepting** applies `after` and sets `pinned_at` — the same mechanism the coach chat uses, so a regeneration cannot quietly discard the athlete's decision. `steps` and `nutrition_tips` are cleared; they described the old session.
+- **Accepting** applies `after` and sets `pinned_at` — the same mechanism the coach chat uses, so a regeneration cannot quietly discard the athlete's decision. `steps` are rebuilt; they described the old session.
 - **Declining** leaves the plan untouched and closes the recommendation.
 - **No card when nothing really changes.** The model rewrites the description almost every time; comparing only type, intensity, zone and the numbers (5 % tolerance) keeps a daily "nothing to see here" card off the dashboard. A warning that always shows is one nobody reads.
 - A second check-in the same day **expires** the open recommendation — two open decisions cannot both be answered.
@@ -370,7 +370,7 @@ ergaben so 5,2 km.
 Denselben Tausch gibt es zweimal: auf dem Dashboard („Einheit tauschen") und
 auf der Planseite („Eigenes Workout"). Die Planseite setzte `steps => null`
 und liess die Struktur vom Modell neu erfinden. Beide Wege benutzen jetzt den
-Resolver, pinnen die Einheit und löschen die Verpflegungstipps der alten.
+Resolver und pinnen die Einheit.
 
 The rules around sharing:
 
@@ -431,6 +431,18 @@ Jan: „ja weitermachen“, Mockup „Workouts Paket 4: Schwimmen“ (7 Bildschi
 - **Vorlagen** (`WorkoutTemplates::swimming()`, `swimmingFor()`): Grundlage 1.500, Technik 1.200, Schwelle 10 × 100, Pyramide 1.800, Sprints 12 × 25, Tempotest 400 + 200 (liefert die Zeiten für die CSS); Leer = Einschwimmen 200 m + Ausschwimmen 100 m.
 - Liste: Filter „Schwimmen“, Karte mit Metern, Dauer und Tempo. Heute zeigt die Einheit mit dem Beckenfoto und dem Chip „Schwimmen“.
 - Tests: `SwimWorkoutTest` (feste Gegenwart).
+
+### Verpflegung aus festen Regeln (seit 20.12.2026, Paket V1)
+
+Konzept „Verpflegung in Zone3“ (https://claude.ai/artifact/6Ubmj3br5k7MVayvD8c8rB), Mockup „Zone3 Verpflegung“ (abgenommen), Jans Antworten vom 19./20.12.2026. Die KI-Verpflegungstipps waren am 29.10.2026 rausgeflogen (je Einheit ein Aufruf, auch bei 30 min). Jetzt **`App\Services\Nutrition\Fueling`**, ohne Modell, die eine Stelle:
+
+- **Unter 75 min nichts.** Ab 75 min: 30–60 g Kohlenhydrate pro Stunde ab Minute 45, „Trinken nach Durst“, „Vorher: 2–3 h kohlenhydratreich“; über 150 min 60 g, „Bis 90 g nur, wenn du das im Training geübt hast.“ und „Danach: innerhalb einer Stunde essen“.
+- **Hitze** (Höchsttemperatur der Vorhersage ab 25 °C am Ort des letzten Laufs, `WeatherService::maxTempOn()`, 7 Tage, 2 h gemerkt; ohne Ort oder Antwort gilt kein Hitzetag): ab 45 min der Satz „nimm etwas zu trinken mit, am besten mit Elektrolyten“ (Jan: bei Hitze Elektrolyte nennen), ab 75 min rote Karte mit 400–800 ml pro Stunde, 300–600 mg Natrium, nie mehr als 800 ml. **Zwift (`VirtualRide`) zählt immer als heiß** („Auf der Rolle“). Schwimmen ab 75 min nur „Vorher essen“.
+- **Nicht für** Kraft, Rumpf, Mobilität, Ruhetag, Rennen (`race_prep`, kommt mit dem Rennplan in V2), erledigte, ausgelassene und vergangene Einheiten. Kein Körpergewicht, keine Kalorien, keine Marken.
+- **Wo** (Jan: nur dort): Details auf der Planseite und im `SessionDetailSheet` (`Components/Nutrition/FuelingCard.vue`, lädt `GET training-sessions.fueling`, vor der Beschreibung) und als Zeile im Telegram-Briefing (`line`). **Nicht** auf Heute, Widget oder Live Activity.
+- Der Plan-Prompt verlangt keine Verpflegung mehr; die Spalte `nutrition_tips` hat die Migration `2026_12_20_090000` gelöscht. Rennstrategie- und Backyard-Prompt nennen sie weiter (V2).
+- **Später (V2):** Rennplan mit Portionen, Portion als eigener Uhr-Abschnitt — einstellbar unter Ich → Laufen und je Einheit, **Vorgabe aus** (Jan: „bewusste Entscheidung, wir wollen niemandem reinreden“), Generalprobe in den letzten langen Läufen. **V3:** Frage „Wie lief die Verpflegung?“, nach „Magen grummelte“ 30 g/h und langsam steigern.
+- `/privacy` (Open-Meteo), FAQ und `ZoneFacts` nennen es; wer eine Regel ändert, zieht alle drei nach. Tests: `FuelingTest` (feste Gegenwart).
 
 ### Am Renntag wird gelaufen, nicht trainiert
 

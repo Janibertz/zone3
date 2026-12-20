@@ -429,6 +429,20 @@ class TrainingSessionController extends Controller
     }
 
     /**
+     * Die Verpflegung zur Einheit ({@see \App\Services\Nutrition\Fueling}):
+     * feste Regeln, kein Modell; nur die Wettervorhersage wird gefragt
+     * (gemerkt). `fueling` ist null, wenn nichts zu sagen ist.
+     */
+    public function fueling(TrainingSession $session, \App\Services\Nutrition\Fueling $fueling)
+    {
+        abort_if($session->user_id !== Auth::id(), 403);
+
+        return response()->json([
+            'fueling' => $fueling->forSession($session, Auth::user()),
+        ]);
+    }
+
+    /**
      * Die Distanz der Einheit kommt aus ihren Abschnitten, sobald es welche gibt.
      *
      * Gemeldet: in der Liste „Tempolauf 10,7 km", in den Details 12 km. Die
@@ -575,7 +589,6 @@ class TrainingSessionController extends Controller
             'review_question'  => $s->review_question,
             'review_options'   => $s->review_options,
             'review_feedback'  => $s->review_feedback,
-            'nutrition_tips'   => $s->nutrition_tips,
             'exercises'        => app(StrengthCatalog::class)->presentFor($s),
             'strength_log'     => $s->strength_log,
             'can_train'        => StrengthCatalog::canSwap($s),

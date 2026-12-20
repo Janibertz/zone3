@@ -137,7 +137,6 @@ class SessionRecommendationTest extends TestCase
         [$user, $session] = $this->athleteWithSession();
         $session->update([
             'steps'          => [['duration_min' => 10, 'label' => 'Einlaufen']],
-            'nutrition_tips' => ['before' => [['icon' => '🍝', 'text' => 'Pasta']]],
         ]);
 
         $recommendation = $this->recommendation($user, $session);

@@ -24,6 +24,7 @@ class WeatherService
     private const WEATHER_TTL   = 7200;      // 2h
     private const GEOCODE_TTL   = 2592000;   // 30d
     private const HTTP_TIMEOUT  = 4;
+    private const FORECAST_DAYS = 7;
 
     /**
      * Resolve the user's location and return today's weather, display- and
@@ -40,6 +41,66 @@ class WeatherService
         $cacheKey = sprintf('weather:%.2f:%.2f:%s', $lat, $lng, now()->toDateString());
 
         return Cache::remember($cacheKey, self::WEATHER_TTL, fn () => $this->fetchWeather($lat, $lng));
+    }
+
+    /**
+     * Die vorhergesagte Höchsttemperatur an einem Tag der nächsten Woche am
+     * Ort des Athleten, für den Hitzehinweis der Verpflegung
+     * ({@see \App\Services\Nutrition\Fueling}). Ein Abruf für sieben Tage,
+     * zwei Stunden gemerkt. Vergangene Tage, Tage nach der Vorhersage und
+     * jeder Fehler: null (dann gibt es keinen Hitzehinweis).
+     */
+    public function maxTempOn(User $user, string $date): ?int
+    {
+        $day = \Illuminate\Support\Carbon::parse($date)->startOfDay();
+        if ($day->lt(today()) || $day->gt(today()->addDays(self::FORECAST_DAYS - 1))) {
+            return null;
+        }
+
+        $coords = $this->resolveCoords($user);
+        if (! $coords) {
+            return null;
+        }
+
+        [$lat, $lng] = $coords;
+        $cacheKey = sprintf('weather_week:%.2f:%.2f:%s', $lat, $lng, now()->toDateString());
+
+        $week = Cache::remember($cacheKey, self::WEATHER_TTL, fn () => $this->fetchWeek($lat, $lng) ?? []);
+
+        return $week[$day->toDateString()] ?? null;
+    }
+
+    /** @return array<string, int>|null  Datum => Höchsttemperatur in °C */
+    private function fetchWeek(float $lat, float $lng): ?array
+    {
+        try {
+            $res = Http::timeout(self::HTTP_TIMEOUT)->get(self::FORECAST_URL, [
+                'latitude'      => $lat,
+                'longitude'     => $lng,
+                'daily'         => 'temperature_2m_max',
+                'timezone'      => 'auto',
+                'forecast_days' => self::FORECAST_DAYS,
+            ]);
+
+            $days  = $res->json('daily.time');
+            $temps = $res->json('daily.temperature_2m_max');
+            if (! is_array($days) || ! is_array($temps)) {
+                return null;
+            }
+
+            $week = [];
+            foreach ($days as $i => $d) {
+                if (isset($temps[$i]) && is_numeric($temps[$i])) {
+                    $week[(string) $d] = (int) round((float) $temps[$i]);
+                }
+            }
+
+            return $week;
+        } catch (\Throwable $e) {
+            Log::warning('WeatherService week forecast failed: ' . $e->getMessage());
+
+            return null;
+        }
     }
 
     /**
