@@ -660,7 +660,6 @@ class SessionShares
             'pace_target'     => null,
             'zone'            => $snap['zone'] ?? null,
             'intensity'       => $snap['intensity'] ?? 'low',
-            'nutrition_tips'  => null,
             'pinned_at'       => now(),
         ]);
         $session->setRelation('user', $user);

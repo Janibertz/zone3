@@ -30,6 +30,7 @@ import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
 import SaveAsWorkoutRow from '@/Components/Workouts/SaveAsWorkoutRow.vue';
 import ShareIconButton from '@/Components/Share/ShareIconButton.vue';
+import FuelingCard from '@/Components/Nutrition/FuelingCard.vue';
 
 const props = defineProps({
     /** Die ID der Einheit; null = zu. */
@@ -378,6 +379,8 @@ function onStrengthUpdated(updated) {
                         :class="pace.length > 5 ? 'text-[20px] leading-9' : 'text-[30px] leading-9'">{{ pace }}</span><span class="ml-1 text-[13px] font-semibold text-ink-3">/km</span></p>
                 </div>
             </div>
+
+            <FuelingCard v-if="isOpen && !isStrength && session.type !== 'race_prep' && session.type !== 'rest'" :session-id="session.id" />
 
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
                 <p v-if="session.description" class="text-[17px] leading-[25px] text-ink-2"

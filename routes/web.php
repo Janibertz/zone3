@@ -657,6 +657,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::post('/training-sessions/{session}/send-to-garmin', [TrainingSessionController::class, 'sendToGarmin'])->name('training-sessions.send-to-garmin');
     Route::get('/training-sessions/{session}', [TrainingSessionController::class, 'show'])->name('training-sessions.show');
     Route::get('/training-sessions/{session}/steps', [TrainingSessionController::class, 'sessionSteps'])->name('training-sessions.steps');
+    Route::get('/training-sessions/{session}/verpflegung', [TrainingSessionController::class, 'fueling'])->name('training-sessions.fueling');
     Route::get('/training-sessions/{session}/zwift.zwo', [TrainingSessionController::class, 'zwo'])->name('training-sessions.zwo');
     Route::get('/training-sessions/{session}/apple.workout', [TrainingSessionController::class, 'appleWorkout'])->name('training-sessions.apple-workout');
     Route::patch('/training-sessions/{session}/rate', [TrainingSessionController::class, 'rate'])->name('training-sessions.rate');

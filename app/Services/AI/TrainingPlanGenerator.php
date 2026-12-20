@@ -153,12 +153,10 @@ class TrainingPlanGenerator
                 . "- Ergänzend VO2-Intervalle alle ein bis zwei Wochen, dazu Abschnitte im Renntempo.\n"
                 . "- Der lange Lauf hält die Grundlage, wächst aber nicht über das Nötige hinaus.",
             'half_marathon' => "- Schlüsselreiz ist die Schwelle in längeren Blöcken: 2×15 min, 4×8 min oder ein Dauerlauf mit 20–30 min an der Schwelle.\n"
-                . "- Der lange Lauf bekommt in der spezifischen Phase Abschnitte im Renntempo (z.B. die letzten 5–8 km).\n"
-                . "- Verpflegung im Rennen ist überschaubar — Trinken üben reicht.",
+                . "- Der lange Lauf bekommt in der spezifischen Phase Abschnitte im Renntempo (z.B. die letzten 5–8 km).",
             'marathon' => "- Die wichtigste Einheit ist der lange Lauf mit Abschnitten im Zielrenntempo: die letzten 6–10 km, oder bei längeren Läufen zwei bis drei Blöcke à 5 km. Solche Einheiten entscheiden über den Marathon, nicht die Intervalle.\n"
                 . "- Der lange Lauf wächst schrittweise Richtung 30–32 km bzw. 2:30–3:00 Std und wird ab drei Wochen vor dem Rennen wieder kürzer. Wie schnell er wachsen darf, steht in den Umfangsregeln oben — die haben Vorrang vor diesem Richtwert. Ist der Athlet noch weit davon entfernt, ist das kein Grund für einen Sprung, sondern für ehrliche Worte in der description.\n"
-                . "- Eine Schwelleneinheit pro Woche hält das Tempo. Harte VO2-Intervalle sind hier zweitrangig und kosten Erholung, die der lange Lauf braucht.\n"
-                . "- VERPFLEGUNG: Ab 90 Minuten Laufzeit gehört Essen und Trinken in die description — dieselben Gels/Getränke wie im Rennen, etwa 60–90 g Kohlenhydrate pro Stunde. Der Magen muss das mittrainieren.",
+                . "- Eine Schwelleneinheit pro Woche hält das Tempo. Harte VO2-Intervalle sind hier zweitrangig und kosten Erholung, die der lange Lauf braucht.",
             'backyard_ultra' => "- Time on feet und Pacing-Disziplin schlagen jede Tempoarbeit.",
             default => "- Baue lockeres Volumen als Grundlage auf und setze eine Qualitätseinheit pro Woche, die dem Renntempo entspricht.",
         };
@@ -261,7 +259,7 @@ class TrainingPlanGenerator
         // wieder heraus; dabei gingen Minuten verloren (aus 12:30 wurden 12).
         $workoutRule = '- ABLAUF: Den Ablauf jeder Laufeinheit (Einlaufen, Hauptteil, Pausen, Auslaufen, Paces, Distanz) baut das System aus dem Baustein, den du in "workout" waehlst — die erlaubten Bausteine stehen im Gerüst bei jedem Tag. Waehle abwechslungsreich und passend zur Phase; im selben Plan denselben Baustein nicht zweimal (ausser locker und lang_locker). '
             . 'Die description sagt Zweck und Gefühl der Einheit, aber KEINE Minuten, Wiederholungen, Distanzen oder Paces: der Athlet sieht den Ablauf direkt darunter, und eine zweite Zahl wuerde ihm widersprechen. Der title darf den Baustein benennen ("Schwelle in Blöcken"), aber ohne Zahlen. '
-            . 'Ab 90 Minuten Laufzeit gehört ein Satz zur Verpflegung in die description.';
+            . 'Zur Verpflegung schreibst du nichts: die zeigt die App selbst.';
 
         // Liegt ein Wochengerüst vor, ersetzt es die reine Verfügbarkeitsliste:
         // es enthält dieselbe Information und zusätzlich die feste Belegung.
@@ -604,7 +602,7 @@ Du bist ein erfahrener Ultra- und Backyard-Coach. Erstelle einen Trainingsplan v
     "type": "rest|easy_run|tempo_run|interval|long_run|back_to_back_long|time_on_feet|yard_simulation|night_run|progressive_run|strength|core|mobility|race_prep",
     "workout": "Baustein aus dem Gerüst, z. B. lang_locker — nur bei Laufeinheiten",
     "title": "Kurzer Titel (max 40 Zeichen)",
-    "description": "Zweck und Gefühl der Einheit (1-2 Sätze, KEINE Minuten, Wiederholungen oder Paces; Verpflegungshinweis bei langen Läufen)",
+    "description": "Zweck und Gefühl der Einheit (1-2 Sätze, KEINE Minuten, Wiederholungen oder Paces, keine Verpflegung)",
     "distance_km": 0,
     "duration_min": 0,
     "intensity": "rest|low|medium|high",

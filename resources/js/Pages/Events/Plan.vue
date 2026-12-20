@@ -33,6 +33,7 @@ import { clock, fmtNum, pace as paceOf } from '@/Composables/useFormat';
 
 import axios from 'axios';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
+import FuelingCard from '@/Components/Nutrition/FuelingCard.vue';
 import CoachThinking from '@/Components/Loader/CoachThinking.vue';
 
 const coach   = computed(() => usePage().props.coach ?? null);
@@ -1893,9 +1894,15 @@ const lapHeightPct = computed(() => {
                 </div>
 
                 <!--
+                    Verpflegung aus festen Regeln (seit 20.12.2026, Mockup
+                    „Zone3 Verpflegung“): unter den Zahlen, vor dem Ablauf.
+                    Unter 75 Minuten steht nichts, außer an heißen Tagen.
+                -->
+                <FuelingCard v-if="!isCompletedSession && !isRaceSession && !detailIsStrength" :session-id="detailSession.id" />
+
+                <!--
                     Ab lg zweispaltig: links der Text des Coaches, rechts der
-                    Ablauf. Die Verpflegung ist am 29.10.2026 weggefallen (Jan:
-                    „überflüssig").
+                    Ablauf.
                 -->
                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
 

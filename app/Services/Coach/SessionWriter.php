@@ -286,7 +286,6 @@ class SessionWriter
             'pace_target'    => null,
             'zone'           => null,
             'steps'          => $workout['steps'],
-            'nutrition_tips' => null,
             // Der Athlet hat es bestellt — eine Neuberechnung bleibt davon weg.
             'pinned_at'      => now(),
         ])->save();

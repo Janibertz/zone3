@@ -41,7 +41,6 @@ class WorkoutSessions
                 'workout_variant' => null,
                 'workout_id'      => $workout->id,
                 'exercises'       => null,
-                'nutrition_tips'  => null,
                 'pinned_at'       => now(),
             ]);
         }
@@ -52,7 +51,6 @@ class WorkoutSessions
                 'description'     => $workout->description ?? '',
                 'workout_variant' => null,
                 'workout_id'      => $workout->id,
-                'nutrition_tips'  => null,
                 'pinned_at'       => now(),
             ]);
         }
@@ -63,7 +61,6 @@ class WorkoutSessions
                 'description'     => $workout->description ?? '',
                 'workout_variant' => null,
                 'workout_id'      => $workout->id,
-                'nutrition_tips'  => null,
                 'pinned_at'       => now(),
             ]);
         }
@@ -90,7 +87,6 @@ class WorkoutSessions
             'workout_variant' => null,
             'workout_id'      => $workout->id,
             'exercises'       => null,
-            'nutrition_tips'  => null,
             // Der Athlet hat sich das ausgesucht — eine Neuberechnung darf es
             // nicht wegnehmen.
             'pinned_at'       => now(),

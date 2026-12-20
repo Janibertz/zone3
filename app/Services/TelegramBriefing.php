@@ -9,6 +9,7 @@ use App\Services\Plan\TrainingToday;
 use App\Services\Readiness\ReadinessService;
 use App\Observers\SessionRecommendationObserver;
 use Carbon\CarbonImmutable;
+use App\Services\Nutrition\Fueling;
 
 /**
  * Was heute ansteht, als Nachricht — ohne KI-Aufruf.
@@ -121,6 +122,12 @@ class TelegramBriefing
             $description = trim(strtok((string) $s->description, "\n"));
             if ($description !== '') {
                 $lines[] = $description;
+            }
+
+            // Verpflegung aus festen Regeln, nur ab 75 Minuten oder an einem
+            // heißen Tag ({@see Fueling}); Jan: Details und Telegram.
+            if ($fueling = app(Fueling::class)->forSession($s, $user)) {
+                $lines[] = $fueling['line'];
             }
         }
 

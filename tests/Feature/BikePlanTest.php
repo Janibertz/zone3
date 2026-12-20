@@ -417,7 +417,7 @@ class BikePlanTest extends TestCase
             'user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $plan->event_id,
             'planned_date' => '2026-09-01', 'type' => $type, 'title' => 'Lauf', 'description' => '',
             'duration_min' => $minutes, 'distance_km' => 8, 'pace_target' => '5:30', 'zone' => 2,
-            'intensity' => 'low', 'status' => 'planned', 'nutrition_tips' => ['before' => []],
+            'intensity' => 'low', 'status' => 'planned'
         ]);
     }
 
@@ -440,7 +440,6 @@ class BikePlanTest extends TestCase
         $this->assertSame(50, $run->duration_min, '40 min × 1,25, nicht auf die 40 min des Tages gedeckelt');
         $this->assertNull($run->distance_km);
         $this->assertNull($run->pace_target);
-        $this->assertNull($run->nutrition_tips);
         $this->assertNotNull($run->pinned_at);
         $this->assertTrue($run->hasBikeSteps());
     }
