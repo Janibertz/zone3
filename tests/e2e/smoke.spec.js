@@ -91,7 +91,8 @@ test('Plan wechselt zwischen Woche und Monat', async ({ page }) => {
 });
 
 // Urlaub vorab eintragen (Dezember 2026): wo der Plan aufhört, steht „Ab …
-// noch offen“; dazu ein Knopf im Kopf von Woche und Monat.
+// noch nicht geplant“ bzw. „deine Zeiten sind eingetragen“; dazu ein Knopf
+// im Kopf von Woche und Monat. Spätere eingetragene Wochen nennt die Karte.
 // iPhone und Desktop laufen gegen dieselbe Datenbank, also je eine eigene Woche.
 test('Spätere Wochen lassen sich vorab eintragen', async ({ page }, testInfo) => {
     await page.goto('/calendar');
@@ -100,22 +101,38 @@ test('Spätere Wochen lassen sich vorab eintragen', async ({ page }, testInfo) =
 
     await page.goto('/plan');
     await expect(page.getByRole('button', { name: 'Zeit für spätere Wochen eintragen' }).filter({ visible: true })).toBeVisible();
-    await tapUntil(page, () => page.getByRole('button', { name: /noch offen/ }).filter({ visible: true }).first(),
+    await tapUntil(page, () => page.getByRole('button', { name: /noch nicht geplant|deine Zeiten sind eingetragen/ }).filter({ visible: true }).first(),
         () => page.getByRole('dialog').filter({ visible: true }).first().isVisible());
     const sheet = page.getByRole('dialog').filter({ visible: true });
     await expect(sheet.getByText(/Wie im Wochenraster|Angepasst/)).toBeVisible();
 
+    // iPhone und Desktop laufen gegen dieselbe Datenbank: weiterblättern,
+    // bis eine Woche noch wie im Wochenraster steht. Nach jedem Tipp warten,
+    // bis die neue Woche geladen ist; sonst landet eine späte Antwort erst
+    // nach dem Umschalten eines Tages und setzt das Blatt zurück.
+    const heading = sheet.locator('p.font-rounded').first();
+    const forward = sheet.getByRole('button', { name: 'Woche danach' });
+    await expect(forward).toBeEnabled();
     const ahead = testInfo.project.name.toLowerCase().includes('iphone') ? 2 : 3;
-    for (let i = 0; i < ahead; i++) {
-        await sheet.getByRole('button', { name: 'Woche danach' }).click();
-        await page.waitForLoadState('networkidle');
+    for (let i = 0; i < ahead || await sheet.getByText('Angepasst', { exact: true }).isVisible(); i++) {
+        const before = await heading.innerText();
+        await forward.click();
+        await expect(heading).not.toHaveText(before);
+        await expect(forward).toBeEnabled();
     }
 
+    const monday = (await heading.innerText()).match(/^\d+/)[0];
+    await expect(sheet.getByRole('button', { name: new RegExp(`^Mo, ${monday}\\.`) })).toBeVisible();
     await sheet.getByRole('button', { pressed: true }).first().click();
+    await expect(sheet.getByRole('button', { name: 'Zurück auf mein Wochenraster' })).toBeVisible();
     await sheet.getByRole('button', { name: 'Woche speichern' }).click();
     await expect(sheet.getByText('Angepasst', { exact: true })).toBeVisible();
     // Eine Woche, die noch nicht im Plan steht, entsteht am Sonntag davor.
     await expect(sheet.getByText(/^Gespeichert\. Zone3 plant diese Woche am Sonntag, \d\d\.\d\d\., mit deinen Zeiten/)).toBeVisible();
+
+    // Zu: die Karte nennt die gespeicherte Woche als „Außerdem eingetragen“.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-later-others]').filter({ visible: true }).first()).toContainText('Außerdem eingetragen');
 });
 
 // Vier Tabs: Heute, Plan, Aktivitäten, Ich. „Kalender“ und „Mehr“ gibt es

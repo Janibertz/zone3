@@ -23,7 +23,7 @@ const props = defineProps({
     sharing:    { type: Boolean, default: false },
     /** Erste Woche, die der Plan noch nicht kennt (siehe `Plan.vue`), oder null. */
     laterFrom:  { type: String, default: null },
-    laterHint:  { type: String, default: null },
+    laterCard:  { type: Object, default: null },
 });
 const emit = defineEmits(['open', 'share', 'later']);
 
@@ -120,6 +120,6 @@ const segments = computed(() => (props.event.phase_segments || []).map((s, i) =>
         </section>
 
         <PlanWeeksOverview :event="event" :sessions="sessions" :week="week" :pause="pause"
-            :later-from="laterFrom" :later-hint="laterHint" @open="emit('open', $event)" @later="emit('later', $event)" />
+            :later-from="laterFrom" :later-card="laterCard" @open="emit('open', $event)" @later="emit('later', $event)" />
     </div>
 </template>

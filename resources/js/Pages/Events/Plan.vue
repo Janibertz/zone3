@@ -592,11 +592,6 @@ const isPlanTab = computed(() => !!currentPlan.value?.is_active && !props.isPast
 // „Spätere Wochen“: Urlaub oder volle Wochen vorab eintragen (seit 08.12.2026).
 const laterWeeksOpen = ref(false);
 const adjustedWeeks  = ref(props.plan?.adjusted_weeks ?? []);
-const laterWeeksHint = computed(() => {
-    const n = adjustedWeeks.value.length;
-    if (!n) return null;
-    return n === 1 ? '1 Woche schon angepasst' : `${n} Wochen schon angepasst`;
-});
 /** Welche Woche das Blatt zeigt (null = die nächste). */
 const laterWeeksStart = ref(null);
 function openLaterWeeks(week = null) {
@@ -623,6 +618,38 @@ const laterFrom = computed(() => {
 const laterFromLabel = computed(() => laterFrom.value
     ? new Date(laterFrom.value + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/^(\p{L}+)\./u, '$1')
     : null);
+/**
+ * Was die Karte über die erste offene Woche sagt (Jan, 21.12.2026: „noch
+ * offen“ las sich, als fehle seine Eingabe, obwohl er sie gespeichert hatte).
+ * Eingetragen = es gibt Ausnahmen in dieser Woche; geplant wird sie am
+ * Sonntag davor. Spätere eingetragene Wochen nennt eine eigene Zeile.
+ */
+const laterCard = computed(() => {
+    if (!laterFrom.value) return null;
+    // Geschütztes Leerzeichen: „18. Jan.“ bricht nicht um.
+    const short  = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }).replace(' ', '\u00a0');
+    const sunday = new Date(laterFrom.value + 'T12:00:00');
+    sunday.setDate(sunday.getDate() - 1);
+    const sundayIso = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, '0')}-${String(sunday.getDate()).padStart(2, '0')}`;
+    const later = adjustedWeeks.value.filter(w => w > laterFrom.value).map(short);
+    let others = null;
+    if (later.length === 1) others = `Außerdem eingetragen: Woche ab ${later[0]}`;
+    else if (later.length > 1) {
+        const shown = later.slice(0, 3);
+        const rest  = later.length - shown.length;
+        others = rest
+            ? `Außerdem eingetragen: Wochen ab ${shown.join(', ')} und ${rest} weitere`
+            : `Außerdem eingetragen: Wochen ab ${shown.slice(0, -1).join(', ')} und ${shown.at(-1)}`;
+    }
+    return {
+        entered: adjustedWeeks.value.includes(laterFrom.value),
+        week:    short(laterFrom.value),
+        planOn:  sundayIso === today
+            ? 'Zone3 plant sie heute Abend.'
+            : `Zone3 plant sie am Sonntag, ${String(sunday.getDate()).padStart(2, '0')}.${String(sunday.getMonth() + 1).padStart(2, '0')}.`,
+        others,
+    };
+});
 
 /** Die Karte unter dem Schalter klappt auf: Countdown, Prognosetext, Teilen. */
 const summaryOpen = ref(false);
@@ -1282,7 +1309,7 @@ const lapHeightPct = computed(() => {
                     <TriWeek v-if="triWeek" :week="triWeek" class="mb-6 lg:max-w-xl" @open="openTriItem" />
                     <PlanDesktopOverview v-if="!isPastEvent && !triWeek" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
                         :prediction="backyard ? null : prediction" :is-open-goal="isOpenGoal" :sharing="sharingPlan"
-                        :later-from="laterFrom" :later-hint="laterWeeksHint"
+                        :later-from="laterFrom" :later-card="laterCard"
                         class="mb-8" @open="openDetail" @share="sharePlan" @later="openLaterWeeks" />
                     <h2 v-if="!isPastEvent" class="mb-3 hidden text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:block">Alle Einheiten</h2>
                     <div class="grid grid-cols-1 gap-5">
@@ -1480,16 +1507,25 @@ const lapHeightPct = computed(() => {
                                 unten ging unter). Am Desktop dieselbe Zeile
                                 unter „Die nächsten Wochen“.
                             -->
-                            <button v-if="laterFrom" type="button" data-later-weeks @click="openLaterWeeks(laterFrom)"
-                                class="mt-4 flex w-full items-center gap-3 rounded-card border border-dashed border-line bg-surface px-4 py-3.5 text-left transition-colors active:bg-surface-2">
+                            <button v-if="laterCard" type="button" data-later-weeks :data-entered="laterCard.entered ? '' : null" @click="openLaterWeeks(laterFrom)"
+                                class="mt-4 flex w-full items-center gap-3 rounded-card border bg-surface px-4 py-3.5 text-left transition-colors active:bg-surface-2"
+                                :class="laterCard.entered ? 'border-solid border-accent/40' : 'border-dashed border-line'">
                                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent" aria-hidden="true">
-                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                                    <svg v-if="laterCard.entered" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                                    <svg v-else class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
                                 </span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[15px] font-semibold text-ink">Ab {{ laterFromLabel }} noch offen</span>
-                                    <span class="block text-[13px] text-ink-3">{{ 'Urlaub oder volle Woche? Trag deine Zeit schon jetzt ein.' + (laterWeeksHint ? ` ${laterWeeksHint}.` : '') }}</span>
+                                    <template v-if="laterCard.entered">
+                                        <span class="block text-[15px] font-semibold text-ink">Woche ab {{ laterCard.week }}: deine Zeiten sind eingetragen</span>
+                                        <span class="block text-[13px] text-ink-3">{{ laterCard.planOn }}</span>
+                                    </template>
+                                    <template v-else>
+                                        <span class="block text-[15px] font-semibold text-ink">Ab {{ laterFromLabel }} noch nicht geplant</span>
+                                        <span class="block text-[13px] text-ink-3">Urlaub oder volle Woche? Trag deine Zeit schon jetzt ein.</span>
+                                    </template>
+                                    <span v-if="laterCard.others" data-later-others class="mt-1 block text-[13px] text-ink-3">{{ laterCard.others }}</span>
                                 </span>
-                                <span class="hidden shrink-0 text-[15px] font-semibold text-accent lg:inline">Eintragen</span>
+                                <span class="hidden shrink-0 text-[15px] font-semibold text-accent lg:inline">{{ laterCard.entered ? 'Ansehen' : 'Eintragen' }}</span>
                                 <svg class="h-3.5 w-2 shrink-0 text-ink-3 lg:hidden" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                             </button>
 

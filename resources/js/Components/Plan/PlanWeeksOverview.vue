@@ -28,7 +28,8 @@ const props = defineProps({
     pause:    { type: Object, default: null },
     /** Erste Woche, die der Plan noch nicht kennt, oder null: dann keine Zeile „noch offen“. */
     laterFrom: { type: String, default: null },
-    laterHint: { type: String, default: null },
+    /** Text der Karte (`laterCard` der Planseite): eingetragen, Planungstag, weitere Wochen. */
+    laterCard: { type: Object, default: null },
 });
 const emit = defineEmits(['open', 'later']);
 
@@ -305,13 +306,17 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
                 {{ fine ? 'Mit der Maus darauf zeigen' : 'Antippen' }} für Details.
             </p>
             <!-- Wo die Wochen aufhören: die Zeit danach vorab eintragen (Jan, 08.12.2026). -->
-            <button v-if="laterFrom" type="button" data-later-weeks-overview @click="emit('later', laterFrom)"
-                class="mt-4 flex w-full items-center gap-3 rounded-field border border-dashed border-line px-4 py-3 text-left transition-colors hover:bg-surface-2 active:bg-surface-2">
-                <svg class="h-5 w-5 shrink-0 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+            <button v-if="laterFrom && laterCard" type="button" data-later-weeks-overview :data-entered="laterCard.entered ? '' : null" @click="emit('later', laterFrom)"
+                class="mt-4 flex w-full items-center gap-3 rounded-field border px-4 py-3 text-left transition-colors hover:bg-surface-2 active:bg-surface-2"
+                :class="laterCard.entered ? 'border-solid border-accent/40' : 'border-dashed border-line'">
+                <svg v-if="laterCard.entered" class="h-5 w-5 shrink-0 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                <svg v-else class="h-5 w-5 shrink-0 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
                 <span class="min-w-0 flex-1 text-[15px] text-ink-2">
-                    <b class="font-semibold text-ink">Ab {{ laterLabel }} noch offen.</b> {{ 'Urlaub oder volle Woche? Trag deine Zeit schon jetzt ein.' + (laterHint ? ` ${laterHint}.` : '') }}
+                    <template v-if="laterCard.entered"><b class="font-semibold text-ink">Woche ab {{ laterCard.week }}: deine Zeiten sind eingetragen.</b> {{ laterCard.planOn }}</template>
+                    <template v-else><b class="font-semibold text-ink">Ab {{ laterLabel }} noch nicht geplant.</b> Urlaub oder volle Woche? Trag deine Zeit schon jetzt ein.</template>
+                    <template v-if="laterCard.others">{{ ' ' + laterCard.others }}</template>
                 </span>
-                <span class="shrink-0 text-[15px] font-semibold text-accent">Eintragen</span>
+                <span class="shrink-0 text-[15px] font-semibold text-accent">{{ laterCard.entered ? 'Ansehen' : 'Eintragen' }}</span>
             </button>
         </section>
     </div>
