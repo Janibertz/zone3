@@ -77,7 +77,7 @@ class HandleInertiaRequests extends Middleware
 
             // Zahl am Postfach und Punkt an System in der Admin-Leiste —
             // nur auf Admin-Seiten, sonst kostet jede App-Seite die Abfragen.
-            'adminNav' => fn () => $request->user()?->is_admin && $request->routeIs('admin.*')
+            'adminNav' => fn () => $request->user()?->is_admin && $request->routeIs('admin.*') && ! $request->routeIs('admin.mfa.*')
                 ? app(\App\Services\Admin\AdminInsights::class)->nav()
                 : null,
 

@@ -28,7 +28,8 @@ use Illuminate\Notifications\Notifiable;
     'health_connect_consent_at', 'health_connect_synced_at', 'health_connect_activities_synced_at',
     'moment_week_seen', 'moment_race_seen', 'moment_wrapped_seen', 'wrapped_opened', 'review_prompted_at'])]
 #[Hidden(['password', 'remember_token', 'unsubscribe_token', 'apple_sub',
-    'telegram_chat_id', 'telegram_link_token', 'calendar_token', 'widget_token', 'friend_code'])]
+    'telegram_chat_id', 'telegram_link_token', 'calendar_token', 'widget_token', 'friend_code',
+    'admin_mfa_secret', 'admin_mfa_recovery_codes', 'admin_mfa_last_step'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -82,6 +83,10 @@ class User extends Authenticatable
             'email_verified_at'             => 'datetime',
             'onboarding_completed_at'       => 'datetime',
             'is_admin'                      => 'boolean',
+            'admin_mfa_secret'              => 'encrypted',
+            'admin_mfa_recovery_codes'      => 'encrypted:array',
+            'admin_mfa_confirmed_at'        => 'datetime',
+            'admin_mfa_last_step'           => 'integer',
             'has_password'                  => 'boolean',
             'ai_coach_consent_at'           => 'datetime',
             'is_active'                     => 'boolean',

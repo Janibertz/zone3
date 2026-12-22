@@ -5,7 +5,8 @@ import AdminSection from '@/Components/Admin/AdminSection.vue';
 import Dot from '@/Components/Admin/Dot.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import InputError from '@/Components/InputError.vue';
 import { ref, computed } from 'vue';
 import { paceFromMinutes, paceFromSpeed } from '@/Composables/useFormat';
 
@@ -102,7 +103,21 @@ function stamp(value) {
 }
 
 // ── Actions ──────────────────────────────────────────────────
-function toggleAdmin()  { router.patch(route('admin.users.toggle-admin',  props.user.id), {}, { preserveScroll: true }); }
+// Admin-Rechte nur mit frischem Code aus der Authenticator-App (22.12.2026).
+const showAdminModal = ref(false);
+const adminForm = useForm({ code: '' });
+function toggleAdmin() {
+    adminForm.reset();
+    adminForm.clearErrors();
+    showAdminModal.value = true;
+}
+function submitToggleAdmin() {
+    adminForm.patch(route('admin.users.toggle-admin', props.user.id), {
+        preserveScroll: true,
+        onSuccess: () => { showAdminModal.value = false; adminForm.reset(); },
+        onError: () => adminForm.reset('code'),
+    });
+}
 
 /**
  * Als dieser Athlet anmelden.
@@ -821,6 +836,30 @@ const zoneColors = [
         >
             <input v-model="deleteName" type="text" autocomplete="off" :aria-label="`${first} eintippen`" :placeholder="first"
                 class="mt-3 w-full rounded-[10px] border border-line-strong bg-transparent px-3 py-2 text-[16px] focus:border-danger focus:ring-0" />
+        </ConfirmSheet>
+
+        <ConfirmSheet
+            :show="showAdminModal"
+            :title="user.is_admin ? `${first} die Admin-Rechte entziehen?` : `${first} zum Admin machen?`"
+            :message="user.is_admin ? null : `${first} sieht dann alle Athleten, ihre Daten und den ganzen Admin-Bereich.`"
+            :confirm-label="user.is_admin ? 'Entziehen' : 'Zum Admin machen'"
+            :loading="adminForm.processing"
+            @confirm="submitToggleAdmin"
+            @close="showAdminModal = false"
+        >
+            <label for="admin-code" class="mb-1.5 mt-3 block text-[15px] text-ink-2">Dein Code aus der Authenticator-App</label>
+            <input
+                id="admin-code"
+                v-model="adminForm.code"
+                type="text"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="20"
+                placeholder="123456"
+                class="z-input text-center font-rounded text-[22px] tracking-[0.2em]"
+                @keydown.enter.prevent="submitToggleAdmin"
+            />
+            <InputError class="mt-1.5" :message="adminForm.errors.code" />
         </ConfirmSheet>
 
         <ConfirmSheet

@@ -1878,6 +1878,18 @@ Jan: „Ein Diagnose-Endpunkt für dich wäre nice.“ Nur GET mit `Authorizatio
 
 Jan, nachdem ein Tester verschwunden war und niemand sagen konnte, ob er selbst oder ein Admin gelöscht hatte. Jede Löschung schreibt über den `deleted`-Hook in `User` eine Zeile `account_deletions` (`AccountDeletion::record()`), **ohne Namen und Mail** (Jan): alte Konto-ID, Anmeldedatum, `signup_source`, ob auf der Warteliste, `deleted_by` (`self` / `admin` / `waitlist` / `other` = Konsole), `admin_id`, `while_impersonating` (Admin hat in der Übernahme „Konto löschen“ gedrückt) und der freiwillige Grund aus „Warum gehst du?“ im Lösch-Sheet. Der Löschweg setzt vorher `$user->deletionContext`; wer einen neuen Löschweg baut, setzt ihn auch. Liste unter Admin → Athleten → „Gelöschte Konten“. Kein Push (Jan). Steht in /privacy (Abschnitt 9) und in der FAQ. Was vor dem 04.12.2026 gelöscht wurde, ist nicht nachvollziehbar. Tests: `AccountDeletionLogTest`.
 
+### Zweiter Faktor für den Admin und Sicherheits-Header (seit 22.12.2026)
+
+Aus der Sicherheitsprüfung vom 21.12.2026. Jan: Cloudflare Access verworfen, weil der Admin auch in der App gehen muss.
+
+- **Nur Admins, nur am Eingang zu `/admin`:** Middleware `admin.mfa` (`EnsureAdminMfa`) hinter `admin`. Ohne Einrichtung → `/admin/zugang/einrichten` (QR-Code im Browser aus `qrcode`, „Auf diesem Gerät in App öffnen“ mit `otpauth://`, Schlüssel zum Abtippen), sonst → `/admin/zugang` (Code). Danach zurück zur gewünschten Seite. Die Routen stehen in `routes/admin-mfa.php` (vor `admin.mfa`, `throttle:5,1`), Seiten `Pages/Admin/Mfa/`.
+- **TOTP nach RFC 6238 ohne Paket** (`App\Services\Auth\Totp`, SHA-1, 6 Ziffern, 30 s, ±1 Schritt). Ein Code gilt nur einmal (`users.admin_mfa_last_step`). Geheimnis verschlüsselt in `users.admin_mfa_secret`, bis zur Bestätigung nur in der Session; 8 Notfall-Codes gehasht in `admin_mfa_recovery_codes`, einmal nach der Einrichtung zu sehen. Alle drei Spalten `Hidden`.
+- **12 Stunden je Gerät** (`AdminMfa::TRUST_HOURS`) in einem verschlüsselten Cookie `zone3_admin_mfa` mit Konto, Ablauf und Fingerabdruck des Geheimnisses — nicht in der Session (die endet nach 2 h). Ein Zurücksetzen macht jedes alte Gerät ungültig.
+- **Admin-Rechte vergeben oder entziehen** verlangt zusätzlich einen frischen Code (`toggleAdmin`, Feld `code`) und steht als Warnung im Log („Admin-Rechte vergeben/entzogen“, mit `user_id`, `target_id`, IP, Land). Einrichtung, falsche Codes und Notfall-Codes stehen ebenfalls im Log („Admin-MFA …“).
+- **Notausgang:** `php artisan admin:mfa-reset <id oder E-Mail>` im Coolify-Terminal; beim nächsten Admin-Besuch neu einrichten.
+- **In den Tests aus** (`ADMIN_MFA=false` in `phpunit.xml`, `config('auth.admin_mfa')`), damit nicht jeder Admin-Test einen Code braucht; `AdminMfaTest` schaltet ihn an. In der Produktion gibt es keine Variable dafür — ohne Eintrag ist er an.
+- **Sicherheits-Header** für jede Antwort (`SecurityHeaders`, global angehängt): `nosniff`, `X-Frame-Options: SAMEORIGIN` + `frame-ancestors 'self'`, `Referrer-Policy: strict-origin-when-cross-origin`, über HTTPS HSTS ein Jahr ohne Subdomains und ohne preload. Was eine Antwort selbst setzt, bleibt. Bewusst keine volle CSP (Inline-Skripte im Blade, Vite).
+
 ### Impersonation — `Als … ansehen`
 
 `POST /admin/users/{user}/impersonate` logs the admin in as that athlete; `POST /impersonate/stop` comes back. The fastest way to understand a report is to see the page the athlete sees — "there is a gap in my plan today" cost hours of database queries that one click would have answered.

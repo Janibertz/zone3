@@ -114,4 +114,11 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    | Zweiter Faktor für den Admin-Bereich (22.12.2026). Aus nur in der
+    | Test-Suite (phpunit.xml), damit nicht jeder Admin-Test einen Code
+    | braucht; eigene Tests schalten ihn wieder an.
+    */
+    'admin_mfa' => (bool) env('ADMIN_MFA', true),
+
 ];

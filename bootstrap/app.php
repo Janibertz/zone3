@@ -11,7 +11,14 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
+            // Zweiter Faktor (22.12.2026): Einrichten und Abfragen stehen
+            // vor `admin.mfa`, alles andere dahinter.
             Route::middleware(['web', 'auth', 'admin'])
+                ->prefix('admin/zugang')
+                ->name('admin.mfa.')
+                ->group(base_path('routes/admin-mfa.php'));
+
+            Route::middleware(['web', 'auth', 'admin', 'admin.mfa'])
                 ->prefix('admin')
                 ->name('admin.')
                 ->group(base_path('routes/admin.php'));
@@ -19,6 +26,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+
+        // Sicherheits-Header für jede Antwort (22.12.2026).
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
 
         $middleware->validateCsrfTokens(except: [
             'strava/webhook',
@@ -48,6 +58,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'onboarding' => \App\Http\Middleware\EnsureOnboardingComplete::class,
             'admin'      => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'admin.mfa'  => \App\Http\Middleware\EnsureAdminMfa::class,
             'friends'    => \App\Http\Middleware\EnsureFriendsEnabled::class,
         ]);
     })

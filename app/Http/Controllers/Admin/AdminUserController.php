@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Auth\AdminMfa;
+
 use App\Http\Controllers\Controller;
 use App\Jobs\CalculateThresholdPaceJob;
 use App\Models\AccountDeletion;
@@ -152,13 +154,33 @@ class AdminUserController extends Controller
         ]);
     }
 
-    public function toggleAdmin(User $user)
+    /**
+     * Admin-Rechte vergeben oder entziehen. Seit 22.12.2026 nur mit einem
+     * frischen Code aus der Authenticator-App des handelnden Admins, und
+     * jede Änderung steht im Log.
+     */
+    public function toggleAdmin(Request $request, User $user)
     {
         if ($user->id === auth()->id()) {
             return back()->with('error', 'Du kannst dir selbst keine Admin-Rechte entziehen.');
         }
 
+        $actor = $request->user();
+        if (AdminMfa::enabled()) {
+            $request->validate(['code' => ['required', 'string', 'max:20']], ['code.required' => 'Bitte gib deinen Admin-Code ein.']);
+
+            if (AdminMfa::check($actor, $request->string('code')) === null) {
+                AdminMfa::log('Admin-Rechte: falscher Code', $request, $actor, ['target_id' => $user->id], 'warning');
+
+                return back()->withErrors(['code' => 'Der Code passt nicht.']);
+            }
+        }
+
         $user->update(['is_admin' => !$user->is_admin]);
+        AdminMfa::log(
+            $user->is_admin ? 'Admin-Rechte vergeben' : 'Admin-Rechte entzogen',
+            $request, $actor, ['target_id' => $user->id], 'warning',
+        );
 
         return back()->with('success', $user->is_admin ? 'Admin-Rechte vergeben.' : 'Admin-Rechte entzogen.');
     }
