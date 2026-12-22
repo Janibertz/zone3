@@ -25,7 +25,8 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        // Nur Coolify und Cloudflare (22.12.2026), siehe App\Http\TrustedProxies.
+        $middleware->trustProxies(at: \App\Http\TrustedProxies::all());
 
         // Sicherheits-Header für jede Antwort (22.12.2026).
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
