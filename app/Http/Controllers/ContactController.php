@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Auth\MagicLinkController;
 use App\Models\ContactMessage;
 use App\Models\User;
 use App\Notifications\ContactMessageNotification;
@@ -30,6 +31,8 @@ class ContactController extends Controller
         // Honigtopf: Menschen sehen das Feld nicht. Ein Bot füllt es aus und
         // bekommt dieselbe Bestätigung, ohne dass etwas gespeichert wird.
         if (filled($request->input('website'))) {
+            $this->logSubmission($request, honeypot: true);
+
             return back()->with('success', 'Danke, deine Nachricht ist angekommen.');
         }
 
@@ -43,6 +46,8 @@ class ContactController extends Controller
             ...$data,
             'user_id' => $request->user()?->id,
         ]);
+
+        $this->logSubmission($request, contactId: $contact->id);
 
         // Die Mail geht an die Kontaktadresse aus dem Impressum, nicht an die
         // Konto-Adressen der Admins — die sind privat und nicht die, die dort steht.
@@ -62,5 +67,23 @@ class ContactController extends Controller
         }
 
         return back()->with('success', 'Danke, deine Nachricht ist angekommen. Ich melde mich per Mail.');
+    }
+
+    /**
+     * Wer schreibt hier? Ohne diese Zeile ließ sich eine Testnachricht aus den
+     * USA (22.12.2026) keinem Gerät zuordnen. Dieselben Angaben wie beim
+     * Anmeldelink: gekürzte Adresse, Land von Cloudflare, Browser. Kein Text,
+     * keine IP.
+     */
+    private function logSubmission(Request $request, bool $honeypot = false, ?int $contactId = null): void
+    {
+        Log::info('Kontaktformular abgeschickt', [
+            'contact_id' => $contactId,
+            'address'    => MagicLinkController::masked(Str::lower((string) $request->input('email'))),
+            'honeypot'   => $honeypot,
+            'user_id'    => $request->user()?->id,
+            'country'    => $request->header('CF-IPCountry'),
+            'user_agent' => Str::limit((string) $request->userAgent(), 200, ''),
+        ]);
     }
 }

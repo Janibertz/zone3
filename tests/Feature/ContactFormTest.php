@@ -6,6 +6,7 @@ use App\Models\ContactMessage;
 use App\Models\User;
 use App\Notifications\ContactMessageNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -91,5 +92,26 @@ class ContactFormTest extends TestCase
 
         $this->actingAs($admin)->delete("/admin/contact/{$msg->id}")->assertRedirect();
         $this->assertDatabaseCount('contact_messages', 0);
+    }
+
+    public function test_each_submission_is_logged_with_country_and_browser_but_without_the_address(): void
+    {
+        Notification::fake();
+        Log::spy();
+
+        $this->withHeaders(['CF-IPCountry' => 'US', 'User-Agent' => 'Testgeraet/1.0'])
+            ->post('/kontakt', ['name' => 'Test User', 'email' => 'test@example.com', 'message' => 'Test inquiry for app exploration.']);
+        $this->withHeaders(['CF-IPCountry' => 'US'])
+            ->post('/kontakt', ['email' => 'bot@example.com', 'message' => 'Kauf billige Uhren', 'website' => 'http://spam']);
+
+        $contact = ContactMessage::sole();
+        Log::shouldHaveReceived('info')->with('Kontaktformular abgeschickt', \Mockery::on(fn ($c) => $c['contact_id'] === $contact->id
+            && $c['address'] === 't…t (4) @example.com'
+            && $c['country'] === 'US'
+            && $c['user_agent'] === 'Testgeraet/1.0'
+            && $c['honeypot'] === false
+            && ! array_key_exists('message', $c)))->once();
+        Log::shouldHaveReceived('info')->with('Kontaktformular abgeschickt', \Mockery::on(fn ($c) => $c['honeypot'] === true
+            && $c['contact_id'] === null))->once();
     }
 }
