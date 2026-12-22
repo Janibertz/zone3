@@ -225,7 +225,7 @@ class PeriodizationTest extends TestCase
     // ── Der Validator ────────────────────────────────────────────────────
 
     /** Eine Modellantwort, die dem Gerüst genau folgt. */
-    private function answer(array $skeleton, callable $tweak = null): array
+    private function answer(array $skeleton, ?callable $tweak = null): array
     {
         $sessions = [];
         foreach ($skeleton['days'] as $date => $day) {

@@ -62,7 +62,9 @@ test('Details der Einheit zeigen den Ablauf', async ({ page }) => {
             .filter({ visible: true }).first(),
         async () => /\/events\/\d+\/plan/.test(page.url()));
     const sheet = page.getByRole('dialog').filter({ visible: true });
-    await expect(sheet.getByText('Ablauf')).toBeVisible();
+    // Nur die Überschrift: „Ablauf wird geladen…“ trägt dasselbe Wort.
+    await expect(sheet.getByRole('heading', { name: 'Ablauf' })).toBeVisible();
+    await expect(sheet.getByText('Ablauf wird geladen')).toBeHidden();
     await expect(sheet.getByText('Kein Training')).toBeVisible();
 });
 
@@ -526,7 +528,8 @@ test('Das Teilen-Symbol in den Details öffnet das Teilen-Blatt', async ({ page 
             .filter({ visible: true }).first(),
         async () => /\/events\/\d+\/plan/.test(page.url()));
     const details = page.getByRole('dialog').filter({ visible: true });
-    await expect(details.getByText('Ablauf')).toBeVisible();
+    await expect(details.getByRole('heading', { name: 'Ablauf' })).toBeVisible();
+    await expect(details.getByText('Ablauf wird geladen')).toBeHidden();
     await page.waitForTimeout(500);
     await page.screenshot({ path: testInfo.outputPath('teilen-details.png') });
 
