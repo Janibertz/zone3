@@ -8,11 +8,13 @@
  *   drawPlanVsActual   nach dem Lauf: Plan gegen Gelaufen mit Wert
  *   drawWeekStory      die Woche als Rückblick oder Vorschau (Ideen A, B)
  *   drawCrewStory      das Wochenziel der Crew (Idee C)
+ *   drawSessionBanner  der Kopf der Einheit-Details als Bild (Jan, 22.12.2026)
  */
 import { W, H, ACCENT, FONT, loadImage, cover, text } from '@/Composables/useStoryImage';
 import { sessionType, stepProfile } from '@/Composables/useSessionTypes';
 import { heroPhoto } from '@/Composables/useMomentPhotos';
 import { fmtNum } from '@/Composables/useFormat';
+import { heroParts } from '@/Composables/useSessionHero';
 
 export const STYLES = [
     { key: 'photo', label: 'Foto' },
@@ -341,6 +343,172 @@ export async function drawCrewStory(d) {
     y -= 130;
     const name = wrap(ctx, `CREW ${d.name.toUpperCase()}`, maxW, 44, 700, 1)[0];
     text(ctx, name, left, y, { size: 44, weight: 700, color: d.reached ? '#30D158' : '#0A84FF', tracking: 0.08 });
+
+    return toBlob(c);
+}
+
+/**
+ * Der Kopf der Einheit-Details (`SessionHero.vue`) als Bild, 1080 px breit,
+ * Ecken durchsichtig — taugt als Bild im Chat und als Sticker in der Story.
+ * Gezeichnet in CSS-Pixeln der App (360 breit) mal 3, mit denselben Teilen
+ * aus `heroParts()`, damit es aussieht wie in der App.
+ *
+ * @param {object} session  Einheit wie für `SessionHero`
+ * @param {{steps?: Array|null, badge?: string|null, mark?: boolean}} o
+ * @returns {Promise<Blob>}
+ */
+export async function drawSessionBanner(session, { steps = null, badge = null, mark = true } = {}) {
+    await Promise.all([
+        document.fonts?.load(`900 90px ${FONT}`),
+        document.fonts?.load(`800 40px ${FONT}`),
+        document.fonts?.load(`700 40px ${FONT}`),
+    ].filter(Boolean)).catch(() => {});
+    const S = 3;
+    const CSS_W = 360;
+    const PAD = 20;
+    const inner = CSS_W - PAD * 2;
+    const p = heroParts(session, steps);
+
+    // Erst messen (Höhe hängt an Titelzeilen und Zahlenreihen), dann zeichnen.
+    const probe = document.createElement('canvas').getContext('2d');
+    const measure = (ctx, value, size, weight, tracking = 0) => {
+        ctx.font = `${weight} ${size * S}px ${FONT}`;
+        if ('letterSpacing' in ctx) ctx.letterSpacing = `${tracking * size * S}px`;
+        const w = ctx.measureText(value).width / S;
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+        return w;
+    };
+    const lines = [];
+    let line = '';
+    for (const word of String(session.title ?? '').split(/\s+/).filter(Boolean)) {
+        const next = line ? `${line} ${word}` : word;
+        if (line && measure(probe, next, 30, 900, -0.04) > inner) {
+            lines.push(line);
+            line = word;
+        } else line = next;
+    }
+    if (line) lines.push(line);
+    const title = lines.slice(0, 3);
+    if (lines.length > 3) title[2] += '…';
+
+    // Zahlen wie `flex-wrap gap-x-[18px] gap-y-3`.
+    const cells = p.numbers.map((n) => {
+        const size = n.small ? 22 : 30;
+        const vw = measure(probe, n.value, size, 900, -0.045);
+        const uw = n.unit ? 3 + measure(probe, n.unit, 14, 700) : 0;
+        const lw = measure(probe, n.label, 12, 700);
+        return { ...n, size, vw, width: Math.max(lw, vw + uw) };
+    });
+    const rows = [];
+    let x = 0;
+    for (const c of cells) {
+        if (rows.length && x + c.width > inner) x = 0;
+        if (x === 0) rows.push([]);
+        rows[rows.length - 1].push({ ...c, x });
+        x += c.width + 18;
+    }
+
+    const CHIP_H = 13 * 1.5 + 10;
+    const TITLE_LH = 30 * 1.04;
+    const ROW_H = 16 + 34;
+    let h = PAD + CHIP_H + 12 + title.length * TITLE_LH + 16;
+    if (rows.length) h += rows.length * ROW_H + (rows.length - 1) * 12;
+    if (p.bars.length) h += 18 + 58;
+    h += 18;
+
+    const c = document.createElement('canvas');
+    c.width = CSS_W * S;
+    c.height = Math.round(h * S);
+    const ctx = c.getContext('2d');
+    const T = (value, cx, cy, size, weight, { color = '#fff', tracking = 0, alpha = 1 } = {}) => {
+        ctx.globalAlpha = alpha;
+        ctx.font = `${weight} ${size * S}px ${FONT}`;
+        ctx.fillStyle = color;
+        if ('letterSpacing' in ctx) ctx.letterSpacing = `${tracking * size * S}px`;
+        ctx.fillText(value, cx * S, cy * S);
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+        ctx.globalAlpha = 1;
+    };
+
+    // Fläche mit runden Ecken, darin der helle Schwung wie im SVG der App.
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(0, 0, c.width, c.height, 30 * S) : ctx.rect(0, 0, c.width, c.height);
+    ctx.clip();
+    ctx.fillStyle = p.color;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.save();
+    ctx.scale(c.width / 300, c.height / 200);
+    ctx.globalAlpha = 0.18;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 40;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-20, 160);
+    ctx.bezierCurveTo(60, 60, 140, 220, 320, 40);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textBaseline = 'middle';
+    let y = PAD;
+    // Chip(s)
+    let cx = PAD;
+    for (const [label, bg] of [[p.chip, 'rgba(255,255,255,0.2)'], [badge, 'rgba(0,0,0,0.25)']]) {
+        if (!label) continue;
+        const w = measure(ctx, label, 13, 800) + 22;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(cx * S, y * S, w * S, CHIP_H * S, 20 * S) : ctx.rect(cx * S, y * S, w * S, CHIP_H * S);
+        ctx.fill();
+        T(label, cx + 11, y + CHIP_H / 2 + 0.5, 13, 800);
+        cx += w + 6;
+    }
+    if (mark) {
+        const mw = measure(ctx, 'Zone3', 15, 800, -0.035);
+        const mx = CSS_W - PAD - mw - measure(ctx, '.', 15, 800);
+        T('Zone3', mx, y + CHIP_H / 2, 15, 800, { tracking: -0.035, alpha: 0.9 });
+        T('.', mx + mw, y + CHIP_H / 2, 15, 800, { alpha: 0.9 });
+    }
+    y += CHIP_H + 12;
+
+    ctx.textBaseline = 'alphabetic';
+    for (const t of title) {
+        T(t, PAD, y + TITLE_LH * 0.8, 30, 900, { tracking: -0.04 });
+        y += TITLE_LH;
+    }
+    y += 16;
+
+    rows.forEach((row, i) => {
+        if (i) y += 12;
+        for (const n of row) {
+            T(n.label, PAD + n.x, y + 12, 12, 700, { alpha: 0.8 });
+            const base = y + 16 + 34 * 0.78;
+            T(n.value, PAD + n.x, base, n.size, 900, { tracking: -0.045 });
+            if (n.unit) T(n.unit, PAD + n.x + n.vw + 3, base, 14, 700, { alpha: 0.75 });
+        }
+        y += ROW_H;
+    });
+
+    if (p.bars.length) {
+        y += 18;
+        const gap = p.bars.length > 30 ? 1 : 3;
+        const total = p.bars.reduce((t, b) => t + (Number(b.flex) || 0), 0) || 1;
+        const free = inner - gap * (p.bars.length - 1);
+        let bx = PAD;
+        for (const b of p.bars) {
+            const w = Math.max(1, free * (Number(b.flex) || 0) / total);
+            const bh = 58 * b.height;
+            ctx.fillStyle = b.zone <= 2 ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.85)';
+            ctx.beginPath();
+            const r = Math.min(7, w / 2);
+            ctx.roundRect
+                ? ctx.roundRect(bx * S, (y + 58 - bh) * S, w * S, bh * S, [r * S, r * S, Math.min(3, w / 2) * S, Math.min(3, w / 2) * S])
+                : ctx.rect(bx * S, (y + 58 - bh) * S, w * S, bh * S);
+            ctx.fill();
+            bx += w + gap;
+        }
+    }
+    ctx.restore();
 
     return toBlob(c);
 }

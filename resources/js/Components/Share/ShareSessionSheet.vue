@@ -18,7 +18,7 @@ import Toggle from '@/Components/UI/Toggle.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import ShareMiniCard from '@/Components/Share/ShareMiniCard.vue';
-import { STYLES, drawPlannedStory, drawPlanVsActual, downloadBlob } from '@/Composables/useSessionStory';
+import { STYLES, drawPlannedStory, drawPlanVsActual, drawSessionBanner, downloadBlob } from '@/Composables/useSessionStory';
 import { shareStory } from '@/Composables/useStoryImage';
 import { shareLink } from '@/Composables/useShareCard';
 import { isNativeApp } from '@/Composables/useNativeApp';
@@ -66,6 +66,7 @@ const people = computed(() => [
 const title = computed(() => ({
     main: done.value ? 'Lauf teilen' : 'Einheit teilen',
     story: 'Story-Bild',
+    banner: 'Banner',
 }[view.value]));
 
 function close() {
@@ -172,13 +173,15 @@ const fileInput = ref(null);
 
 let run = 0;
 async function render() {
-    if (view.value !== 'story' || !card.value) return;
+    if (!['story', 'banner'].includes(view.value) || !card.value) return;
     const mine = ++run;
     drawing.value = true;
     notice.value = null;
     try {
         let b;
-        if (done.value) {
+        if (view.value === 'banner') {
+            b = await drawSessionBanner(bannerSession.value, { steps: bannerSteps.value, badge: done.value ? 'Erledigt' : null });
+        } else if (done.value) {
             const r = card.value.result ?? {};
             b = await drawPlanVsActual({
                 title: card.value.title,
@@ -213,6 +216,24 @@ async function render() {
 
 watch(() => [view.value, style.value, ownPhoto.value, storyPace.value, storyCountdown.value, card.value], render);
 
+// ── Banner (Jan, 22.12.2026): der Kopf der Einheit-Details als Bild ─────
+/** Die Einheit so, wie `SessionHero` sie liest; erledigt mit den gelaufenen Zahlen. */
+const bannerSession = computed(() => {
+    const c = card.value;
+    const r = done.value ? (c.result ?? {}) : null;
+    return {
+        ...c,
+        sport_label: c.sport_type ? c.type_label : null,
+        status: done.value ? 'completed' : 'planned',
+        distance_km: r?.distance_km ?? c.distance_km,
+        duration_min: r?.moving_time ? Math.round(r.moving_time / 60) : c.duration_min,
+        pace_target: !storyPace.value ? null : (r ? (r.pace_sec ? fmtPace(r.pace_sec) : null) : c.pace_target),
+    };
+});
+const bannerSteps = computed(() => (storyPace.value
+    ? card.value.steps
+    : (card.value.steps ?? []).map((st) => ({ ...st, pace_target: null, watts: null, pace_100m: null }))));
+
 function pickStyle(key) {
     if (ownPhoto.value) URL.revokeObjectURL(ownPhoto.value);
     ownPhoto.value = null;
@@ -227,7 +248,7 @@ function onPhoto(e) {
     ownPhoto.value = URL.createObjectURL(file);
 }
 
-const filename = computed(() => (done.value ? 'zone3-geplant-gelaufen.png' : 'zone3-einheit.png'));
+const filename = computed(() => (view.value === 'banner' ? 'zone3-banner.png' : (done.value ? 'zone3-geplant-gelaufen.png' : 'zone3-einheit.png')));
 
 async function saveStory() {
     if (!blob.value) return;
@@ -263,6 +284,10 @@ const resultLine = computed(() => {
     <AppSheet :show="show" tall @close="close">
         <template #header>
             <button v-if="view === 'send' || view === 'pick'" type="button" class="-ml-1 text-[17px] text-accent transition-opacity active:opacity-60" @click="back">Zurück</button>
+            <div v-else-if="view === 'story' || view === 'banner'" class="flex items-center gap-3">
+                <button type="button" class="-ml-1 text-[17px] text-accent transition-opacity active:opacity-60" @click="back">Zurück</button>
+                <h2 class="text-[20px] font-bold text-ink">{{ title }}</h2>
+            </div>
             <h2 v-else class="text-[20px] font-bold text-ink">{{ title }}</h2>
         </template>
 
@@ -305,10 +330,14 @@ const resultLine = computed(() => {
 
             <section>
                 <h3 class="mb-2 text-[13px] font-semibold text-ink-3">Social Media</h3>
-                <div class="grid grid-cols-3 gap-2.5">
+                <div class="grid grid-cols-4 gap-2">
                     <button type="button" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97]" @click="view = 'story'">
                         <svg class="h-6 w-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><circle cx="9" cy="9" r="1.8" /><path stroke-linecap="round" stroke-linejoin="round" d="m4 17 5-5 4 4 3-3 4 4" /></svg>
                         Story-Bild
+                    </button>
+                    <button type="button" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97]" @click="view = 'banner'">
+                        <svg class="h-6 w-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4" /><path stroke-linecap="round" d="M7 15.5v-1.5M10.5 15.5V11M14 15.5V11M17.5 15.5v-1.5" /></svg>
+                        Banner
                     </button>
                     <button type="button" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97] disabled:opacity-50" :disabled="!!linking" @click="link(false)">
                         <ZoneSpinner v-if="linking === 'link'" class="h-6 w-6 text-accent" />
@@ -437,6 +466,26 @@ const resultLine = computed(() => {
                 <p v-if="ownPhoto" class="text-[13px] text-ink-3">Dein Foto bleibt auf dem Gerät, nur das fertige Bild teilst du.</p>
             </template>
 
+            <p v-if="notice" class="text-[13px] text-ink-2">{{ notice }}</p>
+            <div class="flex gap-2.5">
+                <AppButton variant="secondary" block :disabled="!blob || drawing" @click="saveStory">Sichern</AppButton>
+                <AppButton block :disabled="!blob || drawing" @click="shareImage">Teilen</AppButton>
+            </div>
+        </div>
+
+        <!-- Banner: der Kopf der Einheit-Details als Bild -->
+        <div v-else-if="view === 'banner'" class="space-y-4 pb-2" data-testid="share-banner">
+            <div class="relative flex min-h-[200px] items-center justify-center">
+                <img v-if="preview" :src="preview" alt="Vorschau des Banners" class="w-full" />
+                <div v-if="drawing" class="absolute inset-0 flex items-center justify-center"><ZoneSpinner class="h-6 w-6 text-ink-3" /></div>
+            </div>
+            <div class="divide-y divide-line overflow-hidden rounded-card bg-surface">
+                <div class="flex min-h-[52px] items-center gap-3 px-4 py-2">
+                    <span class="flex-1 text-[17px] text-ink">Tempo zeigen</span>
+                    <Toggle v-model="storyPace" label="Tempo zeigen" />
+                </div>
+            </div>
+            <p class="text-[13px] leading-snug text-ink-3">Die Ecken sind durchsichtig: Im Teilen-Menü „Kopieren“ wählen und in der Instagram-Story als Sticker einfügen.</p>
             <p v-if="notice" class="text-[13px] text-ink-2">{{ notice }}</p>
             <div class="flex gap-2.5">
                 <AppButton variant="secondary" block :disabled="!blob || drawing" @click="saveStory">Sichern</AppButton>

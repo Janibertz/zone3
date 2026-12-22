@@ -551,6 +551,18 @@ test('Das Teilen-Symbol in den Details öffnet das Teilen-Blatt', async ({ page 
     expect(loaded).toBe(true);
     await page.waitForTimeout(400);
     await page.screenshot({ path: testInfo.outputPath('teilen-story-foto.png') });
+
+    // Banner (22.12.2026, Jan: „diese Bilder der Einheit auch teilen“): der Kopf der Details als Bild.
+    await page.getByRole('button', { name: 'Zurück' }).filter({ visible: true }).last().click();
+    await sheet.getByRole('button', { name: /Banner/ }).click();
+    const banner = page.getByTestId('share-banner');
+    await expect(banner.getByAltText('Vorschau des Banners')).toBeVisible();
+    await expect(banner.getByText('Das Bild konnte nicht erstellt werden.')).toHaveCount(0);
+    const bannerLoaded = await banner.getByAltText('Vorschau des Banners').evaluate((img) => img.complete && img.naturalWidth === 1080);
+    expect(bannerLoaded).toBe(true);
+    await expect(banner.getByRole('button', { name: 'Teilen' })).toBeEnabled();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath('teilen-banner.png') });
 });
 
 test('Eine geteilte Einheit steht als Karte im Crew-Chat', async ({ page }, testInfo) => {
