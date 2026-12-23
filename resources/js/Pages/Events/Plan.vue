@@ -21,6 +21,9 @@ import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
 import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
 import ShareIconButton from '@/Components/Share/ShareIconButton.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
+import WeekPreviewCard from '@/Components/Plan/WeekPreviewCard.vue';
+import WeekPreviewDaySheet from '@/Components/Plan/WeekPreviewDaySheet.vue';
+import WeekSettledCard from '@/Components/Plan/WeekSettledCard.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import SessionHero from '@/Components/Session/SessionHero.vue';
 import SessionSteps from '@/Components/Session/SessionSteps.vue';
@@ -73,7 +76,20 @@ const props = defineProps({
     resultSource: { type: Object, default: null },
     /** Triathlon (T1): die laufende Woche in Stunden (`TriathlonWeek`). */
     triWeek:      { type: Object, default: null },
+    /** Wochenvorschau (`WeekPreview`, nur mit Vorschau-Schalter): `state` preview oder settled. */
+    weekPreview:  { type: Object, default: null },
 });
+
+// Nächste Woche ab Donnerstag, nach dem Sonntag „Deine Woche steht“.
+const nextWeekPreview = computed(() => props.weekPreview?.state === 'preview' ? props.weekPreview : null);
+const weekSettled     = computed(() => props.weekPreview?.state === 'settled' ? props.weekPreview : null);
+/** Tage, die anders kamen als in der Vorschau: Abzeichen „geändert“ in der Liste. */
+const changedDates    = computed(() => new Set(weekSettled.value?.dates ?? []));
+const previewRow      = ref(null);
+function previewTimes(week) {
+    previewRow.value = null;
+    openLaterWeeks(week ?? nextWeekPreview.value?.week ?? null);
+}
 
 /** Ein Balken der Triathlon-Woche öffnet die Einheit wie die Liste. */
 function openTriItem(id) {
@@ -625,7 +641,8 @@ const laterFromLabel = computed(() => laterFrom.value
  * Sonntag davor. Spätere eingetragene Wochen nennt eine eigene Zeile.
  */
 const laterCard = computed(() => {
-    if (!laterFrom.value) return null;
+    // Mit Vorschau sagt der Block „Nächste Woche“ dasselbe, mit Knopf für die Zeiten.
+    if (!laterFrom.value || nextWeekPreview.value) return null;
     // Geschütztes Leerzeichen: „18. Jan.“ bricht nicht um.
     const short  = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }).replace(' ', '\u00a0');
     const sunday = new Date(laterFrom.value + 'T12:00:00');
@@ -731,6 +748,8 @@ onBeforeUnmount(() => clearTimeout(updatingTimer));
  */
 function onLaterWeekSaved(e) {
     adjustedWeeks.value = e.adjusted;
+    // Die Vorschau rechnet mit den neuen Zeiten.
+    if (props.weekPreview) router.reload({ only: ['weekPreview'], preserveScroll: true });
     if (!e.replanning || !currentPlan.value) return;
     currentPlan.value = { ...currentPlan.value, updating: true };
     updatingPolls = 0;
@@ -1314,6 +1333,7 @@ const lapHeightPct = computed(() => {
                         :prediction="backyard ? null : prediction" :is-open-goal="isOpenGoal" :sharing="sharingPlan"
                         :later-from="laterFrom" :later-card="laterCard"
                         class="mb-8" @open="openDetail" @share="sharePlan" @later="openLaterWeeks" />
+                    <WeekSettledCard v-if="weekSettled" :settled="weekSettled" class="lg:max-w-xl" />
                     <h2 v-if="!isPastEvent" class="mb-3 hidden text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:block">Alle Einheiten</h2>
                     <div class="grid grid-cols-1 gap-5">
                     <!--
@@ -1473,6 +1493,7 @@ const lapHeightPct = computed(() => {
                                                     <svg v-if="session.status === 'completed'" class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                                                     <svg v-if="session.pinned && session.status === 'planned'" class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-label="Von dir gesetzt"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" /></svg>
                                                     <span class="truncate">{{ withDayPart(session.sport_label || typeOf(session.type).label, session) }}</span>
+                                                    <span v-if="changedDates.has(session.planned_date)" data-preview-changed class="ml-1 shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-black text-on-accent">geändert</span>
                                                 </p>
                                                 <h3 class="truncate"
                                                     :class="session.type === 'rest' ? 'text-[15px] leading-5 text-ink-3'
@@ -1510,6 +1531,9 @@ const lapHeightPct = computed(() => {
                                 unten ging unter). Am Desktop dieselbe Zeile
                                 unter „Die nächsten Wochen“.
                             -->
+                            <WeekPreviewCard v-if="nextWeekPreview" :preview="nextWeekPreview" class="lg:max-w-xl"
+                                @open="previewRow = $event" @times="previewTimes" />
+
                             <button v-if="laterCard" type="button" data-later-weeks :data-entered="laterCard.entered ? '' : null" @click="openLaterWeeks(laterFrom)"
                                 class="mt-4 flex w-full items-center gap-3 rounded-card border bg-surface px-4 py-3.5 text-left transition-colors active:bg-surface-2"
                                 :class="laterCard.entered ? 'border-solid border-accent/40' : 'border-dashed border-line'">
@@ -2116,6 +2140,7 @@ const lapHeightPct = computed(() => {
             </template>
         </AppSheet>
 
+        <WeekPreviewDaySheet :row="previewRow" @close="previewRow = null" @times="previewTimes()" />
         <WeekAvailabilitySheet v-if="isPlanTab" navigable
             :show="laterWeeksOpen" :week="laterWeeksStart"
             @close="laterWeeksOpen = false"

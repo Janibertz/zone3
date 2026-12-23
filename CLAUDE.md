@@ -113,6 +113,16 @@ Jan nach Paket 2 des mutigen Designs, das direkt für alle live ging und am iPho
 - **Beide Zweige prüfen**, solange es zwei gibt: die Browser-Tests laufen ohne Vorschau (das Testkonto hat sie aus), ein Umbau hinter der Vorschau bekommt seinen eigenen Test mit eingeschaltetem Schalter.
 - Tests: `PreviewSwitchTest`.
 
+### Wochenvorschau ab Donnerstag (seit 23.12.2026, nur in der Vorschau)
+
+Jan: „Ist Sonntag nicht etwas spät?“ Konzept https://claude.ai/artifact/QfoM1MUtfWssBfSirwTB1j, Mockup https://claude.ai/artifact/81mAcLjikXcNUHpb4km4EC, Jans fünf Antworten vom 23.12.2026 (langer Lauf in km, Telegram nur eine Zeile, Grund nur bei echter Änderung, Sonntagsfrage mit Säulen, Coach liest nur). Hinter `seesPreview()`; der feste Plan bleibt Sonntag 19:00.
+
+- **`App\Services\Plan\WeekPreview` ist die eine Stelle.** Die Vorschau ist das **Gerüst** der nächsten Woche (`PlanContextBuilder::build(through:, persist: false)`, ohne Modell, ohne Speichern; `persist: false` verhindert, dass `pullRecoveryForward()` eine vorgezogene Entlastung festschreibt): je Tag Art, ca. Dauer, langer Lauf in km, Summen. Keine Tempi, keine Abschnitte.
+- **Wann:** Donnerstag bis Sonntag vor 19:00 für die Woche ab dem nächsten Montag (`due()`: aktiver Plan, kein Triathlon, Rennen nicht vor Montag, Woche nicht schon geschrieben). In der ersten Planwoche steht die nächste schon im Plan, dann gibt es keine. `plan:preview-week` Donnerstag 05:30 rechnet und merkt sich den ersten Stand (`events.week_preview.first`); jeder Aufruf danach rechnet neu, wenn sich die Eingaben (Fingerabdruck) geändert haben (`current()`).
+- **Sonntag:** `RegeneratePlanJob` mit `REASON_WEEKLY` vergleicht den geschriebenen Plan mit dem ersten Stand (`settle()`), Abweichungen mit Grund (`reason()`: gesperrter Tag, kürzere Zeit, Entlastung, Pause, Krankheit, sonst neutral). Nur bei echter Änderung (Art, Tag, langer Lauf ±10 %) steht „Anders als die Vorschau: …“ in der Push „Deine Woche steht“ und Sonntag/Montag oben auf der Planseite (`WeekSettledCard`), geänderte Tage tragen „geändert“.
+- **Wo:** Planseite (`weekPreview`, `WeekPreviewCard` statt der Karte „noch nicht geplant“, Tipp → `WeekPreviewDaySheet` mit „noch nicht fest“, „Zeiten für diese Woche ändern“ → `WeekAvailabilitySheet`), Sonntagsfrage auf Heute (`weekCheck.preview` → `WeekPreviewAsk` „Passt die Vorschau so?“), Telegram-Morgenbriefing nur donnerstags eine Zeile + Knopf „Vorschau ansehen“ (`telegramLine()`, kein Push), Coach v2 liest sie als `VORSCHAU NÄCHSTE WOCHE` ohne IDs (ändern nur über die Zeiten).
+- Tests: `WeekPreviewTest` (feste Gegenwart), Browser-Test `tests/e2e/week-preview.spec.js` (legt die Vorschau in die Antwort des Servers).
+
 ### Punkte, Paket P1 (seit 23.12.2026, nur in der Vorschau)
 
 Jan: Gamification mit Punkten, Shop und Avatar. Konzept und Mockups im Canvas „Zone3 Punkte und Avatar“ (https://claude.ai/artifact/CF9FYbUXjQQ6B6WHFWZmMi), Jans Antworten vom 23.12.2026, Go für P1 **nur für ihn** (hinter `seesPreview()`). P2 (Avatar-Studio, Shop) und P3 (Räume, Freunde/Crew) erst nach seinem Go.

@@ -149,8 +149,10 @@ class PlanContextBuilder
      * @param  CarbonImmutable|null  $through  Das Fenster reicht mindestens bis
      *         hierher (ein Sonntag, höchstens der Renntag): eine Woche, die
      *         schon im Plan steht und neu gerechnet wird ({@see \App\Jobs\RegeneratePlanJob}).
+     * @param  bool  $persist  false = nur nachrechnen (Wochenvorschau): nichts
+     *         wird gespeichert, auch keine vorgezogene Entlastung.
      */
-    public function build(User $user, Event $event, array $availabilityOverrides = [], ?CarbonImmutable $through = null): PlanContext
+    public function build(User $user, Event $event, array $availabilityOverrides = [], ?CarbonImmutable $through = null, bool $persist = true): PlanContext
     {
         // Vor dem Planstart steht nichts im Plan. Was gelaufen WURDE (Umfang,
         // Intensität, Wiedereinstieg), misst weiter bis heute — die Wochen
@@ -189,7 +191,7 @@ class PlanContextBuilder
         // Sieht die letzte Woche nach Ermüdung aus, wird die kommende zur
         // Entlastung — vor der Leiter und dem Gerüst, die beide über
         // PeriodizationService::forWeek() daran hängen.
-        $this->pullRecoveryForward($user, $event, $windowFrom, $today);
+        $this->pullRecoveryForward($user, $event, $windowFrom, $today, $persist);
 
         $availability = $user->runnerProfile?->weekly_availability;
         $vdot         = $user->runnerProfile?->vdotInfo();
@@ -408,7 +410,7 @@ class PlanContextBuilder
      * Gespeichert, damit eine Neuberechnung mitten in der Woche sie nicht
      * wieder zurücknimmt, sobald die Werte sich erholen.
      */
-    private function pullRecoveryForward(User $user, Event $event, CarbonImmutable $windowFrom, CarbonImmutable $today): void
+    private function pullRecoveryForward(User $user, Event $event, CarbonImmutable $windowFrom, CarbonImmutable $today, bool $persist = true): void
     {
         if ($windowFrom->gt($today->addDays(7))) {
             return;
@@ -436,6 +438,14 @@ class PlanContextBuilder
 
         $signals = $this->fatigue->signals($user, $today);
         if (count($signals) < FatigueCheck::SIGNALS_NEEDED) {
+            return;
+        }
+
+        // Die Wochenvorschau (WeekPreview) rechnet nur nach: sie setzt die
+        // Entlastung an ihrer Kopie des Ziels und speichert nichts.
+        if (! $persist) {
+            $event->setAttribute('early_recovery_week', $week->toDateString());
+
             return;
         }
 

@@ -91,6 +91,7 @@ class Event extends Model
         'block_number'        => 'integer',
         'plan_start_date'     => 'date',
         'early_recovery_week' => 'date',
+        'week_preview'        => 'array',
         'distance_km'         => 'float',
         'swim_m'              => 'integer',
         'bike_km'             => 'float',

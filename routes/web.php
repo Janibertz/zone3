@@ -435,10 +435,21 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
             $start = \App\Http\Controllers\WeekAvailabilityController::upcomingWeekStart();
             $days  = \App\Services\Plan\WeekAvailability::days($user, $start);
 
+            // Mit Vorschau-Schalter fragt die Karte „Passt die Vorschau so?“
+            // mit den Tagen als Säulen (WeekPreview, ohne Modell).
+            $preview = null;
+            if ($user->seesPreview()) {
+                $current = app(\App\Services\Plan\WeekPreview::class)->current($user);
+                if ($current && $current['week'] === $start->format('Y-m-d')) {
+                    $preview = \App\Services\Plan\WeekPreview::present($current);
+                }
+            }
+
             return [
                 'weekStart' => $start->format('Y-m-d'),
                 'days'      => $days,
                 'adjusted'  => collect($days)->contains('changed', true),
+                'preview'   => $preview,
             ];
         })(),
 
