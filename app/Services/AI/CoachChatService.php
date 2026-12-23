@@ -132,6 +132,9 @@ class CoachChatService
         if ($v2 && ($missedLine = $this->missedLine($user, $today))) {
             $ctx[] = $missedLine;
         }
+        if ($v2 && ($previewLine = $this->weekPreviewLine($user))) {
+            $ctx[] = $previewLine;
+        }
         if ($events->isNotEmpty()) {
             $ctx[] = "EVENTS:\n".$events->map(function($e){
                 $days=(int)now()->startOfDay()->diffInDays($e->event_date->copy()->startOfDay(),false);
@@ -745,6 +748,33 @@ class CoachChatService
         return "VERPASST (letzte 7 Tage: der Tag ist ohne dieses Training verstrichen; die Einheit zählt weiter zum Wochenziel. Sprich es nicht von dir aus an. Will der Athlet sie nachholen: plan_change move mit ihrer session_id auf heute oder später, NICHT neu anlegen):\n"
             . $missed->map(fn ($s) => '- ' . $s->planned_date->locale('de')->isoFormat('dddd, DD.MM.') . " [ID:{$s->id}] " . $s->titleWithDayPart()
                 . ' (' . $s->type . ($s->sport_type ? ", Sport {$s->sport_type}" : '') . ($s->distance_km ? ", {$s->distance_km}km" : '') . ($s->duration_min ? ", {$s->duration_min} min" : '') . ')')->implode("\n");
+    }
+
+    /**
+     * Die Wochenvorschau ab Donnerstag (Jan, 23.12.2026: der Coach kennt sie
+     * nur lesend). Nur mit Vorschau-Schalter. Die Tage haben noch keine
+     * Einheit und keine ID: ändern lässt sich daran nichts, Zeiten trägt der
+     * Athlet auf der Planseite ein.
+     */
+    private function weekPreviewLine(\App\Models\User $user): ?string
+    {
+        try {
+            $current = app(\App\Services\Plan\WeekPreview::class)->current($user);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+        if (! $current) {
+            return null;
+        }
+
+        $p = \App\Services\Plan\WeekPreview::present($current);
+
+        return 'VORSCHAU NÄCHSTE WOCHE (noch nicht fest, nur lesen: diese Tage stehen erst Sonntag 19 Uhr mit Tempi im Plan, sie haben keine ID und lassen sich mit plan_change nicht ändern. Will der Athlet andere Zeiten, sag ihm: Planseite → „Zeiten für diese Woche ändern“. Sprich die Vorschau nicht von dir aus an. '
+            . \App\Services\Plan\WeekPreview::sentence($current, false) . "):\n"
+            . collect($p['rows'])->map(fn ($r) => '- ' . $r['weekday'] . ' ' . \Carbon\Carbon::parse($r['date'])->format('d.m.') . ': ' . $r['title']
+                . ($r['note'] ? " ({$r['note']})" : '') . ($r['amount'] ? ", {$r['amount']}" : ''))->implode("\n");
     }
 
     /**

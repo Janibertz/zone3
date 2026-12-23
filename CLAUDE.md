@@ -115,6 +115,16 @@ Jan nach Paket 2 des mutigen Designs, das direkt für alle live ging und am iPho
 - **Beide Zweige prüfen**, solange es zwei gibt: die Browser-Tests laufen ohne Vorschau (das Testkonto hat sie aus), ein Umbau hinter der Vorschau bekommt seinen eigenen Test mit eingeschaltetem Schalter.
 - Tests: `PreviewSwitchTest`.
 
+### Wochenvorschau ab Donnerstag (seit 23.12.2026, nur in der Vorschau)
+
+Jan: „Ist Sonntag nicht etwas spät?“ Konzept https://claude.ai/artifact/QfoM1MUtfWssBfSirwTB1j, Mockup https://claude.ai/artifact/81mAcLjikXcNUHpb4km4EC, Jans fünf Antworten vom 23.12.2026 (langer Lauf in km, Telegram nur eine Zeile, Grund nur bei echter Änderung, Sonntagsfrage mit Säulen, Coach liest nur). Hinter `seesPreview()`; der feste Plan bleibt Sonntag 19:00.
+
+- **`App\Services\Plan\WeekPreview` ist die eine Stelle.** Die Vorschau ist das **Gerüst** der nächsten Woche (`PlanContextBuilder::build(through:, persist: false)`, ohne Modell, ohne Speichern; `persist: false` verhindert, dass `pullRecoveryForward()` eine vorgezogene Entlastung festschreibt): je Tag Art, ca. Dauer, langer Lauf in km, Summen. Keine Tempi, keine Abschnitte.
+- **Wann:** Donnerstag bis Sonntag vor 19:00 für die Woche ab dem nächsten Montag (`due()`: aktiver Plan, kein Triathlon, Rennen nicht vor Montag, Woche nicht schon geschrieben). In der ersten Planwoche steht die nächste schon im Plan, dann gibt es keine. `plan:preview-week` Donnerstag 05:30 rechnet und merkt sich den ersten Stand (`events.week_preview.first`); jeder Aufruf danach rechnet neu, wenn sich die Eingaben (Fingerabdruck) geändert haben (`current()`).
+- **Sonntag:** `RegeneratePlanJob` mit `REASON_WEEKLY` vergleicht den geschriebenen Plan mit dem ersten Stand (`settle()`), Abweichungen mit Grund (`reason()`: gesperrter Tag, kürzere Zeit, Entlastung, Pause, Krankheit, sonst neutral). Nur bei echter Änderung (Art, Tag, langer Lauf ±10 %) steht „Anders als die Vorschau: …“ in der Push „Deine Woche steht“ und Sonntag/Montag oben auf der Planseite (`WeekSettledCard`), geänderte Tage tragen „geändert“.
+- **Wo:** Planseite (`weekPreview`, `WeekPreviewCard` statt der Karte „noch nicht geplant“, Tipp → `WeekPreviewDaySheet` mit „noch nicht fest“, „Zeiten für diese Woche ändern“ → `WeekAvailabilitySheet`), Sonntagsfrage auf Heute (`weekCheck.preview` → `WeekPreviewAsk` „Passt die Vorschau so?“), Telegram-Morgenbriefing nur donnerstags eine Zeile + Knopf „Vorschau ansehen“ (`telegramLine()`, kein Push), Coach v2 liest sie als `VORSCHAU NÄCHSTE WOCHE` ohne IDs (ändern nur über die Zeiten).
+- Tests: `WeekPreviewTest` (feste Gegenwart), Browser-Test `tests/e2e/week-preview.spec.js` (legt die Vorschau in die Antwort des Servers).
+
 ### Punkte, Paket P1 (seit 23.12.2026, nur in der Vorschau)
 
 Jan: Gamification mit Punkten, Shop und Avatar. Konzept und Mockups im Canvas „Zone3 Punkte und Avatar“ (https://claude.ai/artifact/CF9FYbUXjQQ6B6WHFWZmMi), Jans Antworten vom 23.12.2026, Go für P1 **nur für ihn** (hinter `seesPreview()`). P2 (Avatar-Studio, Shop) und P3 (Räume, Freunde/Crew) erst nach seinem Go.
@@ -126,6 +136,17 @@ Jan: Gamification mit Punkten, Shop und Avatar. Konzept und Mockups im Canvas �
 - **Seite** `/mehr/punkte` (`more.points`, `More/Points.vue`, ohne Vorschau 404), Zeile „Punkte“ unter Ich → Training nur mit Vorschau.
 - **Browser-Test:** `testdev:create` legt `testpunkte@zone3.test` (`testpunkte-passwort`) mit Vorschau und zwei erledigten Planeinheiten an; `tests/e2e/points.spec.js`. Das Testkonto bleibt ohne Vorschau.
 - Tests: `PointsTest` (feste Gegenwart). Bilder neben dem Mockup: `punkte/p1/` in den Projektdateien.
+
+### Punkte, Paket P2: Avatar-Studio und Shop (seit 23.12.2026, nur in der Vorschau)
+
+Jans Go vom 23.12.2026, Boards „Avatar-Studio“ und „Shop“ im Canvas „Zone3 Punkte und Avatar“. P3 (Räume, Platz, Freunde/Crew sehen den Avatar) erst nach seinem Go.
+
+- **`App\Services\Points\AvatarCatalog` ist die eine Stelle** für alle Items (je Sportart rund 40, Schlüssel `sport.slot.name`, nie umbenennen): Slot, Farbe, Seltenheit, Preis, ab welcher Stufe, oder `earn` (nur verdienbar: `best`, `race`, `crew4`, `sub90`, `weeks10`). Ohne Preis und ohne `earn` = Grundausstattung, gehört jedem. `AvatarShop` rechnet daraus Studio und Shop (`studio()`, `shop()`, `buy()`, `wear()`, `grantEarned()`).
+- **Gekauft** steht in `avatar_items`, **angezogen** in `users.avatar_look[sport][slot]`. Kaufen zieht an. Ausgeben senkt die Stufe nie (Stufe aus Lebenspunkten); Kontostand = verdient − ausgegeben (`Points::summary()`).
+- Seiten `/mehr/avatar` (`more.avatar`, `More/Avatar.vue`, Sportart über `?sport=`) und `/mehr/shop` (`more.shop`, `More/Shop.vue`, sechs Angebote je Sportart, „Alle N zeigen“), POST `avatar.buy`, `avatar.wear`; ohne Vorschau 404. Figuren: `SportFigure` (Läufer, `RiderFigure`, `SwimmerFigure`), Symbole je Slot `slotIcons.js`. Das Teil der Woche wechselt je ISO-Woche.
+- Stufennamen in `Points::levelName()` (Am Start … Legende).
+- Testkonto `testpunkte` bekommt 1.000 Punkte vor dem Starttag dazu (wöchentliche Einträge), damit der Shop kaufen kann.
+- Tests: `AvatarShopTest`, Browser-Tests in `tests/e2e/points.spec.js`. Bilder neben dem Mockup: `punkte/p2/` in den Projektdateien.
 
 ### Momente mit Foto (seit 09.11.2026)
 
@@ -1685,6 +1706,7 @@ Jan fährt ROUVY (19 €/Monat) und wollte einen eigenen Indoor-Radtrainer. Konz
 - **Speichern:** `POST /ride/{session}/finish` (`ride.finish`) nimmt `samples` (`[t, w, hr, cad, v]`, t in Wanduhr-Sekunden, in Pausen keine) und `laps` (`{i, from, to}` je Abschnitt). `App\Services\Ride\RideRecorder` legt eine Aktivität an (`Activity::SOURCE_RIDE`, Kennung `ride_start`, `VirtualRide`, `device_watts`, NP, Messpunkte über `StreamSampler` mit den Spalten `w`/`cad`) und erledigt **genau die gefahrene Einheit**, nicht irgendeine Radeinheit des Tages. Zweimal gesendet = eine Aktivität. Unter 60 s wird nichts gespeichert.
 - **Soll und Ist in Watt** (`App\Services\Ride\RideExecution`, `execution.method = ride`, auf der Aktivitätsseite vor `WorkoutExecution` gefragt): je Abschnitt mittlere Leistung gegen das Ziel **mit der FTP der Fahrt** (steht an der Aktivität, eine spätere FTP ändert nichts). Im Bereich (mindestens ±3 %, `TOLERANCE`) 100; darunter 5 Punkte je Prozent; darüber die ersten 5 % frei (`quick`), danach 2,5 je Prozent (`fast`); kürzer zählt anteilig; Belastung 80 %, Ein-/Ausfahren und Pausen 20 % und nur, wenn zu hart. **Die Zahlen sind meine Wahl und ungeeicht** (Jan am 23.12.2026 genannt).
 - **Ungeprüft an echter Hardware:** alles Bluetooth ist nach der FTMS-Spezifikation gebaut und nur mit dem Simulator gefahren. Ob der Direto XR ERG über FTMS annimmt und wie der Garmin-Gurt sich koppelt, zeigt erst Jans Testfahrt.
+- **Tasten und schwebendes Fenster (Probe, 23.12.2026, Jan: Werte über dem Film, Zwift Click):** in der Fahrt Leertaste = Pause/Weiter, Pfeil hoch/rechts und „+“ = 5 % schwerer, Pfeil runter/links und „-“ = 5 % leichter (`onKey` in `Show.vue`, nur mit ERG). **Für den Zwift Click baut Zone3 keinen eigenen Treiber:** BikeControl (früher SwiftControl, GPL-3.0, **kein Code übernehmen**) übersetzt die Click-Tasten unter Windows in Tastendrücke. `resources/js/ride/floatingWindow.js` öffnet per Document Picture-in-Picture (nur Chrome/Edge am Rechner, sonst kein Knopf) ein kleines Fenster mit Watt, Ziel, Restzeit, Puls und Tritt, das über anderen Fenstern liegt; Knopf auf dem Startbildschirm („Fenster testen“, mit Beispielwerten) und neben Pause in der Fahrt. Die Tasten gelten auch im Fenster. Schlichtes DOM ohne `app.css`, die Größe und Position bestimmt der Athlet. **Ungeprüft:** ob es unter Windows über Netflix im echten Vollbild sichtbar bleibt. Das gestaltete Fenster mit Coach-Sätzen als Text (feste Sätze, **keine Stimme**, kein ElevenLabs: Jan) kommt mit R2.
 - Testkonto: `testdev:create` schaltet Ride frei, setzt FTP 250 und legt zwei Radeinheiten an (je Browser-Projekt eine, die Fahrt erledigt sie).
 - Tests: `RideTest` (feste Gegenwart), `scripts/check-ftms.mjs` (in der CI), Browser-Test `tests/e2e/ride.spec.js` (Weg über „Als Nächstes“ → Details → „Jetzt fahren“, Fahrt im Zeitraffer bis zur Aktivität).
 

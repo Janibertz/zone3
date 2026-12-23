@@ -21,6 +21,7 @@ import { reloadWidget } from '@/Composables/useWidget';
 import UpcomingSessions from '@/Components/Plan/UpcomingSessions.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
+import WeekPreviewAsk from '@/Components/Plan/WeekPreviewAsk.vue';
 import TodayHero from '@/Components/Today/TodayHero.vue';
 import BrickHero from '@/Components/Triathlon/BrickHero.vue';
 import SnapSlider from '@/Components/UI/SnapSlider.vue';
@@ -1243,7 +1244,10 @@ function weekSaved() {
                 <!-- ══════════════════════════════════════════════════
                      WOCHENABFRAGE — Sonntag und Montag
                      ══════════════════════════════════════════════════ -->
-                <AppCard v-if="weekCheck">
+                <!-- Mit Vorschau-Schalter: „Passt die Vorschau so?“ mit Säulen (Wochenvorschau, 23.12.2026). -->
+                <WeekPreviewAsk v-if="weekCheck?.preview" :preview="weekCheck.preview" :saving="weekSaving"
+                    @confirm="confirmWeek" @change="weekSheet = true" />
+                <AppCard v-else-if="weekCheck">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div class="min-w-0 flex-1">
                             <h2 class="text-[17px] font-semibold text-ink">Passt deine kommende Woche?</h2>

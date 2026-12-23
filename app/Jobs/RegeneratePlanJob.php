@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Event;
 use Carbon\CarbonImmutable;
 use App\Models\TrainingPlan;
+use App\Services\Plan\WeekPreview;
 use App\Services\Plan\WeekAvailability;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -668,6 +669,17 @@ class RegeneratePlanJob implements ShouldQueue
         // die Stufe, und die Prüfung läuft morgens um fünf.
         // Eine einzelne Woche hat der Athlet gerade selbst eingetragen und
         // sieht die Anpassung auf der Planseite.
+        // Die Wochenvorschau vom Donnerstag gegen die geschriebene Woche
+        // (WeekPreview): weicht sie ab, sagt die Mitteilung, was und warum.
+        $previewLine = null;
+        if ($this->reason === self::REASON_WEEKLY && $user->seesPreview()) {
+            try {
+                $previewLine = WeekPreview::pushLine(app(WeekPreview::class)->settle($user, $event));
+            } catch (\Throwable $e) {
+                Log::warning('Wochenvorschau: Vergleich fehlgeschlagen', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            }
+        }
+
         if ($user->push_notifications_enabled && $user->notify_plan_updated && $this->reason !== self::REASON_WELLBEING && ! $this->week) {
             $coachName = $user->coach?->name ?? 'Dein Coach';
 
@@ -675,7 +687,9 @@ class RegeneratePlanJob implements ShouldQueue
             // verabredete Zeitpunkt, an dem die Woche entsteht.
             [$title, $body] = $this->reason === self::REASON_WEEKLY
                 ? ["Deine Woche steht 🗓️",
-                   "{$coachName} hat deine Trainingswoche geschrieben. Schau sie dir an."]
+                   $previewLine
+                       ? "{$coachName} hat deine Trainingswoche geschrieben. {$previewLine}"
+                       : "{$coachName} hat deine Trainingswoche geschrieben. Schau sie dir an."]
                 : ["{$coachName} hat deinen Plan aktualisiert",
                    "Dein Trainingsplan für {$event->name} wurde neu berechnet."];
 

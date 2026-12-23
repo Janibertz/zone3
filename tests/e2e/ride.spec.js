@@ -68,6 +68,25 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     await page.locator('[data-ride-pause]').click();
     await expect(page.locator('[data-ride-paused]')).toBeVisible();
     await page.locator('[data-ride-resume]').click();
+
+    // Tasten (Fernbedienung, BikeControl mit Zwift Click): Pfeil hoch = 5 % schwerer, runter = zurück, Leertaste = Pause.
+    await expect(page.locator('[data-ride]')).toHaveAttribute('data-phase', 'riding');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.locator('[data-ride-erg]')).toContainText('105 %');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('[data-ride-erg]')).not.toContainText('%');
+    await page.keyboard.press('Space');
+    await expect(page.locator('[data-ride-paused]')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.locator('[data-ride-paused]')).toBeHidden();
+
+    // Schwebendes Werte-Fenster, wo der Browser es kann: öffnet mit den Werten der Fahrt und schließt wieder.
+    if (await page.evaluate(() => 'documentPictureInPicture' in window)) {
+        await page.locator('[data-ride-float]').click();
+        await expect.poll(() => page.evaluate(() => window.documentPictureInPicture.window?.document.querySelector('[data-f="target"]')?.textContent ?? '')).toMatch(/\d+ W/);
+        await page.locator('[data-ride-float]').click();
+        await expect.poll(() => page.evaluate(() => window.documentPictureInPicture.window === null)).toBe(true);
+    }
     await expect(page.locator('[data-ride]')).toHaveAttribute('data-phase', 'riding');
 
     // 11 Minuten im Zeitraffer: gut 11 Sekunden.

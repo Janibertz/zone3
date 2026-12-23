@@ -247,6 +247,13 @@ class TrainingPlanController extends Controller
                 : null,
             'isPastEvent' => $isPastEvent,
 
+            // Die Vorschau auf die nächste Woche (ab Donnerstag) und nach dem
+            // Sonntag „Deine Woche steht“ mit den Abweichungen. Erst nur mit
+            // Vorschau-Schalter (WeekPreview).
+            'weekPreview' => $plan && $plan->is_active && ! $isPastEvent && Auth::user()->seesPreview()
+                ? $this->weekPreview(Auth::user(), $event)
+                : null,
+
             // Gesetzt, wenn die Zeit gerade aus Strava uebernommen wurde —
             // damit im Ergebnisfeld steht, woher die Zahl kommt.
             'resultSource' => $resultSource,
@@ -829,6 +836,19 @@ class TrainingPlanController extends Controller
      * A backyard runner can typically exceed their longest continuous run because
      * of the rest banked between loops, so the long-run term gets a modest multiplier.
      */
+    /** @return array<string, mixed>|null */
+    private function weekPreview(\App\Models\User $user, Event $event): ?array
+    {
+        $service = app(\App\Services\Plan\WeekPreview::class);
+        $current = $service->current($user);
+        if ($current && $user->activeTrainingPlan?->event_id === $event->id) {
+            return ['state' => 'preview'] + \App\Services\Plan\WeekPreview::present($current);
+        }
+        $settled = $service->settledFor($user, $event);
+
+        return $settled ? ['state' => 'settled'] + $settled : null;
+    }
+
     private function calcBackyardReadiness(int $userId, Event $event): array
     {
         $lap    = Event::BACKYARD_LAP_KM;

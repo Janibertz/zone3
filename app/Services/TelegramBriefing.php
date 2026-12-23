@@ -6,6 +6,7 @@ use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\Coach\CoachVoice;
 use App\Services\Plan\TrainingToday;
+use App\Services\Plan\WeekPreview;
 use App\Services\Readiness\ReadinessService;
 use App\Observers\SessionRecommendationObserver;
 use Carbon\CarbonImmutable;
@@ -52,6 +53,10 @@ class TelegramBriefing
             $parts[] = $garmin;
         }
 
+        if ($preview = $this->weekPreview($user)) {
+            $parts[] = "**Vorschau nächste Woche:**\n" . WeekPreview::telegramLine($preview);
+        }
+
         if (! $this->checkedInToday($user)) {
             $parts[] = CoachVoice::line($user->coach, 'briefing_checkin', 'Wie fühlst du dich heute? Trag kurz deine Tagesform in der App ein.');
         }
@@ -67,9 +72,34 @@ class TelegramBriefing
      */
     public function morningButtons(User $user): ?array
     {
-        return $this->checkedInToday($user)
-            ? null
-            : [[['text' => 'Tagesform eintragen', 'url' => url('/tagesform')]]];
+        $row = [];
+        if ($this->weekPreview($user)) {
+            $row[] = ['text' => 'Vorschau ansehen', 'url' => route('plan.home')];
+        }
+        if (! $this->checkedInToday($user)) {
+            $row[] = ['text' => 'Tagesform eintragen', 'url' => url('/tagesform')];
+        }
+
+        return $row ? [$row] : null;
+    }
+
+    /**
+     * Die Wochenvorschau, nur am Donnerstag und nur mit Vorschau-Schalter.
+     * Rechnet ohne Modell ({@see WeekPreview::current()}).
+     */
+    private function weekPreview(User $user): ?array
+    {
+        if (! now()->isThursday() || ! $user->seesPreview()) {
+            return null;
+        }
+
+        try {
+            return app(WeekPreview::class)->current($user);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     public function checkedInToday(User $user): bool
