@@ -23,7 +23,16 @@ class DiagnoseToken
             abort(404);
         }
 
-        Log::info('Diagnose-Abruf', ['path' => $request->path(), 'query' => $request->query(), 'ip' => $request->ip()]);
+        // Kette der Proxys mitloggen (nur hinter gültigem Token, also nur der eigene Abruf),
+        // damit sich prüfen lässt, welche Adresse als Besucher gilt.
+        Log::info('Diagnose-Abruf', [
+            'path'      => $request->path(),
+            'query'     => $request->query(),
+            'ip'        => $request->ip(),
+            'remote'    => $request->server('REMOTE_ADDR'),
+            'forwarded' => $request->headers->get('X-Forwarded-For'),
+            'cf_ip'     => $request->headers->get('CF-Connecting-IP'),
+        ]);
 
         return $next($request);
     }
