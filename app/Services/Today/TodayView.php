@@ -299,6 +299,8 @@ class TodayView
                 'day_part'     => $t->dayPartLabel(),
                 'distance_km'  => $t->distance_km ? (float) $t->distance_km : null,
                 'duration_min' => $t->duration_min ? (int) $t->duration_min : null,
+                // Kraft, Rumpf, Mobilität: die Kachel der Vorschau nennt die Zahl der Übungen.
+                'exercises'    => is_array($t->exercises) && $t->exercises ? count($t->exercises) : null,
                 // Ohne Plan öffnet die Kachel das Details-Sheet auf Heute (Jan, 28.11.2026).
                 'href'         => $t->training_plan_id && $eventId ? "/events/{$eventId}/plan?open={$t->id}" : null,
                 'sheet'        => ! $t->training_plan_id,

@@ -341,6 +341,23 @@ class TodayViewTest extends TestCase
         }
     }
 
+    /** Die Kachel „Als Nächstes“ der Vorschau zeigt bei Kraft die Zahl der Übungen. */
+    public function test_next_counts_the_exercises_of_a_strength_session(): void
+    {
+        [$user, $plan] = $this->athlete('2026-11-30');
+        $this->unit($user, $plan, self::TODAY, 'easy_run', 'planned', ['title' => 'Heute']);
+        $this->unit($user, $plan, '2026-12-03', 'strength', 'planned', ['title' => 'Kraft', 'exercises' => [
+            ['key' => 'squat', 'name' => 'Kniebeuge', 'sets' => 3, 'reps' => '10'],
+            ['key' => 'plank', 'name' => 'Unterarmstütz', 'sets' => 3, 'reps' => '45 s'],
+        ]]);
+        $this->unit($user, $plan, '2026-12-04', 'easy_run', 'planned', ['title' => 'Locker']);
+
+        $next = collect($this->today($user)['next'])->keyBy('title');
+
+        $this->assertSame(2, $next['Kraft']['exercises']);
+        $this->assertNull($next['Locker']['exercises']);
+    }
+
     // ── Woche ────────────────────────────────────────────────────────────
 
     public function test_the_week_card_reads_the_same_numbers_as_the_widget_in_every_state(): void
