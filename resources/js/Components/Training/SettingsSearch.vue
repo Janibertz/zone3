@@ -10,6 +10,8 @@ import { POPULAR, searchSettings } from '@/Composables/useSettingsSearch';
  */
 const props = defineProps({
     values: { type: Object, default: () => ({}) },
+    /** Mutiges Design (Vorschau): Feld als Pille wie im Board „Ich“. */
+    bold:   { type: Boolean, default: false },
 });
 
 const open = ref(false);
@@ -37,7 +39,13 @@ function onKey(e) {
 </script>
 
 <template>
-    <button type="button" class="flex h-10 w-full items-center gap-2 rounded-xl bg-line/60 px-3 text-left text-[17px] text-ink-3 active:bg-line"
+    <button v-if="bold" type="button" data-testid="bold-search"
+        class="flex h-12 w-full items-center gap-2.5 rounded-full bg-surface px-4 text-left text-[16px] font-semibold text-ink-3 active:bg-surface-2"
+        @click="show">
+        <svg class="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path stroke-linecap="round" d="m20 20-3.5-3.5" /></svg>
+        <span class="truncate">FTP, Schwelle, Hügel suchen</span>
+    </button>
+    <button v-else type="button" class="flex h-10 w-full items-center gap-2 rounded-xl bg-line/60 px-3 text-left text-[17px] text-ink-3 active:bg-line"
         @click="show">
         <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path stroke-linecap="round" d="m20 20-3.5-3.5" /></svg>
         Suchen: Rad, FTP, Laufclub …

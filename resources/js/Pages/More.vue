@@ -13,6 +13,9 @@ import { useDeviceStatus } from '@/Composables/useDeviceStatus';
 import WeekRing from '@/Components/Training/WeekRing.vue';
 import SportCards from '@/Components/Training/SportCards.vue';
 import SettingsSearch from '@/Components/Training/SettingsSearch.vue';
+import MeTop from '@/Components/More/Bold/MeTop.vue';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
 
 // App Store (Guideline 2.2): in der iOS-App ist von keiner Beta die Rede.
 const inApp = isIosApp();
@@ -49,6 +52,21 @@ const formLine = computed(() => {
     if (s.value.threshold) parts.push(`Schwelle ${s.value.threshold} /km`);
     return parts.length ? parts.join(' · ') : 'Athletenprofil';
 });
+
+/**
+ * Mutiges Design, Paket 5 (nur in der Vorschau, nur am Telefon): der Kopf
+ * der Seite kommt aus `MeTop`, der alte Stand steht im anderen Zweig.
+ */
+const preview = usePreview();
+const belowLg = useBelowLg();
+const bold = computed(() => preview.value && belowLg.value);
+const formLines = computed(() => {
+    const lines = [];
+    if (s.value.form) lines.push(`Form: ${s.value.form.label} in ${s.value.form.time}`);
+    if (s.value.threshold) lines.push(`Schwelle ${s.value.threshold} /km`);
+    return lines.length ? lines : ['Tempo, Puls und Zonen'];
+});
+const badge = computed(() => (s.value.beta_badge ? (inApp ? 'Pionier' : 'Beta-Tester') : null));
 
 const monthLine = computed(() => {
     const n = s.value.month.runs;
@@ -102,9 +120,30 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <PageHeader width="max-w-2xl" title="Ich" :eyebrow="today" />
+            <PageHeader v-if="!bold" width="max-w-2xl" title="Ich" :eyebrow="today" />
 
-            <div class="mx-auto max-w-2xl space-y-[18px] px-4 pb-8 pt-3 lg:px-8">
+            <div class="mx-auto max-w-2xl space-y-[18px] px-4 pb-8 lg:px-8" :class="bold ? 'overflow-x-clip pt-2' : 'pt-3'">
+                <template v-if="bold">
+                    <MeTop :user="user" :summary="summary" :sports="sports" :search="search" :form-lines="formLines" :badge="badge" />
+                    <div v-if="page.props.auth?.triathlon">
+                    <!-- Triathlon-Beta (T1): die drei Schwellen auf einer Seite. -->
+                    <Link v-if="page.props.auth?.triathlon" :href="route('more.triathlon')"
+                        class="mt-3 flex items-center gap-3.5 rounded-[22px] bg-[#0B0B12] px-4 py-3.5 text-white active:scale-[0.99]">
+                        <span class="flex gap-1">
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#00B4D8]" />
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#7B5CFF]" />
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#2BD67B]" />
+                        </span>
+                        <span class="flex-1">
+                            <span class="block text-[17px] font-black tracking-[-0.02em]">Deine drei Motoren</span>
+                            <span class="block text-[13px] text-[#A1A1AA]">Schwimmen, Rad, Laufen · Triathlon-Beta</span>
+                        </span>
+                        <span class="text-xl text-[#FF7A1A]">›</span>
+                    </Link>
+                    </div>
+                    <WeekRing :overview="overview" />
+                </template>
+                <template v-else>
                 <!-- Konzept 3: alles, was den Plan formt, oben — Suche, Woche, Sportarten -->
                 <SettingsSearch :values="search" />
                 <WeekRing :overview="overview" />
@@ -178,6 +217,8 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
                         <span class="block text-[13px] leading-[18px] text-ink-3">{{ monthLine }}</span>
                     </Link>
                 </div>
+
+                </template>
 
                 <RowGroup title="Training" :rows="training" />
                 <RowGroup title="Zone3" :rows="zone3" />

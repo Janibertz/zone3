@@ -133,6 +133,8 @@ class MoreController extends Controller
 
         return [
             'open' => false,
+            // Mutiges Design: „109 Tage bis Halbmarathon Hannover“.
+            'name' => $goal->name,
             'days' => $goal->days_until,
             'line' => $goal->distance_label . ', ' . $goal->event_date->locale('de')->isoFormat('D. MMMM'),
         ];

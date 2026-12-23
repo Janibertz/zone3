@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
 
     // Erste Seite (HTML mit eingebetteten Props) und Inertia-Antworten (JSON).
-    await page.route(/\/(dashboard|plan|calendar|events\/\d+\/plan|activities(\/\d+)?)(\?.*)?$/, async (route) => {
+    await page.route(/\/(dashboard|plan|calendar|events\/\d+\/plan|activities(\/\d+)?|mehr)(\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const body = (await response.text())
             .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
@@ -140,4 +140,28 @@ test('Vorschau: eine Aktivität zeigt am Telefon den farbigen Kopf, am Desktop d
     } else {
         await expect(hero).toHaveCount(0);
     }
+});
+
+test('Vorschau: Ich zeigt am Telefon die farbigen Karten, am Desktop den alten Stand', async ({ page, isMobile }) => {
+    await page.goto('/mehr');
+    await page.waitForLoadState('networkidle');
+
+    const top = page.getByTestId('bold-me');
+    if (!isMobile) {
+        await expect(top).toHaveCount(0);
+        await expect(page.getByRole('heading', { level: 1, name: 'Ich' }).filter({ visible: true })).toBeVisible();
+        return;
+    }
+
+    await expect(top).toBeVisible();
+    await expect(top.getByRole('link', { name: 'Einstellungen' })).toBeVisible();
+    await expect(top.getByText('Statistik')).toBeVisible();
+    // Laufen ist immer an und steht als Karte im Stapel.
+    await expect(page.getByTestId('bold-sports').getByRole('link', { name: /Laufen/ })).toBeVisible();
+    const wider = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(wider).toBe(false);
+
+    // Die Suche öffnet sich wie bisher über der Seite.
+    await page.getByTestId('bold-search').click();
+    await expect(page.getByRole('searchbox', { name: 'Einstellungen suchen' })).toBeVisible();
 });
