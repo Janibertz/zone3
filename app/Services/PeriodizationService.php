@@ -167,6 +167,38 @@ class PeriodizationService
     }
 
     /**
+     * Die Phasen vom Planstart bis zum Rennen, jede mit ihrem Stand: `done`
+     * (vorbei), `current` (läuft, in voller Länge) oder `next`. Für den
+     * Phasenstreifen der Ring-Karte im Plan-Tab (mutiges Design), der auch
+     * zeigt, was schon geschafft ist. Dieselben Grenzen wie {@see segments()};
+     * im Plan ohne Rennen der laufende Block.
+     *
+     * @return list<array{key: string, days: int, state: string}>
+     */
+    public function track(Event $event, ?CarbonImmutable $day = null): array
+    {
+        $day   = ($day ?? CarbonImmutable::today())->startOfDay();
+        $began = $this->planBegan($event);
+        if ($event->isOpen()) {
+            $block = $event->openBlockStart();
+            $began = (int) $event->block_number <= 1 ? $block->max($began) : $block;
+        }
+        // Vor einem späteren Planstart ist noch nichts geschafft.
+        $began   = $began->startOfDay()->min($day);
+        $elapsed = (int) round($began->diffInDays($day, false));
+
+        $out  = [];
+        $from = 0;
+        foreach ($this->segments($event, $began) as $segment) {
+            $to    = $from + $segment['days'];
+            $out[] = $segment + ['state' => $to <= $elapsed ? 'done' : ($from <= $elapsed ? 'current' : 'next')];
+            $from  = $to;
+        }
+
+        return $out;
+    }
+
+    /**
      * Alle Wochen eines Planungsfensters, nach ISO-Woche (`2026-W44`).
      *
      * @return array<string, array>

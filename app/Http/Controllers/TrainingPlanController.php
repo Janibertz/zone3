@@ -170,6 +170,8 @@ class TrainingPlanController extends Controller
                 'days_until'            => $event->days_until,
                 'phase'                 => $event->training_phase['key'],
                 'phase_segments'        => app(\App\Services\PeriodizationService::class)->segments($event),
+                // Mit den vergangenen Phasen: Streifen der Ring-Karte (mutiges Design).
+                'phase_track'           => app(\App\Services\PeriodizationService::class)->track($event),
                 'progress'              => $plan && $event->days_until >= 0 ? app(\App\Services\PeriodizationService::class)->progress($event) : null,
                 // Der erste Plantag: in der Woche, in der der Plan beginnt,
                 // sagt die Liste „Mo bis Do: vor dem Planstart“.
@@ -755,6 +757,8 @@ class TrainingPlanController extends Controller
             // Nur Fremdsport trägt eine Sportart. Ein Ruhetag ist kein Lauf, hiess
             // über sportLabel() aber „Lauf“ — so stand es auf der Karte.
             'sport_label'  => $s->sport_type ? $s->sportLabel() : null,
+            // Für die Farbe je Sportart (`sessionType(type, sport_type)`).
+            'sport_type'   => $s->sport_type,
             // Radeinheit in % FTP → als Zwift-Workout herunterladbar.
             'zwo_url'      => $s->goesToIndoorApp() ? route('training-sessions.zwo', $s) : null,
             'garmin_bike'  => \App\Services\Garmin\GarminBikeBuilder::supports($s),

@@ -332,6 +332,20 @@ class Points
     }
 
     /** Stand für Seite und Karte. */
+    /** Name der Stufe, neutral formuliert (Paket P2). */
+    public static function levelName(int $level): string
+    {
+        return match (true) {
+            $level >= 20 => 'Legende',
+            $level >= 15 => 'Unbeirrbar',
+            $level >= 10 => 'Eisern',
+            $level >= 7  => 'Fest im Plan',
+            $level >= 5  => 'Dranbleiben',
+            $level >= 3  => 'Im Takt',
+            default      => 'Am Start',
+        };
+    }
+
     public function summary(User $user): array
     {
         $lifetime = (int) PointEntry::where('user_id', $user->id)->sum('points');
@@ -341,8 +355,9 @@ class Points
 
         return [
             'lifetime'   => $lifetime,
-            // Ohne Shop ist der Stand alles, was je verdient wurde.
-            'balance'    => $lifetime,
+            // Ausgeben senkt nur den Stand, nie die Stufe (Paket P2).
+            'balance'    => max(0, $lifetime - AvatarShop::spent($user)),
+            'spent'      => AvatarShop::spent($user),
             'level'      => $level,
             'next_level' => $level + 1,
             'next_at'    => $to,
@@ -450,6 +465,7 @@ class Points
             'rows'       => $entries->map(fn (PointEntry $e) => $this->line($e))->values()->all(),
             'week'       => $this->weekOf($user, CarbonImmutable::parse($session->planned_date)),
             'summary'    => $this->summary($user),
+            'avatar'     => app(AvatarShop::class)->figure($user, 'run'),
         ];
     }
 

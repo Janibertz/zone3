@@ -22,6 +22,7 @@ class PointsController extends Controller
         abort_unless($this->points->enabledFor($user), 404);
 
         $this->points->sync($user);
+        app(\App\Services\Points\AvatarShop::class)->grantEarned($user);
 
         return Inertia::render('More/Points', [
             'summary' => $this->points->summary($user),
@@ -32,6 +33,7 @@ class PointsController extends Controller
                 'color'  => $r['color'],
             ])->values(),
             'recent'  => $this->points->recent($user),
+            'avatar'  => app(\App\Services\Points\AvatarShop::class)->figure($user, 'run'),
         ]);
     }
 

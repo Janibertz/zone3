@@ -15,6 +15,9 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PlanDesktopOverview from '@/Components/Plan/PlanDesktopOverview.vue';
 import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
+import PlanRingCard from '@/Components/Plan/Bold/PlanRingCard.vue';
+import PlanDayBars from '@/Components/Plan/Bold/PlanDayBars.vue';
+import { usePreview } from '@/Composables/usePreview';
 import TriWeek from '@/Components/Triathlon/TriWeek.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
@@ -472,6 +475,106 @@ const sessionWeeks = computed(() => {
             sessions,
         };
     });
+});
+
+// ── Mutiges Design, Paket Plan (Vorschau, nur Telefon) ───────────────────────
+// Board „Plan“ (Jan, 23.12.2026): Ring-Karte und die Wochen als Balken je Tag.
+// Der alte Stand steht im anderen Zweig und ab `lg` unverändert. Der
+// Triathlonplan behält `TriWeek` und die alte Liste.
+const preview = usePreview();
+const bold = computed(() => preview.value && isPlanTab.value && !props.triWeek);
+
+const isoOf = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+/** Erst auf ganze Minuten runden, dann teilen (sonst „1:60 h“). */
+const hoursLabel = (min) => { const m = Math.round(min); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`; };
+/** Geplante Minuten: bei einer erledigten Einheit der Sollwert, nicht die gelaufene Zeit. */
+const plannedMinutes = (s) => s.planned_snapshot?.duration_min ?? s.duration_min ?? 0;
+
+function boldItem(s, max) {
+    const paused = inPause(s);
+    if (s.type === 'rest') return { id: s.id, kind: paused ? 'pause' : 'rest', text: paused ? pauseLabel.value : 'Ruhetag' };
+    if (s.status === 'skipped') {
+        return { id: s.id, session: s, kind: paused ? 'pause' : 'skipped',
+            text: paused ? pauseLabel.value : `Ausgelassen · ${s.title}` };
+    }
+    const min = plannedMinutes(s);
+    const kind = s.status === 'completed' ? 'done'
+        : isMissed(s) ? 'missed'
+        : isToday(s.planned_date) && s.status === 'planned' ? 'today' : 'open';
+    return {
+        id: s.id, session: s, kind,
+        text: s.day_part ? `${s.day_part} · ${s.title}` : s.title,
+        right: kind === 'missed' ? 'verpasst' : min ? `${min}′` : (s.status === 'appointment' ? '' : rowPrimary(s)),
+        width: max > 0 && min > 0 ? Math.round((min / max) * 100) : 34,
+        dot: sessionType(s.type, s.sport_type).dot,
+        draggable: canChange(s),
+    };
+}
+
+const boldWeeks = computed(() => {
+    if (!bold.value) return [];
+    const thisMonday = mondayOf(today);
+    const began = props.event.plan_began;
+    const byDay = new Map();
+    overviewSessions.value.filter((s) => s.planned_date >= thisMonday).forEach((s) => {
+        if (!byDay.has(s.planned_date)) byDay.set(s.planned_date, []);
+        byDay.get(s.planned_date).push(s);
+    });
+    const mondays = [...new Set([thisMonday, ...[...byDay.keys()].map(mondayOf)])].sort();
+
+    return mondays.map((key) => {
+        const dates = [];
+        for (let i = 0; i < 7; i++) {
+            const x = new Date(key + 'T00:00:00');
+            x.setDate(x.getDate() + i);
+            dates.push(isoOf(x));
+        }
+        // Die laufende Woche steht ganz da; eine spätere bis zu ihrem letzten Plantag (Renntag).
+        const last = dates.filter((d) => byDay.has(d)).pop() ?? today;
+        const shown = dates.filter((d) => key === thisMonday ? (d <= last || d <= today) : d <= last);
+        const counted = shown.flatMap((d) => byDay.get(d) ?? []).filter((s) => s.type !== 'rest' && s.status !== 'skipped');
+        const max = Math.max(0, ...counted.map(plannedMinutes));
+        const minutes = counted.reduce((t, s) => t + plannedMinutes(s), 0);
+        const week = sessionWeeks.value.find((w) => w.key === key);
+        const from = new Date(key + 'T00:00:00');
+
+        return {
+            key,
+            title: key === thisMonday ? 'Diese Woche' : `Ab ${dayShort(key)}, ${from.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}`,
+            summary: [`${shown.length} Tage`, minutes ? hoursLabel(minutes) : null].filter(Boolean).join(' · '),
+            km: key === thisMonday ? null : (week?.summary || null),
+            days: shown.map((d) => {
+                const sessions = byDay.get(d) ?? [];
+                // Ein Ruhetag neben einer Einheit desselben Tages (eingeplant ohne Plan) sagt nichts.
+                const real = sessions.some((s) => s.type !== 'rest') ? sessions.filter((s) => s.type !== 'rest') : sessions;
+                const items = real.map((s) => boldItem(s, max));
+                if (!items.length) {
+                    items.push(pauseDays.value.has(d) ? { id: `p-${d}`, kind: 'pause', text: pauseLabel.value }
+                        : { id: `f-${d}`, kind: 'free', text: began && d < began ? 'Vor dem Planstart' : 'Frei' });
+                }
+                return { date: d, label: dayShort(d), isToday: d === today, drop: d >= today, items };
+            }),
+        };
+    });
+});
+
+/** Die Texte der Ring-Karte, dieselben Angaben wie die alte schmale Karte. */
+const boldCard = computed(() => {
+    const e = props.event;
+    const p = e.progress;
+    const days = e.days_until;
+    const left = days == null ? null : days === 0 ? 'heute' : `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`;
+    const phase = isOpenGoal.value ? (p?.phase ?? 'Plan') : (PHASE_LABELS[e.phase] ?? 'Plan');
+    const showPrediction = prediction.value && !props.backyard;
+
+    return {
+        eyebrow: p?.starts_in > 0
+            ? `Start in ${p.starts_in} ${p.starts_in === 1 ? 'Tag' : 'Tagen'} · ${p.weeks} Wochen`
+            : p ? `${phase} · Woche ${p.week} von ${p.weeks}` : phase,
+        headline: showPrediction ? `${isOpenGoal.value ? 'Prognose 5 km' : 'Prognose'} ${prediction.value.time}`
+            : left ? left.charAt(0).toUpperCase() + left.slice(1) : null,
+        line: [targetShort.value ? `Ziel ${targetShort.value}` : null, showPrediction ? left : null].filter(Boolean).join(' · ') || null,
+    };
 });
 
 /**
@@ -1346,7 +1449,20 @@ const lapHeightPct = computed(() => {
                         „Diese Woche“ und die Wochenbalken gibt es nur noch am
                         Desktop (`PlanDesktopOverview`).
                     -->
-                    <section v-if="!isPastEvent && !triWeek && (event.phase_segments?.length || prediction || event.progress)" class="overflow-hidden rounded-card bg-surface lg:hidden">
+                    <PlanRingCard v-if="bold" class="lg:hidden"
+                        :run-km="week?.run_km ?? 0" :planned-km="week?.planned_km ?? 0"
+                        :eyebrow="boldCard.eyebrow" :headline="boldCard.headline" :line="boldCard.line"
+                        :segments="event.phase_track ?? []" :phase-labels="PHASE_LABELS"
+                        :open="summaryOpen" @toggle="summaryOpen = !summaryOpen">
+                        <p v-if="predictionDeltaText && !backyard" class="text-[13px] font-semibold"
+                            :class="predictionDeltaText.positive ? 'text-success-ink' : 'text-ink-3'">
+                            {{ predictionDeltaText.label }} als das Ziel
+                        </p>
+                        <p v-if="prediction?.text && !backyard" class="mt-2 text-[15px] leading-snug text-ink-2">{{ prediction.text }}</p>
+                        <AppButton variant="plain" class="-ml-3 mt-1" :loading="sharingPlan" @click="sharePlan">Als Story teilen</AppButton>
+                        <p v-if="sharePlanNote" class="mt-1 text-[13px] text-ink-3">{{ sharePlanNote }}</p>
+                    </PlanRingCard>
+                    <section v-else-if="!isPastEvent && !triWeek && (event.phase_segments?.length || prediction || event.progress)" class="overflow-hidden rounded-card bg-surface lg:hidden">
                         <button type="button" class="block w-full px-4 pb-2.5 pt-3 text-left transition-colors active:bg-surface-2"
                             :aria-expanded="summaryOpen" aria-controls="plan-summary-more" @click="summaryOpen = !summaryOpen">
                             <span class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px] text-ink-3">
@@ -1395,7 +1511,19 @@ const lapHeightPct = computed(() => {
                         <!-- ── Einheiten ───────────────────────────── -->
                         <section class="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
                             <SectionHeader v-if="isPastEvent" title="Trainings-Auswertung" />
-                            <div class="space-y-6">
+                            <!-- Mutiges Design (Vorschau, Telefon): die Wochen als Balken je Tag. -->
+                            <div v-if="bold" data-testid="bold-plan-weeks" class="space-y-7 lg:hidden">
+                                <div v-for="w in boldWeeks" :key="w.key" :data-bold-week="w.key">
+                                    <div class="mb-3 flex items-baseline justify-between gap-3">
+                                        <h2 class="text-[22px] font-black tracking-[-0.03em] text-ink">{{ w.title }}</h2>
+                                        <span class="whitespace-nowrap text-[14px] font-bold tabular-nums text-ink-3">{{ w.summary }}</span>
+                                    </div>
+                                    <p v-if="w.km" class="-mt-2 mb-3 text-[13px] font-semibold text-ink-3">{{ w.km }} Laufen</p>
+                                    <PlanDayBars :days="w.days" :over-date="drag.overDate" :dragging-id="drag.active ? drag.item?.id : null"
+                                        @open="openDetail" @drag-start="(e, s) => startDrag(e, s, s.planned_date, s.title)" />
+                                </div>
+                            </div>
+                            <div class="space-y-6" :class="bold ? 'max-lg:hidden' : null">
                               <div v-for="week in sessionWeeks" :key="week.key">
                                 <div class="mb-2.5 flex items-baseline justify-between gap-3 px-1">
                                     <h2 class="text-[22px] font-extrabold tracking-[-0.02em] text-ink lg:text-[17px] lg:font-bold lg:tracking-normal">{{ week.title }}</h2>

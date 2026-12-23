@@ -69,7 +69,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                         <div class="font-rounded text-[72px] font-black leading-[.9] tracking-[-.05em]" data-points-total>+{{ card.points }}</div>
                         <div class="mt-1 text-[15px] font-extrabold">Punkte</div>
                     </div>
-                    <AvatarFigure class="h-[230px] w-[164px] shrink-0" cap="#0B0B12" />
+                    <AvatarFigure class="h-[230px] w-[164px] shrink-0" v-bind="card.avatar ?? { cap: '#0B0B12' }" />
                 </div>
 
                 <div class="pts-rise relative mx-4 mt-1.5 rounded-3xl bg-[#1C1C26] px-[18px] py-1.5" style="animation-delay: .1s">

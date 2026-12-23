@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import PlanViewSwitch from '@/Components/Plan/PlanViewSwitch.vue';
+import { usePreview } from '@/Composables/usePreview';
 
 /**
  * Der Kopf des Plan-Tabs (Design-Prüfung Dezember 2026, Mockup „Plan Woche
@@ -11,7 +12,13 @@ import PlanViewSwitch from '@/Components/Plan/PlanViewSwitch.vue';
  *
  * Derselbe Kopf auf der Planseite, im Kalender und auf „Noch kein Plan“,
  * damit der Wechsel zwischen Woche und Monat nichts verschiebt.
+ *
+ * In der Vorschau (`usePreview()`, Paket Plan des mutigen Designs) steht am
+ * Telefon der Kopf des Boards „Plan“: Ziel als kleine Versalzeile, Titel 38 px,
+ * „Rennen“ als Pille, der Schalter als Pille. Ab `lg` bleibt der alte Kopf.
  */
+const preview = usePreview();
+
 const props = defineProps({
     /**
      * Das Ziel des aktiven Plans (`name`, `event_date`, `goal_type`,
@@ -37,6 +44,23 @@ const eyebrow = computed(() => {
 
 <template>
     <div>
+        <div v-if="preview" data-testid="bold-plan-header" class="flex flex-col gap-4 px-4 pb-1 pt-2 lg:hidden">
+            <div class="flex items-end justify-between gap-3">
+                <div class="min-w-0">
+                    <p v-if="eyebrow" class="truncate text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">{{ eyebrow }}</p>
+                    <h1 class="text-[38px] font-black leading-none tracking-[-0.045em] text-ink">Plan</h1>
+                </div>
+                <div class="flex shrink-0 items-center gap-1">
+                    <slot name="action" />
+                    <Link :href="route('events.index')"
+                        class="flex h-11 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97]">
+                        Rennen
+                    </Link>
+                </div>
+            </div>
+            <PlanViewSwitch :active="active" bold />
+        </div>
+        <div :class="preview ? 'max-lg:hidden' : null">
         <PageHeader :eyebrow="eyebrow" title="Plan" :width="width">
             <template #action>
                 <div class="flex items-end gap-1">
@@ -50,6 +74,7 @@ const eyebrow = computed(() => {
         </PageHeader>
         <div class="px-4 pb-1 pt-1 lg:px-8" :class="width ? ['mx-auto', width] : null">
             <PlanViewSwitch :active="active" class="lg:max-w-xs" />
+        </div>
         </div>
     </div>
 </template>
