@@ -236,6 +236,14 @@ class AdminUserController extends Controller
         return back()->with('success', $user->triathlon_enabled ? 'Triathlon freigeschaltet.' : 'Triathlon ausgeblendet.');
     }
 
+    /** Zone3 Ride (eigener Indoor-Trainer) je Athlet freischalten (Jan, 23.12.2026). */
+    public function toggleRide(User $user)
+    {
+        $user->update(['ride_enabled' => ! $user->ride_enabled]);
+
+        return back()->with('success', $user->ride_enabled ? 'Zone3 Ride freigeschaltet.' : 'Zone3 Ride ausgeblendet.');
+    }
+
     public function resetRecommendation(User $user)
     {
         $user->runnerProfile?->update([

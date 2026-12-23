@@ -1089,6 +1089,11 @@ function weekSaved() {
                                     class="inline-flex h-11 items-center rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95">
                                     Tauschen
                                 </button>
+                                <a v-if="item.zwo_url && item.status === 'planned' && $page.props.auth.ride" :href="route('ride.show', item.id)"
+                                    class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95"
+                                    data-ride-start>
+                                    Jetzt fahren
+                                </a>
                                 <span v-if="item.zwo_url && item.status === 'planned' && $page.props.auth.zwiftSync"
                                     class="inline-flex h-11 items-center rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md">
                                     Kommt in deine Rad-App

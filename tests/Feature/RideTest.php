@@ -1,0 +1,385 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Activity;
+use App\Models\ActivityStream;
+use App\Models\Event;
+use App\Models\RunnerProfile;
+use App\Models\TrainingPlan;
+use App\Models\TrainingSession;
+use App\Models\User;
+use App\Services\Ride\RideExecution;
+use App\Services\Ride\RidePlan;
+use App\Services\Ride\RideRecorder;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia;
+use Tests\TestCase;
+
+/**
+ * Zone3 Ride, Paket R1 „Fahren“ (Jan, 23.12.2026): eine Radeinheit aus dem
+ * Plan in Zone3 fahren. Hier der Weg auf dem Server: Zeitachse, Annahme der
+ * Fahrt, erledigte Einheit, Soll und Ist in Watt.
+ */
+class RideTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+    private TrainingPlan $plan;
+    private TrainingSession $session;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow('2026-12-23 18:00:00');
+        Queue::fake();
+
+        $this->user = User::factory()->onboarded()->create(['ride_enabled' => true]);
+        RunnerProfile::create(['user_id' => $this->user->id, 'threshold_speed' => 4.35, 'ftp' => 250]);
+
+        $event = Event::create([
+            'user_id' => $this->user->id, 'name' => 'HM', 'event_date' => '2027-04-11',
+            'race_distance' => 'half_marathon', 'priority' => 'A',
+        ]);
+        $this->plan = TrainingPlan::create(['user_id' => $this->user->id, 'event_id' => $event->id, 'sessions' => [], 'is_active' => true]);
+
+        $this->session = $this->bikeSession();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    /** Einfahren 2 min (Rampe), 2 × (3 min bei 90 % + 1 min locker), Ausfahren 1 min. */
+    private function bikeSession(array $overrides = []): TrainingSession
+    {
+        return TrainingSession::create(array_merge([
+            'user_id'          => $this->user->id,
+            'training_plan_id' => $this->plan->id,
+            'event_id'         => $this->plan->event_id,
+            'planned_date'     => '2026-12-23',
+            'type'             => 'cross_training',
+            'sport_type'       => 'VirtualRide',
+            'title'            => 'Sweet Spot 2 × 3',
+            'intensity'        => 'hard',
+            'duration_min'     => 11,
+            'status'           => 'planned',
+            'steps'            => [
+                ['type' => 'warmup', 'label' => 'Einfahren', 'duration_min' => 2, 'power_low' => 0.5, 'power_high' => 0.7, 'repetitions' => null],
+                ['type' => 'work', 'label' => 'Sweet Spot', 'duration_min' => 3, 'power_low' => 0.88, 'power_high' => 0.92, 'repetitions' => 2],
+                ['type' => 'rest', 'label' => 'Locker', 'duration_min' => 1, 'power_low' => 0.55, 'power_high' => 0.55, 'repetitions' => 2],
+                ['type' => 'cooldown', 'label' => 'Ausfahren', 'duration_min' => 1, 'power_low' => 0.6, 'power_high' => 0.45, 'repetitions' => null],
+            ],
+        ], $overrides));
+    }
+
+    /**
+     * Eine Fahrt genau nach Plan: je Sekunde ein Punkt, die Leistung je
+     * Abschnitt wie verlangt ($watts überschreibt einzelne Abschnitte).
+     *
+     * @param  array<int, int>  $watts  Abschnitt → Watt
+     * @param  array<int, int>  $cut    Abschnitt → gefahrene Sekunden
+     */
+    private function ride(array $watts = [], array $cut = []): array
+    {
+        $samples = [];
+        $laps    = [];
+        $t       = 0;
+
+        foreach (RidePlan::segments($this->session) as $seg) {
+            $seconds = $cut[$seg['i']] ?? $seg['seconds'];
+            $power   = $watts[$seg['i']] ?? (int) round(($seg['from'] + $seg['to']) / 2 * 250);
+            $from    = $t;
+
+            for ($s = 0; $s < $seconds; $s++, $t++) {
+                $samples[] = [$t, $power, 140, 90, 8.5];
+            }
+            $laps[] = ['i' => $seg['i'], 'from' => $from, 'to' => $t];
+        }
+
+        return [
+            'started_at' => Carbon::parse('2026-12-23 17:40:00')->getTimestamp(),
+            'device'     => 'DIRETO XR 1234',
+            'samples'    => $samples,
+            'laps'       => $laps,
+        ];
+    }
+
+    public function test_the_timeline_unfolds_the_steps_and_keeps_ramps(): void
+    {
+        $segments = RidePlan::segments($this->session);
+
+        $this->assertSame(['warmup', 'work', 'rest', 'work', 'rest', 'cooldown'], array_column($segments, 'kind'));
+        $this->assertSame([120, 180, 60, 180, 60, 60], array_column($segments, 'seconds'));
+
+        // Einfahren ist eine Rampe, die Belastung liegt in der Mitte ihres Bereichs.
+        $this->assertSame([0.5, 0.7], [$segments[0]['from'], $segments[0]['to']]);
+        $this->assertSame([0.9, 0.9], [$segments[1]['from'], $segments[1]['to']]);
+        $this->assertSame([0.88, 0.92], [$segments[1]['low'], $segments[1]['high']]);
+        // Ausfahren fällt.
+        $this->assertSame([0.6, 0.45], [$segments[5]['from'], $segments[5]['to']]);
+
+        $this->assertSame([1, 2], [$segments[1]['block'], $segments[3]['block']]);
+        $this->assertSame(2, $segments[1]['blocks']);
+    }
+
+    public function test_the_page_needs_the_switch(): void
+    {
+        $this->actingAs($this->user)->get(route('ride.show', $this->session->id))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('Ride/Show')
+                ->where('ftp', 250)
+                ->where('refusal', null)
+                ->has('segments', 6)
+                ->where('session.seconds', 660));
+
+        $this->user->update(['ride_enabled' => false]);
+
+        $this->actingAs($this->user->fresh())->get(route('ride.show', $this->session->id))->assertNotFound();
+        $this->actingAs($this->user->fresh())->postJson(route('ride.finish', $this->session->id), $this->ride())->assertNotFound();
+    }
+
+    public function test_someone_else_cannot_ride_or_finish_my_session(): void
+    {
+        $other = User::factory()->onboarded()->create(['ride_enabled' => true]);
+
+        $this->actingAs($other)->get(route('ride.show', $this->session->id))->assertForbidden();
+        $this->actingAs($other)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertForbidden();
+    }
+
+    public function test_without_ftp_the_page_says_so_and_nothing_is_saved(): void
+    {
+        $this->user->runnerProfile->update(['ftp' => null]);
+
+        $this->actingAs($this->user->fresh())->get(route('ride.show', $this->session->id))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('ftp', null)->where('refusal', fn ($r) => str_contains((string) $r, 'FTP')));
+
+        $this->actingAs($this->user->fresh())->postJson(route('ride.finish', $this->session->id), $this->ride())->assertStatus(422);
+        $this->assertSame(0, Activity::count());
+    }
+
+    public function test_a_run_cannot_be_ridden(): void
+    {
+        $run = TrainingSession::create([
+            'user_id' => $this->user->id, 'training_plan_id' => $this->plan->id, 'planned_date' => '2026-12-24',
+            'type' => 'easy_run', 'title' => 'Locker', 'intensity' => 'easy', 'status' => 'planned',
+            'steps' => [['type' => 'work', 'label' => 'Locker', 'duration_min' => 30, 'pace_target' => '5:30']],
+        ]);
+
+        $this->actingAs($this->user)->get(route('ride.show', $run->id))->assertNotFound();
+    }
+
+    public function test_a_finished_ride_becomes_an_activity_and_completes_the_session(): void
+    {
+        $response = $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $activity = Activity::sole();
+
+        $this->assertSame(Activity::SOURCE_RIDE, $activity->source);
+        $this->assertSame('VirtualRide', $activity->type);
+        $this->assertSame('Sweet Spot 2 × 3', $activity->name);
+        $this->assertSame('DIRETO XR 1234', $activity->device_name);
+        $this->assertSame(660, (int) $activity->moving_time);
+        $this->assertEqualsWithDelta(660 * 8.5, $activity->distance, 0.5);
+        $this->assertTrue((bool) $activity->device_watts);
+        $this->assertNotNull($activity->weighted_average_watts);
+        $this->assertEquals(140, $activity->average_heartrate);
+        // Berliner Zeit wie jede Aktivität.
+        $this->assertSame('2026-12-23 17:40:00', $activity->start_date->format('Y-m-d H:i:s'));
+
+        $this->assertCount(6, $activity->laps);
+        $this->assertEquals(225, $activity->laps[1]['average_watts']);
+        $this->assertSame(['low' => 220, 'high' => 230, 'target' => 225], array_intersect_key($activity->laps[1]['ride'], array_flip(['low', 'high', 'target'])));
+
+        // Messpunkte mit Watt und Trittfrequenz.
+        $stream = ActivityStream::where('activity_id', $activity->id)->sole();
+        $this->assertSame(Activity::SOURCE_RIDE, $stream->source);
+        $this->assertNotEmpty($stream->data['w']);
+        $this->assertNotEmpty($stream->data['cad']);
+
+        // Genau diese Einheit ist erledigt, mit Schnappschuss.
+        $session = $this->session->fresh();
+        $this->assertSame('completed', $session->status);
+        $this->assertSame($activity->id, $session->activity_id);
+        $this->assertNotNull($session->planned_snapshot);
+        $this->assertSame(1, TrainingSession::where('user_id', $this->user->id)->count());
+
+        $response->assertJsonPath('activity_id', $activity->id)
+            ->assertJsonPath('execution.method', 'ride')
+            ->assertJsonPath('execution.score', 100)
+            ->assertJsonPath('summary.seconds', 660)
+            ->assertJsonPath('summary.heartrate', 140);
+    }
+
+    public function test_the_same_ride_sent_twice_is_one_activity(): void
+    {
+        $ride = $this->ride();
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $ride)->assertOk();
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $ride)->assertOk();
+
+        $this->assertSame(1, Activity::count());
+        $this->assertSame(1, TrainingSession::where('user_id', $this->user->id)->count());
+    }
+
+    public function test_it_completes_the_ridden_session_not_another_bike_session_of_the_day(): void
+    {
+        $earlier = $this->bikeSession(['title' => 'Locker rollen', 'sort_order' => 0]);
+        $this->session->update(['sort_order' => 1]);
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $this->assertSame('completed', $this->session->fresh()->status);
+        $this->assertSame('planned', $earlier->fresh()->status);
+    }
+
+    public function test_a_ride_that_is_too_short_is_refused(): void
+    {
+        $ride = $this->ride();
+        $ride['samples'] = array_slice($ride['samples'], 0, 30);
+        $ride['laps']    = [['i' => 0, 'from' => 0, 'to' => 30]];
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $ride)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('samples');
+
+        $this->assertSame(0, Activity::count());
+        $this->assertSame('planned', $this->session->fresh()->status);
+    }
+
+    public function test_a_pause_is_not_moving_time(): void
+    {
+        $ride = $this->ride();
+        // Nach dem Einfahren zwei Minuten Pause: alle späteren Punkte rücken.
+        foreach ($ride['samples'] as &$p) {
+            if ($p[0] >= 120) {
+                $p[0] += 120;
+            }
+        }
+        unset($p);
+        foreach ($ride['laps'] as $k => &$lap) {
+            if ($k > 0) {
+                $lap['from'] += 120;
+                $lap['to']   += 120;
+            }
+        }
+        unset($lap);
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $ride)
+            ->assertOk()->assertJsonPath('execution.score', 100);
+
+        $activity = Activity::sole();
+        $this->assertSame(660, (int) $activity->moving_time);
+        $this->assertSame(780, (int) $activity->elapsed_time);
+    }
+
+    public function test_soll_ist_in_watts(): void
+    {
+        // Block 1 auf den Punkt, Block 2 mit 205 statt 225 W: der Bereich hat
+        // mindestens ±3 % Luft (218 W), 13 W darunter sind 5,8 % vom Ziel, je
+        // Prozent 5 Punkte.
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride([3 => 205]))->assertOk();
+
+        $result = app(RideExecution::class)->compare(Activity::sole());
+
+        $this->assertCount(2, $result['blocks']);
+        $this->assertSame(100, $result['blocks'][0]['score']);
+        $this->assertSame('ok', $result['blocks'][0]['status']);
+        $this->assertSame(71, $result['blocks'][1]['score']);
+        $this->assertSame('slow', $result['blocks'][1]['status']);
+        $this->assertSame('220–230 W', $result['blocks'][1]['target']);
+        $this->assertSame('205 W', $result['blocks'][1]['actual']);
+        $this->assertSame(-20, $result['blocks'][1]['off']);
+        $this->assertSame('1 von 2 Blöcken getroffen.', $result['sentence']);
+        // 80 % Blöcke (im Mittel 85,6), 20 % lockere Teile (100).
+        $this->assertSame(88, $result['score']);
+    }
+
+    public function test_a_little_too_hard_costs_nothing_and_much_too_hard_costs_half(): void
+    {
+        // 240 W: 8 W über 232 sind 3,6 % → frei. 260 W: 12,4 % → (12,4 − 5) × 2,5 = 19 Punkte.
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride([1 => 240, 3 => 260]))->assertOk();
+
+        $blocks = app(RideExecution::class)->compare(Activity::sole())['blocks'];
+
+        $this->assertSame([100, 'quick'], [$blocks[0]['score'], $blocks[0]['status']]);
+        $this->assertSame([81, 'fast'], [$blocks[1]['score'], $blocks[1]['status']]);
+    }
+
+    public function test_a_block_cut_short_counts_by_its_share(): void
+    {
+        // Block 2 nach der Hälfte beendet, danach nichts mehr gefahren.
+        $ride = $this->ride([], [3 => 90, 4 => 0, 5 => 0]);
+        $ride['laps'] = array_values(array_filter($ride['laps'], fn ($l) => $l['to'] > $l['from']));
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $ride)->assertOk();
+
+        $blocks = app(RideExecution::class)->compare(Activity::sole())['blocks'];
+
+        $this->assertSame([50, 'short'], [$blocks[1]['score'], $blocks[1]['status']]);
+    }
+
+    public function test_the_target_stays_with_the_ride_when_the_ftp_changes_later(): void
+    {
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $this->user->runnerProfile->update(['ftp' => 300]);
+
+        $this->assertSame(100, app(RideExecution::class)->compare(Activity::sole()->fresh())['score']);
+    }
+
+    public function test_the_activity_page_shows_soll_ist_for_a_ride(): void
+    {
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $this->actingAs($this->user)->get(route('activities.show', Activity::sole()->id))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('execution.method', 'ride')
+                ->where('execution.score', 100)
+                ->has('execution.blocks', 2));
+    }
+
+    public function test_a_finished_session_opens_its_activity(): void
+    {
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $this->actingAs($this->user)->get(route('ride.show', $this->session->id))
+            ->assertRedirect(route('activities.show', Activity::sole()->id));
+    }
+
+    public function test_normalized_power(): void
+    {
+        $this->assertNull(RideRecorder::normalizedPower(array_fill(0, 20, 200)));
+        $this->assertSame(200, RideRecorder::normalizedPower(array_fill(0, 600, 200)));
+        // Wechsel 300/100 je Minute: im Mittel 200, gewichtet deutlich mehr.
+        $watts = [];
+        for ($i = 0; $i < 600; $i++) {
+            $watts[] = intdiv($i, 60) % 2 === 0 ? 300 : 100;
+        }
+        $this->assertGreaterThan(225, RideRecorder::normalizedPower($watts));
+    }
+
+    public function test_an_admin_switches_ride_on_and_the_page_knows(): void
+    {
+        $admin  = User::factory()->onboarded()->create(['is_admin' => true]);
+        $target = User::factory()->onboarded()->create();
+
+        $this->assertFalse($target->hasRide());
+
+        $this->actingAs($admin)->patch(route('admin.users.toggle-ride', $target->id))->assertRedirect();
+
+        $this->assertTrue($target->fresh()->hasRide());
+
+        $this->actingAs($target->fresh())->get(route('dashboard'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.ride', true));
+    }
+}

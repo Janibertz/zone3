@@ -54,6 +54,7 @@ Route::patch('/users/{user}/toggle-active',        [AdminUserController::class, 
 Route::patch('/users/{user}/toggle-strava',        [AdminUserController::class, 'toggleStrava'])       ->name('users.toggle-strava');
 Route::patch('/users/{user}/toggle-friends',       [AdminUserController::class, 'toggleFriends'])      ->name('users.toggle-friends');
     Route::patch('/users/{user}/toggle-triathlon', [AdminUserController::class, 'toggleTriathlon'])->name('users.toggle-triathlon');
+    Route::patch('/users/{user}/toggle-ride', [AdminUserController::class, 'toggleRide'])->name('users.toggle-ride');
 Route::post('/users/{user}/reset-recommendation',    [AdminUserController::class, 'resetRecommendation'])   ->name('users.reset-recommendation');
 Route::post('/users/{user}/recheck-wellbeing',      [AdminUserController::class, 'recheckWellbeing'])     ->name('users.recheck-wellbeing');
 Route::post('/users/{user}/trigger-weekly-review',  [AdminUserController::class, 'triggerWeeklyReview'])  ->name('users.trigger-weekly-review');

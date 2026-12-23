@@ -47,6 +47,9 @@ class CreateTestDevUser extends Command
 
     protected $description = 'Testkonto „Testdev“ für die Browser-Tests anlegen (nicht in der Produktion)';
 
+    /** Je Browser-Projekt eine Radeinheit: die Fahrt erledigt sie, und iPhone und Desktop laufen gegen dieselbe Datenbank. */
+    public const RIDE_TITLES = ['Sweet Spot 2 × 3', 'Sweet Spot am Abend'];
+
     public function handle(): int
     {
         if (app()->isProduction() && ! $this->option('force')) {
@@ -141,11 +144,44 @@ class CreateTestDevUser extends Command
         ]);
 
         $this->friend($user);
+        $this->ride($user);
         $this->newAccount();
 
         $this->info('Testkonto bereit: '.self::EMAIL.' · neues Konto: '.self::NEW_EMAIL);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Zone3 Ride (Paket R1, 23.12.2026): freigeschaltet, mit FTP und zwei
+     * kurzen Radeinheiten in zwei und drei Tagen (ohne Plan, zusätzlich). Der
+     * Browser-Test fährt sie mit dem Simulator im Zeitraffer.
+     */
+    private function ride(User $user): void
+    {
+        $user->forceFill(['ride_enabled' => true])->save();
+        \App\Models\RunnerProfile::updateOrCreate(['user_id' => $user->id], ['ftp' => 250]);
+
+        \App\Models\TrainingSession::where('user_id', $user->id)->whereIn('title', self::RIDE_TITLES)->delete();
+        foreach (self::RIDE_TITLES as $i => $title) {
+            \App\Models\TrainingSession::create([
+                'user_id'      => $user->id,
+                'planned_date' => CarbonImmutable::today()->addDays(2 + $i)->toDateString(),
+                'type'         => 'cross_training',
+                'sport_type'   => 'VirtualRide',
+                'title'        => $title,
+                'intensity'    => 'hard',
+                'duration_min' => 11,
+                'status'       => 'planned',
+                'pinned_at'    => now(),
+                'steps'        => [
+                    ['type' => 'warmup', 'label' => 'Einfahren', 'duration_min' => 2, 'power_low' => 0.5, 'power_high' => 0.7, 'repetitions' => null],
+                    ['type' => 'work', 'label' => 'Sweet Spot', 'duration_min' => 3, 'power_low' => 0.88, 'power_high' => 0.92, 'repetitions' => 2],
+                    ['type' => 'rest', 'label' => 'Locker', 'duration_min' => 1, 'power_low' => 0.55, 'power_high' => 0.55, 'repetitions' => 2],
+                    ['type' => 'cooldown', 'label' => 'Ausfahren', 'duration_min' => 1, 'power_low' => 0.6, 'power_high' => 0.45, 'repetitions' => null],
+                ],
+            ]);
+        }
     }
 
     /**

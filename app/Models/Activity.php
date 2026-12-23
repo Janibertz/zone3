@@ -63,6 +63,11 @@ class Activity extends Model
      * Kennung = Startzeit wie bei Apple Health.
      */
     public const SOURCE_HEALTH_CONNECT = 'health_connect';
+    /**
+     * In Zone3 selbst gefahren (Zone3 Ride, 23.12.2026): der Browser bzw. die
+     * App steuert den Smart-Trainer und schickt die Fahrt. Kennung = Startzeit.
+     */
+    public const SOURCE_RIDE = 'ride';
 
     /** Je Quelle die Spalte mit ihrer ID. Eine Zeile kann beide tragen. */
     public const ID_COLUMNS = [
@@ -77,6 +82,7 @@ class Activity extends Model
         self::SOURCE_ROUVY  => 'rouvy_start',
         self::SOURCE_SUUNTO => 'suunto_start',
         self::SOURCE_HEALTH_CONNECT => 'health_connect_start',
+        self::SOURCE_RIDE => 'ride_start',
     ];
 
     /**
@@ -121,6 +127,7 @@ class Activity extends Model
         self::SOURCE_ROUVY  => 'ROUVY',
         self::SOURCE_SUUNTO => 'Suunto',
         self::SOURCE_HEALTH_CONNECT => 'Health Connect',
+        self::SOURCE_RIDE => 'Zone3 Ride',
     ];
 
     /**
@@ -151,6 +158,7 @@ class Activity extends Model
         'suunto_start',
         'suunto_workout_key',
         'health_connect_start',
+        'ride_start',
         'source',
         'device_name',
         'name',

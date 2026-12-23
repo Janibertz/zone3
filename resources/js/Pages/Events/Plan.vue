@@ -1909,10 +1909,13 @@ const lapHeightPct = computed(() => {
 
                     <!-- Radeinheit: ein Zwift-Workout statt eines Laufs für die Uhr. -->
                     <div v-else-if="detailSession.zwo_url" class="space-y-2">
+                        <AppButton v-if="$page.props.auth.ride && detailSession.status === 'planned'" :href="route('ride.show', detailSession.id)" block data-ride-start>
+                            Jetzt fahren
+                        </AppButton>
                         <p v-if="$page.props.auth.zwiftSync" class="text-center text-[13px] leading-snug text-ink-3">
                             Kommt über intervals.icu von selbst in Zwift, ROUVY oder MyWhoosh, sieben Tage vorher.
                         </p>
-                        <AppButton :href="detailSession.zwo_url" external download block :variant="$page.props.auth.zwiftSync ? 'secondary' : 'primary'">
+                        <AppButton :href="detailSession.zwo_url" external download block :variant="$page.props.auth.zwiftSync || ($page.props.auth.ride && detailSession.status === 'planned') ? 'secondary' : 'primary'">
                             Für Zwift herunterladen
                         </AppButton>
                     </div>

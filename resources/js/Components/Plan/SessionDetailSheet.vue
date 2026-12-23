@@ -321,10 +321,13 @@ function onStrengthUpdated(updated) {
                 </div>
 
                 <div v-else-if="session.zwo_url" class="space-y-2">
+                    <AppButton v-if="page.props.auth.ride && session.status === 'planned'" :href="route('ride.show', session.id)" block data-ride-start>
+                        Jetzt fahren
+                    </AppButton>
                     <p v-if="page.props.auth.zwiftSync" class="text-center text-[13px] leading-snug text-ink-3">
                         Kommt über intervals.icu von selbst in Zwift, ROUVY oder MyWhoosh, sieben Tage vorher.
                     </p>
-                    <AppButton :href="session.zwo_url" external download block :variant="page.props.auth.zwiftSync ? 'secondary' : 'primary'">
+                    <AppButton :href="session.zwo_url" external download block :variant="page.props.auth.zwiftSync || (page.props.auth.ride && session.status === 'planned') ? 'secondary' : 'primary'">
                         Für Zwift herunterladen
                     </AppButton>
                 </div>
