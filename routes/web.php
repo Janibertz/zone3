@@ -396,6 +396,14 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
         'weekDone' => app(\App\Services\Moments\MomentService::class)->weekDone($user),
         'raceRun'  => app(\App\Services\Moments\MomentService::class)->raceRun($user),
 
+        // Punkte nach einer Einheit (Paket P1, 23.12.2026), nur mit Vorschau.
+        'pointsCard' => (function () use ($user) {
+            $points = app(\App\Services\Points\Points::class);
+            if (! $points->enabledFor($user)) return null;
+            $points->sync($user, \Carbon\CarbonImmutable::today()->subDays(7));
+            return $points->pendingCard($user);
+        })(),
+
         // Der Rückblick auf das Jahr, Ende Dezember einmal (18.12.2026, Jan).
         'wrappedTeaser' => app(\App\Services\WrappedService::class)->teaser($user),
         // Nach „Später“ eine kleine Kachel, bis er geöffnet ist (18.12.2026, Jan).
@@ -451,6 +459,9 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/mehr/geraete', [\App\Http\Controllers\MoreController::class, 'devices'])->name('more.devices');
     Route::get('/mehr/einstellungen', [\App\Http\Controllers\MoreController::class, 'settings'])->name('more.settings');
     Route::get('/mehr/hilfe', [\App\Http\Controllers\MoreController::class, 'help'])->name('more.help');
+    // Punkte, Paket P1 (23.12.2026), nur mit Vorschau.
+    Route::get('/mehr/punkte', [\App\Http\Controllers\PointsController::class, 'index'])->name('more.points');
+    Route::post('/punkte/gesehen', [\App\Http\Controllers\PointsController::class, 'seen'])->name('points.seen');
     Route::get('/mehr/einladen', [\App\Http\Controllers\MoreController::class, 'invite'])->name('more.invite');
     // Dein Training: kleine Unterseiten statt des langen Athletenprofils (Konzept 3, 19.12.2026).
     Route::get('/mehr/woche', [\App\Http\Controllers\TrainingSetupController::class, 'week'])->name('more.week');

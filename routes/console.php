@@ -55,6 +55,8 @@ Schedule::command('friends:meetup-reminders')->everyFiveMinutes();
 // noch an offenen Einheiten hängt, am Montagmorgen.
 Schedule::command('friends:crew-weeks')->weeklyOn(0, '20:00');
 Schedule::command('friends:crew-weeks')->weeklyOn(1, '07:00');
+// Punkte (Paket P1, nur Konten mit Vorschau): Netz für Wochenbonus und Crew-Ziel.
+Schedule::command('points:sync')->hourlyAt(12)->withoutOverlapping(30);
 // Crew-Chat: ungelesene Nachrichten melden, höchstens eine Mitteilung je Crew und Stunde.
 Schedule::command('friends:crew-chat-notify')->everyMinute();
 

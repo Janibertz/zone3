@@ -77,6 +77,8 @@ const training = computed(() => [
         ? [{ name: `Was ${s.value.coach ?? 'der Coach'} sich merkt`, href: route('more.memory'), value: count(s.value.memories) }]
         : []),
     { name: 'Workouts', href: route('workouts.index'), value: count(s.value.workouts) },
+    // Punkte, Paket P1 (23.12.2026): nur mit Vorschau.
+    ...(page.props.auth?.preview ? [{ name: 'Punkte', href: route('more.points'), foot: 'So gibt es Punkte' }] : []),
 ]);
 
 const zone3 = computed(() => [

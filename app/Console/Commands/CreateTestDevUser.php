@@ -43,6 +43,10 @@ class CreateTestDevUser extends Command
     public const SHARE_TOKEN = 'testteilen000001';
     public const NEW_PASSWORD = 'testneu-passwort';
 
+    /** Punkte, Paket P1 (23.12.2026): ein drittes Konto mit eingeschalteter Vorschau. */
+    public const POINTS_EMAIL    = 'testpunkte@zone3.test';
+    public const POINTS_PASSWORD = 'testpunkte-passwort';
+
     protected $signature = 'testdev:create {--force : Auch in der Produktion}';
 
     protected $description = 'Testkonto „Testdev“ für die Browser-Tests anlegen (nicht in der Produktion)';
@@ -146,6 +150,7 @@ class CreateTestDevUser extends Command
         $this->friend($user);
         $this->ride($user);
         $this->newAccount();
+        $this->pointsAccount();
 
         $this->info('Testkonto bereit: '.self::EMAIL.' · neues Konto: '.self::NEW_EMAIL);
 
@@ -339,5 +344,50 @@ class CreateTestDevUser extends Command
         \App\Models\TrainingPlan::where('user_id', $user->id)->delete();
         Event::where('user_id', $user->id)->delete();
         \App\Models\RunnerProfile::where('user_id', $user->id)->delete();
+    }
+
+    /**
+     * Punkte (Paket P1) stehen nur hinter der Vorschau. Das Testkonto bleibt
+     * ohne, darum ein eigenes Konto mit Vorschau und zwei erledigten
+     * Planeinheiten (heute und gestern): je Browser-Projekt eine Punkte-Karte.
+     */
+    private function pointsAccount(): void
+    {
+        $exists = User::where('email', self::POINTS_EMAIL)->exists();
+        if (Artisan::call('demo:create', ['email' => self::POINTS_EMAIL, '--password' => self::POINTS_PASSWORD, '--reset' => $exists]) !== self::SUCCESS) {
+            $this->error(trim(Artisan::output()));
+
+            return;
+        }
+
+        $user = User::where('email', self::POINTS_EMAIL)->firstOrFail();
+        $user->forceFill([
+            'name'                => 'Paula Punkte',
+            'ai_coach_consent_at' => now(),
+            'preview_enabled'     => true,
+            'moment_wrapped_seen' => now()->month === 1 ? now()->year - 1 : now()->year,
+            'wrapped_opened'      => now()->month === 1 ? now()->year - 1 : now()->year,
+        ])->save();
+
+        Activity::where('user_id', $user->id)->delete();
+        \App\Models\PointEntry::where('user_id', $user->id)->delete();
+        $plan = \App\Models\TrainingPlan::where('user_id', $user->id)->where('is_active', true)->first();
+
+        foreach ([[0, 'Schwelle 3 × 10 min', 'tempo_run', 10200, 3060], [1, 'Lockerer Lauf', 'easy_run', 8100, 2880]] as [$daysAgo, $title, $type, $meters, $seconds]) {
+            $day   = CarbonImmutable::today()->subDays($daysAgo);
+            $start = $day->setTime(7, 0);
+            $run   = Activity::create([
+                'user_id' => $user->id, 'source' => Activity::SOURCE_FILE, 'file_start' => $start->getTimestamp(),
+                'name' => $title, 'type' => 'Run', 'distance' => $meters, 'moving_time' => $seconds, 'elapsed_time' => $seconds + 30,
+                'average_speed' => round($meters / $seconds, 3), 'start_date' => $start,
+            ]);
+            \App\Models\TrainingSession::where('user_id', $user->id)->whereDate('planned_date', $day->toDateString())->delete();
+            \App\Models\TrainingSession::create([
+                'user_id' => $user->id, 'training_plan_id' => $plan?->id, 'event_id' => $plan?->event_id,
+                'planned_date' => $day->toDateString(), 'type' => $type, 'title' => $title, 'status' => 'completed',
+                'activity_id' => $run->id, 'distance_km' => round($meters / 1000, 1), 'duration_min' => (int) round($seconds / 60),
+                'intensity' => $type === 'easy_run' ? 'low' : 'high',
+            ]);
+        }
     }
 }
