@@ -13,6 +13,7 @@ const props = defineProps({
     summary: { type: Object, required: true },
     rules: { type: Array, required: true },
     recent: { type: Array, default: () => [] },
+    avatar: { type: Object, default: () => ({}) },
 });
 
 const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
@@ -44,7 +45,7 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
                         </div>
                         <div class="mt-1.5 text-[13px] font-semibold">Noch {{ fmtNum(summary.missing, 0) }} bis Stufe {{ summary.next_level }}</div>
                     </div>
-                    <AvatarFigure class="h-[140px] w-[100px] shrink-0" :stage="false" cap="#0B0B12" />
+                    <Link :href="route('more.avatar')" class="shrink-0 transition active:scale-95" aria-label="Avatar-Studio"><AvatarFigure class="h-[140px] w-[100px]" v-bind="avatar" :stage="false" /></Link>
                 </div>
 
                 <div class="rounded-3xl bg-[#1C1C26] px-4 py-1">
@@ -72,7 +73,18 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
 
                 <div class="rounded-[22px] bg-[#1C1C26] px-4 py-3.5">
                     <div class="text-[15px] font-extrabold">Etwa 150 bis 250 Punkte die Woche</div>
-                    <div class="mt-1 text-[13px] text-[#A8A8B8]">bei vier Einheiten. Den Shop für Avatar und Raum gibt es bald.</div>
+                    <div class="mt-1 text-[13px] text-[#A8A8B8]">bei vier Einheiten. Ausgeben kannst du sie im Shop, die Stufe bleibt.</div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <Link :href="route('more.shop')" class="rounded-[22px] bg-[#FF7A1A] px-4 py-3.5 text-[#0B0B12] transition active:scale-[.98]" data-points-shop>
+                        <div class="text-[17px] font-black">Shop</div>
+                        <div class="text-[13px] font-semibold">{{ fmtNum(summary.balance, 0) }} Punkte zum Ausgeben</div>
+                    </Link>
+                    <Link :href="route('more.avatar')" class="rounded-[22px] bg-[#C6F432] px-4 py-3.5 text-[#0B0B12] transition active:scale-[.98]" data-points-studio>
+                        <div class="text-[17px] font-black">Avatar-Studio</div>
+                        <div class="text-[13px] font-semibold">Laufen, Rad, Schwimmen</div>
+                    </Link>
                 </div>
 
                 <template v-if="recent.length">

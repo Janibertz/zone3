@@ -371,6 +371,20 @@ class CreateTestDevUser extends Command
 
         Activity::where('user_id', $user->id)->delete();
         \App\Models\PointEntry::where('user_id', $user->id)->delete();
+        \App\Models\AvatarItem::where('user_id', $user->id)->delete();
+        $user->forceFill(['avatar_look' => null])->save();
+
+        // Paket P2: zwanzig geschaffte Wochen vor dem Zählstart (1.000 Punkte),
+        // damit Shop und Studio etwas zum Kaufen haben. `Points::sync()` fasst
+        // nichts vor dem Zählstart an.
+        $start = CarbonImmutable::parse(\App\Services\Points\Points::START)->startOfWeek();
+        for ($w = 1; $w <= 20; $w++) {
+            $monday = $start->subWeeks($w);
+            \App\Models\PointEntry::create([
+                'user_id' => $user->id, 'key' => 'week:'.$monday->toDateString(), 'kind' => 'week',
+                'points' => 50, 'occurred_on' => $monday->addDays(6)->toDateString(), 'seen_at' => now(),
+            ]);
+        }
         $plan = \App\Models\TrainingPlan::where('user_id', $user->id)->where('is_active', true)->first();
 
         foreach ([[0, 'Schwelle 3 × 10 min', 'tempo_run', 10200, 3060], [1, 'Lockerer Lauf', 'easy_run', 8100, 2880]] as [$daysAgo, $title, $type, $meters, $seconds]) {

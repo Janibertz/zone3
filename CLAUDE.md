@@ -126,6 +126,17 @@ Jan: Gamification mit Punkten, Shop und Avatar. Konzept und Mockups im Canvas �
 - **Browser-Test:** `testdev:create` legt `testpunkte@zone3.test` (`testpunkte-passwort`) mit Vorschau und zwei erledigten Planeinheiten an; `tests/e2e/points.spec.js`. Das Testkonto bleibt ohne Vorschau.
 - Tests: `PointsTest` (feste Gegenwart). Bilder neben dem Mockup: `punkte/p1/` in den Projektdateien.
 
+### Punkte, Paket P2: Avatar-Studio und Shop (seit 23.12.2026, nur in der Vorschau)
+
+Jans Go vom 23.12.2026, Boards „Avatar-Studio“ und „Shop“ im Canvas „Zone3 Punkte und Avatar“. P3 (Räume, Platz, Freunde/Crew sehen den Avatar) erst nach seinem Go.
+
+- **`App\Services\Points\AvatarCatalog` ist die eine Stelle** für alle Items (je Sportart rund 40, Schlüssel `sport.slot.name`, nie umbenennen): Slot, Farbe, Seltenheit, Preis, ab welcher Stufe, oder `earn` (nur verdienbar: `best`, `race`, `crew4`, `sub90`, `weeks10`). Ohne Preis und ohne `earn` = Grundausstattung, gehört jedem. `AvatarShop` rechnet daraus Studio und Shop (`studio()`, `shop()`, `buy()`, `wear()`, `grantEarned()`).
+- **Gekauft** steht in `avatar_items`, **angezogen** in `users.avatar_look[sport][slot]`. Kaufen zieht an. Ausgeben senkt die Stufe nie (Stufe aus Lebenspunkten); Kontostand = verdient − ausgegeben (`Points::summary()`).
+- Seiten `/mehr/avatar` (`more.avatar`, `More/Avatar.vue`, Sportart über `?sport=`) und `/mehr/shop` (`more.shop`, `More/Shop.vue`, sechs Angebote je Sportart, „Alle N zeigen“), POST `avatar.buy`, `avatar.wear`; ohne Vorschau 404. Figuren: `SportFigure` (Läufer, `RiderFigure`, `SwimmerFigure`), Symbole je Slot `slotIcons.js`. Das Teil der Woche wechselt je ISO-Woche.
+- Stufennamen in `Points::levelName()` (Am Start … Legende).
+- Testkonto `testpunkte` bekommt 1.000 Punkte vor dem Starttag dazu (wöchentliche Einträge), damit der Shop kaufen kann.
+- Tests: `AvatarShopTest`, Browser-Tests in `tests/e2e/points.spec.js`. Bilder neben dem Mockup: `punkte/p2/` in den Projektdateien.
+
 ### Momente mit Foto (seit 09.11.2026)
 
 Jan nach dem neuen Anmeldebildschirm: „Ich will mit mehr Emotionen arbeiten.“ Mockups im Canvas „Zone3 Momente mit Emotion“, abgenommen. **Fotos nur an Momenten, nicht im Alltag**: Heute, Plan und Kalender bleiben Zahlen zuerst.

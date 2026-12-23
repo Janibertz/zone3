@@ -29,7 +29,7 @@ use Illuminate\Notifications\Notifiable;
     'moment_week_seen', 'moment_race_seen', 'moment_wrapped_seen', 'wrapped_opened', 'review_prompted_at'])]
 #[Hidden(['password', 'remember_token', 'unsubscribe_token', 'apple_sub',
     'telegram_chat_id', 'telegram_link_token', 'calendar_token', 'widget_token', 'friend_code',
-    'admin_mfa_secret', 'admin_mfa_recovery_codes', 'admin_mfa_last_step'])]
+    'admin_mfa_secret', 'admin_mfa_recovery_codes', 'admin_mfa_last_step', 'avatar_look'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -110,6 +110,7 @@ class User extends Authenticatable
             'triathlon_enabled'             => 'boolean',
             'ride_enabled'                  => 'boolean',
             'preview_enabled'               => 'boolean',
+            'avatar_look'                   => 'array',
             'starter_plan_viewed_at'        => 'datetime',
             'starter_dismissed_at'          => 'datetime',
             'beta_badge_at'                 => 'datetime',
