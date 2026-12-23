@@ -14,6 +14,8 @@ import { Link } from '@inertiajs/vue3';
 defineProps({
     /** Welche Ansicht gerade offen ist: `week` oder `month`. */
     active: { type: String, required: true },
+    /** Mutiges Design (Vorschau, Telefon): Pille, die aktive Ansicht dunkel. */
+    bold:   { type: Boolean, default: false },
 });
 
 const views = [
@@ -23,7 +25,16 @@ const views = [
 </script>
 
 <template>
-    <nav aria-label="Ansicht des Plans" class="flex gap-0.5 rounded-[10px] bg-surface-2 p-0.5">
+    <nav v-if="bold" aria-label="Ansicht des Plans" data-testid="bold-plan-switch" class="flex rounded-full bg-surface p-1">
+        <Link v-for="view in views" :key="view.key"
+            :href="route(view.routeName)"
+            :aria-current="active === view.key ? 'page' : undefined"
+            class="flex h-10 flex-1 items-center justify-center rounded-full text-[15px] transition duration-200 ease-out-strong active:scale-[0.98]"
+            :class="active === view.key ? 'bg-ink font-black text-canvas' : 'font-extrabold text-ink-3'">
+            {{ view.label }}
+        </Link>
+    </nav>
+    <nav v-else aria-label="Ansicht des Plans" class="flex gap-0.5 rounded-[10px] bg-surface-2 p-0.5">
         <Link v-for="view in views" :key="view.key"
             :href="route(view.routeName)"
             :aria-current="active === view.key ? 'page' : undefined"

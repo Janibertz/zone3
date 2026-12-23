@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
 
     // Erste Seite (HTML mit eingebetteten Props) und Inertia-Antworten (JSON).
-    await page.route('**/dashboard', async (route) => {
+    await page.route(/\/(dashboard|plan|calendar|events\/\d+\/plan)(\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const body = (await response.text())
             .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
@@ -74,4 +74,48 @@ test('Vorschau: Heute zeigt unten das mutige Design am Telefon, am Desktop den a
     // Eine Kachel führt in die Details der Einheit.
     await next.getByRole('listitem').first().click();
     await expect(page).toHaveURL(/\/events\/\d+\/plan\?open=\d+/);
+});
+
+test('Vorschau: der Plan zeigt am Telefon Ring-Karte und Tagesbalken, am Desktop den alten Stand', async ({ page, isMobile }) => {
+    await page.goto('/plan');
+    await expect(page).toHaveURL(/\/events\/\d+\/plan/);
+
+    const header = page.getByTestId('bold-plan-header');
+    const card = page.getByTestId('bold-plan-card');
+    const weeks = page.getByTestId('bold-plan-weeks');
+
+    if (!isMobile) {
+        await expect(header).toBeHidden();
+        await expect(card).toBeHidden();
+        await expect(weeks).toBeHidden();
+        await expect(page.getByRole('heading', { name: 'Alle Einheiten' })).toBeVisible();
+        return;
+    }
+
+    await expect(header.getByRole('heading', { name: 'Plan' })).toBeVisible();
+    await expect(header.getByRole('link', { name: 'Rennen' })).toBeVisible();
+    await expect(card).toContainText('Woche 1 von');
+    await expect(card).toContainText('Prognose');
+
+    // Die laufende Woche steht ganz da, Montag bis Sonntag.
+    const thisWeek = weeks.locator('[data-bold-week]').first();
+    await expect(thisWeek.getByRole('heading', { name: 'Diese Woche' })).toBeVisible();
+    await expect(thisWeek.getByRole('listitem')).toHaveCount(7);
+    // Die alte Liste steht nicht daneben.
+    await expect(page.getByRole('heading', { name: 'Diese Woche' }).filter({ visible: true })).toHaveCount(1);
+
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(wide).toBe(false);
+
+    // Die Karte klappt auf, ein Balken öffnet die Details.
+    await card.getByRole('button').first().click();
+    await expect(card.getByRole('button', { name: 'Als Story teilen' })).toBeVisible();
+    await weeks.locator('[data-bold-bar="open"]').first().click();
+    await expect(page.getByText('Ablauf').filter({ visible: true }).first()).toBeVisible();
+
+    // Monat trägt denselben Kopf.
+    await page.keyboard.press('Escape');
+    await page.goto('/calendar');
+    await expect(page.getByTestId('bold-plan-header')).toBeVisible();
+    await expect(page.getByTestId('bold-plan-switch').getByRole('link', { name: 'Monat' })).toHaveAttribute('aria-current', 'page');
 });

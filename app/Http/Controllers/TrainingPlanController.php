@@ -748,6 +748,8 @@ class TrainingPlanController extends Controller
             // Nur Fremdsport trägt eine Sportart. Ein Ruhetag ist kein Lauf, hiess
             // über sportLabel() aber „Lauf“ — so stand es auf der Karte.
             'sport_label'  => $s->sport_type ? $s->sportLabel() : null,
+            // Für die Farbe je Sportart (`sessionType(type, sport_type)`).
+            'sport_type'   => $s->sport_type,
             // Radeinheit in % FTP → als Zwift-Workout herunterladbar.
             'zwo_url'      => $s->goesToIndoorApp() ? route('training-sessions.zwo', $s) : null,
             'garmin_bike'  => \App\Services\Garmin\GarminBikeBuilder::supports($s),
