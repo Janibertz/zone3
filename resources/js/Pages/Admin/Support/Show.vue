@@ -81,7 +81,7 @@ const impersonate = () => router.post(route('admin.users.impersonate', props.tic
             <div class="flex flex-col gap-1.5 pt-1">
                 <template v-for="m in messages" :key="m.id">
                     <div class="mt-2 max-w-[78%] whitespace-pre-wrap px-[13px] py-2.5 text-[16px] leading-[22px]"
-                        :class="m.mine ? 'self-end rounded-[18px_18px_4px_18px] bg-accent text-white' : 'self-start rounded-[18px_18px_18px_4px] bg-surface'">{{ m.text }}</div>
+                        :class="m.mine ? 'self-end rounded-[18px_18px_4px_18px] bg-accent text-on-accent' : 'self-start rounded-[18px_18px_18px_4px] bg-surface'">{{ m.text }}</div>
                     <div class="text-[12px] text-ink-3" :class="m.mine ? 'self-end pr-1.5' : 'pl-1.5'">{{ m.who }} · {{ hm(m.at) }}</div>
                 </template>
             </div>
@@ -95,7 +95,7 @@ const impersonate = () => router.post(route('admin.users.impersonate', props.tic
                     <textarea v-model="reply" rows="1" :aria-label="`Antwort an ${first}`" :placeholder="`Antwort an ${first}`"
                         class="min-h-[38px] flex-1 resize-none rounded-[19px] border border-line-strong bg-transparent px-3.5 py-2 text-[16px] focus:border-accent focus:ring-0"
                         @keydown.enter.meta.prevent="send(false)" />
-                    <button type="submit" aria-label="Senden" :disabled="sending || !reply.trim()" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white disabled:opacity-40">
+                    <button type="submit" aria-label="Senden" :disabled="sending || !reply.trim()" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-40">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
                     </button>
                 </form>

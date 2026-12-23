@@ -46,7 +46,7 @@ function formatDate(dt) {
             <!-- Verlauf als Chat wie im Coach-Chat: eigene Nachrichten rechts in Akzentfarbe -->
             <div class="mx-auto max-w-3xl space-y-3 px-4 pb-10 pt-3 lg:px-8">
                 <div class="flex flex-col items-end">
-                    <div class="max-w-[85%] rounded-[20px] rounded-br-md bg-accent px-4 py-2.5 text-[17px] leading-snug text-white">
+                    <div class="max-w-[85%] rounded-[20px] rounded-br-md bg-accent px-4 py-2.5 text-[17px] leading-snug text-on-accent">
                         <p class="whitespace-pre-wrap">{{ ticket.description }}</p>
                     </div>
                     <p class="mr-2 mt-1 text-[13px] text-ink-3">{{ formatDate(ticket.created_at) }}</p>
@@ -54,7 +54,7 @@ function formatDate(dt) {
 
                 <div v-for="rep in ticket.replies" :key="rep.id" class="flex flex-col" :class="rep.is_admin ? 'items-start' : 'items-end'">
                     <div class="max-w-[85%] rounded-[20px] px-4 py-2.5 text-[17px] leading-snug"
-                        :class="rep.is_admin ? 'rounded-bl-md bg-surface text-ink' : 'rounded-br-md bg-accent text-white'">
+                        :class="rep.is_admin ? 'rounded-bl-md bg-surface text-ink' : 'rounded-br-md bg-accent text-on-accent'">
                         <p class="whitespace-pre-wrap">{{ rep.message }}</p>
                     </div>
                     <p class="mx-2 mt-1 text-[13px] text-ink-3">{{ rep.is_admin ? 'Zone3 · ' : '' }}{{ formatDate(rep.created_at) }}</p>

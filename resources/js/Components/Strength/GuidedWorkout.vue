@@ -325,10 +325,10 @@ onBeforeUnmount(() => {
                             </div>
                             <button type="button" class="h-12 w-12 rounded-full bg-surface-2 text-[26px] font-semibold text-accent-ink active:bg-surface-3" aria-label="mehr" @click="adjust(1)">+</button>
                         </div>
-                        <button v-if="exercise.timed" type="button" class="mt-2 min-h-[50px] w-full rounded-[14px] bg-accent text-[16px] font-semibold text-white active:opacity-80" @click="startHold">
+                        <button v-if="exercise.timed" type="button" class="mt-2 min-h-[50px] w-full rounded-[14px] bg-accent text-[16px] font-semibold text-on-accent active:opacity-80" @click="startHold">
                             Satz {{ state.set + 1 }} starten
                         </button>
-                        <button v-else type="button" class="mt-2 min-h-[50px] w-full rounded-[14px] bg-accent text-[16px] font-semibold text-white active:opacity-80" @click="completeSet">
+                        <button v-else type="button" class="mt-2 min-h-[50px] w-full rounded-[14px] bg-accent text-[16px] font-semibold text-on-accent active:opacity-80" @click="completeSet">
                             Satz {{ state.set + 1 }} erledigt
                         </button>
                         <button type="button" class="mt-1 min-h-[44px] w-full text-[15px] text-ink-3 active:opacity-60" @click="skipExercise">Übung überspringen</button>
@@ -359,7 +359,7 @@ onBeforeUnmount(() => {
                     </div>
                     <p class="mt-3 text-center text-[13px] text-ink-3">Hast du mit der Uhr aufgezeichnet, kommen Puls und Dauer später dazu.</p>
                     <p v-if="error" class="mt-2 text-center text-[13px] text-danger">{{ error }}</p>
-                    <button type="button" class="mt-4 min-h-[50px] w-full rounded-[14px] bg-accent text-[16px] font-semibold text-white active:opacity-80 disabled:opacity-60"
+                    <button type="button" class="mt-4 min-h-[50px] w-full rounded-[14px] bg-accent text-[16px] font-semibold text-on-accent active:opacity-80 disabled:opacity-60"
                         :disabled="saving" @click="save">{{ saving ? 'Wird gespeichert…' : 'Als erledigt speichern' }}</button>
                 </template>
             </div>
@@ -369,7 +369,7 @@ onBeforeUnmount(() => {
                 <div class="w-full max-w-sm rounded-sheet bg-surface p-4 pb-safe-sheet text-center">
                     <p class="text-[17px] font-semibold">Training beenden?</p>
                     <p class="mt-1 text-[15px] text-ink-3">{{ setsDone }} {{ setsDone === 1 ? 'Satz' : 'Sätze' }} geschafft.</p>
-                    <button type="button" class="mt-4 min-h-[50px] w-full rounded-[14px] bg-accent text-[16px] font-semibold text-white" @click="state.confirm = false; state.phase = 'summary'">Speichern, was ich geschafft habe</button>
+                    <button type="button" class="mt-4 min-h-[50px] w-full rounded-[14px] bg-accent text-[16px] font-semibold text-on-accent" @click="state.confirm = false; state.phase = 'summary'">Speichern, was ich geschafft habe</button>
                     <button type="button" class="mt-2 min-h-[50px] w-full rounded-[14px] bg-surface-2 text-[16px] font-semibold text-danger" @click="emit('close')">Verwerfen</button>
                     <button type="button" class="mt-2 min-h-[44px] w-full text-[15px] text-accent" @click="state.confirm = false">Weitertrainieren</button>
                 </div>

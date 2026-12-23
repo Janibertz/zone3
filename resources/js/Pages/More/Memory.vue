@@ -190,7 +190,7 @@ function forgetAll() {
                     <div class="flex flex-wrap gap-2">
                         <button v-for="k in kindOptions" :key="k.value" type="button"
                             class="rounded-full px-3 py-1.5 text-[15px] font-medium transition active:scale-[0.97]"
-                            :class="form.kind === k.value ? 'bg-accent text-white' : 'bg-surface-2 text-ink'"
+                            :class="form.kind === k.value ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink'"
                             @click="form.kind = k.value">{{ k.label }}</button>
                     </div>
                     <p v-if="HINTS[form.kind]" class="mt-1.5 text-[13px] text-ink-3">{{ HINTS[form.kind] }}</p>

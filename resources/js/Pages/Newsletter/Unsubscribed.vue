@@ -63,7 +63,7 @@ function resubscribe() {
                     {{ name }}, du erhältst keine Newsletter-E-Mails mehr von Zone3.
                 </p>
                 <button v-if="token" @click="resubscribe" :disabled="resubscribing"
-                    class="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[17px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-40">
+                    class="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[17px] font-semibold text-on-accent transition active:scale-[0.97] disabled:opacity-40">
                     <ZoneSpinner v-if="resubscribing" class="h-4 w-4" />
                     Wieder anmelden
                 </button>

@@ -29,7 +29,7 @@ async function copy() {
         <button type="button" class="mt-4 flex h-11 w-full items-center justify-center rounded-full bg-surface-2 text-[15px] font-semibold text-accent active:opacity-60" @click="copy">
             {{ copied ? 'Kopiert' : 'Alle kopieren' }}
         </button>
-        <Link :href="props.continue" class="mt-3 flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-white active:scale-[0.97]">
+        <Link :href="props.continue" class="mt-3 flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-on-accent active:scale-[0.97]">
             Gespeichert, weiter
         </Link>
     </MfaFrame>

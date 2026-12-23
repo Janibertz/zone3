@@ -287,10 +287,9 @@ const barSegments = computed(() => {
 // ── Redesign (Paket 3, 28.10.2026): Zeilen statt Kacheln ──────────────────
 
 /** Dieselben Zonenfarben wie die Runden einer Aktivität und das Band in der Bibliothek. */
-const ZONE_BG = { 0: 'bg-ink-3/40', 1: 'bg-ink-3/70', 2: 'bg-success', 3: 'bg-accent', 4: 'bg-warn', 5: 'bg-danger' };
+const ZONE_BG = { 0: 'bg-ink-3/40', 1: 'bg-ink-3/70', 2: 'bg-success', 3: 'bg-brand', 4: 'bg-warn', 5: 'bg-danger' };
 
-const TEXT = { success: 'text-success', warn: 'text-warn', danger: 'text-danger', info: 'text-info', accent: 'text-accent' };
-const typeText = computed(() => TEXT[sessionType(type.value).accent] ?? 'text-ink-3');
+const typeText = computed(() => sessionType(type.value).plain);
 
 const paletteOpen = ref(false);
 
@@ -446,7 +445,7 @@ async function save() {
                 <div class="mx-auto max-w-2xl px-4 pb-10 pt-2 lg:px-8">
                     <h1 class="mx-1 text-[28px] font-extrabold tracking-[-0.03em] text-ink">Womit starten?</h1>
                     <button type="button" class="mt-5 flex w-full items-center gap-3 rounded-card bg-surface px-4 py-4 text-left active:bg-surface-2" @click="startBlank">
-                        <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-accent text-[20px] font-semibold text-white" aria-hidden="true">+</span>
+                        <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-accent text-[20px] font-semibold text-on-accent" aria-hidden="true">+</span>
                         <span class="min-w-0 flex-1">
                             <span class="block text-[17px] font-semibold text-ink">Leer beginnen</span>
                             <span class="block text-[13px] text-ink-3">{{ { bike: 'Einfahren und Ausfahren stehen schon da', strength: 'Du wählst die Übungen selbst', swim: 'Einschwimmen und Ausschwimmen stehen schon da' }[sport] ?? 'Einlaufen und Auslaufen stehen schon da' }}</span>

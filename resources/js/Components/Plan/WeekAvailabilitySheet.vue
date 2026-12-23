@@ -219,7 +219,7 @@ const isAdjusted = computed(() => adjusted.value.includes(weekStart.value));
                 <div v-if="day.available" class="mt-2.5 flex flex-wrap gap-1.5 pl-14">
                     <button v-for="dur in durationsFor(day)" :key="dur" type="button"
                         class="rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors"
-                        :class="day.duration_min === dur ? 'bg-accent text-white' : 'bg-surface text-ink-3 hover:text-ink-2'"
+                        :class="day.duration_min === dur ? 'bg-accent text-on-accent' : 'bg-surface text-ink-3 hover:text-ink-2'"
                         @click="pick(day, dur)">
                         {{ dur }} min
                     </button>

@@ -43,6 +43,6 @@
     <aside class="mt-12 overflow-hidden rounded-card bg-ink px-6 py-7 text-white dark:bg-surface">
         <p class="text-[13px] font-semibold text-white/60 dark:text-ink-3">Zone3 · gerade kostenlos</p>
         <p class="mt-2 text-[24px] font-extrabold leading-tight tracking-[-0.03em] dark:text-ink">Dein Plan für dein Ziel. Von einem Coach, der mitläuft.</p>
-        <a href="{{ route('login', ['ref' => 'faq']) }}" class="mt-5 inline-flex h-12 items-center rounded-full bg-accent px-7 font-semibold text-white active:scale-[0.97]">Jetzt mitmachen</a>
+        <a href="{{ route('login', ['ref' => 'faq']) }}" class="mt-5 inline-flex h-12 items-center rounded-full bg-accent px-7 font-semibold text-on-accent active:scale-[0.97]">Jetzt mitmachen</a>
     </aside>
 @endsection

@@ -63,7 +63,7 @@ createInertiaApp({
     },
     // Akzentblau statt Grau (Mockup „Zone3 Lade-Animation“); dunkel in app.css.
     progress: {
-        color: '#0071E3',
+        color: '#FF7A1A',
     },
 }).then(hideBootLoader, hideBootLoader);
 

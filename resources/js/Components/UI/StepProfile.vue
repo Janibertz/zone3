@@ -28,7 +28,7 @@ const props = defineProps({
     label:   { type: String, default: 'Ablauf der Einheit' },
 });
 
-const ZONE_BG = { 1: 'bg-ink-3', 2: 'bg-success', 3: 'bg-accent', 4: 'bg-warn', 5: 'bg-danger' };
+const ZONE_BG = { 1: 'bg-ink-3', 2: 'bg-success', 3: 'bg-brand', 4: 'bg-warn', 5: 'bg-danger' };
 const HERO_BG = { ...ZONE_BG, 1: 'bg-white/45' };
 
 const segments = computed(() => props.parts ?? stepProfile(props.steps));

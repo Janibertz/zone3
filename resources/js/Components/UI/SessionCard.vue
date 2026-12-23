@@ -31,7 +31,7 @@ const props = defineProps({
     wide:    { type: Boolean, default: false },
 });
 
-const meta = computed(() => sessionType(props.session?.type));
+const meta = computed(() => sessionType(props.session?.type, props.session?.sport_type));
 
 /** Koppel und Triathlon heißen so, nicht „Alternativtraining“. */
 const typeLabel = computed(() => ['Brick', 'Triathlon'].includes(props.session?.sport_type)

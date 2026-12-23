@@ -211,7 +211,7 @@ const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-
                         <button
                             v-for="(label, key) in equipment" :key="key" type="button"
                             class="px-3 h-9 rounded-full text-[15px] transition"
-                            :class="form.equipment.includes(key) ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                            :class="form.equipment.includes(key) ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                             @click="toggleEquipment(key)">
                             {{ label }}
                         </button>
@@ -242,7 +242,7 @@ const fieldClass = 'w-full rounded-field border-line bg-canvas text-[16px] text-
                         <button
                             v-for="(label, key) in muscles" :key="key" type="button"
                             class="px-3 h-9 rounded-full text-[15px] transition"
-                            :class="muscleRole(key) === 'primary' ? 'bg-accent text-white' : muscleRole(key) === 'secondary' ? 'bg-accent-soft text-accent-ink' : 'bg-surface text-ink-2'"
+                            :class="muscleRole(key) === 'primary' ? 'bg-accent text-on-accent' : muscleRole(key) === 'secondary' ? 'bg-accent-soft text-accent-ink' : 'bg-surface text-ink-2'"
                             :aria-label="`${label}: ${muscleRole(key) === 'primary' ? 'Hauptmuskel' : muscleRole(key) === 'secondary' ? 'Nebenmuskel' : 'nicht beteiligt'}`"
                             @click="cycleMuscle(key)">
                             {{ label }}

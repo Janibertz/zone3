@@ -20,20 +20,22 @@ const props = defineProps({
 
 const parts = computed(() => heroParts(props.session, props.steps));
 const color = computed(() => parts.value.color);
+const ink = computed(() => parts.value.ink);
+const dark = computed(() => parts.value.ink !== '#FFFFFF');
 const chip = computed(() => parts.value.chip);
 const numbers = computed(() => parts.value.numbers);
 const bars = computed(() => parts.value.bars);
 </script>
 
 <template>
-    <div class="relative isolate overflow-hidden rounded-[30px] px-5 pb-[18px] pt-5 text-white" :style="{ background: color }">
-        <svg class="pointer-events-none absolute inset-0 -z-10 h-full w-full opacity-[.18]" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true">
+    <div class="relative isolate overflow-hidden rounded-[30px] px-5 pb-[18px] pt-5" :style="{ background: color, color: ink }">
+        <svg class="pointer-events-none absolute inset-0 -z-10 h-full w-full opacity-[.22]" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true">
             <path d="M-20 160 C 60 60, 140 220, 320 40" stroke="#fff" stroke-width="40" fill="none" stroke-linecap="round" />
         </svg>
 
         <div class="flex flex-wrap items-center gap-1.5">
-            <span class="max-w-full truncate rounded-[20px] bg-white/20 px-[11px] py-[5px] text-[13px] font-extrabold">{{ chip }}</span>
-            <span v-if="badge" class="max-w-full truncate rounded-[20px] bg-black/25 px-[11px] py-[5px] text-[13px] font-extrabold">{{ badge }}</span>
+            <span class="max-w-full truncate rounded-[20px] px-[11px] py-[5px] text-[13px] font-extrabold" :class="dark ? 'bg-black/[.12]' : 'bg-white/20'">{{ chip }}</span>
+            <span v-if="badge" class="max-w-full truncate rounded-[20px] bg-black/80 px-[11px] py-[5px] text-[13px] font-extrabold text-white">{{ badge }}</span>
         </div>
 
         <h2 class="mb-4 mt-3 hyphens-auto break-words text-[30px] font-black leading-[1.04] tracking-[-0.04em] sm:text-[34px]" lang="de">
@@ -51,7 +53,7 @@ const bars = computed(() => parts.value.bars);
 
         <div v-if="bars.length" class="mt-[18px] flex h-[58px] items-end" :style="{ gap: bars.length > 30 ? '1px' : '3px' }" aria-hidden="true">
             <i v-for="(b, i) in bars" :key="i" class="block min-w-px rounded-b-[3px] rounded-t-[7px]"
-                :style="{ flex: b.flex, height: `${b.height * 100}%`, background: b.zone <= 2 ? 'rgb(255 255 255 / .45)' : 'rgb(255 255 255 / .85)' }" />
+                :style="{ flex: b.flex, height: `${b.height * 100}%`, background: dark ? (b.zone <= 2 ? 'rgb(11 11 18 / .32)' : 'rgb(11 11 18 / .82)') : (b.zone <= 2 ? 'rgb(255 255 255 / .45)' : 'rgb(255 255 255 / .85)') }" />
         </div>
     </div>
 </template>

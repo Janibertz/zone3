@@ -84,7 +84,7 @@ function linkSession() {
 
 // ── Soll und Ist ─────────────────────────────────────────────────
 const showHow = ref(false);
-const ZONE_BAR_BG = { 1: 'bg-ink-3', 2: 'bg-success', 3: 'bg-accent', 4: 'bg-warn', 5: 'bg-danger' };
+const ZONE_BAR_BG = { 1: 'bg-ink-3', 2: 'bg-success', 3: 'bg-brand', 4: 'bg-warn', 5: 'bg-danger' };
 const BLOCK_STATUS = { ok: 'im Bereich', quick: 'etwas schneller', fast: 'zu schnell', slow: 'zu langsam', short: 'zu kurz' };
 const scoreTone = (n) => (n >= 80 ? 'text-success-ink' : n >= 60 ? 'text-warn-ink' : 'text-danger-ink');
 
@@ -176,7 +176,7 @@ function paceToSeconds(paceStr) {
 
 const ZONES = ['z1', 'z2', 'z3', 'z4', 'z5'];
 /** Dieselben Farben wie die Einheiten: Z2 locker, Z4 Tempo, Z5 Intervall. */
-const ZONE_BG = { z1: 'bg-ink-3', z2: 'bg-success', z3: 'bg-accent', z4: 'bg-warn', z5: 'bg-danger' };
+const ZONE_BG = { z1: 'bg-ink-3', z2: 'bg-success', z3: 'bg-brand', z4: 'bg-warn', z5: 'bg-danger' };
 
 /** Zone zu einer Geschwindigkeit (m/s) — nur bei Läufen mit Zonen. */
 function zoneOf(speed) {
@@ -339,7 +339,6 @@ const shareOpen = ref(false);
 // „An Freunde oder in der Crew posten“: die geplante Einheit dahinter, nur mit freigeschalteten Freunden.
 const crewShareOpen = ref(false);
 const crewPost = computed(() => !!usePage().props.auth?.friends && planned.value);
-const COLOR_HEX = { success: '#248A3D', warn: '#C93400', danger: '#D70015', info: '#5856D6', accent: '#0071E3', neutral: '#636366' };
 
 const shareData = computed(() => {
     const a = props.activity;
@@ -361,7 +360,7 @@ const shareData = computed(() => {
     return {
         eyebrow:   `${typeLabel} · ${dateShort}`,
         title:     planned.value ? (props.linkedSession.title || typeLabel) : a.name,
-        color:     planned.value ? (COLOR_HEX[sessionType(props.linkedSession.type).accent] ?? '#0071E3') : '#0071E3',
+        color:     planned.value ? sessionType(props.linkedSession.type, props.linkedSession.sport_type).hex : '#FF7A1A',
         place:     a.location_city || null,
         dateShort,
         big,
@@ -393,7 +392,7 @@ function decodePolyline(encoded) {
 // ── Streckenkarte ─────────────────────────────────────────────────────────────
 
 /** Zonenfarbe als Name aus app.css — dieselben wie die Rundenbalken. */
-const ZONE_TONE = { z1: 'ink-3', z2: 'success', z3: 'accent', z4: 'warn', z5: 'danger' };
+const ZONE_TONE = { z1: 'ink-3', z2: 'success', z3: 'brand', z4: 'warn', z5: 'danger' };
 
 const routeCoords = computed(() => (props.activity.polyline ? decodePolyline(props.activity.polyline) : []));
 const hasMap = computed(() => routeCoords.value.length > 1);
@@ -756,7 +755,7 @@ const routeSegments = computed(() => {
                             <div class="grid grid-cols-10 gap-1">
                                 <button v-for="rpe in 10" :key="rpe" type="button"
                                     class="h-10 rounded-[10px] text-[15px] font-semibold tabular-nums transition active:scale-95"
-                                    :class="rpe === effortValue ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                    :class="rpe === effortValue ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                                     @click="effortValue = effortValue === rpe ? 0 : rpe">{{ rpe }}</button>
                             </div>
 

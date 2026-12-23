@@ -47,7 +47,7 @@ function duration(min) {
 const tiles = computed(() => {
     const firstHard = props.sessions.find(s => HARD.includes(s.type))?.id;
     return props.sessions.map((s) => {
-        const meta = sessionType(s.type);
+        const meta = sessionType(s.type, s.sport_type);
         const ride = RIDES.includes(s.sport_type);
         return {
             ...s,
@@ -57,7 +57,7 @@ const tiles = computed(() => {
             km: s.distance_km && !ride ? fmtNum(s.distance_km) : null,
             dur: duration(s.duration_min),
             photo: tilePhoto(s.type, s.sport_type),
-            ring: s.id === firstHard ? `ring-[3px] ring-inset ${RING[meta.accent] ?? RING.accent}` : '',
+            ring: s.id === firstHard ? `ring-[3px] ring-inset ${meta.ring}` : '',
         };
     });
 });

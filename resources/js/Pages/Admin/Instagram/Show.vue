@@ -67,7 +67,7 @@ const posted = () => router.post(route('admin.instagram.posted', props.post.slug
 
             <div class="flex flex-col gap-2">
                 <button type="button" :disabled="sharing"
-                    class="h-[50px] rounded-[14px] bg-accent text-[17px] font-semibold text-white active:opacity-80 disabled:opacity-50"
+                    class="h-[50px] rounded-[14px] bg-accent text-[17px] font-semibold text-on-accent active:opacity-80 disabled:opacity-50"
                     @click="share">{{ sharing ? 'Lädt …' : (isVideo ? 'Video teilen oder sichern' : 'Bild teilen oder sichern') }}</button>
                 <p v-if="!isReel" class="px-1 text-[13px] text-ink-3">Im Teilen-Menü kannst du direkt Instagram wählen, dann öffnet sich die Story.</p>
                 <p v-else class="px-1 text-[13px] text-ink-3">Im Teilen-Menü Instagram → Reels wählen. Dort Musik drunterlegen, unten den Text einfügen<template v-if="post.type === 'manual_trial_reel'"> und vor dem Teilen „Testreel“ einschalten</template>.</p>

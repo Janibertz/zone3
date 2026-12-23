@@ -23,7 +23,7 @@ const props = defineProps({
 const W = 600;
 const H = 180;
 
-const ZONE_FILL = { 1: '--z-ink-3', 2: '--z-success', 3: '--z-accent', 4: '--z-warn', 5: '--z-danger' };
+const ZONE_FILL = { 1: '--z-ink-3', 2: '--z-success', 3: '--z-brand', 4: '--z-warn', 5: '--z-danger' };
 
 const METRICS = [
     { value: 'pace', label: 'Pace' },

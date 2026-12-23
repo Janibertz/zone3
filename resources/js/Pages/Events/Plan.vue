@@ -390,7 +390,7 @@ function cardMetrics(s) {
 
 // ── Tage und Wochen der Liste ─────────────────────────────────────────────────
 const PHASE_LABELS = { base: 'Grundlage', build: 'Aufbau', peak: 'Spitze', taper: 'Taper', race_week: 'Rennwoche', past: 'Vorbei' };
-const PHASE_COLORS = { base: 'bg-success', build: 'bg-accent', peak: 'bg-warn', taper: 'bg-info', race_week: 'bg-danger' };
+const PHASE_COLORS = { base: 'bg-success', build: 'bg-brand', peak: 'bg-warn', taper: 'bg-info', race_week: 'bg-danger' };
 
 const dayShort = (d) => new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
 const dayNum   = (d) => new Date(d + 'T00:00:00').getDate();
@@ -1787,7 +1787,7 @@ const lapHeightPct = computed(() => {
             <div class="flex flex-wrap gap-2">
                 <button v-for="r in skipReasons" :key="r" @click="skipReason = r"
                     class="rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors active:scale-95"
-                    :class="skipReason === r ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2 hover:bg-surface-3'">
+                    :class="skipReason === r ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2 hover:bg-surface-3'">
                     {{ r }}
                 </button>
             </div>

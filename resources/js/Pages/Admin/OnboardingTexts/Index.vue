@@ -64,7 +64,7 @@ function save() {
 
                 <div class="sticky bottom-4 flex justify-end">
                     <button type="submit" :disabled="form.processing || !form.isDirty"
-                        class="rounded-field bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-card transition active:opacity-80 disabled:opacity-50">
+                        class="rounded-field bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent shadow-card transition active:opacity-80 disabled:opacity-50">
                         Speichern
                     </button>
                 </div>

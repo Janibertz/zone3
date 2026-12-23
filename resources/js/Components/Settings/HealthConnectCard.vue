@@ -175,7 +175,7 @@ function setConsent(enabled) {
                     </span>
                 </label>
                 <button type="button" :disabled="!consent || saving"
-                    class="w-full rounded-[12px] bg-accent py-3 text-[17px] font-semibold text-white active:opacity-80 disabled:opacity-40"
+                    class="w-full rounded-[12px] bg-accent py-3 text-[17px] font-semibold text-on-accent active:opacity-80 disabled:opacity-40"
                     @click="setConsent(true)">
                     An Zone3 übertragen
                 </button>

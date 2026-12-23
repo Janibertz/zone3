@@ -23,7 +23,7 @@ const props = defineProps({
     cssHref: { type: String, default: null },
 });
 
-const ZONE_BG = { 1: 'bg-ink-3/70', 2: 'bg-success', 3: 'bg-accent', 4: 'bg-warn', 5: 'bg-danger' };
+const ZONE_BG = { 1: 'bg-ink-3/70', 2: 'bg-success', 3: 'bg-brand', 4: 'bg-warn', 5: 'bg-danger' };
 const POOLS = [25, 50];
 
 let idCounter = 7000;
@@ -240,7 +240,7 @@ function toggleEquipment(b, key) {
                             <p class="mb-1.5 text-[13px] font-semibold text-ink-3">Lage</p>
                             <div class="flex flex-wrap gap-1.5">
                                 <button v-for="(label, key) in options.strokes" :key="key" type="button" class="h-9 rounded-full px-3.5 text-[15px]"
-                                    :class="(block.stroke ?? 'free') === key ? 'bg-accent text-white' : 'bg-surface text-ink'" @click="block.stroke = key">{{ label }}</button>
+                                    :class="(block.stroke ?? 'free') === key ? 'bg-accent text-on-accent' : 'bg-surface text-ink'" @click="block.stroke = key">{{ label }}</button>
                             </div>
                         </div>
 
@@ -248,7 +248,7 @@ function toggleEquipment(b, key) {
                             <p class="mb-1.5 text-[13px] font-semibold text-ink-3">Art</p>
                             <div class="flex flex-wrap gap-1.5">
                                 <button v-for="(label, key) in options.drills" :key="key" type="button" class="h-9 rounded-full px-3.5 text-[15px]"
-                                    :class="(block.drill ?? 'full') === key ? 'bg-accent text-white' : 'bg-surface text-ink'" @click="block.drill = key">{{ label }}</button>
+                                    :class="(block.drill ?? 'full') === key ? 'bg-accent text-on-accent' : 'bg-surface text-ink'" @click="block.drill = key">{{ label }}</button>
                             </div>
                         </div>
 
@@ -271,7 +271,7 @@ function toggleEquipment(b, key) {
                             <div class="flex flex-wrap gap-1.5">
                                 <button v-for="(label, key) in options.equipment" :key="key" type="button" class="h-9 rounded-full px-3.5 text-[15px]"
                                     :aria-pressed="(block.equipment ?? []).includes(key)"
-                                    :class="(block.equipment ?? []).includes(key) ? 'bg-accent text-white' : 'bg-surface text-ink'" @click="toggleEquipment(block, key)">{{ label }}</button>
+                                    :class="(block.equipment ?? []).includes(key) ? 'bg-accent text-on-accent' : 'bg-surface text-ink'" @click="toggleEquipment(block, key)">{{ label }}</button>
                             </div>
                         </div>
                     </div>

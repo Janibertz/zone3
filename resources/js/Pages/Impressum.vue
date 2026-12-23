@@ -108,7 +108,7 @@ const field = 'mt-1 block w-full rounded-field border-0 bg-surface-2 px-3.5 py-3
                         <Link :href="route('privacy')" class="text-accent">Datenschutzerklärung</Link>.
                     </p>
                     <button type="submit" :disabled="form.processing"
-                        class="inline-flex h-11 items-center rounded-full bg-accent px-6 text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-40">
+                        class="inline-flex h-11 items-center rounded-full bg-accent px-6 text-[15px] font-semibold text-on-accent transition active:scale-[0.98] disabled:opacity-40">
                         Nachricht senden
                     </button>
                 </form>

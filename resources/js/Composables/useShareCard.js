@@ -16,7 +16,7 @@ export function typeLine(card) {
 
 /** Textfarbe der Typzeile. */
 export function typeClass(card) {
-    return sessionType(card.sport_type ? 'cross_training' : card.type).text;
+    return sessionType(card.type, card.sport_type).text;
 }
 
 /** Die großen Zahlen der Karte: „11,2 km“, „55 min“. */

@@ -159,7 +159,7 @@ function modelInfo(id) {
                     <div class="flex items-center justify-between gap-3">
                         <p class="text-xs text-ink-3">Der Plan zählt nicht ins Athletenbudget. Abweichungen je Athlet stehen auf der Athletenseite.</p>
                         <button type="submit" :disabled="budgetForm.processing || !budgetForm.isDirty"
-                            class="shrink-0 px-4 py-2 rounded-full text-sm font-semibold bg-accent text-white active:opacity-80 disabled:opacity-40">
+                            class="shrink-0 px-4 py-2 rounded-full text-sm font-semibold bg-accent text-on-accent active:opacity-80 disabled:opacity-40">
                             {{ budgetForm.processing ? '…' : 'Sichern' }}
                         </button>
                     </div>

@@ -111,8 +111,8 @@ function stats(ctx, items, x, y, { color = '#fff', sub = 'rgba(255,255,255,0.75)
 }
 
 export function typeColor(card) {
-    const t = sessionType(card.sport_type ? 'cross_training' : card.type);
-    return ACCENT_HEX[t.accent] ?? ACCENT;
+    const t = sessionType(card.type, card.sport_type);
+    return t.hex ?? ACCENT;
 }
 
 /** Wochentag der Einheit in Großbuchstaben, „HEUTE“/„MORGEN“ wo es passt. */
@@ -368,6 +368,8 @@ export async function drawSessionBanner(session, { steps = null, badge = null, m
     const PAD = 20;
     const inner = CSS_W - PAD * 2;
     const p = heroParts(session, steps);
+    const INK = p.ink;
+    const darkInk = INK !== '#FFFFFF';
 
     // Erst messen (Höhe hängt an Titelzeilen und Zahlenreihen), dann zeichnen.
     const probe = document.createElement('canvas').getContext('2d');
@@ -420,7 +422,7 @@ export async function drawSessionBanner(session, { steps = null, badge = null, m
     c.width = CSS_W * S;
     c.height = Math.round(h * S);
     const ctx = c.getContext('2d');
-    const T = (value, cx, cy, size, weight, { color = '#fff', tracking = 0, alpha = 1 } = {}) => {
+    const T = (value, cx, cy, size, weight, { color = INK, tracking = 0, alpha = 1 } = {}) => {
         ctx.globalAlpha = alpha;
         ctx.font = `${weight} ${size * S}px ${FONT}`;
         ctx.fillStyle = color;
@@ -439,7 +441,7 @@ export async function drawSessionBanner(session, { steps = null, badge = null, m
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.save();
     ctx.scale(c.width / 300, c.height / 200);
-    ctx.globalAlpha = 0.18;
+    ctx.globalAlpha = 0.22;
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 40;
     ctx.lineCap = 'round';
@@ -453,14 +455,14 @@ export async function drawSessionBanner(session, { steps = null, badge = null, m
     let y = PAD;
     // Chip(s)
     let cx = PAD;
-    for (const [label, bg] of [[p.chip, 'rgba(255,255,255,0.2)'], [badge, 'rgba(0,0,0,0.25)']]) {
+    for (const [label, bg, fg] of [[p.chip, darkInk ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.2)', INK], [badge, 'rgba(0,0,0,0.8)', '#fff']]) {
         if (!label) continue;
         const w = measure(ctx, label, 13, 800) + 22;
         ctx.fillStyle = bg;
         ctx.beginPath();
         ctx.roundRect ? ctx.roundRect(cx * S, y * S, w * S, CHIP_H * S, 20 * S) : ctx.rect(cx * S, y * S, w * S, CHIP_H * S);
         ctx.fill();
-        T(label, cx + 11, y + CHIP_H / 2 + 0.5, 13, 800);
+        T(label, cx + 11, y + CHIP_H / 2 + 0.5, 13, 800, { color: fg });
         cx += w + 6;
     }
     if (mark) {
@@ -498,7 +500,9 @@ export async function drawSessionBanner(session, { steps = null, badge = null, m
         for (const b of p.bars) {
             const w = Math.max(1, free * (Number(b.flex) || 0) / total);
             const bh = 58 * b.height;
-            ctx.fillStyle = b.zone <= 2 ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.85)';
+            ctx.fillStyle = darkInk
+                ? (b.zone <= 2 ? 'rgba(11,11,18,0.32)' : 'rgba(11,11,18,0.82)')
+                : (b.zone <= 2 ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.85)');
             ctx.beginPath();
             const r = Math.min(7, w / 2);
             ctx.roundRect

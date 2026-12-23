@@ -100,19 +100,19 @@ function confirmDo() {
                 <!-- Aktionen -->
                 <div class="flex gap-2">
                     <template v-if="i.kind === 'ticket'">
-                        <Link :href="route('admin.support.show', i.id)" class="flex h-[38px] flex-1 items-center justify-center rounded-[10px] text-[15px] font-semibold" :class="tab === 'open' ? 'bg-accent text-white' : 'bg-surface-2'">
+                        <Link :href="route('admin.support.show', i.id)" class="flex h-[38px] flex-1 items-center justify-center rounded-[10px] text-[15px] font-semibold" :class="tab === 'open' ? 'bg-accent text-on-accent' : 'bg-surface-2'">
                             {{ tab === 'open' ? (i.answered ? 'Gespräch öffnen' : 'Antworten') : 'Öffnen' }}
                         </Link>
                         <button v-if="i.user_id && tab === 'open'" type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold" @click="impersonate(i)">Als {{ i.user_first }} ansehen</button>
                     </template>
 
                     <template v-else-if="i.kind === 'waitlist'">
-                        <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-accent text-[15px] font-semibold text-white" @click="approve(i)">Freigeben</button>
+                        <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-accent text-[15px] font-semibold text-on-accent" @click="approve(i)">Freigeben</button>
                         <button type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold text-danger" @click="confirming = { what: 'reject', item: i }">Ablehnen</button>
                     </template>
 
                     <template v-else-if="i.kind === 'contact'">
-                        <a :href="`mailto:${i.email}?subject=${encodeURIComponent('Deine Nachricht an Zone3')}`" class="flex h-[38px] flex-1 items-center justify-center rounded-[10px] bg-accent text-[15px] font-semibold text-white">Per Mail antworten</a>
+                        <a :href="`mailto:${i.email}?subject=${encodeURIComponent('Deine Nachricht an Zone3')}`" class="flex h-[38px] flex-1 items-center justify-center rounded-[10px] bg-accent text-[15px] font-semibold text-on-accent">Per Mail antworten</a>
                         <button v-if="tab === 'open'" type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold" @click="handle(i)">Erledigt</button>
                         <button v-else type="button" class="h-[38px] flex-1 rounded-[10px] bg-surface-2 text-[15px] font-semibold text-danger" @click="confirming = { what: 'delete', item: i }">Löschen</button>
                     </template>

@@ -26,7 +26,7 @@ defineProps({
                 stroke-linecap="round"
                 stroke-linejoin="round"
             />
-            <circle cx="75" cy="78" r="6.5" :class="tone === 'admin' ? 'fill-white' : 'fill-accent'" />
+            <circle cx="75" cy="78" r="6.5" :class="tone === 'admin' ? 'fill-white' : 'fill-brand'" />
         </g>
     </svg>
 </template>

@@ -209,7 +209,7 @@ const logoband = [
                 <div class="flex shrink-0 items-center gap-2 sm:gap-3">
                     <a href="#neu" class="hidden whitespace-nowrap px-2 text-sm font-semibold text-white/80 transition hover:text-white sm:inline">Was ist neu</a>
                     <Link v-if="$page.props.auth.user" :href="route('dashboard')"
-                        class="whitespace-nowrap rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 active:opacity-80">
+                        class="whitespace-nowrap rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition hover:opacity-90 active:opacity-80">
                         Dashboard
                     </Link>
                     <!-- Anmelden und Neu-Anmelden sind dieselbe Seite (Apple, Link per Mail). -->
@@ -251,7 +251,7 @@ const logoband = [
                 <div class="min-w-0 flex-[1_1_640px]">
                     <a v-if="showApp" href="#iphone-app"
                         class="lp-fade inline-flex items-center gap-2 rounded-full bg-white/15 py-1.5 pl-1.5 pr-3.5 text-[13px] font-semibold text-white backdrop-blur-md transition hover:bg-white/25 active:scale-[0.98]">
-                        <span class="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide">Neu</span>
+                        <span class="rounded-full bg-accent px-2 py-0.5 text-on-accent text-[11px] font-bold uppercase tracking-wide">Neu</span>
                         Jetzt im App Store
                         <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
                     </a>
@@ -268,7 +268,7 @@ const logoband = [
 
                     <div class="lp-fade mt-8 flex flex-col gap-3 sm:flex-row sm:items-center" style="animation-delay: .62s">
                         <a href="#mitmachen"
-                            class="lp-glow inline-flex h-14 items-center justify-center rounded-full bg-accent px-8 text-[17px] font-bold text-white transition hover:opacity-90 active:scale-[0.98]">
+                            class="lp-glow inline-flex h-14 items-center justify-center rounded-full bg-accent px-8 text-[17px] font-bold text-on-accent transition hover:opacity-90 active:scale-[0.98]">
                             Jetzt kostenlos starten
                         </a>
                         <a href="#so-arbeitet-es"
@@ -665,7 +665,7 @@ const logoband = [
                                 <span v-else class="flex min-h-[32px] items-center text-[15px] font-extrabold leading-tight sm:text-[17px]" :class="d.track">{{ d.name }}</span>
                                 <span class="block text-[12px] leading-snug text-white/50 lg:truncate">{{ d.was }}</span>
                             </span>
-                            <span class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white lg:flex" aria-hidden="true">
+                            <span class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent lg:flex" aria-hidden="true">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                             </span>
                             <span class="absolute left-full top-1/2 hidden h-px w-10 border-t border-dashed border-white/30 lg:block" aria-hidden="true" />
@@ -685,7 +685,7 @@ const logoband = [
 
                     <ul class="order-3 -mt-4 grid grid-cols-2 gap-2 sm:-mt-3 sm:gap-3 lg:mt-0 lg:grid-cols-1">
                         <li v-for="d in dienste.rechts" :key="d.name" class="relative flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 lg:w-[300px] lg:rounded-full lg:pl-3 lg:pr-5">
-                            <span class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white lg:flex" aria-hidden="true">
+                            <span class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent lg:flex" aria-hidden="true">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                             </span>
                             <span class="min-w-0">
@@ -802,7 +802,7 @@ const logoband = [
                             Gefällt dir Zone3? Eine Bewertung im App Store hilft mir sehr.
                         </p>
                         <a :href="APP_STORE_URL + '?action=write-review'" target="_blank" rel="noopener noreferrer"
-                            class="inline-flex h-10 shrink-0 items-center rounded-full bg-accent px-4 text-[15px] font-semibold text-white transition active:scale-[0.98]">
+                            class="inline-flex h-10 shrink-0 items-center rounded-full bg-accent px-4 text-[15px] font-semibold text-on-accent transition active:scale-[0.98]">
                             Bewerten
                         </a>
                     </div>
@@ -830,7 +830,7 @@ const logoband = [
 
                 <div class="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
                     <Link v-if="canLogin && !$page.props.auth.user" :href="route('login')"
-                        class="lp-glow inline-flex h-14 items-center justify-center rounded-full bg-accent px-9 text-[17px] font-bold text-white transition hover:opacity-90 active:scale-[0.98]">
+                        class="lp-glow inline-flex h-14 items-center justify-center rounded-full bg-accent px-9 text-[17px] font-bold text-on-accent transition hover:opacity-90 active:scale-[0.98]">
                         Jetzt kostenlos starten
                     </Link>
                     <a :href="KONTAKT.href"
@@ -875,6 +875,45 @@ const logoband = [
  * ease-out-strong für Auftritte, ease-in-out-strong für Umformen, linear für
  * Dauerbewegung. Nie ease-in. Unten der Block für „Bewegung reduzieren“.
  */
+/*
+ * Die Startseite behält ihre abgenommenen Farben (19.12.2026, Jan: „passt so“):
+ * das mutige Design der App (23.12.2026) stellt Akzent und Grund um, hier gelten
+ * die dunklen Werte von vorher weiter.
+ */
+.lp.dark {
+    --z-bg:              0   0   0;
+    --z-surface:        28  28  30;
+    --z-surface-2:      44  44  46;
+    --z-surface-3:      58  58  60;
+    --z-border:         56  56  58;
+    --z-border-strong:  84  84  88;
+    --z-ink:           255 255 255;
+    --z-ink-2:         174 174 178;
+    --z-ink-3:         142 142 147;
+    --z-accent:         10 132 255;
+    --z-accent-soft:    10  38  74;
+    --z-accent-ink:    100 170 255;
+    --z-success:        48 209  88;
+    --z-success-soft:   14  46  24;
+    --z-success-ink:   110 225 140;
+    --z-warn:          255 159  10;
+    --z-warn-soft:      58  38   8;
+    --z-warn-ink:      255 190  90;
+    --z-danger:        255  69  58;
+    --z-danger-soft:    64  18  16;
+    --z-danger-ink:    255 130 120;
+    --z-info:           94  92 230;
+    --z-info-soft:      30  30  66;
+    --z-info-ink:      160 158 255;
+    --z-form:          255  55  95;
+    --z-fitness:       191  90 242;
+    --z-shadow-card:  0 0 #0000;
+    --z-shadow-sheet: 0 -8px 40px rgb(0 0 0 / 0.7);
+    --z-shadow-bar:   0 -0.5px 0 rgb(255 255 255 / 0.14);
+    --z-accent-text: 10 132 255;
+    --z-on-accent: 255 255 255;
+    --z-brand: 10 132 255;
+}
 .lp { --out: cubic-bezier(0.23, 1, 0.32, 1); --inout: cubic-bezier(0.77, 0, 0.175, 1); }
 
 .lp-h2 {
