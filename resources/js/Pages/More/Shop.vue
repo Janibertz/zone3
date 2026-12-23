@@ -73,7 +73,7 @@ const buy = async (o) => {
 
 <template>
     <Head title="Shop" />
-    <AuthenticatedLayout>
+    <AuthenticatedLayout dark>
         <div class="min-h-screen bg-[#0B0B12] text-white" data-avatar-shop>
             <div class="mx-auto flex max-w-xl flex-col gap-3.5 px-4 pb-10 pt-4 lg:pt-10">
                 <Link :href="route('more.points')" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">

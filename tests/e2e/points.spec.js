@@ -129,3 +129,66 @@ test('Punkte: im Avatar-Studio je Sportart anziehen, was dir gehört', async ({ 
     await expect(studio.locator('[data-slot="suit"]')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('studio-schwimmen.png'), fullPage: true });
 });
+
+// Paket P3: Trainingsraum und -platz. iPhone und Desktop laufen gegen
+// dieselbe Datenbank: was der erste kauft, wählt der zweite nur noch.
+test('Punkte: Trainingsraum je Sportart, ein Teil kaufen oder wählen', async ({ page }) => {
+    await login(page);
+    await page.goto('/mehr/avatar');
+    await page.locator('[data-to-room]').click();
+    const room = page.locator('[data-room-page]');
+    await expect(room.getByRole('heading', { name: 'Laufkeller' })).toBeVisible();
+    await expect(page.locator('[data-layout-dark]')).toHaveCount(1);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: test.info().outputPath('raum-laufen.png'), fullPage: true });
+
+    const wall = room.locator('[data-item="raum.run.wall.nachtblau"]');
+    if (await wall.getAttribute('data-active') !== null) {
+        const back = room.locator('[data-item="raum.run.wall.beton"]');
+        const reset = page.waitForResponse((r) => r.url().includes('/avatar/anziehen') && r.status() === 200);
+        await back.click();
+        await reset;
+        await expect(back).toHaveAttribute('data-active', '');
+    }
+    const done = page.waitForResponse((r) => /\/avatar\/(kaufen|anziehen)/.test(r.url()) && r.status() === 200);
+    await wall.click();
+    await done;
+    await expect(wall).toHaveAttribute('data-active', '');
+
+    await room.locator('[data-sport="bike"]').click();
+    await expect(room.getByRole('heading', { name: 'Schmerzhöhle' })).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: test.info().outputPath('raum-rad.png'), fullPage: true });
+    await room.locator('[data-sport="swim"]').click();
+    await expect(room.getByRole('heading', { name: 'Beckenrand' })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('raum-schwimmen.png'), fullPage: true });
+});
+
+test('Punkte: Trainingsplatz steht hinter dem Avatar', async ({ page }) => {
+    await login(page);
+    await page.goto('/mehr/raum');
+    await page.locator('[data-to-place]').click();
+    const place = page.locator('[data-place-page]');
+    await expect(place.getByText('Dein Trainingsplatz')).toBeVisible();
+    await expect(place.locator('[data-place-title]')).toHaveText('Bahn');
+    await expect(place.locator('[data-place-scene="track"]')).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: test.info().outputPath('platz-laufen.png'), fullPage: true });
+
+    const forest = place.locator('[data-item="platz.run.wald"]');
+    const done = page.waitForResponse((r) => /\/avatar\/(kaufen|anziehen)/.test(r.url()) && r.status() === 200);
+    await forest.click();
+    await done;
+    await expect(place.locator('[data-place-scene="forest"]')).toBeVisible();
+    await expect(place.locator('[data-place-title]')).toHaveText('Wald');
+    await place.locator('[data-item="platz.run.bahn"]').click();
+    await expect(place.locator('[data-place-scene="track"]')).toBeVisible();
+
+    await place.locator('[data-sport="bike"]').click();
+    await expect(place.locator('[data-place-scene="road"]')).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: test.info().outputPath('platz-rad.png'), fullPage: true });
+    await place.locator('[data-sport="swim"]').click();
+    await expect(place.locator('[data-place-scene="pool"]')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('platz-schwimmen.png'), fullPage: true });
+});

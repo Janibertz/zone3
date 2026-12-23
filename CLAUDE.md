@@ -149,6 +149,17 @@ Jans Go vom 23.12.2026, Boards „Avatar-Studio“ und „Shop“ im Canvas „Z
 - Testkonto `testpunkte` bekommt 1.000 Punkte vor dem Starttag dazu (wöchentliche Einträge), damit der Shop kaufen kann.
 - Tests: `AvatarShopTest`, Browser-Tests in `tests/e2e/points.spec.js`. Bilder neben dem Mockup: `punkte/p2/` in den Projektdateien.
 
+### Punkte, Paket P3: Trainingsraum und Trainingsplatz (seit 23.12.2026, nur in der Vorschau)
+
+Jans Go vom 23.12.2026 („Go“, dazu alle sieben Empfehlungen nach P2), Boards „Trainingsraum“ und „Trainingsplatz“ im Canvas „Zone3 Punkte und Avatar“.
+
+- **`App\Services\Points\SpaceCatalog` ist die eine Stelle** für Raum- und Platz-Teile: je Sportart ein Raum (`ROOM_NAMES`: Laufkeller, Schmerzhöhle, Beckenrand) mit Slots (Wand, Boden, Licht, Rad/Laufband …, Poster, Regal, Kraft-Ecke) und Plätze (`PLACES`, je Sportart genau einer als Grundausstattung, Rennplätze nur verdienbar). Schlüssel `raum.<sport>.<slot>.<name>` und `platz.<sport>.<name>`, nie umbenennen. `AvatarShop::catalog()` vereint Avatar und Raum/Platz; Kaufen und Wählen gehen über dieselben Endpunkte (`avatar.buy`, `avatar.wear`). Raum- und Platz-Teile stehen nicht in Studio und Shop.
+- **Gewählt** steht in `users.avatar_look['raum'][sport][slot]` und `['platz'][sport]`. `SpaceView` rechnet die Seiten (Szene, Teile, seltenstes Teil, Pokale, Poster mit dem nächsten Rennen).
+- Seiten `/mehr/raum` (`more.room`, `More/Room.vue`, Szene `Components/Points/RoomScene.vue`) und `/mehr/platz` (`more.place`, `More/Place.vue`, `PlaceScene.vue` hinter der `SportFigure`), Sportart über `?sport=`, ohne Vorschau 404. Kaufen/Wählen im Browser über `useSpaceShop.js`. Weg dorthin: „Zum Trainingsraum“ im Studio, Kacheln auf der Punkte-Seite.
+- **Punkte-Seiten sind ganz dunkel:** `AuthenticatedLayout` hat `dark` (Grund und Kopfleiste `#0B0B12`), benutzt von Punkte, Studio, Shop, Raum, Platz.
+- Noch nicht: Teile verbessern (Einsteiger bis Profi), Athlet wächst mit der Stufe, Freunde/Crew sehen Avatar, Raum und Platz (folgt in P3).
+- Tests: `SpaceTest`, Browser-Tests in `tests/e2e/points.spec.js`. Bilder neben dem Mockup: `punkte/p3/` in den Projektdateien.
+
 ### Momente mit Foto (seit 09.11.2026)
 
 Jan nach dem neuen Anmeldebildschirm: „Ich will mit mehr Emotionen arbeiten.“ Mockups im Canvas „Zone3 Momente mit Emotion“, abgenommen. **Fotos nur an Momenten, nicht im Alltag**: Heute, Plan und Kalender bleiben Zahlen zuerst.

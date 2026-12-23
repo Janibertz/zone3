@@ -75,7 +75,7 @@ const tap = async (slot, item) => {
 
 <template>
     <Head title="Avatar-Studio" />
-    <AuthenticatedLayout>
+    <AuthenticatedLayout dark>
         <div class="min-h-screen bg-[#0B0B12] text-white" data-avatar-studio>
             <div class="mx-auto flex max-w-xl flex-col gap-4 px-4 pb-10 pt-4 lg:pt-10">
                 <Link :href="route('more.points')" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
@@ -133,7 +133,7 @@ const tap = async (slot, item) => {
                     </div>
                 </div>
 
-                <Link :href="route('more.shop')" class="rounded-[22px] bg-[#FF7A1A] p-4 text-center text-[17px] font-black text-[#0B0B12] transition active:scale-[.98]">Zum Shop</Link>
+                <Link :href="route('more.room', { sport: current })" class="rounded-[22px] bg-[#FF7A1A] p-4 text-center text-[17px] font-black text-[#0B0B12] transition active:scale-[.98]" data-to-room>Zum Trainingsraum</Link>
             </div>
         </div>
     </AuthenticatedLayout>

@@ -475,6 +475,8 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::post('/punkte/gesehen', [\App\Http\Controllers\PointsController::class, 'seen'])->name('points.seen');
     Route::get('/mehr/avatar', [\App\Http\Controllers\AvatarController::class, 'studio'])->name('more.avatar');
     Route::get('/mehr/shop', [\App\Http\Controllers\AvatarController::class, 'shop'])->name('more.shop');
+    Route::get('/mehr/raum', [\App\Http\Controllers\AvatarController::class, 'room'])->name('more.room');
+    Route::get('/mehr/platz', [\App\Http\Controllers\AvatarController::class, 'place'])->name('more.place');
     Route::post('/avatar/kaufen', [\App\Http\Controllers\AvatarController::class, 'buy'])->name('avatar.buy');
     Route::post('/avatar/anziehen', [\App\Http\Controllers\AvatarController::class, 'wear'])->name('avatar.wear');
     Route::get('/mehr/einladen', [\App\Http\Controllers\MoreController::class, 'invite'])->name('more.invite');

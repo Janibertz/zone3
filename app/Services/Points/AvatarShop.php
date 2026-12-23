@@ -40,7 +40,7 @@ class AvatarShop
     public function grantEarned(User $user): void
     {
         $done = $this->earned($user);
-        foreach (AvatarCatalog::all() as $item) {
+        foreach (self::catalog() as $item) {
             if ($item['earn'] && ($done[$item['earn']] ?? false)) {
                 AvatarItem::firstOrCreate(
                     ['user_id' => $user->id, 'item' => $item['key']],
@@ -54,13 +54,25 @@ class AvatarShop
     public function owned(User $user): array
     {
         $rows = AvatarItem::where('user_id', $user->id)->pluck('source', 'item')->all();
-        foreach (AvatarCatalog::all() as $item) {
+        foreach (self::catalog() as $item) {
             if ($item['starter']) {
                 $rows[$item['key']] = 'start';
             }
         }
 
         return $rows;
+    }
+
+    /** Alle Teile: Avatar, Raum und Platz. */
+    public static function catalog(): array
+    {
+        return [...array_values(AvatarCatalog::all()), ...array_values(SpaceCatalog::all())];
+    }
+
+    /** Ein Teil aus Avatar-, Raum- oder Platz-Katalog. */
+    public static function item(string $key): ?array
+    {
+        return AvatarCatalog::find($key) ?? SpaceCatalog::find($key);
     }
 
     public static function spent(User $user): int
@@ -135,7 +147,7 @@ class AvatarShop
      */
     public function buy(User $user, string $key, Points $points): ?string
     {
-        $item = AvatarCatalog::find($key);
+        $item = self::item($key);
         if (! $item || ! $item['price']) {
             return 'Das gibt es nicht zu kaufen.';
         }
@@ -165,12 +177,16 @@ class AvatarShop
     /** Anziehen: nur, was dem Athleten gehört. */
     public function wear(User $user, string $key): bool
     {
-        $item = AvatarCatalog::find($key);
+        $item = self::item($key);
         if (! $item || ! isset($this->owned($user)[$key])) {
             return false;
         }
         $look = $user->avatar_look ?? [];
-        $look[$item['sport']][$item['slot']] = $key;
+        match ($item['kind'] ?? 'avatar') {
+            'raum'  => $look['raum'][$item['sport']][$item['slot']] = $key,
+            'platz' => $look['platz'][$item['sport']] = $key,
+            default => $look[$item['sport']][$item['slot']] = $key,
+        };
         $user->forceFill(['avatar_look' => $look])->save();
 
         return true;

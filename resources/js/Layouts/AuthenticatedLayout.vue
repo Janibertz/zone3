@@ -6,8 +6,14 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
  * `immersive`: am Telefon beginnt die Seite mit einem Foto bis unter die
  * Statusleiste (Heute, Mockup „Zone3 mit mehr Leben“). Die Kopfleiste ist
  * dann erst sichtbar, wenn das Foto weggescrollt ist.
+ *
+ * `dark`: Seiten auf Nacht-Grund (Punkte, Avatar, Shop, Raum, Platz) bekommen
+ * am Telefon eine dunkle Kopfleiste und dunklen Grund, auch im hellen Modus.
  */
-const layoutProps = defineProps({ immersive: { type: Boolean, default: false } });
+const layoutProps = defineProps({
+    immersive: { type: Boolean, default: false },
+    dark: { type: Boolean, default: false },
+});
 const scrolledPastHero = ref(false);
 function onScroll() { scrolledPastHero.value = window.scrollY > 380; }
 onMounted(() => { onScroll(); window.addEventListener('scroll', onScroll, { passive: true }); });
@@ -134,7 +140,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
 </script>
 
 <template>
-    <div class="min-h-screen bg-canvas">
+    <div class="min-h-screen" :class="layoutProps.dark ? 'bg-[#0B0B12]' : 'bg-canvas'" :data-layout-dark="layoutProps.dark ? '' : null">
 
         <!-- ══════════════════════════════════════
              ÜBERNAHME LÄUFT
@@ -357,9 +363,12 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             rechts ist seit Dezember 2026 weg: „Ich“ steht in der Tab-Leiste.
             Der Coach sitzt seit 10.11.2026 unten neben der Tab-Leiste.
         -->
-        <header class="fixed inset-x-0 top-0 z-20 flex h-mobile-header items-end justify-between border-b border-line/70 bg-canvas/80 px-4 pb-2 pt-safe backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-200 ease-out-strong lg:hidden"
-            :class="layoutProps.immersive && !scrolledPastHero ? 'pointer-events-none opacity-0' : ''">
-            <Wordmark class="mb-2 h-[17px] text-ink" />
+        <header class="fixed inset-x-0 top-0 z-20 flex h-mobile-header items-end justify-between border-b px-4 pb-2 pt-safe backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-200 ease-out-strong lg:hidden"
+            :class="[
+                layoutProps.immersive && !scrolledPastHero ? 'pointer-events-none opacity-0' : '',
+                layoutProps.dark ? 'border-white/10 bg-[#0B0B12]/85' : 'border-line/70 bg-canvas/80',
+            ]">
+            <Wordmark class="mb-2 h-[17px]" :class="layoutProps.dark ? 'text-white' : 'text-ink'" />
         </header>
 
         <!-- ══════════════════════════════════════

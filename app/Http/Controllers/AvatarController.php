@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Points\AvatarShop;
 use App\Services\Points\Points;
+use App\Services\Points\SpaceView;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -17,7 +18,29 @@ class AvatarController extends Controller
     public function __construct(
         private readonly Points $points,
         private readonly AvatarShop $shop,
+        private readonly SpaceView $spaces,
     ) {}
+
+    /** Trainingsraum je Sportart (P3). */
+    public function room(Request $request): Response
+    {
+        $user = $this->ready($request);
+
+        return Inertia::render('More/Room', $this->spaces->room($user, $this->points) + ['sport' => $this->sport($request)]);
+    }
+
+    /** Trainingsplatz je Sportart (P3). */
+    public function place(Request $request): Response
+    {
+        $user = $this->ready($request);
+
+        return Inertia::render('More/Place', $this->spaces->places($user, $this->points) + ['sport' => $this->sport($request)]);
+    }
+
+    private function sport(Request $request): string
+    {
+        return in_array($request->query('sport'), ['run', 'bike', 'swim'], true) ? $request->query('sport') : 'run';
+    }
 
     public function studio(Request $request): Response
     {
