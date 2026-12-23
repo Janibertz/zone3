@@ -209,7 +209,7 @@ class TriathlonWatchTest extends TestCase
 
         $this->assertEqualsCanonicalizing([$ride->id, $brick->id], GarminScheduledWorkout::pluck('training_session_id')->all());
         $sports = Http::recorded(fn (Request $r) => str_contains($r->url(), '/workoutportal/workout/v2'))
-            ->map(fn ($pair) => $pair[0]['sport'])->all();
+            ->map(fn ($pair) => $pair[0]['sport'])->values()->all();
         $this->assertEqualsCanonicalizing(['CYCLING', 'MULTI_SPORT'], $sports);
     }
 
