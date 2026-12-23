@@ -112,7 +112,7 @@ const eyebrow = computed(() => chip.value.replace(' · Zone ', ' · Z'));
             </svg>
             <!-- Die Route nie beschneiden: „meet“ im freien Raum zwischen Kopf und Titel. -->
             <svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true"
-                class="absolute inset-x-6 -z-10 w-[calc(100%-3rem)]"
+                class="absolute inset-x-6 -z-10 w-[calc(100%-3rem)] max-lg:hidden"
                 :class="immersive ? 'top-[calc(env(safe-area-inset-top)+110px)] h-[calc(100%-env(safe-area-inset-top)-110px-300px)] lg:top-16 lg:h-[calc(100%-64px-250px)]' : 'top-14 h-[calc(100%-56px-280px)] lg:h-[calc(100%-56px-250px)]'">
                 <path :d="route" fill="none" stroke="#0A84FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".25" />
                 <path :d="route" fill="none" stroke="#64B5FF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -143,7 +143,13 @@ const eyebrow = computed(() => chip.value.replace(' · Zone ', ' · Z'));
             </div>
 
             <!-- Freiraum fürs Foto; am Telefon sitzt hier der Sticker (nur an Momenten). -->
-            <div class="relative min-h-[132px] flex-1 lg:min-h-0">
+            <div class="relative flex-1 lg:min-h-0" :class="route ? 'min-h-[230px]' : 'min-h-[132px]'">
+                <!-- Telefon: die Strecke füllt den freien Raum über der Farbfläche. -->
+                <svg v-if="route" viewBox="0 0 300 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true"
+                    class="absolute inset-x-5 top-2 h-[calc(100%-56px)] w-[calc(100%-2.5rem)] lg:hidden">
+                    <path :d="route" fill="none" stroke="#0A84FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".25" />
+                    <path :d="route" fill="none" stroke="#64B5FF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
                 <div v-if="$slots.sticker" class="absolute right-5 top-5 lg:hidden"><slot name="sticker" /></div>
             </div>
 

@@ -404,16 +404,16 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             orange mit dunklem Zeichen.
         -->
         <div class="pointer-events-none fixed inset-x-3 z-30 flex items-center gap-2.5 bottom-floating-tabbar lg:hidden">
-            <nav class="pointer-events-auto flex h-[60px] min-w-0 flex-1 items-center justify-around rounded-full bg-surface/95 px-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.18)] backdrop-blur-xl backdrop-saturate-150" aria-label="Hauptnavigation">
+            <nav class="pointer-events-auto flex h-[60px] min-w-0 flex-1 items-center justify-around rounded-full bg-surface px-1.5 shadow-[0_10px_32px_rgba(0,0,0,0.45)] ring-1 ring-ink/20" aria-label="Hauptnavigation">
                 <Link
                     v-for="item in mobileNavItems"
                     :key="item.routeName"
                     :href="route(item.routeName)"
                     :aria-current="isCurrent(item) ? 'page' : undefined"
                     class="flex h-11 min-w-0 shrink-0 items-center justify-center rounded-full transition-colors"
-                    :class="isCurrent(item) ? 'bg-ink px-3.5 text-canvas' : 'grow px-1 text-ink-2'"
+                    :class="isCurrent(item) ? 'bg-ink px-4 text-canvas' : 'grow px-1 text-ink'"
                 >
-                    <span class="max-w-full truncate text-[11px] font-extrabold leading-none">{{ item.label }}</span>
+                    <span class="max-w-full truncate text-[13px] font-extrabold leading-none max-[359px]:text-[11px]">{{ item.label }}</span>
                 </Link>
             </nav>
 
