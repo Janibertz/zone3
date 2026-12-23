@@ -51,14 +51,17 @@ function fixture() {
 
 let problems;
 
-async function withPreview(page, value) {
+async function withPreview(page, value, { bold = false } = {}) {
     const json = JSON.stringify(value);
     const html = json.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     await page.route(/\/(plan|events\/\d+\/plan)(\?.*)?$/, async (route) => {
         const response = await route.fetch();
-        const body = (await response.text())
+        let body = (await response.text())
             .replace('&quot;weekPreview&quot;:null', `&quot;weekPreview&quot;:${html}`)
             .replace('"weekPreview":null', `"weekPreview":${json}`);
+        if (bold) {
+            body = body.replace('&quot;preview&quot;:false', '&quot;preview&quot;:true').replace('"preview":false', '"preview":true');
+        }
         await route.fulfill({ response, body });
     });
 }
@@ -118,4 +121,23 @@ test('Nach dem Sonntag sagt die Planseite, was anders kam als die Vorschau', asy
     await expect(settled.getByText('Deine Woche steht')).toBeVisible();
     await expect(settled.getByText('Anders als die Vorschau')).toBeVisible();
     await expect(settled.getByText('weil du Mittwoch gesperrt hast')).toBeVisible();
+});
+
+// Mit Vorschau-Schalter zeigt die Planseite am Telefon die Woche als Balken;
+// auch dort trägt ein geänderter Tag „geändert“.
+test('Geänderte Tage sind auch in den Balken markiert', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'iphone', 'Die Balken gibt es nur am Telefon.');
+    const value = fixture().settled;
+    const monday = new Date();
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    value.dates = [...Array(7)].map((_, i) => { const d = new Date(monday); d.setDate(d.getDate() + i); return iso(d); });
+    value.week = value.dates[0];
+    await withPreview(page, value, { bold: true });
+    await page.goto('/plan');
+
+    await expect(page.locator('[data-week-settled]').filter({ visible: true })).toBeVisible();
+    await expect(page.getByTestId('bold-plan-weeks')).toBeVisible();
+    await expect(page.getByTestId('bold-plan-weeks').locator('[data-preview-changed]').first()).toBeVisible();
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(wide).toBe(false);
 });

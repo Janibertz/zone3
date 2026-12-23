@@ -491,6 +491,11 @@ const hoursLabel = (min) => { const m = Math.round(min); return `${Math.floor(m 
 const plannedMinutes = (s) => s.planned_snapshot?.duration_min ?? s.duration_min ?? 0;
 
 function boldItem(s, max) {
+    const changed = changedDates.value.has(s.planned_date);
+    return { ...boldItemOf(s, max), changed };
+}
+
+function boldItemOf(s, max) {
     const paused = inPause(s);
     if (s.type === 'rest') return { id: s.id, kind: paused ? 'pause' : 'rest', text: paused ? pauseLabel.value : 'Ruhetag' };
     if (s.status === 'skipped') {

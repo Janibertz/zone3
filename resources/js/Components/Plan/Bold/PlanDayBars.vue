@@ -39,6 +39,7 @@ defineEmits(['open', 'drag-start']);
                         :class="item.kind === 'pause' ? 'bg-pause-stripes' : 'border-2 border-dashed border-line-strong'"
                         @click="item.session && $emit('open', item.session)">
                         <span class="truncate">{{ item.text }}</span>
+                        <span v-if="item.changed" data-preview-changed class="ml-2 shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-black text-on-accent">geändert</span>
                     </component>
                     <button v-else type="button" :data-bold-bar="item.kind"
                         class="relative flex h-10 min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden whitespace-nowrap rounded-[14px] px-3 text-left text-[14px] font-extrabold transition-[transform,opacity] duration-150 ease-out-strong active:scale-[0.98]"
@@ -55,6 +56,7 @@ defineEmits(['open', 'drag-start']);
                         @contextmenu="item.draggable && $event.preventDefault()">
                         <i v-if="item.kind === 'open' || item.kind === 'missed'" aria-hidden="true" class="absolute inset-y-0 left-0 w-2" :class="[item.dot, item.kind === 'missed' ? 'opacity-50' : '']" />
                         <span class="min-w-0 truncate">{{ item.text }}</span>
+                        <span v-if="item.changed" data-preview-changed class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-black text-on-accent">geändert</span>
                         <svg v-if="item.kind === 'done'" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-label="erledigt"><path d="M4 12l5 5L20 6" /></svg>
                         <span v-else-if="item.right" class="shrink-0 font-black tabular-nums" :class="item.kind === 'missed' ? 'text-[12px] font-bold' : ''">{{ item.right }}</span>
                     </button>
