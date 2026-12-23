@@ -948,6 +948,9 @@ const detailIsStrength = computed(() => isStrengthType(detailSession.value?.type
 // Schwimmen (Paket 4): Meter und Tempo je 100 m aus den Abschnitten, nur geplant.
 // Schwimmen geht nur als eigenes Workout und nur auf Garmin (Paket 4).
 const detailIsSwim = computed(() => detailSession.value?.sport_type === 'Swim');
+// Rad und Koppel gehen nur auf die Garmin-Uhr, und nur im Triathlonplan (T2).
+const detailIsBike = computed(() => ['Ride', 'VirtualRide', 'EBikeRide', 'Brick'].includes(detailSession.value?.sport_type));
+const detailGarminOnly = computed(() => detailIsSwim.value || detailIsBike.value);
 const detailSwim = computed(() => (detailSession.value?.status !== 'completed' ? swimSummary(aiSteps.value) : null));
 
 async function openDetail(session) {
@@ -1909,6 +1912,10 @@ const lapHeightPct = computed(() => {
 
                     <!-- Radeinheit: ein Zwift-Workout statt eines Laufs für die Uhr. -->
                     <div v-else-if="detailSession.zwo_url" class="space-y-2">
+                        <div v-if="garminSync && detailOnWatchSoon && detailSession.garmin_bike" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                            <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                            <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
+                        </div>
                         <AppButton v-if="$page.props.auth.ride && detailSession.status === 'planned'" :href="route('ride.show', detailSession.id)" block data-ride-start>
                             Jetzt fahren
                         </AppButton>
@@ -1926,12 +1933,12 @@ const lapHeightPct = computed(() => {
                         Tage schon auf der Uhr, ohne Garmin ist die Apple Watch der
                         Weg. „Zu Garmin senden“ bleibt für Tage hinter dem Fenster.
                     -->
-                    <div v-else-if="!isRaceSession && (!detailIsSwim || detailSwim)" class="space-y-2">
+                    <div v-else-if="!isRaceSession && (!detailIsSwim || detailSwim) && (!detailIsBike || detailSession.garmin_bike)" class="space-y-2">
                         <div v-if="garminSync && detailOnWatchSoon" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
                             <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                             <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                         </div>
-                        <div v-else-if="corosSync && detailOnCorosSoon && !detailIsSwim" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                        <div v-else-if="corosSync && detailOnCorosSoon && !detailGarminOnly" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
                             <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                             <p class="text-[15px] text-ink-2">Steht automatisch auf deiner COROS-Uhr.</p>
                         </div>
@@ -1944,7 +1951,7 @@ const lapHeightPct = computed(() => {
                             <AppButton v-if="garminConnected" :variant="detailSession.watch_url ? 'secondary' : 'primary'" block @click="openGarminModal">
                                 Zu Garmin senden
                             </AppButton>
-                            <AppButton v-else :href="route('profile.edit', { section: 'connections' })" variant="plain" block>
+                            <AppButton v-else-if="!detailIsBike" :href="route('profile.edit', { section: 'connections' })" variant="plain" block>
                                 Garmin-Uhr verbinden
                             </AppButton>
                         </template>

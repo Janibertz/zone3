@@ -1138,7 +1138,7 @@ function weekSaved() {
                                     class="hero-btn hero-btn-2">
                                     Für Zwift
                                 </a>
-                                <span v-else-if="$page.props.auth.garminSync && item.status === 'planned' && (item.sport_type !== 'Swim' || swimOnWatch(item))"
+                                <span v-else-if="$page.props.auth.garminSync && item.status === 'planned' && (item.sport_type !== 'Swim' || swimOnWatch(item)) && (!['Ride', 'VirtualRide', 'EBikeRide', 'Brick'].includes(item.sport_type) || item.garmin_bike)"
                                     class="hero-btn hero-btn-2">
                                     <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3" /><path d="M9 6l.6-3h4.8L15 6M9 18l.6 3h4.8l.6-3" /></svg>
                                     Steht auf deiner Garmin

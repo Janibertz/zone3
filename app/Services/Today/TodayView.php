@@ -229,7 +229,8 @@ class TodayView
             'event_name'   => $s->training_plan_id ? $plan?->event?->name : null,
             'session_date' => $s->planned_date->format('Y-m-d'),
             'is_today'     => $s->planned_date->isSameDay($day),
-            'zwo_url'      => $s->hasBikeSteps() ? route('training-sessions.zwo', $s) : null,
+            'zwo_url'      => $s->goesToIndoorApp() ? route('training-sessions.zwo', $s) : null,
+            'garmin_bike'  => \App\Services\Garmin\GarminBikeBuilder::supports($s),
             'watch_url'    => AppleWorkoutWriter::offered($s, ! $user->offersAppleWatch()) ? route('training-sessions.apple-workout', $s) : null,
         ], $s->activity_id ? $s->activity : null);
     }

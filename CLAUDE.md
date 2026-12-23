@@ -587,6 +587,18 @@ Mockup „Zone3 Triathlon T1“ (https://claude.ai/artifact/LGA3otB5kNRr27JUwFX5
 - **FTP-Erinnerung** (`triathlon:ftp-reminders`, täglich 18:00): verpasster oder ausgelassener FTP-Test in 21 Tagen, keine FTP, kein neuer geplant → eine Nachricht (Telegram vor Push), höchstens alle 14 Tage (`runner_profiles.tri_ftp_reminded_on`).
 - Tests: `TriathlonT1Test` (feste Gegenwart), `TriathlonFoundationTest`.
 
+### Triathlon, Paket T2: Uhren, Teil Garmin (seit 23.12.2026)
+
+Jans Go vom 23.12.2026. Reihenfolge: Garmin (hier), dann Apple Watch (braucht einen App-Build), Suunto und COROS zuletzt.
+
+- **`App\Services\Garmin\GarminBikeBuilder`** baut Rad und Koppel für die Training API; `GarminWorkoutBuilder::supports()` / `forSession()` reichen durch. **Nur im Triathlonplan** (`event.sport = triathlon`) und für den FTP-Test (`workout_variant = ftp_test`, auch ohne Ziel). Das Rad im Laufplan und Builder-Radworkouts bleiben bei Zwift (`BikeWorkoutTest`).
+- **Rad** = `sport CYCLING`, je Abschnitt Zeit; Ziel Watt aus `watts` (eine einzelne Zahl ±5 %), ohne FTP der Pulsbereich (`hr_low`/`hr_high`), sonst offen. **Koppel** = `MULTI_SPORT` mit zwei Segmenten (CYCLING, RUNNING) und `isSessionTransitionEnabled`; der Laufteil kommt aus dem Lauf-Builder (Pace wie jeder Lauf). Schwimmen ging schon über `GarminSwimBuilder`. Der Renntag geht nicht auf die Uhr.
+- **Lehnt Garmin die Koppel ab (400/422), geht sie als zwei Workouts** („1 Rad · …“, „2 Lauf · …“, `GarminWorkoutBuilder::fallbackFor()`, `GarminWorkoutSync::createFallback()`). Beide Zeilen in `garmin_scheduled_workouts` tragen den Hash des Multisport-Workouts, darum bleiben sie beim nächsten Abgleich stehen und es wird nicht jedes Mal neu versucht.
+- **Eine Fahrt draußen (`sport_type = Ride`) geht nicht mehr an Zwift, ROUVY, intervals.icu**: `TrainingSession::goesToIndoorApp()` ist die eine Frage (beide Abgleiche, `zwo_url`). Drinnen geht eine Triathlon-Radeinheit an beide: Rollen-App und Garmin.
+- **Oberfläche:** jede Einheit trägt `garmin_bike` (Heute, Planseite, `training-sessions.show`). Rad und Koppel zeigen den Uhr-Hinweis und „Zu Garmin senden“ nur damit; COROS und „Garmin-Uhr verbinden“ stehen dort nie. `BrickHero` sagt mit Garmin-Abgleich „Die Koppel steht als ein Training auf deiner Garmin …“.
+- **Ungeprüft gegen einen echten Aufruf:** `CYCLING`, `MULTI_SPORT`, `targetType = POWER|HEART_RATE`. Abgelehntes steht im Log als „Garmin-Kalender: Workout abgelehnt“ mit Garmins Antwort.
+- Tests: `TriathlonWatchTest` (feste Gegenwart).
+
 ### Kennenlernlauf — der erste Lauf im ersten Plan (seit 05.12.2026)
 
 Aus der Design-Prüfung (Befund „Tag 1 ist ein Ruhetag“, Mockup „Heute an Tag 1“, Jan: „Go“). Wer sich anmeldete und seinen Plan bekam, fand am ersten Tag oft „Ruhe“ vor. Jetzt steht dort ein kurzer lockerer Lauf, und danach fragt der Coach, wie sich das Tempo angefühlt hat.

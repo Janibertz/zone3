@@ -135,7 +135,7 @@ class IntervalsWorkoutSync
             ->whereDate('planned_date', '<=', today()->addDays(self::DAYS_AHEAD - 1)->toDateString())
             ->orderBy('planned_date')
             ->get()
-            ->filter(fn (TrainingSession $s) => $s->hasBikeSteps())
+            ->filter(fn (TrainingSession $s) => $s->goesToIndoorApp())
             ->map(fn (TrainingSession $s) => $this->payload($s))
             ->keyBy('external_id');
     }
