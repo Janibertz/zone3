@@ -2,7 +2,8 @@
 import { ref, computed, nextTick } from 'vue';
 import { router, Link, Head, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { activityType, ACTIVITY_FILTERS, GROUPS } from '@/Composables/useActivityTypes';
+import { activityType, activityTone, ACTIVITY_FILTERS, GROUPS } from '@/Composables/useActivityTypes';
+import { usePreview } from '@/Composables/usePreview';
 import { fmtNum, clock, speedOf, distanceOf } from '@/Composables/useFormat';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
@@ -254,7 +255,14 @@ function secondary(a) {
 const ICON_BG = {
     run: 'bg-accent', ride: 'bg-info', swim: 'bg-success', walk: 'bg-warn', strength: 'bg-warn', other: 'bg-ink-3',
 };
-const iconBg = (a) => ICON_BG[activityType(a.type).group] ?? 'bg-ink-3';
+// Mutiges Design (nur in der Vorschau): die Farbe der Sportart mit dunklem
+// Zeichen, wie überall sonst; ohne Vorschau der alte Stand.
+const preview = usePreview();
+const iconBg = (a) => {
+    if (!preview.value) return `${ICON_BG[activityType(a.type).group] ?? 'bg-ink-3'} text-white`;
+    const tone = activityTone(a.type);
+    return `${tone.dot} ${tone.on}`;
+};
 
 const subtitle = computed(() => {
     const n = props.pagination.total ?? 0;
@@ -326,7 +334,7 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
                     <div class="divide-y divide-line overflow-hidden rounded-card bg-surface">
                         <Link v-for="a in week.rows" :key="a.id" :href="route('activities.show', a.id)"
                             class="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors duration-150 active:bg-surface-2">
-                            <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-white" :class="iconBg(a)">
+                            <span data-testid="activity-icon" class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px]" :class="iconBg(a)">
                                 <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" aria-hidden="true" v-html="activityType(a.type).icon" />
                             </span>
                             <span class="min-w-0 flex-1">

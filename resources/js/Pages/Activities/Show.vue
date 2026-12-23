@@ -14,12 +14,18 @@ import StepProfile from '@/Components/UI/StepProfile.vue';
 import ActivityChart from '@/Components/Activity/ActivityChart.vue';
 import ShareRunSheet from '@/Components/Share/ShareRunSheet.vue';
 import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
-import { activityType } from '@/Composables/useActivityTypes';
+import { activityType, activityTone } from '@/Composables/useActivityTypes';
 import { sessionType, sportName } from '@/Composables/useSessionTypes';
 import { fmtNum, clock, speedOf, distanceOf, paceFromSpeed } from '@/Composables/useFormat';
 import { safeBack } from '@/Composables/useActivityLink';
 import BrickCard from '@/Components/Triathlon/BrickCard.vue';
 import { activityPhoto } from '@/Composables/useMomentPhotos';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
+import ActivityHero from '@/Components/Activity/Bold/ActivityHero.vue';
+import ScoreCard from '@/Components/Activity/Bold/ScoreCard.vue';
+import LapBars from '@/Components/Activity/Bold/LapBars.vue';
+import ZoneBand from '@/Components/Activity/Bold/ZoneBand.vue';
 
 /**
  * Eine Aktivität im Story-Look (Redesign 28.10.2026).
@@ -226,7 +232,7 @@ const zoneShare = computed(() => {
     const total = Object.values(secs).reduce((a, b) => a + b, 0);
     if (!total) return null;
 
-    return ZONES.map((z) => ({ key: z, label: z.toUpperCase(), pct: Math.round(secs[z] / total * 100), bg: ZONE_BG[z] }));
+    return ZONES.map((z) => ({ key: z, label: z.toUpperCase(), pct: Math.round(secs[z] / total * 100), minutes: Math.round(secs[z] / 60), bg: ZONE_BG[z] }));
 });
 
 // ── Lap ↔ chart ↔ map interaction ─────────────────────────────────────────────
@@ -446,18 +452,146 @@ const routeSegments = computed(() => {
     });
 });
 
+// ── Mutiges Design am Telefon (Board „Aktivität“, nur in der Vorschau) ─────────
+// Der alte Stand steht im anderen Zweig und ab `lg` unverändert. Die Karte
+// kann nicht zweimal im DOM stehen, darum schaltet hier `useBelowLg()` und
+// nicht `lg:hidden`.
+const preview = usePreview();
+const belowLg = useBelowLg();
+const bold = computed(() => preview.value && belowLg.value);
+
+/** Woher die Daten kommen, als Wort für den Kopf der Rundenkarte. */
+const sourceName = computed(() => {
+    const a = props.activity;
+    if (a.garmin_activity_id) return 'Garmin';
+    if (a.coros_label_id) return 'COROS';
+    if (a.from_polar) return 'Polar';
+    if (a.from_suunto) return 'Suunto';
+    if (a.from_whoop) return 'WHOOP';
+    if (a.from_rouvy) return 'ROUVY';
+    if (a.intervals_activity_id) return 'intervals.icu';
+    if (a.strava_id) return 'Strava';
+    return null;
+});
+
+const boldHero = computed(() => {
+    const s = props.linkedSession;
+    const tone = planned.value ? sessionType(s.type, s.sport_type) : activityTone(props.activity.type);
+    const name = planned.value
+        ? (sportName(s.sport_type) ?? tone.label)
+        : activityType(props.activity.type).label;
+    const day = new Date(props.activity.start_date)
+        .toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.,', '');
+
+    return {
+        color: tone.hex,
+        ink: tone.hex === '#2A2A35' ? '#FFFFFF' : '#0B0B12',
+        eyebrow: `${name} · ${day}`,
+        badge: planned.value ? 'Erledigt' : null,
+        title: (planned.value && s.title) || props.activity.name,
+        numbers: bigMetrics.value.map((m) => ({ value: String(m.v), unit: m.u || m.k })),
+    };
+});
+
+/** „Ziel 4:17–4:25 · Puls Ø 164“: das Ziel des härtesten Blocks. */
+const scoreLine = computed(() => {
+    if (!props.execution) return '';
+    const hardest = [...props.execution.blocks].filter((b) => b.target).sort((a, b) => (b.zone || 0) - (a.zone || 0))[0];
+    const hr = props.activity.average_heartrate ? `Puls Ø ${Math.round(props.activity.average_heartrate)}` : null;
+    return [hardest ? `Ziel ${hardest.target}` : null, hr].filter(Boolean).join(' · ');
+});
+
+/** „4:21“ oder „245 W“ als Zahl, bei der größer = schneller ist. */
+function effort(text) {
+    const m = String(text ?? '').match(/(\d+):(\d{2})/);
+    if (m) return 1000 / (Number(m[1]) * 60 + Number(m[2]));
+    const n = parseFloat(String(text ?? '').replace(',', '.'));
+    return Number.isFinite(n) ? n : 0;
+}
+
+/** Die Abschnitte des Plans als Balken, mit dem gelaufenen Wert rechts. */
+const blockRows = computed(() => {
+    if (!props.execution) return [];
+    const status = props.execution.method === 'ride' ? RIDE_BLOCK_STATUS : BLOCK_STATUS;
+    const values = props.execution.blocks.map((b) => effort(b.actual)).filter((v) => v > 0);
+    const min = Math.min(...values);
+    const range = Math.max(...values) - min;
+
+    return props.execution.blocks.map((b) => {
+        const v = effort(b.actual);
+        const actual = String(b.actual ?? '').replace(/\s*\/km$/, '');
+        return {
+            key: b.n,
+            label: `Block ${b.n}`,
+            width: v && range ? Math.round(40 + (v - min) / range * 60) : 70,
+            bar: ZONE_BAR_BG[b.zone] || 'bg-success',
+            value: actual || '–',
+            detail: `${b.label ? b.label + ' · ' : ''}Soll ${[b.planned_amount, b.target].filter(Boolean).join(' · ') || '—'} · Ist ${[b.actual_amount, b.actual].filter(Boolean).join(' · ')}`
+                + (b.hr ? ` · ${b.hr} bpm` : '') + ` · ${status[b.status] ?? ''} (${b.score})`,
+            aria: `${b.label || 'Block'}: ${b.actual ?? ''}, ${status[b.status] ?? ''}`,
+        };
+    });
+});
+const pickedBlock = ref(null);
+// Nur wenn jede Runde der Uhr genau ein Abschnitt ist, zeigt die Karte den Block.
+function pickBlock(i) {
+    pickedBlock.value = pickedBlock.value === i ? null : i;
+    pickedLap.value = null;
+}
+
+// Hat die Uhr je Abschnitt des Plans genau eine Runde gesetzt, tragen die
+// Runden die Namen des Ablaufs (Einlaufen, Block 1 …, Auslaufen) und es
+// gibt eine Karte statt zwei.
+const LAP_NAMES = { warmup: 'Einlaufen', cooldown: 'Auslaufen', rest: 'Pause' };
+const namedLaps = computed(() => {
+    const windows = props.execution?.windows ?? [];
+    if (props.execution?.method !== 'laps' || !hasLaps.value || windows.length !== lapRows.value.length) return null;
+
+    let block = 0;
+    return lapRows.value.map((r, i) => {
+        const kind = windows[i].kind;
+        const label = LAP_NAMES[kind] ?? `Block ${++block}`;
+        const b = kind === 'work' ? props.execution.blocks[block - 1] : null;
+        return {
+            key: r.n,
+            label,
+            width: r.width,
+            bar: r.bar,
+            value: r.value,
+            detail: `${r.distance} km · ${r.time}` + (r.hr ? ` · ${r.hr} bpm` : '')
+                + (b?.target ? ` · Ziel ${b.target} · ${BLOCK_STATUS[b.status] ?? ''} (${b.score})` : ''),
+            aria: `${label}: ${r.distance} km in ${r.time}, ${r.value}`,
+        };
+    });
+});
+
+const numberedLaps = computed(() => lapRows.value.map((r) => ({
+    key: r.n,
+    label: String(r.n),
+    width: r.width,
+    bar: r.bar,
+    value: r.value,
+    detail: `Runde ${r.n} · ${r.distance} km · ${r.time}` + (r.hr ? ` · ${r.hr} bpm` : ''),
+    aria: `Runde ${r.n}: ${r.distance} km in ${r.time}, ${r.value}`,
+})));
+function pickLap(i) {
+    pickedBlock.value = null;
+    toggleActiveLap(i);
+}
+const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
 </script>
 
 <template>
     <Head :title="activity.name" />
 
-    <AuthenticatedLayout>
-        <div class="min-h-screen bg-canvas pb-8">
+    <AuthenticatedLayout :immersive="bold">
+        <div class="min-h-screen bg-canvas pb-8" :class="bold ? 'activity-bold' : ''">
             <div class="mx-auto max-w-3xl lg:px-8 lg:pt-6">
                 <!-- ── Karte randlos oben ─────────────────────────── -->
                 <!-- `isolate`: Karte und Knöpfe bleiben unter jedem Sheet (die
                      Knöpfe lagen mit z-[500] über Löschen, Teilen und Sätzen). -->
-                <div class="relative isolate">
+                <ActivityHero v-if="bold" v-bind="boldHero" :back-href="backHref" :hide-actions="shareOpen" @share="shareOpen = true" />
+                <div v-else class="relative isolate">
                     <RouteMap v-if="hasMap" :coords="routeCoords" :segments="routeSegments" :active="activeLap" :focus="pickedLap"
                         mode="calm" :distance="activity.distance || 0" :padding="MAP_PADDING"
                         class="z-0 h-[460px] w-full overflow-hidden bg-surface-2 lg:h-[520px] lg:rounded-card" />
@@ -501,9 +635,65 @@ const routeSegments = computed(() => {
                     </Link>
                 </div>
 
-                <div class="space-y-7 px-4 pt-5 lg:px-0">
+                <div class="space-y-7 px-4 lg:px-0" :class="bold ? 'pt-2' : 'pt-5'">
+                    <!-- ── Mutig am Telefon (Vorschau): Soll/Ist, Strecke, Runden, Zonen ── -->
+                    <div v-if="bold && (execution || hasMap || hasLaps || zoneShare)" class="space-y-3">
+                        <ScoreCard v-if="execution" :score="execution.score" :sentence="execution.sentence" :line="scoreLine">
+                            <div class="space-y-2">
+                                <div class="grid grid-cols-[64px_minmax(0,1fr)] items-end gap-3">
+                                    <span class="text-[13px] text-ink-3">geplant</span>
+                                    <StepProfile :parts="execution.planned" :total="execution.total" :height="26" class="opacity-40" label="Ablauf geplant" />
+                                </div>
+                                <div class="grid grid-cols-[64px_minmax(0,1fr)] items-end gap-3">
+                                    <span class="text-[13px] font-semibold text-ink">{{ execution.method === 'ride' ? 'gefahren' : 'gelaufen' }}</span>
+                                    <StepProfile :parts="execution.actual" :total="execution.total" :height="26" :label="execution.method === 'ride' ? 'Ablauf gefahren' : 'Ablauf gelaufen'" />
+                                </div>
+                            </div>
+                            <p v-if="execution.method === 'ride'" class="mt-4 rounded-[14px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
+                                Zone3 Ride vergleicht je Abschnitt deine mittlere Leistung mit dem Ziel. Im Bereich (mindestens 3 % um das Ziel) ist ein Block 100.
+                                Darunter kostet jedes Prozent 5 Punkte, darüber sind die ersten 5 % frei, danach kostet jedes Prozent 2,5 Punkte.
+                                Was kürzer war als geplant, zählt anteilig. Die Blöcke zählen nach ihrer Dauer, Ein- und Ausfahren ein Fünftel,
+                                und nur, wenn sie deutlich zu hart waren.
+                            </p>
+                            <p v-else class="mt-4 rounded-[14px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
+                                Jede Runde der Uhr gehört zu einem Abschnitt des Plans. Im Pace-Bereich ist ein Block 100, jede Sekunde daneben kostet 8 Punkte,
+                                und was kürzer war als geplant, zählt anteilig. Die Blöcke zählen nach ihrer Dauer, Ein- und Auslaufen ein Fünftel —
+                                und nur, wenn sie mehr als 10 s zu schnell waren.
+                                <template v-if="execution.method === 'stream'">
+                                    Deine Uhr hatte keine Runde je Abschnitt (etwa Autolap je Kilometer). Darum sind die Abschnitte
+                                    der Reihe nach auf die Messpunkte gelegt, nach ihrer Strecke oder Zeit.
+                                </template>
+                            </p>
+                            <p v-if="execution.easy" class="mt-3 text-[13px] text-ink-3">{{ execution.easy }}</p>
+                        </ScoreCard>
+
+                        <!-- Die Strecke als Karte: sie nimmt keine Berührung an (sonst
+                             scrollt man auf ihr fest), eine angetippte Runde holt sie ins Bild. -->
+                        <div v-if="hasMap" data-testid="bold-map" class="relative isolate overflow-hidden rounded-[26px] bg-surface-2">
+                            <RouteMap :coords="routeCoords" :segments="routeSegments" :active="activeLap" :focus="pickedLap"
+                                mode="calm" :distance="activity.distance || 0" :padding="BOLD_MAP_PADDING"
+                                class="pointer-events-none z-0 h-[240px] w-full" />
+                            <button v-if="pickedLap !== null && lapRows[pickedLap]" type="button" @click="clearPickedLap(); pickedBlock = null"
+                                class="absolute left-3 top-3 z-10 flex h-9 max-w-[calc(100%-24px)] items-center gap-2 rounded-full bg-surface px-3.5 text-[13px] font-bold tabular-nums text-ink active:scale-95">
+                                <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="lapRows[pickedLap].bar" />
+                                <span class="truncate">Runde {{ lapRows[pickedLap].n }} · {{ lapRows[pickedLap].distance }} km · {{ lapRows[pickedLap].value }}{{ isCycling ? ' km/h' : ' /km' }}</span>
+                                <span class="text-ink-3">✕</span>
+                            </button>
+                        </div>
+
+                        <LapBars v-if="namedLaps" named title="Runden" :note="sourceName ? `Daten von ${sourceName}` : null"
+                            :rows="namedLaps" :active="pickedLap" @pick="pickLap" />
+                        <LapBars v-else-if="execution" named title="Blöcke"
+                            :note="sourceName ? `Daten von ${sourceName}` : null" :rows="blockRows" :active="pickedBlock" @pick="pickBlock" />
+                        <LapBars v-if="hasLaps && !namedLaps" title="Runden"
+                            :note="execution ? (isCycling ? 'km/h' : 'Pace') : (sourceName ? `Daten von ${sourceName}` : null)"
+                            :rows="numberedLaps" :active="pickedBlock === null ? pickedLap : null" @pick="pickLap" />
+
+                        <ZoneBand v-if="zoneShare" :zones="zoneShare" />
+                    </div>
+
                     <!-- ── Kopf ───────────────────────────────────── -->
-                    <header v-if="!onVisual">
+                    <header v-if="!bold && !onVisual">
                         <p class="flex items-center gap-1.5 text-[15px] font-semibold" :class="label.color">
                             <span class="h-2 w-2 shrink-0 rounded-full" :class="label.dot" />{{ label.text }}
                         </p>
@@ -511,7 +701,7 @@ const routeSegments = computed(() => {
                         <p class="mt-1 text-[15px] text-ink-3">{{ dateLine }}</p>
                     </header>
 
-                    <div v-if="!onVisual" class="grid grid-cols-3 gap-3">
+                    <div v-if="!bold && !onVisual" class="grid grid-cols-3 gap-3">
                         <div v-for="m in bigMetrics" :key="m.k" class="min-w-0">
                             <p class="text-[13px] text-ink-3">{{ m.k }}</p>
                             <p class="whitespace-nowrap font-rounded text-[30px] font-extrabold leading-9 tracking-[-0.035em] tabular-nums text-ink">{{ m.v }}<span v-if="m.u" class="ml-0.5 text-[15px] font-semibold tracking-normal text-ink-3">{{ m.u }}</span></p>
@@ -553,7 +743,7 @@ const routeSegments = computed(() => {
                     </section>
 
                     <!-- ── Soll und Ist (Mockup 25.11.2026) ─────────── -->
-                    <section v-if="execution">
+                    <section v-if="execution && !bold">
                         <SectionHeader title="Soll und Ist">
                             <template #action>
                                 <button type="button" class="text-[15px] text-accent active:opacity-60" :aria-expanded="showHow" @click="showHow = !showHow">Wie gerechnet?</button>
@@ -696,7 +886,7 @@ const routeSegments = computed(() => {
                     </section>
 
                     <!-- ── Runden ─────────────────────────────────── -->
-                    <section v-if="hasLaps">
+                    <section v-if="hasLaps && !bold">
                         <SectionHeader title="Runden">
                             <template #action><span class="text-[13px] text-ink-3">{{ zoneShare ? 'nach Zone' : (isCycling ? 'km/h' : 'Pace') }}</span></template>
                         </SectionHeader>
@@ -720,7 +910,7 @@ const routeSegments = computed(() => {
                     </section>
 
                     <!-- ── Zonen ──────────────────────────────────── -->
-                    <section v-if="zoneShare">
+                    <section v-if="zoneShare && !bold">
                         <SectionHeader title="Zonen" />
                         <div class="rounded-card bg-surface p-4">
                             <div class="flex h-3.5 gap-[2px] overflow-hidden rounded-full" aria-hidden="true">
@@ -898,3 +1088,9 @@ const routeSegments = computed(() => {
         <ShareSessionSheet v-if="linkedSession" :show="crewShareOpen" :session-id="linkedSession.id" @close="crewShareOpen = false" />
     </AuthenticatedLayout>
 </template>
+
+<style>
+/* Mutiges Design am Telefon (Vorschau): die übrigen Karten der Seite nehmen
+   die runderen Ecken der neuen Blöcke an. */
+.activity-bold .rounded-card { border-radius: 24px; }
+</style>

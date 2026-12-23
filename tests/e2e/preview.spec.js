@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
 
     // Erste Seite (HTML mit eingebetteten Props) und Inertia-Antworten (JSON).
-    await page.route(/\/(dashboard|plan|calendar|events\/\d+\/plan)(\?.*)?$/, async (route) => {
+    await page.route(/\/(dashboard|plan|calendar|events\/\d+\/plan|activities(\/\d+)?)(\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const body = (await response.text())
             .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
@@ -118,4 +118,26 @@ test('Vorschau: der Plan zeigt am Telefon Ring-Karte und Tagesbalken, am Desktop
     await page.goto('/calendar');
     await expect(page.getByTestId('bold-plan-header')).toBeVisible();
     await expect(page.getByTestId('bold-plan-switch').getByRole('link', { name: 'Monat' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('Vorschau: eine Aktivität zeigt am Telefon den farbigen Kopf, am Desktop den alten Stand', async ({ page, isMobile }) => {
+    await page.goto('/activities');
+    await page.waitForLoadState('networkidle');
+
+    // Die Liste trägt die Farbe der Sportart statt Orange.
+    await expect(page.getByTestId('activity-icon').first()).toHaveClass(/bg-sport-/);
+
+    const href = await page.locator('a[href*="/activities/"]').first().getAttribute('href');
+    await page.goto(href);
+
+    const hero = page.getByTestId('bold-activity-hero');
+    if (isMobile) {
+        await expect(hero).toBeVisible();
+        await expect(hero.getByRole('button', { name: 'Teilen' })).toBeVisible();
+        // Der Kopf passt in die Breite: nichts läuft aus dem Bild.
+        const wider = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wider).toBe(false);
+    } else {
+        await expect(hero).toHaveCount(0);
+    }
 });

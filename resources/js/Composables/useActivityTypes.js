@@ -1,3 +1,5 @@
+import { sessionType } from '@/Composables/useSessionTypes';
+
 /**
  * Die Sportarten, die über Strava hereinkommen — an einer Stelle.
  *
@@ -60,6 +62,18 @@ export function activityType(type) {
     const base = TYPES[type] ?? { ...FALLBACK, label: type || FALLBACK.label };
 
     return { ...base, icon: ICONS[base.group] ?? ICONS.other };
+}
+
+/**
+ * Die Farbe einer Aktivität im mutigen Design: die ihrer Sportart (Laufen
+ * grün wie der lockere Lauf, Rad lila, Schwimmen türkis, Kraft rosa), alles
+ * andere grau. Dieselben Felder wie `sessionType()` (`dot`, `on`, `hex` …).
+ */
+const GROUP_TONE = { run: ['easy_run', null], ride: ['cross_training', 'Ride'], swim: ['cross_training', 'Swim'], strength: ['strength', null] };
+export function activityTone(type) {
+    const [session, sport] = GROUP_TONE[activityType(type).group] ?? ['rest', null];
+
+    return sessionType(session, sport);
 }
 
 /**
