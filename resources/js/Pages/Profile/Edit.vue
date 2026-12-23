@@ -660,7 +660,7 @@ const inputClass = 'z-input';
                     <button v-for="tab in tabs" :key="tab.key" type="button" role="tab"
                         :aria-selected="activeTab === tab.key"
                         class="h-9 rounded-full px-4 text-[15px] font-semibold transition"
-                        :class="activeTab === tab.key ? 'bg-accent text-white' : 'bg-surface text-ink-2 hover:bg-surface-2'"
+                        :class="activeTab === tab.key ? 'bg-accent text-on-accent' : 'bg-surface text-ink-2 hover:bg-surface-2'"
                         @click="activeTab = tab.key">
                         {{ tab.label }}
                     </button>

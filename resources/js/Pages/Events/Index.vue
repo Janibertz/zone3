@@ -324,7 +324,7 @@ watch(() => form.race_distance, (val) => {
                         <div class="relative flex min-h-[440px] flex-col p-5 lg:min-h-[400px]">
                             <div class="flex items-center justify-between gap-3">
                                 <span class="rounded-full bg-black/35 px-3 py-1 text-[13px] font-semibold backdrop-blur-md">{{ featuredLabel(featured) }}</span>
-                                <span v-if="featured.plan_is_active" class="rounded-full bg-accent px-3 py-1 text-[13px] font-semibold">Plan aktiv</span>
+                                <span v-if="featured.plan_is_active" class="rounded-full bg-accent px-3 py-1 text-[13px] font-semibold text-on-accent">Plan aktiv</span>
                             </div>
 
                             <div class="flex-1" />

@@ -49,7 +49,7 @@ function logout() {
                         v-else
                         type="button"
                         :disabled="push.loading.value"
-                        class="flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-40"
+                        class="flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-on-accent transition active:scale-[0.97] disabled:opacity-40"
                         @click="push.subscribe()">
                         Auch per Mitteilung Bescheid geben
                     </button>

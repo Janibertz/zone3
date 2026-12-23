@@ -32,7 +32,7 @@ function go() {
                     <button
                         type="button"
                         :disabled="form.processing"
-                        class="mt-5 flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-40"
+                        class="mt-5 flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-on-accent transition active:scale-[0.97] disabled:opacity-40"
                         @click="go">
                         Weiter zu Zone3
                     </button>
@@ -42,7 +42,7 @@ function go() {
                     <p class="mt-2 text-[15px] text-ink-2">Der Link gilt 30 Minuten und nur einmal. Fordere einfach einen neuen an.</p>
                     <Link
                         :href="route('login')"
-                        class="mt-5 flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-white transition active:scale-[0.97]">
+                        class="mt-5 flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-on-accent transition active:scale-[0.97]">
                         Zur Anmeldung
                     </Link>
                 </template>

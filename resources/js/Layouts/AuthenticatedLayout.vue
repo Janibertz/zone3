@@ -186,7 +186,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             v-if="updateReady"
             type="button"
             @click="reload"
-            class="fixed inset-x-0 top-0 z-50 flex w-full items-center justify-between gap-3 bg-accent px-4 pb-3 pt-safe-banner text-left text-sm text-white shadow-card transition-colors active:bg-accent/80"
+            class="fixed inset-x-0 top-0 z-50 flex w-full items-center justify-between gap-3 bg-accent px-4 pb-3 pt-safe-banner text-left text-sm text-on-accent shadow-card transition-colors active:bg-accent/80"
         >
             <span class="flex items-center gap-2">
                 <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -236,7 +236,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                 <button
                     v-if="isInstallable"
                     @click="installApp"
-                    class="shrink-0 rounded-full bg-accent px-4 py-2 text-[15px] font-semibold text-white transition active:opacity-80"
+                    class="shrink-0 rounded-full bg-accent px-4 py-2 text-[15px] font-semibold text-on-accent transition active:opacity-80"
                 >
                     Installieren
                 </button>
@@ -285,7 +285,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                     :aria-current="item.active ? 'page' : undefined"
                     class="flex items-center gap-3 rounded-[10px] px-3 py-2 text-[15px] transition duration-150 ease-out-strong"
                     :class="item.active
-                        ? 'bg-accent font-semibold text-white'
+                        ? 'bg-accent font-semibold text-on-accent'
                         : 'text-ink hover:bg-surface-2'"
                 >
                     <svg class="h-5 w-5 shrink-0" :class="item.active ? '' : 'text-accent'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" v-html="item.icon" />
@@ -399,21 +399,21 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             Schwebende Leiste (Jan, 10.11.2026, nach dem Vorbild einer anderen
             Lauf-App): vier Tabs in einer Pille aus Material, daneben ein
             eigener runder Knopf für den Coach — von jeder Seite einen Tipp
-            entfernt. Der aktive Tab bekommt eine helle Fläche, nicht
-            nur die Akzentfarbe: in der Pille wäre die Farbe allein zu leise.
+            entfernt. Seit 23.12.2026 („Zone3 mutig“): nur Wörter, der aktive
+            Tab ist eine umgekehrte Pille (Schrift auf Grund), der Coach-Knopf
+            orange mit dunklem Zeichen.
         -->
         <div class="pointer-events-none fixed inset-x-3 z-30 flex items-center gap-2.5 bottom-floating-tabbar lg:hidden">
-            <nav class="pointer-events-auto flex h-[60px] min-w-0 flex-1 items-center rounded-full bg-surface/95 px-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.18)] ring-1 ring-line/70 backdrop-blur-xl backdrop-saturate-150" aria-label="Hauptnavigation">
+            <nav class="pointer-events-auto flex h-[60px] min-w-0 flex-1 items-center justify-around rounded-full bg-surface px-1.5 shadow-[0_10px_32px_rgba(0,0,0,0.45)] ring-1 ring-ink/20" aria-label="Hauptnavigation">
                 <Link
                     v-for="item in mobileNavItems"
                     :key="item.routeName"
                     :href="route(item.routeName)"
                     :aria-current="isCurrent(item) ? 'page' : undefined"
-                    class="flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors"
-                    :class="isCurrent(item) ? 'bg-ink/[0.07] text-accent' : 'text-ink-3'"
+                    class="flex h-11 min-w-0 shrink-0 items-center justify-center rounded-full transition-colors"
+                    :class="isCurrent(item) ? 'bg-ink px-4 text-canvas' : 'grow px-1 text-ink'"
                 >
-                    <svg class="h-6 w-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="isCurrent(item) ? 2.1 : 1.7" v-html="item.icon" />
-                    <span class="max-w-full truncate px-0.5 text-[10px] font-semibold leading-none">{{ item.label }}</span>
+                    <span class="max-w-full truncate text-[13px] font-extrabold leading-none max-[359px]:text-[11px]">{{ item.label }}</span>
                 </Link>
             </nav>
 
@@ -423,9 +423,9 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                 type="button"
                 @click="openChat()"
                 :aria-label="`Chat mit ${coach.name}`"
-                class="pointer-events-auto flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full bg-accent text-white shadow-[0_8px_24px_rgb(var(--z-accent)/0.35)] transition-transform duration-150 ease-out-strong active:scale-[0.94]"
+                class="pointer-events-auto flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_8px_24px_rgb(var(--z-accent)/0.35)] transition-transform duration-150 ease-out-strong active:scale-[0.94]"
             >
-                <svg class="h-[26px] w-[26px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <svg class="h-[26px] w-[26px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
                 </svg>
             </button>

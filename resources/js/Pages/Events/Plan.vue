@@ -390,7 +390,7 @@ function cardMetrics(s) {
 
 // ── Tage und Wochen der Liste ─────────────────────────────────────────────────
 const PHASE_LABELS = { base: 'Grundlage', build: 'Aufbau', peak: 'Spitze', taper: 'Taper', race_week: 'Rennwoche', past: 'Vorbei' };
-const PHASE_COLORS = { base: 'bg-success', build: 'bg-accent', peak: 'bg-warn', taper: 'bg-info', race_week: 'bg-danger' };
+const PHASE_COLORS = { base: 'bg-success', build: 'bg-brand', peak: 'bg-warn', taper: 'bg-info', race_week: 'bg-danger' };
 
 const dayShort = (d) => new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
 const dayNum   = (d) => new Date(d + 'T00:00:00').getDate();
@@ -1790,7 +1790,7 @@ const lapHeightPct = computed(() => {
             <div class="flex flex-wrap gap-2">
                 <button v-for="r in skipReasons" :key="r" @click="skipReason = r"
                     class="rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors active:scale-95"
-                    :class="skipReason === r ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2 hover:bg-surface-3'">
+                    :class="skipReason === r ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2 hover:bg-surface-3'">
                     {{ r }}
                 </button>
             </div>
@@ -1916,10 +1916,13 @@ const lapHeightPct = computed(() => {
                             <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                             <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                         </div>
+                        <AppButton v-if="$page.props.auth.ride && detailSession.status === 'planned'" :href="route('ride.show', detailSession.id)" block data-ride-start>
+                            Jetzt fahren
+                        </AppButton>
                         <p v-if="$page.props.auth.zwiftSync" class="text-center text-[13px] leading-snug text-ink-3">
                             Kommt über intervals.icu von selbst in Zwift, ROUVY oder MyWhoosh, sieben Tage vorher.
                         </p>
-                        <AppButton :href="detailSession.zwo_url" external download block :variant="$page.props.auth.zwiftSync ? 'secondary' : 'primary'">
+                        <AppButton :href="detailSession.zwo_url" external download block :variant="$page.props.auth.zwiftSync || ($page.props.auth.ride && detailSession.status === 'planned') ? 'secondary' : 'primary'">
                             Für Zwift herunterladen
                         </AppButton>
                     </div>

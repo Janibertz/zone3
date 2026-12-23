@@ -87,6 +87,18 @@ export default {
 
                 // ── Accents ─────────────────────────────────────────────
                 accent:  family('accent'),
+                brand:   family('brand'),   // das Blau: Logo-Punkt, Zone 3
+                on: { accent: token('on-accent') },
+                sport: {
+                    easy:     family('easy'),
+                    long:     family('long'),
+                    tempo:    family('tempo'),
+                    interval: family('interval'),
+                    race:     family('race'),
+                    bike:     family('bike'),
+                    swim:     family('swim'),
+                    strength: family('strength'),
+                },
                 success: family('success'),
                 warn:    family('warn'),
                 danger:  family('danger'),
@@ -95,6 +107,11 @@ export default {
                 // ── Kennzahlen ───────────────────────────────────────────
                 form:    token('form'),
                 fitness: token('fitness'),
+            },
+
+            // Schrift in Akzentfarbe: im Hellen dunkler als die Fläche (Kontrast auf Papier).
+            textColor: {
+                accent: { DEFAULT: token('accent-text'), soft: token('accent-soft'), ink: token('accent-ink') },
             },
 
             borderRadius: {

@@ -29,7 +29,7 @@ function agree() {
         <div class="space-y-4 px-5 pb-5">
             <AiConsentText v-model="checked" />
             <button type="button" :disabled="!checked || busy"
-                class="w-full rounded-full bg-accent px-4 py-3 text-[17px] font-semibold text-white transition active:opacity-80 disabled:opacity-40"
+                class="w-full rounded-full bg-accent px-4 py-3 text-[17px] font-semibold text-on-accent transition active:opacity-80 disabled:opacity-40"
                 @click="agree">
                 Zustimmen und weiter
             </button>

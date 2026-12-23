@@ -540,7 +540,7 @@ const empfaenger = [
                 <h2 class="mb-2 text-[22px] font-bold text-ink">Kontakt und Support</h2>
                 <p>Fragen, Probleme oder Feedback? Schreib uns, wir antworten in der Regel innerhalb von 24 bis 48 Stunden.</p>
                 <a :href="`mailto:${MAIL}`"
-                    class="mt-4 inline-flex h-11 items-center rounded-full bg-accent px-5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-[0.98]">
+                    class="mt-4 inline-flex h-11 items-center rounded-full bg-accent px-5 text-sm font-semibold text-on-accent transition hover:opacity-90 active:scale-[0.98]">
                     {{ MAIL }}
                 </a>
             </section>

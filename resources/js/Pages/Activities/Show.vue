@@ -84,8 +84,10 @@ function linkSession() {
 
 // ── Soll und Ist ─────────────────────────────────────────────────
 const showHow = ref(false);
-const ZONE_BAR_BG = { 1: 'bg-ink-3', 2: 'bg-success', 3: 'bg-accent', 4: 'bg-warn', 5: 'bg-danger' };
+const ZONE_BAR_BG = { 1: 'bg-ink-3', 2: 'bg-success', 3: 'bg-brand', 4: 'bg-warn', 5: 'bg-danger' };
 const BLOCK_STATUS = { ok: 'im Bereich', quick: 'etwas schneller', fast: 'zu schnell', slow: 'zu langsam', short: 'zu kurz' };
+// Eine Fahrt aus Zone3 Ride misst in Watt, nicht in Pace.
+const RIDE_BLOCK_STATUS = { ok: 'im Bereich', quick: 'etwas höher', fast: 'zu hoch', slow: 'zu niedrig', short: 'zu kurz' };
 const scoreTone = (n) => (n >= 80 ? 'text-success-ink' : n >= 60 ? 'text-warn-ink' : 'text-danger-ink');
 
 // ── Kraft ────────────────────────────────────────────────────────
@@ -176,7 +178,7 @@ function paceToSeconds(paceStr) {
 
 const ZONES = ['z1', 'z2', 'z3', 'z4', 'z5'];
 /** Dieselben Farben wie die Einheiten: Z2 locker, Z4 Tempo, Z5 Intervall. */
-const ZONE_BG = { z1: 'bg-ink-3', z2: 'bg-success', z3: 'bg-accent', z4: 'bg-warn', z5: 'bg-danger' };
+const ZONE_BG = { z1: 'bg-ink-3', z2: 'bg-success', z3: 'bg-brand', z4: 'bg-warn', z5: 'bg-danger' };
 
 /** Zone zu einer Geschwindigkeit (m/s) — nur bei Läufen mit Zonen. */
 function zoneOf(speed) {
@@ -339,7 +341,6 @@ const shareOpen = ref(false);
 // „An Freunde oder in der Crew posten“: die geplante Einheit dahinter, nur mit freigeschalteten Freunden.
 const crewShareOpen = ref(false);
 const crewPost = computed(() => !!usePage().props.auth?.friends && planned.value);
-const COLOR_HEX = { success: '#248A3D', warn: '#C93400', danger: '#D70015', info: '#5856D6', accent: '#0071E3', neutral: '#636366' };
 
 const shareData = computed(() => {
     const a = props.activity;
@@ -361,7 +362,7 @@ const shareData = computed(() => {
     return {
         eyebrow:   `${typeLabel} · ${dateShort}`,
         title:     planned.value ? (props.linkedSession.title || typeLabel) : a.name,
-        color:     planned.value ? (COLOR_HEX[sessionType(props.linkedSession.type).accent] ?? '#0071E3') : '#0071E3',
+        color:     planned.value ? sessionType(props.linkedSession.type, props.linkedSession.sport_type).hex : '#FF7A1A',
         place:     a.location_city || null,
         dateShort,
         big,
@@ -393,7 +394,7 @@ function decodePolyline(encoded) {
 // ── Streckenkarte ─────────────────────────────────────────────────────────────
 
 /** Zonenfarbe als Name aus app.css — dieselben wie die Rundenbalken. */
-const ZONE_TONE = { z1: 'ink-3', z2: 'success', z3: 'accent', z4: 'warn', z5: 'danger' };
+const ZONE_TONE = { z1: 'ink-3', z2: 'success', z3: 'brand', z4: 'warn', z5: 'danger' };
 
 const routeCoords = computed(() => (props.activity.polyline ? decodePolyline(props.activity.polyline) : []));
 const hasMap = computed(() => routeCoords.value.length > 1);
@@ -573,12 +574,18 @@ const routeSegments = computed(() => {
                                     <StepProfile :parts="execution.planned" :total="execution.total" :height="26" class="opacity-40" label="Ablauf geplant" />
                                 </div>
                                 <div class="grid grid-cols-[64px_minmax(0,1fr)] items-end gap-3">
-                                    <span class="text-[13px] font-semibold text-ink">gelaufen</span>
-                                    <StepProfile :parts="execution.actual" :total="execution.total" :height="26" label="Ablauf gelaufen" />
+                                    <span class="text-[13px] font-semibold text-ink">{{ execution.method === 'ride' ? 'gefahren' : 'gelaufen' }}</span>
+                                    <StepProfile :parts="execution.actual" :total="execution.total" :height="26" :label="execution.method === 'ride' ? 'Ablauf gefahren' : 'Ablauf gelaufen'" />
                                 </div>
                             </div>
 
-                            <p v-if="showHow" class="mt-4 rounded-[12px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
+                            <p v-if="showHow && execution.method === 'ride'" class="mt-4 rounded-[12px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
+                                Zone3 Ride vergleicht je Abschnitt deine mittlere Leistung mit dem Ziel. Im Bereich (mindestens 3 % um das Ziel) ist ein Block 100.
+                                Darunter kostet jedes Prozent 5 Punkte, darüber sind die ersten 5 % frei, danach kostet jedes Prozent 2,5 Punkte.
+                                Was kürzer war als geplant, zählt anteilig. Die Blöcke zählen nach ihrer Dauer, Ein- und Ausfahren ein Fünftel,
+                                und nur, wenn sie deutlich zu hart waren.
+                            </p>
+                            <p v-else-if="showHow" class="mt-4 rounded-[12px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
                                 Jede Runde der Uhr gehört zu einem Abschnitt des Plans. Im Pace-Bereich ist ein Block 100, jede Sekunde daneben kostet 8 Punkte,
                                 und was kürzer war als geplant, zählt anteilig. Die Blöcke zählen nach ihrer Dauer, Ein- und Auslaufen ein Fünftel —
                                 und nur, wenn sie mehr als 10 s zu schnell waren.
@@ -596,7 +603,7 @@ const routeSegments = computed(() => {
                                     <p class="truncate text-[17px] text-ink">
                                         <span class="tabular-nums text-ink-3">{{ b.n }}</span>
                                         {{ b.label || 'Block' }}
-                                        <span v-if="b.status !== 'ok'" class="text-[13px] text-ink-3">· {{ BLOCK_STATUS[b.status] }}</span>
+                                        <span v-if="b.status !== 'ok'" class="text-[13px] text-ink-3">· {{ (execution.method === 'ride' ? RIDE_BLOCK_STATUS : BLOCK_STATUS)[b.status] }}</span>
                                     </p>
                                     <p class="text-[17px] font-bold tabular-nums" :class="scoreTone(b.score)">{{ b.score }}</p>
                                 </div>
@@ -756,7 +763,7 @@ const routeSegments = computed(() => {
                             <div class="grid grid-cols-10 gap-1">
                                 <button v-for="rpe in 10" :key="rpe" type="button"
                                     class="h-10 rounded-[10px] text-[15px] font-semibold tabular-nums transition active:scale-95"
-                                    :class="rpe === effortValue ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                    :class="rpe === effortValue ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                                     @click="effortValue = effortValue === rpe ? 0 : rpe">{{ rpe }}</button>
                             </div>
 

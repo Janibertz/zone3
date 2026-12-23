@@ -665,6 +665,10 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/training-sessions/{session}/steps', [TrainingSessionController::class, 'sessionSteps'])->name('training-sessions.steps');
     Route::get('/training-sessions/{session}/verpflegung', [TrainingSessionController::class, 'fueling'])->name('training-sessions.fueling');
     Route::get('/training-sessions/{session}/zwift.zwo', [TrainingSessionController::class, 'zwo'])->name('training-sessions.zwo');
+
+    // Zone3 Ride (23.12.2026): eine Radeinheit direkt in Zone3 fahren.
+    Route::get('/ride/{session}', [\App\Http\Controllers\RideController::class, 'show'])->name('ride.show');
+    Route::post('/ride/{session}/finish', [\App\Http\Controllers\RideController::class, 'finish'])->name('ride.finish');
     Route::get('/training-sessions/{session}/apple.workout', [TrainingSessionController::class, 'appleWorkout'])->name('training-sessions.apple-workout');
     Route::patch('/training-sessions/{session}/rate', [TrainingSessionController::class, 'rate'])->name('training-sessions.rate');
     Route::patch('/training-sessions/skip-rating', [TrainingSessionController::class, 'skipRating'])->name('training-sessions.skip-rating');

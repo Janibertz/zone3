@@ -20,7 +20,7 @@ const props = defineProps({
     ftpHref:    { type: String, default: null },
 });
 
-const ZONE_BG = { 1: 'bg-ink-3/70', 2: 'bg-success', 3: 'bg-accent', 4: 'bg-warn', 5: 'bg-danger' };
+const ZONE_BG = { 1: 'bg-ink-3/70', 2: 'bg-success', 3: 'bg-brand', 4: 'bg-warn', 5: 'bg-danger' };
 
 let idCounter = 5000;
 const uid = () => ++idCounter;

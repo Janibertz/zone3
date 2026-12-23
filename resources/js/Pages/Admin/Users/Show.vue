@@ -64,6 +64,8 @@ const toolGroups = computed(() => [
         { label: props.user.strava_allowed ? 'Strava ausblenden' : 'Strava freischalten', value: props.user.strava_allowed ? 'freigeschaltet' : 'aus', run: toggleStrava },
         { label: props.user.friends_enabled ? 'Freunde ausblenden' : 'Freunde einblenden', value: props.user.friends_enabled ? 'an' : 'ausgeblendet', run: toggleFriends },
         { label: props.user.triathlon_enabled ? 'Triathlon ausblenden' : 'Triathlon freischalten', value: props.user.triathlon_enabled ? 'Beta an' : 'aus', run: toggleTriathlon },
+        { label: props.user.ride_enabled ? 'Zone3 Ride ausblenden' : 'Zone3 Ride freischalten', value: props.user.ride_enabled ? 'Beta an' : 'aus', run: toggleRide },
+        { label: props.user.preview_enabled ? 'Vorschau ausschalten' : 'Vorschau einschalten', value: props.user.preview_enabled ? 'sieht Neues zuerst' : 'aus', run: togglePreview },
         { label: 'KI-Grenze', value: `${props.user.ai_daily_limit ?? 20} Aufrufe · ${aiBudgetEffective.value > 0 ? euro(aiBudgetEffective.value) : 'unbegrenzt'}`, run: openAiLimit },
         { label: `Push an ${first.value}`, href: route('admin.push.index', { user: props.user.id }) },
         { label: 'Link zum Passwort schicken', run: sendPasswordReset },
@@ -131,6 +133,8 @@ function impersonate() {
 }
 function toggleActive() { router.patch(route('admin.users.toggle-active', props.user.id), {}, { preserveScroll: true }); }
 function toggleFriends() { router.patch(route('admin.users.toggle-friends', props.user.id), {}, { preserveScroll: true }); }
+function togglePreview() { router.patch(route('admin.users.toggle-preview', props.user.id), {}, { preserveScroll: true }); }
+function toggleRide() { router.patch(route('admin.users.toggle-ride', props.user.id), {}, { preserveScroll: true }); }
 function toggleTriathlon() { router.patch(route('admin.users.toggle-triathlon', props.user.id), {}, { preserveScroll: true }); }
 function toggleStrava() { router.patch(route('admin.users.toggle-strava', props.user.id), {}, { preserveScroll: true }); }
 function deleteUser() {
@@ -533,7 +537,7 @@ const zoneColors = [
                                 :placeholder="aiBudgetDefault.toFixed(2)"
                                 class="mt-1 block w-24 rounded-field bg-surface px-3 py-1.5 text-sm text-ink text-center focus:outline-none focus:ring-2 focus:ring-accent/40" />
                         </label>
-                        <button @click="saveAiLimit" class="px-3 py-1.5 rounded-field bg-accent hover:opacity-90 active:opacity-80 text-xs font-semibold text-white transition-colors">Speichern</button>
+                        <button @click="saveAiLimit" class="px-3 py-1.5 rounded-field bg-accent hover:opacity-90 active:opacity-80 text-xs font-semibold text-on-accent transition-colors">Speichern</button>
                     </div>
                     <p class="text-xs text-ink-3">Budget leer = Vorgabe ({{ euro(aiBudgetDefault) }}), 0 = unbegrenzt. Das Budget für alle und die Notbremse gelten trotzdem.</p>
                 </div>

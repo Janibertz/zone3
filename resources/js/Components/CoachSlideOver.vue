@@ -709,7 +709,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                                 <div v-if="!r.p.status || r.p.status === 'pending'" class="mt-[11px] grid grid-cols-2 gap-2">
                                     <button class="h-9 rounded-full bg-surface text-[15px] font-medium text-ink transition active:scale-[0.97] disabled:opacity-40 sm:h-8 sm:text-[14px]"
                                         :disabled="deciding === r.p.recommendation_id" @click="decideProposal(r.p, 'reject')">Ablehnen</button>
-                                    <button class="h-9 rounded-full bg-accent text-[15px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-40 sm:h-8 sm:text-[14px]"
+                                    <button class="h-9 rounded-full bg-accent text-[15px] font-semibold text-on-accent transition active:scale-[0.97] disabled:opacity-40 sm:h-8 sm:text-[14px]"
                                         :disabled="deciding === r.p.recommendation_id" @click="decideProposal(r.p, 'accept')">Annehmen</button>
                                 </div>
                                 <p v-else-if="r.p.status === 'accepted'" class="mt-2 flex items-center gap-1.5 text-[14px] text-success-ink">
@@ -755,7 +755,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                 <div class="pointer-events-none relative z-10 h-0">
                     <Transition enter-active-class="transition duration-200 ease-out-strong" enter-from-class="opacity-0 translate-y-2"
                         leave-active-class="transition duration-150 ease-out-strong" leave-to-class="opacity-0 translate-y-2">
-                        <button v-if="newBelow" class="pointer-events-auto absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[13px] font-semibold text-white shadow-lg active:scale-95"
+                        <button v-if="newBelow" class="pointer-events-auto absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[13px] font-semibold text-on-accent shadow-lg active:scale-95"
                             @click="scrollToBottom(true)">
                             <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v8M2.5 6.5 6 10l3.5-3.5" /></svg>
                             Neue Nachricht
@@ -789,7 +789,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             <button v-if="inputText.trim()"
                                 aria-label="Senden"
                                 :disabled="isLoading"
-                                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-white transition active:scale-90 disabled:opacity-40 sm:h-[26px] sm:w-[26px]"
+                                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition active:scale-90 disabled:opacity-40 sm:h-[26px] sm:w-[26px]"
                                 @mousedown.prevent
                                 @click="sendMessage()">
                                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12V2M2.5 6.5 7 2l4.5 4.5" /></svg>
@@ -857,12 +857,12 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
 /* Grund des Chats: weiß / schwarz wie Nachrichten. Die Spitzen der Blasen
  * schneiden mit dieser Farbe aus, darum eine Variable. */
 .chat { --chat-bg: 255 255 255; background: rgb(var(--chat-bg)); }
-.dark .chat { --chat-bg: 0 0 0; }
+.dark .chat { --chat-bg: 11 11 18; }
 .chat-bg { background: rgb(var(--chat-bg)); }
 
 .pb-safe-chat { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
 
-.me   { background: rgb(var(--z-accent)); color: #fff; }
+.me   { background: rgb(var(--z-accent)); color: rgb(var(--z-on-accent)); }
 .them { background: rgb(var(--z-surface-2)); color: rgb(var(--z-ink)); }
 .err  { background: rgb(var(--z-danger-soft)); color: rgb(var(--z-danger-ink)); }
 

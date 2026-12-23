@@ -29,10 +29,10 @@ const avatarUrl = computed(() => {
 
 <template>
     <div
-        class="shrink-0 rounded-full bg-gradient-to-br from-accent to-accent flex items-center justify-center shadow-sm overflow-hidden"
+        class="shrink-0 rounded-full bg-accent flex items-center justify-center shadow-sm overflow-hidden"
         :class="sizeClasses[size]"
     >
         <img v-if="avatarUrl" :src="avatarUrl" :alt="user.name" class="h-full w-full object-cover" />
-        <span v-else class="font-bold text-white leading-none">{{ initials }}</span>
+        <span v-else class="font-black text-on-accent leading-none">{{ initials }}</span>
     </div>
 </template>

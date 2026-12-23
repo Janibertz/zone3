@@ -12,7 +12,7 @@ const props = defineProps({
     card: { type: Object, required: true },
 });
 
-const meta = computed(() => sessionType(props.card.type));
+const meta = computed(() => sessionType(props.card.type, props.card.sport_type));
 
 const state = computed(() => {
     if (props.card.is_host) return { text: 'Dein Lauf', cls: 'bg-accent-soft text-accent-ink' };

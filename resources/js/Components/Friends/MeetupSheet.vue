@@ -260,7 +260,7 @@ function send() {
                 <div v-else-if="options?.friends.length" class="flex flex-wrap gap-2">
                     <button v-for="f in options.friends" :key="f.id" type="button"
                         class="flex h-10 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-[15px] font-semibold transition active:scale-[0.97]"
-                        :class="form.friends.includes(f.id) ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                        :class="form.friends.includes(f.id) ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                         :aria-pressed="form.friends.includes(f.id)" @click="toggle(f.id)">
                         <UserAvatar :user="f" size="sm" />
                         {{ f.first }}

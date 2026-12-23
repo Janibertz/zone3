@@ -21,7 +21,7 @@ use Illuminate\Notifications\Notifiable;
     'push_notifications_enabled', 'wellbeing_reminder_time', 'notify_threshold_pace', 'notify_plan_updated',
     'notify_monthly_review', 'notify_coach_checkins',
     'avatar', 'bio', 'location', 'birth_year', 'favorite_distance', 'coach_id',
-    'ai_daily_limit', 'ai_daily_budget_eur', 'activity_source', 'garmin_workout_sync', 'apple_watch_sync', 'strava_allowed', 'friends_enabled', 'friend_code', 'triathlon_enabled',
+    'ai_daily_limit', 'ai_daily_budget_eur', 'activity_source', 'garmin_workout_sync', 'apple_watch_sync', 'strava_allowed', 'friends_enabled', 'friend_code', 'triathlon_enabled', 'ride_enabled', 'preview_enabled',
     'newsletter_opt_in', 'unsubscribe_token',
     'telegram_chat_id', 'telegram_link_token', 'telegram_linked_at', 'calendar_token', 'widget_token',
     'dashboard_layout', 'apple_health_consent_at', 'apple_health_synced_at', 'apple_activities_synced_at',
@@ -108,6 +108,8 @@ class User extends Authenticatable
             'strava_allowed'                => 'boolean',
             'friends_enabled'               => 'boolean',
             'triathlon_enabled'             => 'boolean',
+            'ride_enabled'                  => 'boolean',
+            'preview_enabled'               => 'boolean',
             'starter_plan_viewed_at'        => 'datetime',
             'starter_dismissed_at'          => 'datetime',
             'beta_badge_at'                 => 'datetime',
@@ -154,6 +156,26 @@ class User extends Authenticatable
     public function hasTriathlon(): bool
     {
         return (bool) $this->triathlon_enabled && $this->is_active !== false && ! $this->isWaitlisted();
+    }
+
+    /**
+     * Zone3 Ride (eigener Indoor-Trainer) ist eine geschlossene Beta
+     * (Jan, 23.12.2026): nur wen ein Admin freischaltet, sieht „Jetzt fahren“.
+     */
+    public function hasRide(): bool
+    {
+        return (bool) $this->ride_enabled && $this->is_active !== false && ! $this->isWaitlisted();
+    }
+
+    /**
+     * Vorschau (Jan, 23.12.2026: „erst nur an mich ausrollen, bis es perfekt
+     * ist“): sichtbare Umbauten stehen zuerst nur für Konten, die ein Admin
+     * dafür einschaltet. Wer etwas Neues baut, fragt hier und im Frontend
+     * `auth.preview` (`usePreview.js`); nach Jans Okay fällt die Abfrage weg.
+     */
+    public function seesPreview(): bool
+    {
+        return (bool) $this->preview_enabled && $this->is_active !== false && ! $this->isWaitlisted();
     }
 
     public function friendSetting()

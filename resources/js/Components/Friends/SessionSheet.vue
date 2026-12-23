@@ -99,7 +99,7 @@ const kinds = (card) => Object.entries(card.reactions?.kinds ?? {});
                     <label for="friends-note" class="mb-1 block text-[13px] text-ink-3">Dein Satz dazu (freiwillig, sehen deine Freunde)</label>
                     <div class="flex items-end gap-2">
                         <textarea id="friends-note" v-model="note" rows="2" maxlength="280" class="min-w-0 flex-1 resize-none rounded-field border-0 bg-surface px-3 py-2 text-[15px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" placeholder="Wie war’s?" />
-                        <button type="button" class="h-10 shrink-0 rounded-full bg-accent px-4 text-[15px] font-semibold text-white disabled:opacity-40" :disabled="savingNote || note.trim() === (card.note ?? '')" @click="saveNote">Sichern</button>
+                        <button type="button" class="h-10 shrink-0 rounded-full bg-accent px-4 text-[15px] font-semibold text-on-accent disabled:opacity-40" :disabled="savingNote || note.trim() === (card.note ?? '')" @click="saveNote">Sichern</button>
                     </div>
                 </div>
                 <div class="flex items-center justify-between gap-3 border-t border-line pt-3">
@@ -143,7 +143,7 @@ const kinds = (card) => Object.entries(card.reactions?.kinds ?? {});
                     class="min-w-0 flex-1 resize-none rounded-[20px] border-0 bg-surface-2 px-4 py-2.5 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent"
                     placeholder="Kurzer Kommentar"
                 />
-                <button type="submit" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-white transition active:scale-95 disabled:opacity-40" :disabled="!body.trim() || sending" aria-label="Senden">
+                <button type="submit" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition active:scale-95 disabled:opacity-40" :disabled="!body.trim() || sending" aria-label="Senden">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0-6 6m6-6 6 6" /></svg>
                 </button>
             </form>

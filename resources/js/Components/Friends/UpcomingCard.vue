@@ -19,7 +19,7 @@ const props = defineProps({
 
 defineEmits(['cheer']);
 
-const meta = computed(() => sessionType(props.card.type));
+const meta = computed(() => sessionType(props.card.type, props.card.sport_type));
 
 const facts = computed(() => [
     props.byDay ? null : dayLabel(props.card.date, { long: true }),
@@ -58,7 +58,7 @@ const facts = computed(() => [
         <div class="mt-3 flex items-center gap-3">
             <button
                 v-if="!card.cheered" type="button"
-                class="flex h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-[15px] font-semibold text-white transition active:scale-[0.97]"
+                class="flex h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-[15px] font-semibold text-on-accent transition active:scale-[0.97]"
                 @click="$emit('cheer', card)"
             >
                 Anfeuern

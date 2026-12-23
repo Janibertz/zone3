@@ -191,7 +191,7 @@ onBeforeUnmount(() => {
                             class="mb-1 px-2 text-[13px] text-ink-3 transition-opacity active:opacity-60" @click="picked = m">Mehr</button>
                         <button v-if="m.text" type="button"
                             class="select-text whitespace-pre-wrap break-words rounded-[18px] px-3.5 py-2 text-left text-[17px] leading-[22px] transition active:opacity-80"
-                            :class="m.mine ? 'bg-accent text-white' : 'bg-surface text-ink'"
+                            :class="m.mine ? 'bg-accent text-on-accent' : 'bg-surface text-ink'"
                             :aria-label="`Nachricht von ${m.mine ? 'dir' : m.author.first}: ${m.text}`"
                             @click="picked = m">{{ m.text }}</button>
                         <div v-if="m.chips.length" class="mt-1 flex gap-1" :class="m.mine ? 'mr-1' : 'ml-1'">
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
                     placeholder="Nachricht an die Crew" aria-label="Nachricht an die Crew"
                     class="h-11 min-w-0 flex-1 rounded-full border-0 bg-surface px-4 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
                 <button type="submit" :disabled="!text.trim() || sending" aria-label="Senden"
-                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-white transition active:scale-[0.95] disabled:opacity-40">
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition active:scale-[0.95] disabled:opacity-40">
                     <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4.5M5 9l5-5 5 5" /></svg>
                 </button>
             </div>

@@ -28,7 +28,7 @@ function pick(v) {
         <div class="flex flex-wrap gap-2">
             <button v-for="o in options" :key="String(o.value)" type="button"
                 class="min-h-[40px] rounded-full px-4 text-[15px] font-semibold transition active:scale-[0.97]"
-                :class="active(o.value) ? 'bg-accent text-white' : 'bg-surface text-ink-2'"
+                :class="active(o.value) ? 'bg-accent text-on-accent' : 'bg-surface text-ink-2'"
                 :aria-pressed="active(o.value)" @click="pick(o.value)">{{ o.label }}</button>
         </div>
     </div>

@@ -8,8 +8,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f5f1ea" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0b0b12" media="(prefers-color-scheme: dark)">
     <meta name="robots" content="noindex">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <title>{{ $title }} · Zone3</title>
@@ -23,8 +23,8 @@
         })();
     </script>
     <style>
-        :root { --bg:#f2f2f7; --card:#fff; --ink:#000; --ink3:#8e8e93; --accent:#0071e3; --fill:#e5e5ea; }
-        @media (prefers-color-scheme: dark) { :root { --bg:#000; --card:#1c1c1e; --ink:#fff; --ink3:#8e8e93; --accent:#0a84ff; --fill:#2c2c2e; } }
+        :root { --bg:#f5f1ea; --card:#fff; --ink:#0b0b12; --ink3:#6a6662; --accent:#ff7a1a; --on:#0b0b12; --fill:#ece7de; }
+        @media (prefers-color-scheme: dark) { :root { --bg:#0b0b12; --card:#1c1c26; --ink:#fff; --ink3:#9494a0; --accent:#ff7a1a; --on:#0b0b12; --fill:#2a2a35; } }
         * { box-sizing:border-box; }
         html, body { margin:0; height:100%; background:var(--bg); color:var(--ink);
             font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; -webkit-text-size-adjust:100%; }
@@ -33,12 +33,12 @@
         .card { width:100%; max-width:400px; background:var(--card); border-radius:20px; padding:32px 24px; text-align:center; }
         h1 { margin:0; font-size:28px; line-height:34px; font-weight:800; letter-spacing:-0.03em; }
         p { margin:10px 0 0; font-size:17px; line-height:1.4; color:var(--ink3); }
-        a.btn { display:block; margin-top:24px; padding:14px 16px; border-radius:14px; background:var(--accent); color:#fff;
+        a.btn { display:block; margin-top:24px; padding:14px 16px; border-radius:14px; background:var(--accent); color:var(--on);
             font-size:17px; font-weight:600; text-decoration:none; -webkit-tap-highlight-color:transparent;
             -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
         a.btn.plain { margin-top:10px; background:var(--fill); color:var(--ink); }
         a.btn:active { opacity:.8; }
-        .dot { color:var(--accent); }
+        .dot { color:#0a84ff; }
         .brand { font-weight:800; font-size:20px; letter-spacing:-0.03em; margin-bottom:20px; }
     </style>
 </head>

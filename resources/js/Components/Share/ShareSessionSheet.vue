@@ -369,7 +369,7 @@ const resultLine = computed(() => {
                             <span v-if="p.sub" class="block text-[13px] text-ink-3">{{ p.sub }}</span>
                         </span>
                         <span class="flex h-6 w-6 items-center justify-center rounded-full border-2"
-                            :class="picked.has(p.key) ? 'border-accent bg-accent text-white' : 'border-line-strong'">
+                            :class="picked.has(p.key) ? 'border-accent bg-accent text-on-accent' : 'border-line-strong'">
                             <svg v-if="picked.has(p.key)" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5" /></svg>
                         </span>
                     </button>
@@ -448,9 +448,9 @@ const resultLine = computed(() => {
                 <div class="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label="Vorlage">
                     <button v-for="s in STYLES" :key="s.key" type="button" role="radio" :aria-checked="!ownPhoto && style === s.key"
                         class="rounded-full px-3.5 py-1.5 text-[14px] transition active:scale-95"
-                        :class="!ownPhoto && style === s.key ? 'bg-accent text-white' : 'bg-surface text-ink'" @click="pickStyle(s.key)">{{ s.label }}</button>
+                        :class="!ownPhoto && style === s.key ? 'bg-accent text-on-accent' : 'bg-surface text-ink'" @click="pickStyle(s.key)">{{ s.label }}</button>
                     <button type="button" class="rounded-full px-3.5 py-1.5 text-[14px] transition active:scale-95"
-                        :class="ownPhoto ? 'bg-accent text-white' : 'bg-surface text-ink'" @click="fileInput?.click()">Eigenes Foto</button>
+                        :class="ownPhoto ? 'bg-accent text-on-accent' : 'bg-surface text-ink'" @click="fileInput?.click()">Eigenes Foto</button>
                     <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onPhoto" />
                 </div>
                 <div class="divide-y divide-line overflow-hidden rounded-card bg-surface">

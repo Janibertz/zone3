@@ -9,6 +9,9 @@ namespace App\Services\Run;
  *
  * Eingang je Punkt: `t` (Unix-Sekunden), `d`, `v`, `hr`, `alt` — alles außer
  * `t` darf fehlen. Ausgang spaltenweise wie `ActivityStream::$data`.
+ *
+ * Eine Fahrt aus Zone3 Ride bringt zusätzlich `w` (Watt) und `cad`
+ * (Trittfrequenz) mit, beide je Fenster gemittelt.
  */
 class StreamSampler
 {
@@ -34,7 +37,7 @@ class StreamSampler
         foreach ($points as $p) {
             $key = intdiv(max(0, (int) $p['t'] - $t0), self::INTERVAL);
             $b   = &$buckets[$key];
-            $b ??= ['d' => null, 'alt' => null, 'hr' => [], 'v' => []];
+            $b ??= ['d' => null, 'alt' => null, 'hr' => [], 'v' => [], 'w' => [], 'cad' => []];
             foreach (['d', 'alt'] as $k) {
                 if (isset($p[$k]) && is_numeric($p[$k])) {
                     $b[$k] = (float) $p[$k];
@@ -46,6 +49,11 @@ class StreamSampler
             if (isset($p['v']) && is_numeric($p['v']) && $p['v'] >= 0) {
                 $b['v'][] = (float) $p['v'];
             }
+            foreach (['w', 'cad'] as $k) {
+                if (isset($p[$k]) && is_numeric($p[$k]) && $p[$k] >= 0) {
+                    $b[$k][] = (float) $p[$k];
+                }
+            }
             unset($b);
         }
         ksort($buckets);
@@ -54,7 +62,7 @@ class StreamSampler
             return null;
         }
 
-        $out  = ['t' => [], 'd' => [], 'v' => [], 'hr' => [], 'alt' => []];
+        $out  = ['t' => [], 'd' => [], 'v' => [], 'hr' => [], 'alt' => [], 'w' => [], 'cad' => []];
         $prev = null;
         foreach ($buckets as $key => $b) {
             $t = $key * self::INTERVAL;
@@ -69,16 +77,18 @@ class StreamSampler
             $out['v'][]   = $v !== null ? round($v, 2) : null;
             $out['hr'][]  = $b['hr'] ? (int) round(array_sum($b['hr']) / count($b['hr'])) : null;
             $out['alt'][] = $b['alt'] !== null ? round($b['alt'], 1) : null;
+            $out['w'][]   = $b['w'] ? (int) round(array_sum($b['w']) / count($b['w'])) : null;
+            $out['cad'][] = $b['cad'] ? (int) round(array_sum($b['cad']) / count($b['cad'])) : null;
             $prev         = ['t' => $t, 'd' => $b['d'] ?? $prev['d'] ?? null];
         }
 
-        foreach (['d', 'v', 'hr', 'alt'] as $k) {
+        foreach (['d', 'v', 'hr', 'alt', 'w', 'cad'] as $k) {
             if (! array_filter($out[$k], fn ($x) => $x !== null)) {
                 unset($out[$k]);
             }
         }
 
-        return isset($out['d']) || isset($out['v']) || isset($out['hr']) ? $out : null;
+        return isset($out['d']) || isset($out['v']) || isset($out['hr']) || isset($out['w']) ? $out : null;
     }
 
     /** FIT-Messpunkte (`FitDecoder`) in die Eingangsform. */

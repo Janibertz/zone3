@@ -82,7 +82,7 @@ const goesTo = computed(() => props.indoor.length ? props.indoor.join(' und ') :
                         „{{ ftpSuggestion.activity_name }}“ am {{ ftpSuggestion.date }} spricht für mindestens
                         <span class="font-semibold tabular-nums">{{ ftpSuggestion.estimate }} W</span><template v-if="ftpSuggestion.current">, eingetragen sind {{ ftpSuggestion.current }} W</template>.
                     </p>
-                    <button type="button" class="mt-3 rounded-full bg-accent px-4 py-2 text-[15px] font-semibold text-white active:scale-[0.97]"
+                    <button type="button" class="mt-3 rounded-full bg-accent px-4 py-2 text-[15px] font-semibold text-on-accent active:scale-[0.97]"
                         @click="takeSuggestion">Auf {{ ftpSuggestion.estimate }} W setzen</button>
                 </div>
 

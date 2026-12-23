@@ -234,7 +234,7 @@ function removeGuest(guest) {
                 <div class="flex flex-wrap gap-2">
                     <button v-for="f in m.invitable" :key="f.id" type="button"
                         class="flex h-10 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-[15px] font-semibold transition active:scale-[0.97]"
-                        :class="picked.includes(f.id) ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                        :class="picked.includes(f.id) ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                         :aria-pressed="picked.includes(f.id)" @click="togglePick(f.id)">
                         <UserAvatar :user="f" size="sm" />
                         {{ f.first }}

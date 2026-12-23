@@ -90,7 +90,7 @@ function when(value) {
                             Systemstatus
                         </Link>
                         <button
-                            class="px-3 py-1.5 rounded-field text-xs font-medium bg-accent text-white"
+                            class="px-3 py-1.5 rounded-field text-xs font-medium bg-accent text-on-accent"
                             @click="router.reload()">
                             Neu laden
                         </button>

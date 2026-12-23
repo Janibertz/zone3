@@ -151,7 +151,7 @@ function when(value) {
                         </label>
                     </div>
                     <p v-for="(msg, key) in form.errors" :key="key" class="m-0 text-[13px] text-danger-ink">{{ msg }}</p>
-                    <button type="submit" :disabled="form.processing" class="h-11 rounded-xl bg-accent text-[16px] font-semibold text-white disabled:opacity-40">Link erstellen</button>
+                    <button type="submit" :disabled="form.processing" class="h-11 rounded-xl bg-accent text-[16px] font-semibold text-on-accent disabled:opacity-40">Link erstellen</button>
                     <p class="m-0 text-[13px] text-ink-3">{{ form.multi ? 'Gilt für mehrere Konten, bis die Plätze voll sind.' : `Einmal einlösbar, ${validDays} Tage gültig.` }}</p>
                 </form>
             </AdminSection>

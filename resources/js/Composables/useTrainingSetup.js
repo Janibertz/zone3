@@ -16,12 +16,12 @@ export const DAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freita
 
 /** Was der Plan an einem Tag setzt → Farbe (Klasse) und Name der Legende. */
 export const PART_KINDS = {
-    easy:     { label: 'Locker', bg: 'bg-success', stroke: 'rgb(var(--z-success))' },
-    hard:     { label: 'Hart',   bg: 'bg-warn',    stroke: 'rgb(var(--z-warn))' },
-    long:     { label: 'Lang',   bg: 'bg-accent',  stroke: 'rgb(var(--z-accent))' },
-    strength: { label: 'Kraft',  bg: 'bg-ink-3',   stroke: 'rgb(var(--z-ink-3))' },
-    bike:     { label: 'Rad',    bg: 'bg-bike-stripes', stroke: 'rgb(var(--z-fitness))' },
-    race:     { label: 'Rennen', bg: 'bg-danger',  stroke: 'rgb(var(--z-danger))' },
+    easy:     { label: 'Locker', bg: 'bg-sport-easy', stroke: 'rgb(var(--z-easy))' },
+    hard:     { label: 'Hart',   bg: 'bg-sport-tempo', stroke: 'rgb(var(--z-tempo))' },
+    long:     { label: 'Lang',   bg: 'bg-sport-long', stroke: 'rgb(var(--z-long))' },
+    strength: { label: 'Kraft',  bg: 'bg-sport-strength', stroke: 'rgb(var(--z-strength))' },
+    bike:     { label: 'Rad',    bg: 'bg-sport-bike', stroke: 'rgb(var(--z-bike))' },
+    race:     { label: 'Rennen', bg: 'bg-sport-race', stroke: 'rgb(var(--z-race))' },
 };
 
 export const FIXED_TYPES = [

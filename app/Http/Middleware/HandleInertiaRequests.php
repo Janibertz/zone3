@@ -106,6 +106,10 @@ class HandleInertiaRequests extends Middleware
                 'friends'        => (bool) $request->user()?->hasFriends(),
                 // Triathlon: geschlossene Beta, je Konto im Admin freigeschaltet (20.12.2026).
                 'triathlon'      => (bool) $request->user()?->hasTriathlon(),
+                // Zone3 Ride: geschlossene Beta, je Konto im Admin freigeschaltet (23.12.2026).
+                'ride'           => (bool) $request->user()?->hasRide(),
+                // Vorschau: noch nicht abgenommene Umbauten, je Konto im Admin (23.12.2026).
+                'preview'        => (bool) $request->user()?->seesPreview(),
                 // Irgendeine Garmin-Verbindung, unabhängig von den Freigaben.
                 'garminLinked'   => (bool) $request->user()?->garminConnection,
                 // Apple Health (iOS-App) und Health Connect (Android-App): was

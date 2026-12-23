@@ -4,6 +4,13 @@
  * Jan am 10.11.2026: „Das gefällt mir!!!! Übernehmen!“). Das Foto passt
  * zur Art der Einheit, darüber in Weiß Typ, Titel, drei große Zahlen und
  * der Ablauf als Band in Zonenfarben. Knöpfe kommen über den Slot.
+ *
+ * Am Telefon seit 23.12.2026 nach dem Mockup „Zone3 mutig“: oben das Foto,
+ * unten eine schräg angeschnittene Fläche in der Farbe der Einheit mit
+ * dunkler Schrift, Zahlen groß mit der Einheit darunter, der Ablauf in
+ * Dunkel. `--hero-fill`/`--hero-ink`/`--hero-on` tragen die Farben, die
+ * Knöpfe im Slot (`hero-btn` in app.css) lesen sie. Ab `lg` bleibt der
+ * Aufmacher, wie er war, bis der Desktop sein eigenes Mockup hat.
  */
 import { computed } from 'vue';
 import { paceValue, sessionType, sportName, stepBand, swimSummary, withDayPart, zoneSpan } from '@/Composables/useSessionTypes';
@@ -24,7 +31,7 @@ const props = defineProps({
     flush: { type: Boolean, default: false },
 });
 
-const meta  = computed(() => sessionType(props.session.type));
+const meta  = computed(() => sessionType(props.session.type, props.session.sport_type));
 const photo = computed(() => heroPhoto(props.session.type, props.session.sport_type));
 const rest  = computed(() => props.session.type === 'rest');
 const RIDES = ['Ride', 'VirtualRide'];
@@ -74,12 +81,24 @@ const numbers = computed(() => {
 });
 
 const band = computed(() => stepBand(props.session.steps));
+
+/** Farben der Fläche am Telefon: nur der Ruhetag (grau) trägt helle Schrift. */
+const colors = computed(() => {
+    const light = meta.value.accent === 'neutral';
+    return {
+        '--hero-fill': meta.value.hex, '--hero-ink': light ? '#FFFFFF' : '#0B0B12', '--hero-on': light ? '#0B0B12' : '#FFFFFF',
+        '--hero-sticker': light ? '#FFFFFF' : meta.value.hex, '--hero-ghost': 'transparent', '--hero-line': light ? '#FFFFFF' : '#0B0B12', '--hero-blur': 'none',
+    };
+});
+
+/** Kurz über dem Titel: „Tempolauf · Z2–4“. */
+const eyebrow = computed(() => chip.value.replace(' · Zone ', ' · Z'));
 </script>
 
 <template>
     <section class="relative isolate overflow-hidden bg-black text-white lg:rounded-[28px]"
         :class="immersive ? (flush ? 'max-lg:rounded-none rounded-[28px]' : 'max-lg:-mx-4 max-lg:rounded-none rounded-[28px]') : 'rounded-[28px]'"
-        :aria-label="`Heute: ${session.title}`">
+        :style="colors" :aria-label="`Heute: ${session.title}`">
         <template v-if="route">
             <div class="absolute inset-0 -z-10 bg-[#0B0E12]" aria-hidden="true" />
             <svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true" class="absolute inset-0 -z-10 h-full w-full">
@@ -93,7 +112,7 @@ const band = computed(() => stepBand(props.session.steps));
             </svg>
             <!-- Die Route nie beschneiden: „meet“ im freien Raum zwischen Kopf und Titel. -->
             <svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true"
-                class="absolute inset-x-6 -z-10 w-[calc(100%-3rem)]"
+                class="absolute inset-x-6 -z-10 w-[calc(100%-3rem)] max-lg:hidden"
                 :class="immersive ? 'top-[calc(env(safe-area-inset-top)+110px)] h-[calc(100%-env(safe-area-inset-top)-110px-300px)] lg:top-16 lg:h-[calc(100%-64px-250px)]' : 'top-14 h-[calc(100%-56px-280px)] lg:h-[calc(100%-56px-250px)]'">
                 <path :d="route" fill="none" stroke="#0A84FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".25" />
                 <path :d="route" fill="none" stroke="#64B5FF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -101,19 +120,21 @@ const band = computed(() => stepBand(props.session.steps));
         </template>
         <template v-else>
             <img :src="photo.src" alt="" aria-hidden="true" class="absolute inset-0 -z-10 h-full w-full object-cover" :style="{ objectPosition: photo.pos }" />
-            <div class="absolute inset-0 -z-10" aria-hidden="true"
+            <div class="absolute inset-0 -z-10 max-lg:hidden" aria-hidden="true"
                 style="background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,.15) 45%, rgba(0,0,0,.85) 100%);" />
+            <div class="absolute inset-0 -z-10 lg:hidden" aria-hidden="true"
+                style="background: linear-gradient(180deg, rgba(11,11,18,.55) 0%, rgba(11,11,18,0) 30%);" />
         </template>
 
-        <div class="flex h-full flex-col p-5 sm:p-7 lg:min-h-[420px] lg:p-8"
-            :class="immersive ? 'min-h-[560px] max-lg:pb-6 max-lg:pt-[calc(env(safe-area-inset-top)+16px)]' : 'min-h-[440px]'">
-            <!-- Telefon, randlos: Datum, „Heute“ und Avatar im Foto -->
-            <div v-if="immersive && $slots.top" class="lg:hidden">
+        <div class="flex h-full flex-col lg:min-h-[420px] lg:p-8"
+            :class="immersive ? 'min-h-[470px] max-lg:pt-[calc(env(safe-area-inset-top)+14px)]' : 'min-h-[440px] max-lg:pt-5'">
+            <!-- Telefon, randlos: Datum, „Heute“ und Freunde im Foto -->
+            <div v-if="immersive && $slots.top" class="px-5 lg:hidden">
                 <slot name="top" />
             </div>
 
-            <!-- Typ und Woche oben (Desktop; am Telefon ohne Kopf im Foto) -->
-            <div class="items-center justify-between gap-3" :class="immersive && $slots.top ? 'hidden lg:flex' : 'flex'">
+            <!-- Typ und Woche oben (Desktop; am Telefon steht der Typ über dem Titel) -->
+            <div class="hidden items-center justify-between gap-3 lg:flex">
                 <span class="flex min-w-0 items-center gap-2">
                     <span class="inline-flex h-7 shrink-0 items-center rounded-full px-3 text-[13px] font-bold" :class="chipClass">{{ chip }}</span>
                     <span v-if="badge" class="inline-flex h-7 shrink-0 items-center rounded-full bg-white/20 px-3 text-[13px] font-semibold backdrop-blur-md">{{ badge }}</span>
@@ -121,35 +142,59 @@ const band = computed(() => stepBand(props.session.steps));
                 <span v-if="context" class="truncate text-[13px] font-semibold text-white/85">{{ context }}</span>
             </div>
 
-            <div class="flex-1" />
-
-            <!-- Am Telefon mit Kopf im Foto: Typ direkt über dem Titel -->
-            <span v-if="immersive && $slots.top" class="mb-3 flex items-center gap-2 lg:hidden">
-                <span class="inline-flex h-[26px] items-center rounded-full px-2.5 text-[12px] font-bold" :class="chipClass">{{ chip }}</span>
-                <span v-if="badge" class="inline-flex h-[26px] items-center rounded-full bg-white/20 px-2.5 text-[12px] font-semibold backdrop-blur-md">{{ badge }}</span>
-            </span>
-
-            <h2 class="text-[38px] font-extrabold leading-[40px] tracking-[-0.04em] [overflow-wrap:anywhere] lg:text-[52px] lg:leading-[1.05]">{{ session.title }}</h2>
-            <!-- Am Telefon nur beim Kennenlernlauf: dort sagt der Satz, wozu der Lauf da ist. -->
-            <p v-if="session.description && !rest" class="mt-2.5 max-w-xl text-[17px] leading-6 text-white/85 lg:block"
-                :class="session.intro ? 'line-clamp-3 lg:line-clamp-2' : 'hidden line-clamp-2'">{{ session.description }}</p>
-            <p v-else-if="rest" class="mt-2.5 max-w-xl text-[17px] leading-6 text-white/85">{{ session.readiness_rest || session.pause ? session.description : 'Erholung gehört zum Training. Genieß den freien Tag.' }}</p>
-
-            <div v-if="numbers.length" class="mt-[18px] flex flex-wrap gap-x-[22px] gap-y-2 lg:mt-5 lg:gap-x-9">
-                <div v-for="n in numbers" :key="n.label">
-                    <p class="whitespace-nowrap font-rounded font-extrabold tabular-nums tracking-[-0.03em]"
-                        :class="n.value.length > 7 ? 'text-[24px] leading-9 lg:text-[30px]' : 'text-[30px] leading-9 lg:text-[40px] lg:leading-[48px]'">
-                        {{ n.value }}<span class="ml-1 text-[13px] font-semibold text-white/70 lg:text-[17px]">{{ n.unit }}</span>
-                    </p>
-                    <p class="hidden text-[13px] text-white/70 lg:block">{{ n.label }}</p>
-                </div>
+            <!-- Freiraum fürs Foto; am Telefon sitzt hier der Sticker (nur an Momenten). -->
+            <div class="relative flex-1 lg:min-h-0" :class="route ? 'min-h-[230px]' : 'min-h-[132px]'">
+                <!-- Telefon: die Strecke füllt den freien Raum über der Farbfläche. -->
+                <svg v-if="route" viewBox="0 0 300 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true"
+                    class="absolute inset-x-5 top-2 h-[calc(100%-56px)] w-[calc(100%-2.5rem)] lg:hidden">
+                    <path :d="route" fill="none" stroke="#0A84FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".25" />
+                    <path :d="route" fill="none" stroke="#64B5FF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <div v-if="$slots.sticker" class="absolute right-5 top-5 lg:hidden"><slot name="sticker" /></div>
             </div>
 
-            <!-- Ablauf als Höhenprofil: Breite = Dauer, Höhe = Zone (Mockup 25.11.2026). -->
-            <StepProfile v-if="band.length" :steps="session.steps" tone="hero" :height="24" :gap="3" class="mt-4 lg:mt-5" />
+            <!-- Telefon: schräge Fläche in der Farbe der Einheit, dunkle Schrift. Desktop: auf dem Foto. -->
+            <div class="relative max-lg:flex max-lg:flex-col max-lg:gap-2.5 max-lg:px-5 max-lg:pb-7 max-lg:pt-1 max-lg:text-[color:var(--hero-ink)]">
+                <div class="absolute inset-x-0 -top-[68px] bottom-0 -z-[5] bg-[color:var(--hero-fill)] lg:hidden" aria-hidden="true"
+                    style="clip-path: polygon(0 68px, 100% 0, 100% 100%, 0 100%);" />
 
-            <div v-if="$slots.default" class="mt-5 lg:mt-6">
-                <slot />
+                <!-- Telefon -->
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1 pr-[30%] lg:hidden">
+                    <span class="text-[11px] font-extrabold uppercase tracking-[0.08em]">{{ eyebrow }}</span>
+                    <span v-if="badge" class="inline-flex h-[22px] items-center rounded-full bg-[color:var(--hero-ink)] px-2 text-[11px] font-extrabold text-[color:var(--hero-fill)]">{{ badge }}</span>
+                </p>
+                <h2 class="hyphens-auto font-black leading-[0.98] tracking-[-0.045em] [overflow-wrap:break-word] lg:hidden" lang="de"
+                    :class="session.title.length > 26 ? 'text-[26px]' : 'text-[34px]'">{{ session.title }}</h2>
+                <p v-if="session.description && !rest && session.intro" class="line-clamp-3 text-[15px] font-semibold leading-5 lg:hidden">{{ session.description }}</p>
+                <p v-else-if="rest" class="text-[15px] font-semibold leading-5 lg:hidden">{{ session.readiness_rest || session.pause ? session.description : 'Erholung gehört zum Training. Genieß den freien Tag.' }}</p>
+                <div v-if="numbers.length" class="flex flex-wrap gap-x-[22px] gap-y-1 lg:hidden">
+                    <div v-for="n in numbers" :key="n.label">
+                        <p class="whitespace-nowrap font-black tabular-nums leading-none tracking-[-0.05em]" :class="n.value.length > 7 ? 'text-[28px]' : 'text-[40px]'">{{ n.value }}</p>
+                        <p class="mt-0.5 text-[12px] font-extrabold">{{ n.unit }}</p>
+                    </div>
+                </div>
+                <StepProfile v-if="band.length" :steps="session.steps" tone="ink" :height="30" :gap="3" class="lg:hidden" />
+
+                <!-- Desktop -->
+                <div class="hidden lg:block">
+                    <h2 class="text-[52px] font-extrabold leading-[1.05] tracking-[-0.04em] [overflow-wrap:anywhere]">{{ session.title }}</h2>
+                    <p v-if="session.description && !rest" class="mt-2.5 line-clamp-2 max-w-xl text-[17px] leading-6 text-white/85">{{ session.description }}</p>
+                    <p v-else-if="rest" class="mt-2.5 max-w-xl text-[17px] leading-6 text-white/85">{{ session.readiness_rest || session.pause ? session.description : 'Erholung gehört zum Training. Genieß den freien Tag.' }}</p>
+                    <div v-if="numbers.length" class="mt-5 flex flex-wrap gap-x-9 gap-y-2">
+                        <div v-for="n in numbers" :key="n.label">
+                            <p class="whitespace-nowrap font-rounded font-extrabold tabular-nums tracking-[-0.03em]"
+                                :class="n.value.length > 7 ? 'text-[30px] leading-9' : 'text-[40px] leading-[48px]'">
+                                {{ n.value }}<span class="ml-1 text-[17px] font-semibold text-white/70">{{ n.unit }}</span>
+                            </p>
+                            <p class="text-[13px] text-white/70">{{ n.label }}</p>
+                        </div>
+                    </div>
+                    <StepProfile v-if="band.length" :steps="session.steps" tone="hero" :height="24" :gap="3" class="mt-5" />
+                </div>
+
+                <div v-if="$slots.default" class="max-lg:mt-0.5 lg:mt-6">
+                    <slot />
+                </div>
             </div>
         </div>
     </section>
