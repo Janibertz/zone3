@@ -1102,7 +1102,7 @@ function weekSaved() {
                                     Tauschen
                                 </button>
                                 <a v-if="item.zwo_url && item.status === 'planned' && $page.props.auth.ride" :href="route('ride.show', item.id)"
-                                    class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95"
+                                    class="hero-btn hero-btn-1"
                                     data-ride-start>
                                     Jetzt fahren
                                 </a>
