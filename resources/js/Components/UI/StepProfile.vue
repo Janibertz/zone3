@@ -9,6 +9,7 @@
  *  - `zone`  Zonenfarben auf heller Fläche (Karte, Zeile)
  *  - `hero`  Zonenfarben auf dem Foto, Zone 1 halbweiß
  *  - `light` weiß auf einer Kachel in Typfarbe (erledigt), dunkler je Zone
+ *  - `ink`   in der Schriftfarbe der Fläche (Aufmacher am Telefon), Pausen blasser
  *
  * `total` setzt einen gemeinsamen Maßstab in Minuten: zwei Profile
  * untereinander (vorher/neu, geplant/gelaufen) sind dann gleich lang
@@ -36,12 +37,13 @@ const sum = computed(() => segments.value.reduce((t, s) => t + (Number(s.flex) |
 const rest = computed(() => (props.total && props.total > sum.value ? props.total - sum.value : 0));
 
 function cls(seg) {
-    if (props.tone === 'light') return '';
+    if (props.tone === 'light' || props.tone === 'ink') return '';
     return (props.tone === 'hero' ? HERO_BG : ZONE_BG)[seg.zone] ?? ZONE_BG[2];
 }
 function style(seg) {
     const s = { flex: `${seg.flex} 1 0`, height: `${Math.max(2, Math.round(props.height * seg.height))}px` };
     if (props.tone === 'light') s.background = `rgba(255,255,255,${(0.35 + seg.height * 0.65).toFixed(2)})`;
+    if (props.tone === 'ink') { s.background = 'currentColor'; s.borderRadius = '4px'; if (seg.zone <= 1) s.opacity = 0.4; }
     return s;
 }
 </script>

@@ -98,7 +98,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
                     :aria-label="`Folie ${i + 1} von ${items.length}`" :aria-current="i === active ? 'true' : undefined"
                     class="flex h-4 items-center px-0.5">
                     <span class="block h-[7px] rounded-full transition-[width,background-color] duration-200 ease-out-strong"
-                        :class="overlay ? (i === active ? 'w-[18px] bg-white' : 'w-[7px] bg-white/40') : (i === active ? 'w-[18px] bg-ink' : 'w-[7px] bg-ink/25')" />
+                        :class="overlay ? (i === active ? 'w-[18px] bg-white max-lg:bg-[#0B0B12] max-lg:ring-1 max-lg:ring-white/60' : 'w-[7px] bg-white/40 max-lg:bg-[#0B0B12]/40 max-lg:ring-1 max-lg:ring-white/40') : (i === active ? 'w-[18px] bg-ink' : 'w-[7px] bg-ink/25')" />
                 </button>
             </div>
         </template>

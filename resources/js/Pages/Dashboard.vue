@@ -779,9 +779,9 @@ function sessionChanged() {
     router.reload({ preserveScroll: true, onFinish: () => getTodayRecommendation() });
     reloadWidget();
 }
-/** Kurze Datumszeile im Foto: „Di, 10. Nov · 8°“. */
+/** Datumszeile im Foto: „Dienstag, 10. Nov. · 8°“ (Mockup „Zone3 mutig“). */
 const heroDateLine = computed(() => {
-    const d = new Date().toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\.(?=,)/, '').replace(/\.$/, '');
+    const d = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'short' });
     const t = weather.value?.temp_c;
     return t == null ? d : `${d} · ${Math.round(t)}°`;
 });
@@ -1029,17 +1029,26 @@ function weekSaved() {
                             <!-- Ohne Avatar: „Ich“ ist seit Dezember 2026 ein Tab in der Leiste. -->
                             <div class="flex items-start justify-between gap-3">
                                 <div>
-                                    <p class="text-[13px] font-semibold text-white/85">{{ heroDateLine }}</p>
-                                    <h1 class="text-[28px] font-extrabold leading-tight tracking-[-0.03em]">Heute</h1>
+                                    <p class="text-[11px] font-extrabold uppercase tracking-[0.08em]">{{ heroDateLine }}</p>
+                                    <h1 class="text-[38px] font-black leading-none tracking-[-0.045em]">Heute</h1>
                                 </div>
                                 <!-- Freunde: der Weg zur Timeline, mit der Zahl des Neuen (09.12.2026). -->
                                 <FriendsButton v-if="props.friends" :unseen="props.friends.unseen" tone="photo" />
                             </div>
                         </template>
 
-                        <!-- Freunde feuern an: steht an der Einheit, die heute vorn steht (Mockup „Heute“). -->
+                        <!-- Freunde feuern an: ein schräger Sticker im Foto (Mockup „Zone3 mutig“; Sticker nur an Momenten). -->
+                        <template v-if="props.friends?.cheers && item.main" #sticker>
+                            <Link :href="route('friends.index')" class="hero-sticker block max-w-[230px] rounded-[12px] bg-[#0B0B12] px-3.5 py-2.5 text-[14px] font-black leading-tight text-[color:var(--hero-sticker)]">
+                                <span class="block truncate">{{ props.friends.cheers.line }}</span>
+                                <span v-if="props.friends.cheers.quote" class="mt-0.5 block truncate text-[12px] font-bold text-white/85">
+                                    „{{ props.friends.cheers.quote.text }}“
+                                </span>
+                            </Link>
+                        </template>
                         <Link v-if="props.friends?.cheers && item.main" :href="route('friends.index')"
-                            class="mb-3 flex items-center gap-2.5 rounded-[16px] bg-white/15 px-3 py-2.5 text-white backdrop-blur-md transition active:scale-[0.99]">
+                            :class="item.sport_type === 'Brick' && item.status !== 'completed' ? 'flex' : 'hidden lg:flex'"
+                            class="mb-3 items-center gap-2.5 rounded-[16px] bg-white/15 px-3 py-2.5 text-white backdrop-blur-md transition active:scale-[0.99]">
                             <span class="flex shrink-0 -space-x-2">
                                 <UserAvatar v-for="p in props.friends.cheers.people.slice(0, 3)" :key="p.id" :user="p" size="sm" class="ring-2 ring-white/40" />
                             </span>
@@ -1054,7 +1063,7 @@ function weekSaved() {
                         <!-- Readiness unter 25: Ruhetag empfohlen, der Athlet darf ablehnen (Jan, 18.11.2026) -->
                         <div v-if="item.proposal && item.readiness_rest" class="flex flex-wrap items-center gap-2.5">
                             <button type="button" @click="adjustRecommendation('harder')" :disabled="adjustingDirection !== null"
-                                class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
+                                class="hero-btn hero-btn-2">
                                 <ZoneSpinner v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5" />
                                 Trotzdem trainieren
                             </button>
@@ -1062,17 +1071,17 @@ function weekSaved() {
                         <!-- Vorschlag des Coaches: Einplanen ist die Entscheidung -->
                         <div v-else-if="item.proposal && item.type !== 'rest'" class="flex flex-wrap items-center gap-2.5">
                             <button type="button" @click="acceptRecommendation()" :disabled="acceptingRecommendation || adjustingDirection !== null"
-                                class="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95 disabled:opacity-50">
+                                class="hero-btn hero-btn-1">
                                 <ZoneSpinner v-if="acceptingRecommendation" class="h-4 w-4" />
                                 Einplanen
                             </button>
                             <button type="button" @click="adjustRecommendation('softer')" :disabled="adjustingDirection !== null || acceptingRecommendation"
-                                class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
+                                class="hero-btn hero-btn-2">
                                 <ZoneSpinner v-if="adjustingDirection === 'softer'" class="h-3.5 w-3.5" />
                                 Leichter
                             </button>
                             <button type="button" @click="adjustRecommendation('harder')" :disabled="adjustingDirection !== null || acceptingRecommendation"
-                                class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95 disabled:opacity-50">
+                                class="hero-btn hero-btn-2">
                                 <ZoneSpinner v-if="adjustingDirection === 'harder'" class="h-3.5 w-3.5" />
                                 Schwerer
                             </button>
@@ -1080,35 +1089,35 @@ function weekSaved() {
                         <!-- Eine Einheit oder Aktivität: wohin „Details“ führt und ob „Tauschen“ geht, sagt der Server. -->
                         <div v-else-if="!item.proposal && (item.details_href || item.sheet || item.main) && item.type !== 'rest'" class="flex flex-wrap items-center gap-2.5">
                             <Link v-if="item.details_href" :href="item.details_href"
-                                class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
+                                class="hero-btn hero-btn-1">
                                 Details
                             </Link>
                             <button v-else-if="item.sheet" type="button" @click="detailSessionId = item.id"
-                                class="inline-flex h-11 items-center rounded-full bg-white px-5 text-[15px] font-bold text-black transition active:scale-95">
+                                class="hero-btn hero-btn-1">
                                 Details
                             </button>
                             <template v-if="item.main">
                                 <button v-if="item.swap" type="button" @click="openSwap"
-                                    class="inline-flex h-11 items-center rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95">
+                                    class="hero-btn hero-btn-2">
                                     Tauschen
                                 </button>
                                 <span v-if="item.zwo_url && item.status === 'planned' && $page.props.auth.zwiftSync"
-                                    class="inline-flex h-11 items-center rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md">
+                                    class="hero-btn hero-btn-2">
                                     Kommt in deine Rad-App
                                 </span>
                                 <a v-else-if="item.zwo_url && item.status === 'planned'" :href="item.zwo_url" download
-                                    class="inline-flex h-11 items-center rounded-full bg-white/20 px-5 text-[15px] font-semibold text-white backdrop-blur-md transition active:scale-95">
+                                    class="hero-btn hero-btn-2">
                                     Für Zwift
                                 </a>
                                 <span v-else-if="$page.props.auth.garminSync && item.status === 'planned' && (item.sport_type !== 'Swim' || swimOnWatch(item))"
-                                    class="inline-flex h-11 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white backdrop-blur-md">
+                                    class="hero-btn hero-btn-2">
                                     <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3" /><path d="M9 6l.6-3h4.8L15 6M9 18l.6 3h4.8l.6-3" /></svg>
                                     Steht auf deiner Garmin
                                 </span>
                                 <WatchButton v-else-if="item.watch_url && item.status === 'planned'"
                                     :session-id="item.id" :href="item.watch_url" variant="secondary"
-                                    class="!h-11 !rounded-full !border-0 !bg-white/20 !px-4 !text-white backdrop-blur-md" v-slot="{ done }">
-                                    <span class="inline-flex items-center gap-2 text-[15px] font-semibold">
+                                    class="hero-btn hero-btn-2 !border-0" v-slot="{ done }">
+                                    <span class="inline-flex items-center gap-2">
                                         <svg v-if="done" class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
                                         <svg v-else class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3" /><path d="M9 6l.6-3h4.8L15 6M9 18l.6 3h4.8l.6-3" /></svg>
                                         {{ done ? 'Auf der Watch' : 'Auf die Watch' }}

@@ -466,3 +466,35 @@ html.dark #nprogress .peg { box-shadow: 0 0 10px #FF7A1A, 0 0 5px #FF7A1A !impor
 @media (prefers-reduced-motion: reduce) {
     .tri-sticker { animation: none; transform: rotate(-8deg); }
 }
+
+/*
+ * Knöpfe im Aufmacher von Heute. Am Telefon stehen sie auf der Fläche in
+ * der Farbe der Einheit (TodayHero setzt --hero-ink / --hero-on): der erste
+ * gefüllt in Dunkel, die anderen mit dunklem Rand. Ohne die Variablen
+ * (Koppel) und am Desktop liegen sie auf dem Foto: weiß bzw. Milchglas.
+ */
+.hero-btn {
+    display: inline-flex; height: 48px; align-items: center; gap: 8px;
+    border-radius: 9999px; padding: 0 20px;
+    font-size: 15px; font-weight: 800; white-space: nowrap;
+    transition: transform .15s cubic-bezier(0.23, 1, 0.32, 1), opacity .15s;
+}
+button.hero-btn:active, a.hero-btn:active { transform: scale(.95); }
+.hero-btn:disabled { opacity: .5; }
+.hero-btn-1 { background: var(--hero-ink, #fff); color: var(--hero-on, #000); flex: 1 1 auto; justify-content: center; }
+.hero-btn-2 {
+    background: var(--hero-ghost, rgba(255,255,255,.2)); color: var(--hero-ink, #fff);
+    box-shadow: inset 0 0 0 2px var(--hero-line, transparent);
+    -webkit-backdrop-filter: var(--hero-blur, blur(12px)); backdrop-filter: var(--hero-blur, blur(12px));
+}
+@media (min-width: 1024px) {
+    .hero-btn { height: 44px; font-weight: 700; }
+    .hero-btn-1 { background: #fff; color: #000; flex: none; }
+    .hero-btn-2 { background: rgba(255,255,255,.2); color: #fff; box-shadow: none; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+}
+
+/* Der Sticker „… feuert dich an“ im Aufmacher: schräg, springt einmal herein. */
+.hero-sticker { transform: rotate(-8deg); animation: hero-sticker-pop .5s cubic-bezier(0.23, 1, 0.32, 1) both; }
+.hero-sticker:active { transform: rotate(-8deg) scale(.96); }
+@keyframes hero-sticker-pop { from { transform: rotate(-8deg) scale(.6); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hero-sticker { animation: none; } }
