@@ -138,8 +138,10 @@ const onGarminSoon = computed(() => daysAhead.value !== null && daysAhead.value 
 const onCorosSoon = computed(() => daysAhead.value !== null && daysAhead.value >= 0 && daysAhead.value <= 1);
 // Schwimmen geht nur als eigenes Workout (mit Abschnitten) und nur auf Garmin (Paket 4).
 const isSwimSession = computed(() => session.value?.sport_type === 'Swim');
+// Rad und Koppel gehen nur auf die Garmin-Uhr, und nur im Triathlonplan (T2).
+const isBikeSession = computed(() => ['Ride', 'VirtualRide', 'EBikeRide', 'Brick'].includes(session.value?.sport_type));
 const watchable = computed(() => isOpen.value && session.value?.type !== 'rest' && session.value?.type !== 'race_prep' && !session.value?.fixed
-    && (!isSwimSession.value || !!swim.value));
+    && (!isSwimSession.value || !!swim.value) && (!isBikeSession.value || !!session.value?.garmin_bike));
 
 const garminModal = ref(false);
 const garminSending = ref(false);
@@ -321,6 +323,10 @@ function onStrengthUpdated(updated) {
                 </div>
 
                 <div v-else-if="session.zwo_url" class="space-y-2">
+                    <div v-if="garminSync && onGarminSoon && session.garmin_bike" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                            <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                            <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
+                        </div>
                     <p v-if="page.props.auth.zwiftSync" class="text-center text-[13px] leading-snug text-ink-3">
                         Kommt über intervals.icu von selbst in Zwift, ROUVY oder MyWhoosh, sieben Tage vorher.
                     </p>
@@ -334,7 +340,7 @@ function onStrengthUpdated(updated) {
                         <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         <p class="text-[15px] text-ink-2">Steht automatisch auf deiner Garmin-Uhr.</p>
                     </div>
-                    <div v-else-if="corosSync && onCorosSoon && !isSwimSession" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
+                    <div v-else-if="corosSync && onCorosSoon && !isSwimSession && !isBikeSession" class="flex items-center gap-2.5 rounded-[20px] bg-surface-2 px-4 py-3.5">
                         <svg class="h-5 w-5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         <p class="text-[15px] text-ink-2">Steht automatisch auf deiner COROS-Uhr.</p>
                     </div>

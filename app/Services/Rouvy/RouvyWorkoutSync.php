@@ -128,7 +128,7 @@ class RouvyWorkoutSync
             ->whereDate('planned_date', '<=', today()->addDays(self::DAYS_AHEAD - 1)->toDateString())
             ->orderBy('planned_date')
             ->get()
-            ->filter(fn (TrainingSession $s) => $s->hasBikeSteps())
+            ->filter(fn (TrainingSession $s) => $s->goesToIndoorApp())
             ->mapWithKeys(fn (TrainingSession $s) => [$s->id => $this->payload($s)]);
     }
 

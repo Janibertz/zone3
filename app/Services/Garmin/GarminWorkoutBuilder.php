@@ -36,18 +36,21 @@ class GarminWorkoutBuilder
         private readonly AppleWorkoutWriter $steps,
         private readonly GarminStrengthBuilder $strength,
         private readonly GarminSwimBuilder $swim,
+        private readonly GarminBikeBuilder $bike,
     ) {}
 
     /**
      * Was auf die Garmin-Uhr darf: Läufe (ohne Rennen und Rad, siehe
      * `AppleWorkoutWriter::supports()`), Kraft/Rumpf/Mobilität mit
-     * Übungen aus dem Katalog und Beckenschwimmen aus einem eigenen Workout.
+     * Übungen aus dem Katalog, Beckenschwimmen und — nur im Triathlonplan —
+     * Rad und Koppel ({@see GarminBikeBuilder}).
      */
     public static function supports(TrainingSession $session): bool
     {
         return AppleWorkoutWriter::supports($session)
             || GarminStrengthBuilder::supports($session)
-            || GarminSwimBuilder::supports($session);
+            || GarminSwimBuilder::supports($session)
+            || GarminBikeBuilder::supports($session);
     }
 
     /** @return array<string, mixed> */
@@ -59,12 +62,28 @@ class GarminWorkoutBuilder
         if (GarminSwimBuilder::supports($session)) {
             return $this->swim->forSession($session);
         }
+        if (GarminBikeBuilder::supports($session)) {
+            return $this->bike->forSession($session, $this);
+        }
 
         return $this->build(
             $session->titleWithDayPart() ?: 'Training',
             $session->description,
             $this->steps->stepsFor($session),
         );
+    }
+
+    /**
+     * Ersatz, wenn Garmin das Workout ablehnt: heute nur die Koppel, die
+     * dann als zwei Workouts (Rad, Lauf) auf die Uhr geht. Sonst keiner.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function fallbackFor(TrainingSession $session): array
+    {
+        return GarminBikeBuilder::isBrick($session) && GarminBikeBuilder::supports($session)
+            ? $this->bike->splitBrick($session, $this)
+            : [];
     }
 
     /**
@@ -99,8 +118,10 @@ class GarminWorkoutBuilder
      * @param  list<array<string, mixed>>  $steps
      * @return list<array<string, mixed>>
      */
-    private function blocks(array $steps, int &$order): array
+    public function blocks(array $steps, int &$order, ?callable $make = null): array
     {
+        $make ??= fn (array $step, int $n, bool $inRepeat) => $this->step($step, $n, $inRepeat);
+
         $out = [];
 
         for ($i = 0; $i < count($steps); $i++) {
@@ -112,7 +133,7 @@ class GarminWorkoutBuilder
             }
 
             if ($reps === 1) {
-                $out[] = $this->step($group[0], ++$order, inRepeat: false);
+                $out[] = $make($group[0], ++$order, false);
                 continue;
             }
 
@@ -126,7 +147,7 @@ class GarminWorkoutBuilder
                 'steps'       => [],
             ];
             foreach ($group as $step) {
-                $repeat['steps'][] = $this->step($step, ++$order, inRepeat: true);
+                $repeat['steps'][] = $make($step, ++$order, true);
             }
 
             $out[] = $repeat;
@@ -136,7 +157,7 @@ class GarminWorkoutBuilder
     }
 
     /** @param array<string, mixed> $step */
-    private function step(array $step, int $order, bool $inRepeat): array
+    public function step(array $step, int $order, bool $inRepeat): array
     {
         $type      = $step['type'] ?? 'work';
         $intensity = match ($type) {

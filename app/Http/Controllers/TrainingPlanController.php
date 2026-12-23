@@ -749,7 +749,8 @@ class TrainingPlanController extends Controller
             // über sportLabel() aber „Lauf“ — so stand es auf der Karte.
             'sport_label'  => $s->sport_type ? $s->sportLabel() : null,
             // Radeinheit in % FTP → als Zwift-Workout herunterladbar.
-            'zwo_url'      => $s->hasBikeSteps() ? route('training-sessions.zwo', $s) : null,
+            'zwo_url'      => $s->goesToIndoorApp() ? route('training-sessions.zwo', $s) : null,
+            'garmin_bike'  => \App\Services\Garmin\GarminBikeBuilder::supports($s),
             // Lauf → als Training auf die Apple Watch, ausser Garmin ist verbunden.
             'watch_url'    => \App\Services\Watch\AppleWorkoutWriter::offered($s, $watchBlocked) ? route('training-sessions.apple-workout', $s) : null,
             'title'        => $s->title,

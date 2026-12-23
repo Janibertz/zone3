@@ -5,6 +5,7 @@
  * Abschnitten der Einheit (`part` = bike | run), nichts geschätzt.
  */
 import { computed } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import { TRI } from '@/Composables/useTriathlon';
 
 const props = defineProps({
@@ -17,6 +18,8 @@ const props = defineProps({
 });
 
 const steps = computed(() => props.session.steps ?? []);
+// Mit Garmin-Abgleich steht die Koppel als Multisport-Training auf der Uhr (T2).
+const onGarmin = computed(() => !!usePage().props.auth?.garminSync && !!props.session.garmin_bike && props.session.status === 'planned');
 const minutesOf = (part) => Math.round(steps.value
     .filter(s => s.part === part)
     .reduce((sum, s) => sum + Number(s.duration_min ?? 0) * Math.max(1, Number(s.repetitions ?? 1)), 0));
@@ -102,7 +105,8 @@ const pace = computed(() => steps.value.find(s => s.part === 'run')?.pace_target
         <div class="flex flex-col gap-2.5 px-[18px] py-4 sm:px-7">
             <div class="flex flex-col gap-2 rounded-[22px] bg-[#1C1C26] px-4 py-3.5">
                 <p class="tri-k text-[#A1A1AA]">Auf der Uhr</p>
-                <p class="text-[14px] leading-snug">Starte erst ein Radtraining und direkt danach einen Lauf. Zone3 erkennt beides als Koppel.</p>
+                <p v-if="onGarmin" class="text-[14px] leading-snug">Die Koppel steht als ein Training auf deiner Garmin: Rad, Wechsel, Lauf. Mit der Rundentaste wechselst du.</p>
+                <p v-else class="text-[14px] leading-snug">Starte erst ein Radtraining und direkt danach einen Lauf. Zone3 erkennt beides als Koppel.</p>
             </div>
             <div v-if="$slots.default"><slot /></div>
         </div>

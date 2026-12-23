@@ -57,6 +57,7 @@ class GarminWorkoutSync
         $rows   = $this->managedRows($user);
 
         try {
+            $matched = [];
             foreach ($rows as $row) {
                 $session = $row->trainingSession;
 
@@ -66,8 +67,12 @@ class GarminWorkoutSync
                     continue;
                 }
 
-                $payload = $session ? ($wanted[$session->id] ?? null) : null;
+                // Eine Koppel kann als zwei Workouts dastehen (Ersatz für
+                // ein abgelehntes Multisport-Workout): beide Zeilen tragen
+                // denselben Hash, und beide bleiben.
+                $payload = $session ? ($wanted[$session->id] ?? $matched[$session->id] ?? null) : null;
                 if ($payload && $row->payload_hash === $payload['hash']) {
+                    $matched[$session->id] = $payload;
                     $wanted->forget($session->id);
                     $result['kept']++;
                     continue;
@@ -91,6 +96,10 @@ class GarminWorkoutSync
                     // eine Einheit bei jedem Lauf alles, was nach ihr kommt.
                     if (! in_array($e->response->status(), [400, 422], true)) {
                         throw $e;
+                    }
+                    if ($this->createFallback($connection, $payload, $sessionId)) {
+                        $result['created']++;
+                        continue;
                     }
                     Log::warning('Garmin-Kalender: Workout abgelehnt', [
                         'user_id'             => $user->id,
@@ -142,7 +151,49 @@ class GarminWorkoutSync
             $this->remove($connection, $row);
         }
 
-        $this->create($connection, $payload, ['training_session_id' => $session->id, 'manual' => true]);
+        try {
+            $this->create($connection, $payload, ['training_session_id' => $session->id, 'manual' => true]);
+        } catch (RequestException $e) {
+            if (! in_array($e->response->status(), [400, 422], true) || ! $this->createFallback($connection, $payload, $session->id)) {
+                throw $e;
+            }
+        }
+    }
+
+    /**
+     * Garmin hat das Workout abgelehnt: gibt es einen Ersatz (die Koppel
+     * als Rad und Lauf getrennt), geht der auf die Uhr. Die Zeilen tragen
+     * den Hash des eigentlichen Workouts, damit der nächste Lauf sie als
+     * aktuell erkennt und nicht jedes Mal neu versucht.
+     */
+    private function createFallback($connection, array $payload, int $sessionId): bool
+    {
+        if (($payload['fallback'] ?? []) === []) {
+            return false;
+        }
+
+        try {
+            foreach ($payload['fallback'] as $body) {
+                $this->create($connection, ['body' => $body] + $payload, [
+                    'training_session_id' => $sessionId,
+                    'manual'              => $payload['manual'],
+                ]);
+            }
+        } catch (RequestException $e) {
+            if (! in_array($e->response->status(), [400, 422], true)) {
+                throw $e;
+            }
+            // Auch der Ersatz geht nicht: was davon schon steht, wieder weg.
+            GarminScheduledWorkout::where('user_id', $connection->user_id)
+                ->where('training_session_id', $sessionId)->where('payload_hash', $payload['hash'])->get()
+                ->each(fn (GarminScheduledWorkout $row) => $this->remove($connection, $row));
+
+            return false;
+        }
+
+        Log::info('Garmin-Kalender: Koppel als zwei Workouts', ['user_id' => $connection->user_id, 'training_session_id' => $sessionId]);
+
+        return true;
     }
 
     /**
@@ -213,7 +264,8 @@ class GarminWorkoutSync
             ->reject(fn (TrainingSession $s) => self::staysOffWatch($s, $weekly, $overrides))
             ->merge($manual)
             ->unique('id')
-            // Läufe und Kraft: Rennen nicht, Radeinheiten gehen zu Zwift.
+            // Läufe, Kraft, Schwimmen und im Triathlonplan Rad und Koppel:
+            // Rennen nicht, das Rad im Laufplan geht zu Zwift.
             ->filter(fn (TrainingSession $s) => GarminWorkoutBuilder::supports($s))
             ->mapWithKeys(fn (TrainingSession $s) => [$s->id => $this->payload($s, manual: $manualIds->contains($s->id))]);
     }
@@ -259,10 +311,11 @@ class GarminWorkoutSync
         $date = $session->planned_date->toDateString();
 
         return [
-            'body'   => $body,
-            'date'   => $date,
-            'hash'   => sha1(json_encode($body) . '|' . $date),
-            'manual' => $manual,
+            'body'     => $body,
+            'date'     => $date,
+            'hash'     => sha1(json_encode($body) . '|' . $date),
+            'manual'   => $manual,
+            'fallback' => $this->builder->fallbackFor($session),
         ];
     }
 

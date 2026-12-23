@@ -29,7 +29,8 @@ class TrainingSessionController extends Controller
         return response()->json(['session' => $this->formatSession($session) + [
             'sport_type'   => $session->sport_type,
             'steps'        => $session->steps,
-            'zwo_url'      => $session->hasBikeSteps() ? route('training-sessions.zwo', $session) : null,
+            'zwo_url'      => $session->goesToIndoorApp() ? route('training-sessions.zwo', $session) : null,
+            'garmin_bike'  => \App\Services\Garmin\GarminBikeBuilder::supports($session),
             'watch_url'    => \App\Services\Watch\AppleWorkoutWriter::offered($session, ! $user->offersAppleWatch())
                 ? route('training-sessions.apple-workout', $session) : null,
             // Der Laufclub ohne eigenes Workout: kein Uhr-Knopf (Jan, 08.12.2026).
@@ -501,7 +502,7 @@ class TrainingSessionController extends Controller
     private function sendViaTrainingApi(TrainingSession $session)
     {
         if (! \App\Services\Garmin\GarminWorkoutBuilder::supports($session)) {
-            return response()->json(['error' => 'Auf die Garmin-Uhr gehen Läufe, Krafteinheiten und Beckenschwimmen. Radeinheiten gehen zu Zwift.'], 422);
+            return response()->json(['error' => 'Auf die Garmin-Uhr gehen Läufe, Krafteinheiten, Beckenschwimmen und im Triathlonplan Rad und Koppel. Andere Radeinheiten gehen zu Zwift.'], 422);
         }
 
         try {

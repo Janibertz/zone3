@@ -137,6 +137,16 @@ class TrainingSession extends Model
     }
 
     /**
+     * Geht die Radeinheit an Zwift, ROUVY und intervals.icu? Nur eine
+     * Fahrt drinnen: eine Fahrt draußen (`sport_type = Ride`, kommt nur aus
+     * dem Triathlonplan) steht auf der Uhr, nicht in der Rollen-App (T2).
+     */
+    public function goesToIndoorApp(): bool
+    {
+        return $this->hasBikeSteps() && $this->sport_type !== 'Ride';
+    }
+
+    /**
      * Trainingstypen, die tatsaechlich Laufen bedeuten.
      *
      * Die Trennung haengt an ZWEI Feldern, und das ist Absicht: `type` sagt,
