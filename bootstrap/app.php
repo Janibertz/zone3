@@ -27,6 +27,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Nur Coolify und Cloudflare (22.12.2026), siehe App\Http\TrustedProxies.
         $middleware->trustProxies(at: \App\Http\TrustedProxies::all());
+        // Traefik überschreibt X-Forwarded-For, die echte Adresse steht in CF-Connecting-IP.
+        $middleware->prepend(\App\Http\Middleware\CloudflareClientIp::class);
 
         // Sicherheits-Header für jede Antwort (22.12.2026).
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
