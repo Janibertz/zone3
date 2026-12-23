@@ -1101,6 +1101,11 @@ function weekSaved() {
                                     class="hero-btn hero-btn-2">
                                     Tauschen
                                 </button>
+                                <a v-if="item.zwo_url && item.status === 'planned' && $page.props.auth.ride" :href="route('ride.show', item.id)"
+                                    class="hero-btn hero-btn-1"
+                                    data-ride-start>
+                                    Jetzt fahren
+                                </a>
                                 <span v-if="item.zwo_url && item.status === 'planned' && $page.props.auth.zwiftSync"
                                     class="hero-btn hero-btn-2">
                                     Kommt in deine Rad-App

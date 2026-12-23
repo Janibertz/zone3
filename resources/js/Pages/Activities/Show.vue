@@ -86,6 +86,8 @@ function linkSession() {
 const showHow = ref(false);
 const ZONE_BAR_BG = { 1: 'bg-ink-3', 2: 'bg-success', 3: 'bg-brand', 4: 'bg-warn', 5: 'bg-danger' };
 const BLOCK_STATUS = { ok: 'im Bereich', quick: 'etwas schneller', fast: 'zu schnell', slow: 'zu langsam', short: 'zu kurz' };
+// Eine Fahrt aus Zone3 Ride misst in Watt, nicht in Pace.
+const RIDE_BLOCK_STATUS = { ok: 'im Bereich', quick: 'etwas höher', fast: 'zu hoch', slow: 'zu niedrig', short: 'zu kurz' };
 const scoreTone = (n) => (n >= 80 ? 'text-success-ink' : n >= 60 ? 'text-warn-ink' : 'text-danger-ink');
 
 // ── Kraft ────────────────────────────────────────────────────────
@@ -572,12 +574,18 @@ const routeSegments = computed(() => {
                                     <StepProfile :parts="execution.planned" :total="execution.total" :height="26" class="opacity-40" label="Ablauf geplant" />
                                 </div>
                                 <div class="grid grid-cols-[64px_minmax(0,1fr)] items-end gap-3">
-                                    <span class="text-[13px] font-semibold text-ink">gelaufen</span>
-                                    <StepProfile :parts="execution.actual" :total="execution.total" :height="26" label="Ablauf gelaufen" />
+                                    <span class="text-[13px] font-semibold text-ink">{{ execution.method === 'ride' ? 'gefahren' : 'gelaufen' }}</span>
+                                    <StepProfile :parts="execution.actual" :total="execution.total" :height="26" :label="execution.method === 'ride' ? 'Ablauf gefahren' : 'Ablauf gelaufen'" />
                                 </div>
                             </div>
 
-                            <p v-if="showHow" class="mt-4 rounded-[12px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
+                            <p v-if="showHow && execution.method === 'ride'" class="mt-4 rounded-[12px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
+                                Zone3 Ride vergleicht je Abschnitt deine mittlere Leistung mit dem Ziel. Im Bereich (mindestens 3 % um das Ziel) ist ein Block 100.
+                                Darunter kostet jedes Prozent 5 Punkte, darüber sind die ersten 5 % frei, danach kostet jedes Prozent 2,5 Punkte.
+                                Was kürzer war als geplant, zählt anteilig. Die Blöcke zählen nach ihrer Dauer, Ein- und Ausfahren ein Fünftel,
+                                und nur, wenn sie deutlich zu hart waren.
+                            </p>
+                            <p v-else-if="showHow" class="mt-4 rounded-[12px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
                                 Jede Runde der Uhr gehört zu einem Abschnitt des Plans. Im Pace-Bereich ist ein Block 100, jede Sekunde daneben kostet 8 Punkte,
                                 und was kürzer war als geplant, zählt anteilig. Die Blöcke zählen nach ihrer Dauer, Ein- und Auslaufen ein Fünftel —
                                 und nur, wenn sie mehr als 10 s zu schnell waren.
@@ -595,7 +603,7 @@ const routeSegments = computed(() => {
                                     <p class="truncate text-[17px] text-ink">
                                         <span class="tabular-nums text-ink-3">{{ b.n }}</span>
                                         {{ b.label || 'Block' }}
-                                        <span v-if="b.status !== 'ok'" class="text-[13px] text-ink-3">· {{ BLOCK_STATUS[b.status] }}</span>
+                                        <span v-if="b.status !== 'ok'" class="text-[13px] text-ink-3">· {{ (execution.method === 'ride' ? RIDE_BLOCK_STATUS : BLOCK_STATUS)[b.status] }}</span>
                                     </p>
                                     <p class="text-[17px] font-bold tabular-nums" :class="scoreTone(b.score)">{{ b.score }}</p>
                                 </div>

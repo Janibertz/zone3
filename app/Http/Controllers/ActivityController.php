@@ -139,7 +139,9 @@ class ActivityController extends Controller
         // Triathlon: eine Koppel hat Rad und Lauf in zwei Aktivitäten, Soll/Ist steht im Koppel-Block.
         $brick     = \App\Services\Triathlon\BrickSummary::forActivity($activity);
         $execution = $linkedSession && ! $linkedSession->was_unplanned && ! $brick
-            ? app(\App\Services\Run\WorkoutExecution::class)->compare($linkedSession->steps, $activity, $paceZones, $stream?->data)
+            // In Zone3 Ride gefahren: Soll und Ist in Watt aus den Runden der Fahrt.
+            ? (app(\App\Services\Ride\RideExecution::class)->compare($activity)
+                ?? app(\App\Services\Run\WorkoutExecution::class)->compare($linkedSession->steps, $activity, $paceZones, $stream?->data))
             : null;
 
         return Inertia::render('Activities/Show', [
