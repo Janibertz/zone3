@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Points\AvatarShop;
+use App\Services\Points\ItemUpgrades;
 use App\Services\Points\Points;
 use App\Services\Points\SpaceView;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +20,7 @@ class AvatarController extends Controller
         private readonly Points $points,
         private readonly AvatarShop $shop,
         private readonly SpaceView $spaces,
+        private readonly ItemUpgrades $upgrades,
     ) {}
 
     /** Trainingsraum je Sportart (P3). */
@@ -64,6 +66,28 @@ class AvatarController extends Controller
         $data = $request->validate(['item' => ['required', 'string', 'max:60']]);
 
         if ($error = $this->shop->buy($user, $data['item'], $this->points)) {
+            return response()->json(['message' => $error], 422);
+        }
+
+        return response()->json(['ok' => true, 'summary' => $this->points->summary($user->fresh())]);
+    }
+
+    /** Seite eines Teils: vom Einsteiger zum Profi, und wie der Athlet mitwächst (P3). */
+    public function item(Request $request, string $item): Response
+    {
+        $user   = $this->ready($request);
+        $detail = $this->upgrades->detail($user, $item, $this->shop, $this->points);
+        abort_unless($detail, 404);
+
+        return Inertia::render('More/Item', $detail);
+    }
+
+    public function upgrade(Request $request): JsonResponse
+    {
+        $user = $this->ready($request);
+        $data = $request->validate(['item' => ['required', 'string', 'max:60']]);
+
+        if ($error = $this->upgrades->upgrade($user, $data['item'], $this->shop, $this->points)) {
             return response()->json(['message' => $error], 422);
         }
 

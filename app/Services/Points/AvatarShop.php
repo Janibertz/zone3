@@ -77,7 +77,7 @@ class AvatarShop
 
     public static function spent(User $user): int
     {
-        return (int) AvatarItem::where('user_id', $user->id)->sum('price_paid');
+        return (int) AvatarItem::where('user_id', $user->id)->sum('price_paid') + ItemUpgrades::spent($user);
     }
 
     /** Was der Athlet je Fach trägt; Fehlendes oder nicht mehr Besessenes fällt auf die Grundausstattung. */
@@ -96,14 +96,27 @@ class AvatarShop
         return $look;
     }
 
-    /** Die Werte, die die Figur der Sportart zeichnet. */
-    public function figure(User $user, string $sport, ?array $owned = null): array
+    /**
+     * Die Werte, die die Figur der Sportart zeichnet, mit der Stufe des
+     * verbesserbaren Teils (`tiers`) und dem, was mit der Stufe des Athleten
+     * dazukommt (Startnummer, Medaille, Jubel, Gold; P3).
+     */
+    public function figure(User $user, string $sport, ?array $owned = null, ?int $level = null): array
     {
-        $v = [];
-        foreach ($this->look($user, $sport, $owned) as $slot => $key) {
+        $v    = [];
+        $look = $this->look($user, $sport, $owned);
+        foreach ($look as $slot => $key) {
             $v[$slot] = AvatarCatalog::find($key);
         }
+        $slot  = ItemUpgrades::SLOTS[$sport] ?? null;
+        $tiers = $slot ? [$slot => app(ItemUpgrades::class)->tiers($user)[$look[$slot]] ?? 1] : [];
+        $level ??= Points::levelFor((int) PointEntry::where('user_id', $user->id)->sum('points'));
 
+        return ['tiers' => $tiers] + ItemUpgrades::growthLook($level) + $this->figureValues($sport, $v);
+    }
+
+    private function figureValues(string $sport, array $v): array
+    {
         return match ($sport) {
             'bike' => [
                 'helmet'   => $v['helmet']['value'],
@@ -298,8 +311,12 @@ class AvatarShop
     }
 
     /** Die Figur mit einem anprobierten Teil. */
-    private function tryOn(array $figure, array $item): array
+    /** Die Figur mit einem anderen Teil zur Probe (Teil der Woche, Seite eines Teils). */
+    public function tryOn(array $figure, array $item): array
     {
+        if (isset($figure['tiers'][$item['slot']])) {
+            $figure['tiers'][$item['slot']] = 1;
+        }
         $raw = AvatarCatalog::find($item['key']);
         $prop = match ($item['slot']) {
             'wheels' => 'rims', default => $item['slot'],

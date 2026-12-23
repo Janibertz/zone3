@@ -192,3 +192,25 @@ test('Punkte: Trainingsplatz steht hinter dem Avatar', async ({ page }) => {
     await expect(place.locator('[data-place-scene="pool"]')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('platz-schwimmen.png'), fullPage: true });
 });
+
+// Paket P3: ein Teil verbessern. Der erste Lauf kauft „Amateur“, der zweite
+// sieht es schon als „hast du“.
+test('Punkte: Schuhe vom Einsteiger zum Amateur verbessern', async ({ page }) => {
+    await login(page);
+    await page.goto('/mehr/avatar');
+    await page.locator('[data-upgrade-link]').first().click();
+    const item = page.locator('[data-item-page]');
+    await expect(item.getByText('Vom Einsteiger zum Profi')).toBeVisible();
+    await expect(item.locator('[data-growth]')).toHaveCount(4);
+
+    const amateur = item.locator('[data-stage="2"]');
+    if (await amateur.getAttribute('data-state') === 'buyable') {
+        const done = page.waitForResponse((r) => r.url().includes('/avatar/verbessern') && r.status() === 200);
+        await amateur.click();
+        await done;
+    }
+    await expect(amateur).toHaveAttribute('data-state', 'owned');
+    await expect(item.locator('[data-item-title]')).toContainText('Amateur');
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: test.info().outputPath('teil-verbessern.png'), fullPage: true });
+});

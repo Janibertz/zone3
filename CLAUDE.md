@@ -146,7 +146,7 @@ Jans Go vom 23.12.2026, Boards „Avatar-Studio“ und „Shop“ im Canvas „Z
 - **Gekauft** steht in `avatar_items`, **angezogen** in `users.avatar_look[sport][slot]`. Kaufen zieht an. Ausgeben senkt die Stufe nie (Stufe aus Lebenspunkten); Kontostand = verdient − ausgegeben (`Points::summary()`).
 - Seiten `/mehr/avatar` (`more.avatar`, `More/Avatar.vue`, Sportart über `?sport=`) und `/mehr/shop` (`more.shop`, `More/Shop.vue`, sechs Angebote je Sportart, „Alle N zeigen“), POST `avatar.buy`, `avatar.wear`; ohne Vorschau 404. Figuren: `SportFigure` (Läufer, `RiderFigure`, `SwimmerFigure`), Symbole je Slot `slotIcons.js`. Das Teil der Woche wechselt je ISO-Woche.
 - Stufennamen in `Points::levelName()` (Am Start … Legende).
-- Testkonto `testpunkte` bekommt 1.000 Punkte vor dem Starttag dazu (wöchentliche Einträge), damit der Shop kaufen kann.
+- Testkonto `testpunkte` bekommt 2.000 Punkte vor dem Starttag dazu (wöchentliche Einträge), damit der Shop kaufen kann.
 - Tests: `AvatarShopTest`, Browser-Tests in `tests/e2e/points.spec.js`. Bilder neben dem Mockup: `punkte/p2/` in den Projektdateien.
 
 ### Punkte, Paket P3: Trainingsraum und Trainingsplatz (seit 23.12.2026, nur in der Vorschau)
@@ -157,8 +157,10 @@ Jans Go vom 23.12.2026 („Go“, dazu alle sieben Empfehlungen nach P2), Boards
 - **Gewählt** steht in `users.avatar_look['raum'][sport][slot]` und `['platz'][sport]`. `SpaceView` rechnet die Seiten (Szene, Teile, seltenstes Teil, Pokale, Poster mit dem nächsten Rennen).
 - Seiten `/mehr/raum` (`more.room`, `More/Room.vue`, Szene `Components/Points/RoomScene.vue`) und `/mehr/platz` (`more.place`, `More/Place.vue`, `PlaceScene.vue` hinter der `SportFigure`), Sportart über `?sport=`, ohne Vorschau 404. Kaufen/Wählen im Browser über `useSpaceShop.js`. Weg dorthin: „Zum Trainingsraum“ im Studio, Kacheln auf der Punkte-Seite.
 - **Punkte-Seiten sind ganz dunkel:** `AuthenticatedLayout` hat `dark` (Grund und Kopfleiste `#0B0B12`), benutzt von Punkte, Studio, Shop, Raum, Platz.
-- Noch nicht: Teile verbessern (Einsteiger bis Profi), Athlet wächst mit der Stufe, Freunde/Crew sehen Avatar, Raum und Platz (folgt in P3).
-- Tests: `SpaceTest`, Browser-Tests in `tests/e2e/points.spec.js`. Bilder neben dem Mockup: `punkte/p3/` in den Projektdateien.
+- **Teile verbessern** (Board „Items verbessern + Athlet wächst“): je Sportart genau ein Hauptteil (`ItemUpgrades::SLOTS`: Laufen Schuhe, Rad Laufräder, Schwimmen Anzug), jedes Teil dieses Slots in vier Stufen (`TIERS`): Einsteiger (gehört mit dem Teil), Amateur 400 P, Leistungssportler 900 P ab Stufe 7, Profi 1.600 P ab Stufe 12, nur der Reihe nach und nur für ein eigenes Teil. Gekauft steht in `avatar_upgrades` (je Teil und Stufe), `AvatarShop::spent()` zählt es mit; die Stufe sinkt nie. Seite `/mehr/avatar/teil/{item}` (`more.item`, `More/Item.vue`, Bild `ItemPicture.vue`), POST `avatar.upgrade`; im Studio „Verbessern: Einsteiger bis Profi“ über dem Hauptteil. Ohne Vorschau 404.
+- **Athlet wächst mit** (`ItemUpgrades::growthLook()`, in `AvatarShop::figure()`): ab Stufe 5 Startnummer mit der Stufe, ab 10 Medaille und Jubel-Pose, ab 20 Goldglanz. Die Figuren (`AvatarFigure`, `RiderFigure`, `SwimmerFigure`) zeigen dazu die Stufe des Hauptteils (`tiers`).
+- Noch nicht: „Selbst gestalten“ (Farben je Teil, im Board), Freunde/Crew sehen Avatar, Raum und Platz (folgt in P3).
+- Tests: `SpaceTest`, `UpgradeTest`, Browser-Tests in `tests/e2e/points.spec.js`. Bilder neben dem Mockup: `punkte/p3/` in den Projektdateien.
 
 ### Momente mit Foto (seit 09.11.2026)
 

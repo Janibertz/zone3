@@ -2,7 +2,7 @@
 /**
  * Die Radfahrerin (Mockup „Rider“, Paket P2). Farben aus dem Avatar-Studio.
  */
-defineProps({
+const props = defineProps({
     frame: { type: String, default: '#7B5CFF' },
     accent: { type: String, default: '#C6F432' },
     rims: { type: String, default: '#0B0B12' },
@@ -17,7 +17,13 @@ defineProps({
     computer: { type: Boolean, default: true },
     bg: { type: String, default: '#0A84FF' },
     stage: { type: Boolean, default: true },
+    // P3: Stufe des verbesserbaren Teils und was mit der Stufe des Athleten dazukommt.
+    tiers: { type: Object, default: () => ({}) },
+    bib: { type: String, default: '' },
+    medal: { type: Boolean, default: false },
+    gold: { type: Boolean, default: false },
 });
+const tier = () => props.tiers?.wheels ?? 1;
 </script>
 
 <template>
@@ -27,6 +33,7 @@ defineProps({
             <path d="M0 150c40-16 70 8 110-4s80-20 120-2 50 6 70 0" stroke="#fff" stroke-opacity=".14" stroke-width="3" fill="none" />
             <path d="M0 178c44-12 74 6 112-4s76-16 116 0 52 6 72-2" stroke="#fff" stroke-opacity=".1" stroke-width="3" fill="none" />
             <path d="M18 40h40M30 56h50M210 30h56" stroke="#fff" stroke-opacity=".25" stroke-width="4" stroke-linecap="round" />
+            <rect v-if="gold" x="3" y="3" width="294" height="214" rx="31" fill="none" stroke="#FFC21A" stroke-width="6" />
         </template>
         <ellipse cx="150" cy="210" rx="120" ry="6" fill="#000" opacity=".35" />
         <circle cx="70" cy="162" r="44" fill="none" stroke="#111118" stroke-width="7" />
@@ -35,6 +42,11 @@ defineProps({
         <circle cx="232" cy="162" r="44" fill="none" stroke="#111118" stroke-width="7" />
         <circle cx="232" cy="162" :r="deep ? 34 : 39" fill="none" :stroke="rims" :stroke-width="deep ? 14 : 4" />
         <circle cx="232" cy="162" r="5" fill="#2A2A35" />
+        <template v-for="cx in [70, 232]" :key="cx">
+            <circle v-if="tier() >= 3" :cx="cx" cy="162" r="44" fill="none" stroke="#C6F432" stroke-width="3" opacity=".9" />
+            <circle v-if="tier() >= 2" :cx="cx" cy="162" :r="deep ? 34 : 39" fill="none" stroke="#fff" stroke-opacity=".3" :stroke-width="deep ? 14 : 4" stroke-dasharray="3 5" />
+            <circle v-if="tier() >= 4" :cx="cx" cy="162" r="27" fill="none" stroke="#FFC21A" stroke-width="2.5" />
+        </template>
         <path v-if="!deep" d="M70 126v72M34 162h72M45 137l50 50M95 137l-50 50M232 126v72M196 162h72M207 137l50 50M257 137l-50 50" stroke="#fff" stroke-opacity=".35" stroke-width="1.2" />
         <path d="M70 162 L140 164 L122 92 Z" fill="none" :stroke="frame" stroke-width="7" stroke-linejoin="round" />
         <path d="M140 164 L208 96 L122 92" fill="none" :stroke="frame" stroke-width="8" stroke-linejoin="round" />
@@ -59,5 +71,14 @@ defineProps({
         <path d="M186 44c2-14 14-22 26-20s20 10 22 22c-10-2-36-6-48-2z" :fill="helmet" />
         <path d="M192 34h14M200 28h12" stroke="#fff" stroke-opacity=".5" stroke-width="2.5" stroke-linecap="round" />
         <path d="M210 46h18c0 6-4 9-9 9s-9-3-9-9z" :fill="glasses" />
+        <template v-if="bib">
+            <rect x="16" y="70" width="34" height="24" rx="4" fill="#fff" />
+            <text x="33" y="87" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="14" fill="#0B0B12">{{ bib }}</text>
+        </template>
+        <template v-if="medal">
+            <path d="M266 12l8 16 8-16" stroke="#FF4D6D" stroke-width="4" fill="none" />
+            <circle cx="274" cy="34" r="9" fill="#FFC21A" />
+            <circle cx="274" cy="34" r="4.5" fill="#E0A000" />
+        </template>
     </svg>
 </template>

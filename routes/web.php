@@ -478,6 +478,8 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/mehr/raum', [\App\Http\Controllers\AvatarController::class, 'room'])->name('more.room');
     Route::get('/mehr/platz', [\App\Http\Controllers\AvatarController::class, 'place'])->name('more.place');
     Route::post('/avatar/kaufen', [\App\Http\Controllers\AvatarController::class, 'buy'])->name('avatar.buy');
+    Route::get('/mehr/avatar/teil/{item}', [\App\Http\Controllers\AvatarController::class, 'item'])->name('more.item')->where('item', '[a-z0-9_.-]+');
+    Route::post('/avatar/verbessern', [\App\Http\Controllers\AvatarController::class, 'upgrade'])->name('avatar.upgrade');
     Route::post('/avatar/anziehen', [\App\Http\Controllers\AvatarController::class, 'wear'])->name('avatar.wear');
     Route::get('/mehr/einladen', [\App\Http\Controllers\MoreController::class, 'invite'])->name('more.invite');
     // Dein Training: kleine Unterseiten statt des langen Athletenprofils (Konzept 3, 19.12.2026).
