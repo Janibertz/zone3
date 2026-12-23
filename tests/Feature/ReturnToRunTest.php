@@ -670,4 +670,57 @@ class ReturnToRunTest extends TestCase
         unset($skeleton['days']['2026-12-05']['slots'][0]['comeback']);
         $this->assertSame(['2026-12-05'], $delta->split($skeleton, $session(40, 6.5))['keep']);
     }
+
+    /**
+     * Jans Fall vom 23.12.2026: ein Kranktag am 13.12., der Plan schrieb
+     * den Mittwoch danach als „Sanft wieder anlaufen … nur symptomfrei
+     * starten“. Der Wiedereinstieg war längst vorbei, aber 20 min locker
+     * passten weiter ins Gerüst — Titel und Text blieben zehn Tage stehen.
+     * Eine Einheit merkt sich jetzt, auf welchen Wiedereinstieg sie
+     * geschrieben wurde, und gilt danach als veraltet.
+     */
+    public function test_sessions_written_for_a_comeback_are_rewritten_once_it_is_over(): void
+    {
+        $this->fakeGenerator(times: 2);
+        $this->mock(WebPushService::class, fn ($m) => $m->shouldNotReceive('sendToUser'));
+        $user = $this->comebackPlan();
+
+        $written = TrainingSession::where('user_id', $user->id)->where('status', 'planned')->get();
+        $this->assertNotEmpty($written);
+        $this->assertSame(['sick:2026-12-03'], $written->pluck('comeback_key')->unique()->values()->all());
+
+        // Gepinnt bleibt, was der Athlet selbst gesetzt hat.
+        $pinned = $written->firstWhere('type', 'easy_run');
+        $pinned->update(['pinned_at' => now(), 'title' => 'Mein Lauf']);
+
+        // Wiedereinstieg abgeschlossen: der Plan geht in den Normalbetrieb.
+        $this->actingAs($user)->postJson(route('return-to-run.dismiss'))->assertOk();
+        $this->regenerate($user, RegeneratePlanJob::REASON_WELLBEING);
+
+        $after = TrainingSession::where('user_id', $user->id)->where('status', 'planned')
+            ->whereNull('pinned_at')->get();
+        $this->assertNotEmpty($after);
+        $this->assertSame([null], $after->pluck('comeback_key')->unique()->values()->all());
+        $this->assertNull($user->runnerProfile->refresh()->plan_comeback_key);
+
+        $this->assertSame('Mein Lauf', $pinned->fresh()->title);
+    }
+
+    /** Solange derselbe Wiedereinstieg gilt, bleibt ein passender Tag stehen. */
+    public function test_a_comeback_session_stays_while_the_same_comeback_runs(): void
+    {
+        $skeleton = ['days' => ['2026-12-05' => [
+            'finalized' => false, 'available' => true,
+            'slots' => [['type' => 'easy_run']],
+        ]]];
+        $session = new TrainingSession([
+            'planned_date' => '2026-12-05', 'type' => 'easy_run', 'duration_min' => 20,
+            'distance_km' => 3.6, 'comeback_key' => 'sick:2026-12-03', 'description' => '',
+        ]);
+        $delta = app(PlanDeltaService::class);
+
+        $this->assertSame(['2026-12-05'], $delta->split($skeleton, collect([$session]), 'sick:2026-12-03')['keep']);
+        $this->assertSame(['2026-12-05'], $delta->split($skeleton, collect([$session]), null)['stale']);
+        $this->assertSame(['2026-12-05'], $delta->split($skeleton, collect([$session]), 'sick:2026-12-20')['stale']);
+    }
 }

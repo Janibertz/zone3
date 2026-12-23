@@ -343,7 +343,7 @@ class RegeneratePlanJob implements ShouldQueue
         // nicht aendern, also darf das Modell sie auch nicht neu schreiben.
         $frozenThrough = $this->frozenThrough();
 
-        $delta = app(\App\Services\PlanDeltaService::class)->split($skeleton, $sessionsBefore);
+        $delta = app(\App\Services\PlanDeltaService::class)->split($skeleton, $sessionsBefore, $context->comebackMark());
 
         $keptDates = collect($delta['keep'])
             ->merge($frozenThrough
@@ -596,6 +596,7 @@ class RegeneratePlanJob implements ShouldQueue
                     'sport_type'       => $s['sport_type'] ?? null,
                     'steps'            => ! empty($s['steps']) && is_array($s['steps']) ? $s['steps'] : null,
                     'workout_variant'  => $s['workout'] ?? null,
+                    'comeback_key'     => $context->comebackMark(),
                     'status'           => 'planned',
                     'sort_order'       => $i,
                 ]);

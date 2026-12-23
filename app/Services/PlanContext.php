@@ -46,6 +46,25 @@ readonly class PlanContext
         public ?string $garminText = null,
     ) {}
 
+    /**
+     * Auf welchen Wiedereinstieg dieser Plan gebaut wird, oder null.
+     *
+     * Krankheit und Verletzung haben einen Schlüssel (`sick:2026-12-13`),
+     * die Signale ohne Karte (Erschöpfung, schlechte Tagesform) nur ihren
+     * Auslöser. Jede Einheit merkt sich den Wert (`comeback_key`): Texte wie
+     * „Nur symptomfrei starten“ schreibt das Modell nur mit diesem Kontext,
+     * und {@see PlanDeltaService} schreibt die Einheit neu, sobald er nicht
+     * mehr gilt.
+     */
+    public function comebackMark(): ?string
+    {
+        if (! $this->comeback) {
+            return null;
+        }
+
+        return substr((string) ($this->comeback['key'] ?? $this->comeback['trigger'] ?? 'comeback'), 0, 40);
+    }
+
     /** Tage, an denen der Athlet bereits etwas abgeschlossen oder abgesagt hat. */
     public function finalizedDates(): array
     {

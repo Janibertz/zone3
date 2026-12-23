@@ -41,10 +41,12 @@ class PlanDeltaService
     /**
      * @param  array                             $skeleton  Das frisch gebaute Gerüst
      * @param  Collection<int,TrainingSession>   $existing  Die aktuell geplanten Einheiten
+     * @param  string|null                       $comebackMark  Der Wiedereinstieg, der jetzt gilt
+     *         ({@see PlanContext::comebackMark()})
      *
      * @return array{keep: list<string>, stale: list<string>}
      */
-    public function split(array $skeleton, Collection $existing): array
+    public function split(array $skeleton, Collection $existing, ?string $comebackMark = null): array
     {
         $byDate = $existing
             ->filter(fn ($s) => $s->planned_date !== null)
@@ -64,6 +66,18 @@ class PlanDeltaService
 
             // Noch nichts da — der Tag muss geschrieben werden.
             if ($sessions === null || $sessions->isEmpty()) {
+                $stale[] = $date;
+                continue;
+            }
+
+            // Geschrieben während eines Wiedereinstiegs, der nicht mehr gilt:
+            // Art und Umfang passen oft noch (20 min locker), Titel und Text
+            // aber nicht („Sanft wieder anlaufen … nur symptomfrei starten“
+            // stand am 23.12.2026 bei Jan, zehn Tage nach einem Kranktag und
+            // längst wieder im Training). Gepinnte bleiben.
+            if ($sessions->contains(fn ($s) => $s->pinned_at === null
+                && $s->comeback_key !== null
+                && $s->comeback_key !== $comebackMark)) {
                 $stale[] = $date;
                 continue;
             }
