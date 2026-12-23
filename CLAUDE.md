@@ -114,6 +114,18 @@ Jan nach Paket 2 des mutigen Designs, das direkt für alle live ging und am iPho
 - **Beide Zweige prüfen**, solange es zwei gibt: die Browser-Tests laufen ohne Vorschau (das Testkonto hat sie aus), ein Umbau hinter der Vorschau bekommt seinen eigenen Test mit eingeschaltetem Schalter.
 - Tests: `PreviewSwitchTest`.
 
+### Punkte, Paket P1 (seit 23.12.2026, nur in der Vorschau)
+
+Jan: Gamification mit Punkten, Shop und Avatar. Konzept und Mockups im Canvas „Zone3 Punkte und Avatar“ (https://claude.ai/artifact/CF9FYbUXjQQ6B6WHFWZmMi), Jans Antworten vom 23.12.2026, Go für P1 **nur für ihn** (hinter `seesPreview()`). P2 (Avatar-Studio, Shop) und P3 (Räume, Freunde/Crew) erst nach seinem Go.
+
+- **Punkte nur für Plantreue, nie für Kilometer oder Tempo** (Jan). `App\Services\Points\Points::RULES` ist die eine Stelle: Planeinheit +20 (alle Sportarten, kein Ruhetag), Ablauf getroffen +10 (Soll/Ist ab 80), Woche geschafft +50 (jede Planeinheit Mo–So erledigt, mindestens zwei), Crew-Ziel +30, zusammen gelaufen +25, angefeuert und gelaufen +5, Freund angefeuert +2 (höchstens 3 am Tag), Tagesform +2, Einheit ohne Plan +10 (höchstens eine am Tag), Bestzeit oder Rennen +100. **Kein Abzug, keine Serie, kein Verfall**; krank, Pause, ausgelassen und verpasst bringen nichts und nehmen nichts.
+- **Abgeleitet, nicht mitgeschrieben:** `Points::sync($user, $von)` gleicht `point_entries` mit den Daten ab (eindeutig je `key`, z. B. `session:{id}`, `week:{montag}`), in einer Transaktion. Wird eine Einheit wieder offen (Aktivität gelöscht), fällt ihr Eintrag weg. Gezählt wird ab `Points::START` (01.12.2026), sonst 14 Tage zurück. `points:sync` stündlich (:12, `--user`, `--all` = ab dem Starttag) und beim Öffnen von Heute (7 Tage). Nur Konten mit Vorschau.
+- **Stufen aus Lebenspunkten** (`levelFor()`, Schwelle `50 · n · (n − 1)`), sie sinken nie; Ausgeben gibt es erst mit dem Shop. Den Punktestand sieht nur der Athlet.
+- **Heute:** nach einer erledigten Einheit einmal die Karte `Components/Points/PointsMoment.vue` (Prop `pointsCard`, `Points::pendingCard()`), nach Bestzeit, Rennen, Woche und Rückblick. Schließen → `POST points.seen` (`point_entries.seen_at`). Avatar: `Components/Points/AvatarFigure.vue` (SVG in Schichten, Grundlage für P2).
+- **Seite** `/mehr/punkte` (`more.points`, `More/Points.vue`, ohne Vorschau 404), Zeile „Punkte“ unter Ich → Training nur mit Vorschau.
+- **Browser-Test:** `testdev:create` legt `testpunkte@zone3.test` (`testpunkte-passwort`) mit Vorschau und zwei erledigten Planeinheiten an; `tests/e2e/points.spec.js`. Das Testkonto bleibt ohne Vorschau.
+- Tests: `PointsTest` (feste Gegenwart). Bilder neben dem Mockup: `punkte/p1/` in den Projektdateien.
+
 ### Momente mit Foto (seit 09.11.2026)
 
 Jan nach dem neuen Anmeldebildschirm: „Ich will mit mehr Emotionen arbeiten.“ Mockups im Canvas „Zone3 Momente mit Emotion“, abgenommen. **Fotos nur an Momenten, nicht im Alltag**: Heute, Plan und Kalender bleiben Zahlen zuerst.

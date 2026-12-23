@@ -33,6 +33,7 @@ import FriendsButton from '@/Components/Friends/FriendsButton.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import PersonalRecordMoment from '@/Components/Moments/PersonalRecordMoment.vue';
 import WeekDoneMoment from '@/Components/Moments/WeekDoneMoment.vue';
+import PointsMoment from '@/Components/Points/PointsMoment.vue';
 import WeekShareSheet from '@/Components/Share/WeekShareSheet.vue';
 import RaceDoneMoment from '@/Components/Moments/RaceDoneMoment.vue';
 import WrappedTeaser from '@/Components/Wrapped/WrappedTeaser.vue';
@@ -96,6 +97,7 @@ const props = defineProps({
     // Neue Bestzeit als Vollbild — siehe PersonalRecordMoment.
     // „Woche geschafft“ und „Rennen gelaufen“ — siehe MomentService.
     weekDone: { type: Object, default: null },
+    pointsCard: { type: Object, default: null },
     raceRun:  { type: Object, default: null },
     wrappedTeaser: { type: Object, default: null },
     wrappedTile: { type: Object, default: null },
@@ -141,6 +143,13 @@ const showWeek = computed(() => !showPr.value && !showRace.value && props.weekDo
 const wrappedSeen = ref(false);
 const showWrapped = computed(() => !showPr.value && !showRace.value && !showWeek.value && props.wrappedTeaser && !wrappedSeen.value);
 // Nach „Später“ steht der Rückblick als kleine Kachel da, bis er geöffnet ist.
+// Punkte nach einer Einheit (Paket P1, nur Vorschau): nach allen anderen Momenten.
+const pointsSeen = ref(false);
+const showPoints = computed(() => !showPr.value && !showRace.value && !showWeek.value && !showWrapped.value && props.pointsCard && !pointsSeen.value);
+function closePoints() {
+    pointsSeen.value = true;
+    axios.post(route('points.seen'), { session_id: props.pointsCard.session_id }).catch(() => {});
+}
 const wrappedTileYear = computed(() => props.wrappedTile?.year ?? (wrappedSeen.value ? props.wrappedTeaser?.year : null) ?? null);
 function closeRace() {
     raceSeen.value = true;
@@ -1929,6 +1938,7 @@ function weekSaved() {
         <RaceDoneMoment v-if="showRace" :race="raceRun" @close="closeRace" />
         <WeekDoneMoment v-if="showWeek" :week="weekDone" @close="closeWeek" />
         <WrappedTeaser v-if="showWrapped" :teaser="wrappedTeaser" @close="wrappedSeen = true" />
+        <PointsMoment v-if="showPoints" :card="pointsCard" @close="closePoints" />
         <WeekShareSheet :show="weekShareOpen" :week="props.today.week" :context="heroContext" :race="props.raceCard" @close="weekShareOpen = false" />
     </AuthenticatedLayout>
 </template>
