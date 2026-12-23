@@ -45,6 +45,10 @@ class TriathlonMotorsController extends Controller
                 'source' => $run['label'],
             ] : null,
             'ftp' => $profile?->ftp ? ['value' => (int) $profile->ftp, 'source' => 'eingetragen'] : null,
+            // Ohne FTP: der Pulsbereich für lockeres Fahren (wie an den Radabschnitten).
+            'bikeEasyHr' => ($lthr = TriathlonWorkouts::bikeLthr($profile))
+                ? TriathlonWorkouts::withHeartRate([['power_low' => 0.60, 'power_high' => 0.75]], $lthr)[0]
+                : null,
             'ftpTest' => $test ? [
                 'id'   => $test->id,
                 'date' => $test->planned_date->format('Y-m-d'),

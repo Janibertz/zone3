@@ -300,14 +300,21 @@ class BikeWorkoutResolver
         TrainingSession::currentFor($user)
             ->where('status', 'planned')
             ->whereDate('planned_date', '>=', today())
-            ->whereIn('sport_type', TrainingSession::BIKE_SPORTS)
+            ->whereIn('sport_type', [...TrainingSession::BIKE_SPORTS, 'Brick'])
             ->get()
-            ->filter(fn (TrainingSession $s) => $s->hasBikeSteps())
+            ->filter(fn (TrainingSession $s) => $s->hasBikeSteps() || $s->sport_type === 'Brick')
             ->each(function (TrainingSession $s) use ($ftp, &$count) {
                 $steps = array_map(function (array $step) use ($ftp) {
+                    if (! isset($step['power_low'])) {
+                        return $step; // Laufteil der Koppel
+                    }
                     $step['watts'] = $ftp
                         ? self::watts((int) round($step['power_low'] * 100), (int) round(($step['power_high'] ?? $step['power_low']) * 100), $ftp)
                         : null;
+                    if ($ftp) {
+                        // Mit FTP gelten die Watt; der Puls war nur der Rückfall (Triathlon).
+                        unset($step['hr_low'], $step['hr_high']);
+                    }
 
                     return $step;
                 }, $s->steps);
@@ -315,6 +322,9 @@ class BikeWorkoutResolver
                 if ($steps !== $s->steps) {
                     $s->fromWorkout = true; // nur die Watt, die Verbindung zum Workout bleibt
                     $s->steps = $steps;
+                    if ($ftp && $s->description) {
+                        $s->description = trim(str_replace(\App\Services\Triathlon\TriathlonWorkouts::HR_SENTENCE, '', $s->description));
+                    }
                     $s->save();
                     $count++;
                 }

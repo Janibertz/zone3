@@ -25,12 +25,21 @@ const bikeMin = computed(() => minutesOf('bike'));
 const runMin  = computed(() => minutesOf('run'));
 const outdoor = computed(() => steps.value.some(s => s.part === 'bike' && s.outdoor));
 
-/** Watt des längsten Radabschnitts, nur mit FTP (sonst nach Gefühl). */
+/** Watt des längsten Radabschnitts, nur mit FTP (sonst Puls, sonst nach Gefühl). */
 const watts = computed(() => {
     const bike = steps.value.filter(s => s.part === 'bike' && s.watts);
     if (!bike.length) return null;
     const main = bike.reduce((a, b) => (Number(b.duration_min) > Number(a.duration_min) ? b : a));
     return String(main.watts).replace(/\s*W$/, '');
+});
+
+/** Ohne FTP: Pulsbereich des längsten Radabschnitts. */
+const heartRate = computed(() => {
+    if (watts.value) return null;
+    const bike = steps.value.filter(s => s.part === 'bike' && s.hr_low);
+    if (!bike.length) return null;
+    const main = bike.reduce((a, b) => (Number(b.duration_min) > Number(a.duration_min) ? b : a));
+    return `${main.hr_low}–${main.hr_high}`;
 });
 
 const pace = computed(() => steps.value.find(s => s.part === 'run')?.pace_target?.replace(/\s*(min\/km|\/km)$/, '') || null);
@@ -61,6 +70,10 @@ const pace = computed(() => steps.value.find(s => s.part === 'run')?.pace_target
                 <div v-if="watts">
                     <p class="font-rounded text-[34px] font-black leading-tight">{{ watts }}</p>
                     <p class="tri-k !text-[10px]">Watt</p>
+                </div>
+                <div v-else-if="heartRate">
+                    <p class="font-rounded text-[34px] font-black leading-tight">{{ heartRate }}</p>
+                    <p class="tri-k !text-[10px]">Puls</p>
                 </div>
             </div>
         </div>

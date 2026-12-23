@@ -87,6 +87,7 @@ final class TriathlonSchedule
             'doubles'     => (bool) ($profile?->tri_doubles ?? false),
             'pool_length' => (int) ($profile?->tri_pool_length ?: 25),
             'ftp'         => $profile?->ftp ? (int) $profile->ftp : null,
+            'bike_lthr'   => TriathlonWorkouts::bikeLthr($profile),
             'pace'        => $planningPaceSec,
             'comeback'    => ($comeback['step'] ?? null) !== null,
             'current'     => $user ? $this->currentHours($user) : 0.0,
@@ -329,9 +330,9 @@ final class TriathlonSchedule
             'swim' => $this->system('Swim', 'swim', false, $budget,
                 $this->workouts->swim($item['swim'], $minutes, $user, $this->ctx['pool_length'])),
             'bike_long', 'bike_easy' => $this->system($outdoor && $item['kind'] === 'bike_long' ? 'Ride' : 'VirtualRide', 'bike', false, $budget,
-                $this->workouts->bike(BikeWorkouts::EASY, max(40, $minutes), $ftp, $outdoor && $item['kind'] === 'bike_long')),
+                $this->workouts->bike(BikeWorkouts::EASY, max(40, $minutes), $ftp, $outdoor && $item['kind'] === 'bike_long', $this->ctx['bike_lthr'] ?? null)),
             'bike_q' => $this->system('VirtualRide', 'bike', ! empty($item['hard']), $budget,
-                $this->workouts->bike(! empty($item['hard']) ? ($phase === 'peak' ? BikeWorkouts::VO2 : BikeWorkouts::THRESHOLD) : BikeWorkouts::EASY, max(45, $minutes), $ftp)),
+                $this->workouts->bike(! empty($item['hard']) ? ($phase === 'peak' ? BikeWorkouts::VO2 : BikeWorkouts::THRESHOLD) : BikeWorkouts::EASY, max(45, $minutes), $ftp, false, $this->ctx['bike_lthr'] ?? null)),
             'ftp' => $this->system('VirtualRide', 'ftp_test', true, $budget, $this->workouts->ftpTest()),
             'brick' => $this->brickSlot($item, $budget, $outdoor),
             'run_q' => [
@@ -371,7 +372,7 @@ final class TriathlonSchedule
         }
 
         return $this->system('Brick', 'brick', false, $budget,
-            $this->workouts->brick($bike, $run, $this->ctx['ftp'], $this->ctx['pace'], $outdoor));
+            $this->workouts->brick($bike, $run, $this->ctx['ftp'], $this->ctx['pace'], $outdoor, $this->ctx['bike_lthr'] ?? null));
     }
 
     private function system(string $sport, string $kind, bool $hard, int $budget, array $workout): array

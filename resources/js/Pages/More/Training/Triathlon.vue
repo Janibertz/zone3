@@ -14,6 +14,7 @@ const props = defineProps({
     run:     { type: Object, default: null },
     ftp:     { type: Object, default: null },
     ftpTest: { type: Object, default: null },
+    bikeEasyHr: { type: Object, default: null },
 });
 
 const scheduling = ref(false);
@@ -89,7 +90,8 @@ function scheduleTest() {
                     <p class="text-sm leading-snug">
                         <template v-if="ftpTest">Am {{ ftpTest.label }} kommt ein 20-Minuten-Test auf der Rolle.</template>
                         <template v-else>Ein 20-Minuten-Test auf der Rolle sagt deine FTP.</template>
-                        Bis dahin fährst du nach Gefühl: locker heißt, du kannst dich unterhalten.
+                        <template v-if="bikeEasyHr">Bis dahin fährst du nach Puls: locker heißt {{ bikeEasyHr.hr_low }}–{{ bikeEasyHr.hr_high }}.</template>
+                        <template v-else>Bis dahin fährst du nach Gefühl: locker heißt, du kannst dich unterhalten.</template>
                     </p>
                     <div class="mt-1 flex gap-2">
                         <Link v-if="ftpTest" :href="route('plan.home', { open: ftpTest.id })"

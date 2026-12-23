@@ -311,6 +311,7 @@ function stepLine(step) {
 function powerText(step) {
     if (step.power_low == null) return null;
     const lo = Math.round(step.power_low * 100), hi = Math.round((step.power_high ?? step.power_low) * 100);
+    if (!step.watts && step.hr_low) return step.hr_low === step.hr_high ? `Puls ${step.hr_low}` : `Puls ${step.hr_low}–${step.hr_high}`;
     return [lo === hi ? `${lo} % FTP` : `${lo}–${hi} % FTP`, step.watts || null].filter(Boolean).join(' · ');
 }
 
