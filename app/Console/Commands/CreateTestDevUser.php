@@ -47,6 +47,9 @@ class CreateTestDevUser extends Command
     public const POINTS_EMAIL    = 'testpunkte@zone3.test';
     public const POINTS_PASSWORD = 'testpunkte-passwort';
 
+    /** Punkte P3: Paulas Freunde und Crew, eigene Konten, damit Testdevs Crew-Reiter gleich bleibt. */
+    public const POINTS_FRIENDS = ['testpunkte-ole@zone3.test' => 'Ole Punktefreund', 'testpunkte-mia@zone3.test' => 'Mia Punktefreundin'];
+
     protected $signature = 'testdev:create {--force : Auch in der Produktion}';
 
     protected $description = 'Testkonto „Testdev“ für die Browser-Tests anlegen (nicht in der Produktion)';
@@ -403,5 +406,36 @@ class CreateTestDevUser extends Command
                 'intensity' => $type === 'easy_run' ? 'low' : 'high',
             ]);
         }
+
+        $this->pointsCrew($user);
+    }
+
+    /**
+     * Punkte P3: Paula hat zwei Freunde in einer Crew. Ole hat sich gestern
+     * Schuhe geholt, das steht unter „Neu bei euch“.
+     */
+    private function pointsCrew(User $paula): void
+    {
+        $paula->forceFill(['friends_enabled' => true])->save();
+        \App\Models\Crew::where('founder_id', $paula->id)->delete();
+        $friends = app(\App\Services\Friends\Friends::class);
+        $people  = [];
+        foreach (self::POINTS_FRIENDS as $email => $name) {
+            User::where('email', $email)->delete();
+            $u = User::factory()->create(['name' => $name, 'email' => $email, 'onboarding_completed_at' => now()]);
+            $u->forceFill(['friends_enabled' => true])->save();
+            $friends->connect($paula, $u);
+            $people[] = $u;
+        }
+        $friends->connect($people[0], $people[1]);
+
+        $crews = app(\App\Services\Friends\Crews::class);
+        $crew  = $crews->create($paula, 'Punkteläufer', [$people[0]->id, $people[1]->id], 80);
+        $crews->accept($crew, $people[0]);
+        $crews->accept($crew, $people[1]);
+
+        \App\Models\AvatarItem::create(['user_id' => $people[0]->id, 'item' => 'run.shoes.glut', 'source' => 'buy', 'price_paid' => 300])
+            ->forceFill(['created_at' => now()->subDay()])->save();
+        $people[0]->forceFill(['avatar_look' => ['run' => ['shoes' => 'run.shoes.glut']]])->save();
     }
 }

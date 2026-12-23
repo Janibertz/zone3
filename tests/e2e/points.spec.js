@@ -214,3 +214,33 @@ test('Punkte: Schuhe vom Einsteiger zum Amateur verbessern', async ({ page }) =>
     await page.waitForTimeout(600);
     await page.screenshot({ path: test.info().outputPath('teil-verbessern.png'), fullPage: true });
 });
+
+// Paket P3: Freunde und Crew sehen Avatar, Raum und Platz, nie Punkte.
+test('Punkte: die Crew zeigt Avatare und was neu ist', async ({ page }) => {
+    await login(page);
+    await page.goto('/freunde?tab=crew');
+    await page.locator('a', { hasText: 'Punkteläufer' }).first().click();
+    const crew = page.locator('[data-crew-avatars]');
+    await expect(crew).toBeVisible();
+    await expect(crew.locator('[data-crew-avatar]')).toHaveCount(3);
+    await expect(crew.locator('[data-crew-news]')).toContainText('Ole');
+    await expect(crew.getByText('Was andere sehen')).toBeVisible();
+    await expect(crew).not.toContainText(/\d\s?P\b/);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: test.info().outputPath('crew-avatare.png'), fullPage: true });
+});
+
+test('Punkte: die Seite eines Freunds zeigt Avatar, Platz und Raum', async ({ page }) => {
+    await login(page);
+    await page.goto('/freunde?tab=freunde');
+    await page.locator('a', { hasText: 'Ole Punktefreund' }).first().click();
+    const avatar = page.locator('[data-friend-avatar]');
+    await expect(avatar).toBeVisible();
+    await expect(avatar.locator('[data-friend-place]')).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: test.info().outputPath('freund-avatar.png'), fullPage: true });
+    await avatar.locator('[data-friend-room-tab]').click();
+    await expect(avatar.locator('[data-friend-room]')).toBeVisible();
+    await avatar.getByRole('button', { name: 'Rad' }).click();
+    await expect(avatar.locator('[data-friend-room]')).toBeVisible();
+});

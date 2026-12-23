@@ -6,6 +6,7 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import CrewBar from '@/Components/Friends/CrewBar.vue';
+import CrewAvatars from '@/Components/Friends/CrewAvatars.vue';
 import CheerSheet from '@/Components/Friends/CheerSheet.vue';
 import CrewChat from '@/Components/Friends/CrewChat.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
@@ -30,6 +31,8 @@ const props = defineProps({
     /** `CrewChat::summary()`: unread, muted, last. */
     chat:    { type: Object, default: () => ({ unread: 0, muted: false, last: null }) },
     tab:     { type: String, default: 'woche' },
+    /** Punkte P3, nur in der Vorschau: Figuren, „Neu bei euch“, Hinweis. */
+    avatars: { type: Object, default: null },
 });
 
 const view = ref(props.tab === 'chat' ? 'chat' : 'woche');
@@ -138,6 +141,8 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                     <span v-else class="min-w-0 flex-1 text-[15px] text-ink-3">Noch keine Nachrichten. Schreib die erste.</span>
                     <span class="shrink-0 text-[15px] font-semibold text-accent">Chat ›</span>
                 </button>
+
+                <CrewAvatars v-if="avatars" :people="people" :week="week" :avatars="avatars" />
 
                 <section aria-label="Wer ist dran">
                     <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Wer ist dran</h2>

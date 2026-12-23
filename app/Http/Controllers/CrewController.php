@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Services\Friends\CrewChat;
 use App\Services\Friends\Crews;
 use App\Services\Friends\FriendFeed;
+use App\Services\Friends\Friends;
+use App\Services\Points\AvatarShowcase;
 use App\Services\WebPushService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -52,13 +54,29 @@ class CrewController extends Controller
         return redirect()->route('friends.crews.show', $crew)->with('success', 'Crew gegründet. Die Einladungen sind raus.');
     }
 
-    public function show(Request $request, Crew $crew, FriendFeed $feed): Response
+    public function show(Request $request, Crew $crew, FriendFeed $feed, AvatarShowcase $showcase): Response
     {
-        abort_unless($this->crews->isMember($crew, $request->user()), 404);
+        $me = $request->user();
+        abort_unless($this->crews->isMember($crew, $me), 404);
 
-        return Inertia::render('Friends/Crew', $this->crews->page($crew, $request->user(), $feed) + [
-            'tab' => $request->query('tab') === 'chat' ? 'chat' : 'woche',
+        $page = $this->crews->page($crew, $me, $feed);
+
+        return Inertia::render('Friends/Crew', $page + [
+            'tab'     => $request->query('tab') === 'chat' ? 'chat' : 'woche',
+            // Avatare und „Neu bei euch“ (Punkte P3, nur in der Vorschau), nie Punkte.
+            'avatars' => $me->seesPreview() ? $this->crewAvatars($page['people'], $me, $showcase) : null,
         ]);
+    }
+
+    private function crewAvatars(array $people, User $me, AvatarShowcase $showcase): array
+    {
+        $users = User::whereIn('id', array_column($people, 'id'))->get();
+
+        return [
+            'figures' => $showcase->figures($users),
+            'news'    => $showcase->news($users->mapWithKeys(fn (User $u) => [$u->id => Friends::first($u)])->all(), $me->id),
+            'hint'    => $showcase->crewHint($me),
+        ];
     }
 
     // ── Chat (Jan, 13.12.2026). Regeln in {@see CrewChat}. ───────────────
