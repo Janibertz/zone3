@@ -65,6 +65,7 @@ const toolGroups = computed(() => [
         { label: props.user.friends_enabled ? 'Freunde ausblenden' : 'Freunde einblenden', value: props.user.friends_enabled ? 'an' : 'ausgeblendet', run: toggleFriends },
         { label: props.user.triathlon_enabled ? 'Triathlon ausblenden' : 'Triathlon freischalten', value: props.user.triathlon_enabled ? 'Beta an' : 'aus', run: toggleTriathlon },
         { label: props.user.ride_enabled ? 'Zone3 Ride ausblenden' : 'Zone3 Ride freischalten', value: props.user.ride_enabled ? 'Beta an' : 'aus', run: toggleRide },
+        { label: props.user.preview_enabled ? 'Vorschau ausschalten' : 'Vorschau einschalten', value: props.user.preview_enabled ? 'sieht Neues zuerst' : 'aus', run: togglePreview },
         { label: 'KI-Grenze', value: `${props.user.ai_daily_limit ?? 20} Aufrufe · ${aiBudgetEffective.value > 0 ? euro(aiBudgetEffective.value) : 'unbegrenzt'}`, run: openAiLimit },
         { label: `Push an ${first.value}`, href: route('admin.push.index', { user: props.user.id }) },
         { label: 'Link zum Passwort schicken', run: sendPasswordReset },
@@ -132,6 +133,7 @@ function impersonate() {
 }
 function toggleActive() { router.patch(route('admin.users.toggle-active', props.user.id), {}, { preserveScroll: true }); }
 function toggleFriends() { router.patch(route('admin.users.toggle-friends', props.user.id), {}, { preserveScroll: true }); }
+function togglePreview() { router.patch(route('admin.users.toggle-preview', props.user.id), {}, { preserveScroll: true }); }
 function toggleRide() { router.patch(route('admin.users.toggle-ride', props.user.id), {}, { preserveScroll: true }); }
 function toggleTriathlon() { router.patch(route('admin.users.toggle-triathlon', props.user.id), {}, { preserveScroll: true }); }
 function toggleStrava() { router.patch(route('admin.users.toggle-strava', props.user.id), {}, { preserveScroll: true }); }

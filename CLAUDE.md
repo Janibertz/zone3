@@ -103,6 +103,15 @@ Jan: „Können wir das Mutige Design aus den Mockups für die ganze App überne
 - Vergleichsbilder in den Projektdateien unter `design-mutig/`. Eine neue Farbe für eine Einheit kommt als Token in `app.css`, in `tailwind.config.js` und in `sessionType()`, nie als Hex in einer Seite.
 
 
+### Vorschau je Konto: Neues erst nur für Jan (seit 23.12.2026)
+
+Jan nach Paket 2 des mutigen Designs, das direkt für alle live ging und am iPhone sofort zwei Fehler zeigte: „Wir sollten in Zukunft auch erst so etwas nur an mich ausrollen bis es perfekt ist.“ Gilt für **jeden sichtbaren Umbau und jede neue Funktion**, nicht für reine Fehlerkorrekturen. Was bis 23.12.2026 live war (Fundament, Aufmacher auf Heute), bleibt für alle (Jan).
+
+- **`users.preview_enabled`**, Admin → Athlet → Werkzeuge → „Vorschau einschalten“ (`admin.users.toggle-preview`), `User::seesPreview()`, geteilt als `auth.preview`, im Frontend `usePreview()` aus `Composables/usePreview.js`. Vorgabe aus.
+- **Ein Umbau steht hinter der Abfrage, der alte Stand im anderen Zweig** (`v-if="preview"` / `v-else`, im Server `seesPreview()`). Erst nach Jans Okay fällt die Abfrage weg und der alte Zweig mit ihr. Funktionen mit eigenem Schalter (Triathlon, Zone3 Ride) behalten ihren.
+- **Beide Zweige prüfen**, solange es zwei gibt: die Browser-Tests laufen ohne Vorschau (das Testkonto hat sie aus), ein Umbau hinter der Vorschau bekommt seinen eigenen Test mit eingeschaltetem Schalter.
+- Tests: `PreviewSwitchTest`.
+
 ### Momente mit Foto (seit 09.11.2026)
 
 Jan nach dem neuen Anmeldebildschirm: „Ich will mit mehr Emotionen arbeiten.“ Mockups im Canvas „Zone3 Momente mit Emotion“, abgenommen. **Fotos nur an Momenten, nicht im Alltag**: Heute, Plan und Kalender bleiben Zahlen zuerst.

@@ -236,6 +236,14 @@ class AdminUserController extends Controller
         return back()->with('success', $user->triathlon_enabled ? 'Triathlon freigeschaltet.' : 'Triathlon ausgeblendet.');
     }
 
+    /** Vorschau auf noch nicht abgenommene Umbauten je Konto (Jan, 23.12.2026). */
+    public function togglePreview(User $user)
+    {
+        $user->update(['preview_enabled' => ! $user->preview_enabled]);
+
+        return back()->with('success', $user->preview_enabled ? 'Vorschau eingeschaltet.' : 'Vorschau ausgeschaltet.');
+    }
+
     /** Zone3 Ride (eigener Indoor-Trainer) je Athlet freischalten (Jan, 23.12.2026). */
     public function toggleRide(User $user)
     {
