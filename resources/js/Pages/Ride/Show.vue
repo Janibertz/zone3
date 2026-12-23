@@ -9,10 +9,11 @@
  * vom Server (`RidePlan`, `RideExecution`), die Seite zeichnet und steuert.
  */
 import { Head, router } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import { clock, fmtIf } from '@/Composables/useFormat';
+import { floatingWindowAvailable, openFloatingWindow } from '@/ride/floatingWindow';
 import { createSimulatorDriver } from '@/ride/simulator';
 import { dropBackup, readBackup, useRideSession } from '@/ride/useRideSession';
 import { createWebBluetoothDriver, isCancelled, webBluetoothAvailable } from '@/ride/webBluetooth';
@@ -218,12 +219,70 @@ function warnBeforeLeaving(e) {
     e.returnValue = '';
 }
 
+/**
+ * Tasten in der Fahrt: Leertaste = Pause/Weiter, Pfeil hoch/rechts und „+“ =
+ * 5 % schwerer, Pfeil runter/links und „-“ = 5 % leichter. So lässt sich die
+ * Fahrt auch über eine Fernbedienung steuern, die Tastendrücke schickt (etwa
+ * BikeControl mit dem Zwift Click). Gilt auch im schwebenden Fenster.
+ */
+const KEY_NUDGE = { ArrowUp: 1, ArrowRight: 1, NumpadAdd: 1, ArrowDown: -1, ArrowLeft: -1, NumpadSubtract: -1 };
+
 function onKey(e) {
-    if (e.code !== 'Space' || !['riding', 'paused'].includes(phase.value)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !['riding', 'paused'].includes(phase.value)) return;
+
+    if (e.code === 'Space') {
+        e.preventDefault();
+        if (phase.value === 'riding') ride.pause();
+        else ride.resume();
+
+        return;
+    }
+
+    const direction = KEY_NUDGE[e.code] ?? ({ '+': 1, '-': -1 })[e.key];
+    if (!direction || phase.value !== 'riding' || !erg.value) return;
     e.preventDefault();
-    if (phase.value === 'riding') ride.pause();
-    else ride.resume();
+    ride.nudge(direction);
 }
+
+/* ---------- Schwebendes Fenster (Probe) ---------- */
+
+const canFloat = floatingWindowAvailable();
+const floating = ref(null);
+const floatError = ref('');
+
+async function toggleFloating() {
+    floatError.value = '';
+    if (floating.value) {
+        floating.value.close();
+
+        return;
+    }
+    try {
+        floating.value = await openFloatingWindow({ onKey, onClose: () => { floating.value = null; } });
+    } catch {
+        floatError.value = 'Das Fenster ließ sich nicht öffnen.';
+    }
+}
+
+watchEffect(() => {
+    if (!floating.value) return;
+
+    if (phase.value === 'riding' || phase.value === 'paused') {
+        floating.value.update({
+            label: phase.value === 'paused' ? 'Pause' : headline.value,
+            color: accent.value,
+            watts: live.shown,
+            left: clock(position.value.left),
+            target: target.value,
+            heartRate: live.heartRate,
+            cadence: live.cadence,
+        });
+    } else if (phase.value === 'setup') {
+        floating.value.update({ label: 'Probe · so sieht es in der Fahrt aus', color: ZONE_COLOR[4], watts: 248, left: '3:12', target: 250, heartRate: 152, cadence: 91 });
+    } else {
+        floating.value.close();
+    }
+});
 
 watch(phase, (now) => {
     if (now === 'done' || now === 'short') driver?.disconnect();
@@ -239,6 +298,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', warnBeforeLeaving);
     window.removeEventListener('keydown', onKey);
+    floating.value?.close();
     driver?.disconnect();
 });
 
@@ -360,6 +420,17 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                 Ohne Trainer ansehen (Simulator)
             </button>
 
+            <div v-if="!refusal && canFloat" class="mt-3 rounded-[16px] bg-[#17171D] p-4" data-ride-float-probe>
+                <p class="text-[14px] font-bold">Werte über dem Film</p>
+                <p class="mt-1 text-[13px] leading-snug text-[#A1A1AA]">
+                    Ein kleines Fenster mit deinen Werten, das über anderen Fenstern liegt. In der Fahrt: Leertaste pausiert, Pfeil hoch und runter ändern um 5 %.
+                </p>
+                <button type="button" class="mt-3 min-h-[44px] rounded-[14px] bg-[#26262E] px-4 text-[14px] font-extrabold active:opacity-80" data-ride-float @click="toggleFloating">
+                    {{ floating ? 'Fenster schließen' : 'Fenster testen' }}
+                </button>
+                <p v-if="floatError" class="mt-2 text-[13px] font-bold text-[#FF453A]" role="alert">{{ floatError }}</p>
+            </div>
+
             <div class="mt-auto pb-5 pt-6">
                 <button type="button" :disabled="!ready"
                     class="min-h-[60px] w-full rounded-[20px] bg-[#30D158] text-[20px] font-black text-[#04210C] transition active:scale-[0.98] disabled:bg-[#17171D] disabled:text-[#5A5A66]"
@@ -380,10 +451,19 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                         <p class="text-[13px] font-bold uppercase tracking-wide transition-colors duration-500" :style="{ color: accent }" data-ride-headline>{{ headline }}</p>
                         <h1 class="truncate text-[20px] font-extrabold">{{ session.title }}</h1>
                     </div>
-                    <button type="button" class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#17171D] text-[16px] font-black tracking-[0.08em] active:scale-95"
-                        aria-label="Pause" data-ride-pause @click="ride.pause()">
-                        II
-                    </button>
+                    <div class="flex shrink-0 gap-2">
+                        <button v-if="canFloat" type="button" class="flex h-12 w-12 items-center justify-center rounded-full bg-[#17171D] active:scale-95"
+                            :class="floating ? 'text-[#30D158]' : 'text-white'" :aria-label="floating ? 'Werte-Fenster schließen' : 'Werte-Fenster öffnen'"
+                            :aria-pressed="!!floating" data-ride-float @click="toggleFloating">
+                            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="5" width="18" height="14" rx="3" /><rect x="12" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none" />
+                            </svg>
+                        </button>
+                        <button type="button" class="flex h-12 w-12 items-center justify-center rounded-full bg-[#17171D] text-[16px] font-black tracking-[0.08em] active:scale-95"
+                            aria-label="Pause" data-ride-pause @click="ride.pause()">
+                            II
+                        </button>
+                    </div>
                 </div>
             </header>
 
