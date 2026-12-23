@@ -170,6 +170,8 @@ class TrainingPlanController extends Controller
                 'days_until'            => $event->days_until,
                 'phase'                 => $event->training_phase['key'],
                 'phase_segments'        => app(\App\Services\PeriodizationService::class)->segments($event),
+                // Mit den vergangenen Phasen: Streifen der Ring-Karte (mutiges Design).
+                'phase_track'           => app(\App\Services\PeriodizationService::class)->track($event),
                 'progress'              => $plan && $event->days_until >= 0 ? app(\App\Services\PeriodizationService::class)->progress($event) : null,
                 // Der erste Plantag: in der Woche, in der der Plan beginnt,
                 // sagt die Liste „Mo bis Do: vor dem Planstart“.

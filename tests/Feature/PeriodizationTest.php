@@ -384,4 +384,33 @@ class PeriodizationTest extends TestCase
 
         $this->assertSame([], app(PeriodizationService::class)->segments($this->event()));
     }
+
+    /**
+     * Der Streifen der Ring-Karte: ab Planstart, die vergangene Grundlage als
+     * geschafft, die laufende Phase in voller Länge, der Rest kommt noch.
+     */
+    public function test_the_track_starts_at_the_plan_start_and_marks_what_is_done(): void
+    {
+        $event = $this->event();
+        $event->update(['plan_start_date' => '2026-06-01']);
+        $service = app(PeriodizationService::class);
+
+        $track = $service->track($event->fresh());
+
+        $this->assertSame(['base', 'build', 'peak', 'taper', 'race_week'], array_column($track, 'key'));
+        $this->assertSame(['done', 'current', 'next', 'next', 'next'], array_column($track, 'state'));
+        $this->assertSame(PeriodizationService::BUILD_PHASE_DAYS, $track[1]['days']);
+        $this->assertSame($service->phaseOn($event)['key'], $track[1]['key']);
+    }
+
+    public function test_before_a_later_plan_start_nothing_on_the_track_is_done(): void
+    {
+        $event = $this->event();
+        $event->update(['plan_start_date' => '2026-09-14']);
+
+        $track = app(PeriodizationService::class)->track($event->fresh());
+
+        $this->assertSame('current', $track[0]['state']);
+        $this->assertNotContains('done', array_column($track, 'state'));
+    }
 }

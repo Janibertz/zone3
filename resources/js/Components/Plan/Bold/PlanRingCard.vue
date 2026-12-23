@@ -18,7 +18,7 @@ const props = defineProps({
     headline:  { type: String, default: null },
     /** „Ziel 1:29:59 · noch 109 Tage“ */
     line:      { type: String, default: null },
-    /** `event.phase_segments`: ab heute, die erste ist die laufende Phase. */
+    /** `event.phase_track`: Phasen ab Planstart mit `state` done · current · next. */
     segments:  { type: Array, default: () => [] },
     phaseLabels: { type: Object, default: () => ({}) },
     open:      { type: Boolean, default: false },
@@ -45,9 +45,9 @@ const ring = computed(() => `conic-gradient(rgb(var(--z-accent)) 0 ${share.value
                 <span v-if="headline" class="text-[20px] font-black leading-[1.1] tracking-[-0.03em] text-ink">{{ headline }}</span>
                 <span v-if="line" class="text-[14px] font-semibold leading-[1.3] text-ink-3">{{ line }}</span>
                 <span v-if="segments.length" class="mt-1.5 flex gap-[3px]" role="img"
-                    :aria-label="'Phasen bis zum Rennen: ' + segments.map(p => phaseLabels[p.key]).join(', ')">
-                    <i v-for="(seg, i) in segments" :key="seg.key" class="block h-1.5 rounded-[3px]"
-                        :class="i === 0 ? 'bg-accent' : 'bg-surface-3'" :style="{ flex: Math.max(seg.days, 3) }" />
+                    :aria-label="'Phasen: ' + segments.map(p => phaseLabels[p.key] + (p.state === 'done' ? ' geschafft' : p.state === 'current' ? ' läuft' : '')).join(', ')">
+                    <i v-for="(seg, i) in segments" :key="i" class="block h-1.5 rounded-[3px]" :data-phase="seg.state"
+                        :class="seg.state === 'done' ? 'bg-sport-easy' : seg.state === 'current' ? 'bg-accent' : 'bg-surface-3'" :style="{ flex: Math.max(seg.days, 3) }" />
                 </span>
             </span>
         </button>

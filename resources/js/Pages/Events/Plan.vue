@@ -1432,7 +1432,7 @@ const lapHeightPct = computed(() => {
                     <PlanRingCard v-if="bold" class="lg:hidden"
                         :run-km="week?.run_km ?? 0" :planned-km="week?.planned_km ?? 0"
                         :eyebrow="boldCard.eyebrow" :headline="boldCard.headline" :line="boldCard.line"
-                        :segments="event.phase_segments ?? []" :phase-labels="PHASE_LABELS"
+                        :segments="event.phase_track ?? []" :phase-labels="PHASE_LABELS"
                         :open="summaryOpen" @toggle="summaryOpen = !summaryOpen">
                         <p v-if="predictionDeltaText && !backyard" class="text-[13px] font-semibold"
                             :class="predictionDeltaText.positive ? 'text-success-ink' : 'text-ink-3'">
