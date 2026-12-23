@@ -32,7 +32,7 @@
              Wahl ignorieren. Den richtigen Wert setzt das Theme-Skript unten
              noch vor dem ersten Paint; `useDarkMode.js` haelt ihn danach
              synchron. Die drei Stellen muessen dieselben Farben benutzen. --}}
-        <meta name="theme-color" content="#f2f2f7">
+        <meta name="theme-color" content="#f5f1ea">
 
         {{-- Theme vor dem ersten Paint — muss im <head> laufen, sonst blitzt
              das falsche Thema auf. Steht bewusst HINTER dem theme-color-Tag:
@@ -53,7 +53,7 @@
                 document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 
                 var tag = document.querySelector('meta[name="theme-color"]');
-                if (tag) tag.setAttribute('content', dark ? '#000000' : '#f2f2f7');
+                if (tag) tag.setAttribute('content', dark ? '#0b0b12' : '#f5f1ea');
             })();
         </script>
         {{-- Ladebild beim Start (Mockup „Zone3 Lade-Animation“, B „Bahnrunde“,
@@ -63,15 +63,15 @@
              schneller Start nicht flackert. Ohne Vite (eigene Kopie der
              Bewegung aus app.css), Farben wie ZoneLoader.vue. --}}
         <style>
-            #boot-loader{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:#f2f2f7;opacity:0;animation:z3-boot-in .2s ease-out .15s forwards;transition:opacity .3s cubic-bezier(.23,1,.32,1)}
-            html.dark #boot-loader{background:#000}
-            #boot-loader .t{stroke:#e9e9ee}html.dark #boot-loader .t{stroke:#2c2c2e}
-            #boot-loader .a{stroke:#0071e3}html.dark #boot-loader .a{stroke:#0a84ff}
-            #boot-loader .i{stroke:#000}html.dark #boot-loader .i{stroke:#fff}
+            #boot-loader{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:#f5f1ea;opacity:0;animation:z3-boot-in .2s ease-out .15s forwards;transition:opacity .3s cubic-bezier(.23,1,.32,1)}
+            html.dark #boot-loader{background:#0b0b12}
+            #boot-loader .t{stroke:#ece7de}html.dark #boot-loader .t{stroke:#2a2a35}
+            #boot-loader .a{stroke:#ff7a1a}
+            #boot-loader .i{stroke:#0b0b12}html.dark #boot-loader .i{stroke:#fff}
             #boot-loader .d{fill:#0071e3}html.dark #boot-loader .d{fill:#0a84ff}
             #boot-loader .l{animation:z3-boot-lap 1.4s linear infinite}
             #boot-loader .l2{animation-delay:-.09s}
-            #boot-loader p{margin:0;font:15px/1.4 "Inter Variable",-apple-system,system-ui,sans-serif;color:#6c6c70}html.dark #boot-loader p{color:#8e8e93}
+            #boot-loader p{margin:0;font:15px/1.4 "Inter Variable",-apple-system,system-ui,sans-serif;color:#6a6662}html.dark #boot-loader p{color:#9494a0}
             @keyframes z3-boot-lap{to{stroke-dashoffset:-100}}
             @keyframes z3-boot-in{to{opacity:1}}
         </style>

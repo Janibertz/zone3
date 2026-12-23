@@ -409,7 +409,7 @@ function daysAgo(value) {
                     </div>
                     <div v-if="failedJobs.total > 0" class="flex gap-2">
                         <button
-                            class="px-3 py-1.5 rounded-field text-xs font-medium bg-accent text-white disabled:opacity-50"
+                            class="px-3 py-1.5 rounded-field text-xs font-medium bg-accent text-on-accent disabled:opacity-50"
                             :disabled="busy === 'retry-all'"
                             @click="act('post', route('admin.system.failed.retry-all'), 'retry-all')">
                             Alle erneut versuchen

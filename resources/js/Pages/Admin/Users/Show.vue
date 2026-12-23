@@ -535,7 +535,7 @@ const zoneColors = [
                                 :placeholder="aiBudgetDefault.toFixed(2)"
                                 class="mt-1 block w-24 rounded-field bg-surface px-3 py-1.5 text-sm text-ink text-center focus:outline-none focus:ring-2 focus:ring-accent/40" />
                         </label>
-                        <button @click="saveAiLimit" class="px-3 py-1.5 rounded-field bg-accent hover:opacity-90 active:opacity-80 text-xs font-semibold text-white transition-colors">Speichern</button>
+                        <button @click="saveAiLimit" class="px-3 py-1.5 rounded-field bg-accent hover:opacity-90 active:opacity-80 text-xs font-semibold text-on-accent transition-colors">Speichern</button>
                     </div>
                     <p class="text-xs text-ink-3">Budget leer = Vorgabe ({{ euro(aiBudgetDefault) }}), 0 = unbegrenzt. Das Budget für alle und die Notbremse gelten trotzdem.</p>
                 </div>

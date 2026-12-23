@@ -72,7 +72,7 @@ async function enable() {
             <button
                 @click="enable"
                 :disabled="push.loading.value"
-                class="shrink-0 rounded-full bg-accent px-4 py-2 text-[15px] font-semibold text-white transition active:opacity-80 disabled:opacity-60"
+                class="shrink-0 rounded-full bg-accent px-4 py-2 text-[15px] font-semibold text-on-accent transition active:opacity-80 disabled:opacity-60"
             >
                 Einschalten
             </button>

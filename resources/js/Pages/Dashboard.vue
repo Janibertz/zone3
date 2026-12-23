@@ -311,6 +311,7 @@ function stepLine(step) {
 function powerText(step) {
     if (step.power_low == null) return null;
     const lo = Math.round(step.power_low * 100), hi = Math.round((step.power_high ?? step.power_low) * 100);
+    if (!step.watts && step.hr_low) return step.hr_low === step.hr_high ? `Puls ${step.hr_low}` : `Puls ${step.hr_low}–${step.hr_high}`;
     return [lo === hi ? `${lo} % FTP` : `${lo}–${hi} % FTP`, step.watts || null].filter(Boolean).join(' · ');
 }
 
@@ -703,7 +704,7 @@ const weekDots = computed(() => {
             date: d.date,
             label: labels[i],
             isToday: d.date === todayIso,
-            dot: p ? sessionType(p.type).dot : (d.run_km > 0 ? 'bg-accent' : null),
+            dot: p ? sessionType(p.type, p.sport_type).dot : (d.run_km > 0 ? 'bg-accent' : null),
             rest: isRest,
             state: d.state,
             runKm: d.run_km,
@@ -810,7 +811,7 @@ const weekColumns = computed(() => {
         // blasse Säule da, sonst wäre die Woche leer, obwohl etwas ansteht.
         if (d.isToday && !minutes.has(d.date) && km <= 0 && proposal.value && proposal.value.type !== 'rest') {
             const s = proposal.value;
-            return { ...d, dot: sessionType(s.type).dot, state: 'today', size: s.duration_min || (s.distance_km ? s.distance_km * 6 : 0) };
+            return { ...d, dot: sessionType(s.type, s.sport_type).dot, state: 'today', size: s.duration_min || (s.distance_km ? s.distance_km * 6 : 0) };
         }
         return { ...d, size: minutes.get(d.date) ?? (km > 0 ? km * 6 : 0) };
     });
@@ -825,7 +826,7 @@ const weekLegend = computed(() => {
     const seen = new Map();
     weekItems.value.forEach((p) => {
         if (p.type === 'rest') return;
-        const meta = sessionType(p.type);
+        const meta = sessionType(p.type, p.sport_type);
         if (!seen.has(meta.dot)) seen.set(meta.dot, { dot: meta.dot, label: meta.label });
     });
     return [...seen.values()];
@@ -833,8 +834,10 @@ const weekLegend = computed(() => {
 
 /** Ring um die Säule von heute in derselben Farbe — ausgeschrieben, damit Tailwind die Klassen findet. */
 const TODAY_RING = {
-    'bg-success': 'ring-success', 'bg-warn': 'ring-warn', 'bg-danger': 'ring-danger',
-    'bg-info': 'ring-info', 'bg-accent': 'ring-accent', 'bg-ink-3': 'ring-ink-3',
+    'bg-sport-easy': 'ring-sport-easy', 'bg-sport-long': 'ring-sport-long', 'bg-sport-tempo': 'ring-sport-tempo',
+    'bg-sport-interval': 'ring-sport-interval', 'bg-sport-race': 'ring-sport-race', 'bg-sport-bike': 'ring-sport-bike',
+    'bg-sport-swim': 'ring-sport-swim', 'bg-sport-strength': 'ring-sport-strength',
+    'bg-accent': 'ring-accent', 'bg-ink-3': 'ring-ink-3',
 };
 
 /**
@@ -1000,7 +1003,7 @@ function weekSaved() {
                     <div class="flex items-center gap-2.5">
                     <FriendsButton v-if="props.friends" :unseen="props.friends.unseen" tone="label" />
                     <button type="button" @click="openChat()"
-                        class="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-[18px] text-[15px] font-semibold text-white transition active:scale-95">
+                        class="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-[18px] text-[15px] font-semibold text-on-accent transition active:scale-95">
                         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
                         Coach
                     </button>
@@ -1649,7 +1652,7 @@ function weekSaved() {
         <Transition enter-active-class="transition duration-300" enter-from-class="opacity-0 translate-y-4" leave-active-class="transition duration-200" leave-to-class="opacity-0 translate-y-4">
             <div v-if="wellbeingToast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-3 rounded-card shadow-xl text-sm font-medium"
                 :class="wellbeingToast.type === 'ai'
-                    ? 'bg-accent text-white'
+                    ? 'bg-accent text-on-accent'
                     : 'bg-success text-white'">
                 <ZoneSpinner v-if="wellbeingToast.type === 'ai'" class="h-4 w-4 shrink-0" />
                 <svg v-else class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>
@@ -1841,7 +1844,7 @@ function weekSaved() {
                             v-for="(list, type) in swapGroups" :key="type"
                             class="rounded-full px-3 py-1 text-xs font-medium transition-colors"
                             :class="swapCategory === type
-                                ? 'bg-accent text-white'
+                                ? 'bg-accent text-on-accent'
                                 : 'bg-surface-2 text-ink-2 hover:bg-surface-3'"
                             @click="swapCategory = type">
                             {{ swapTypes[type] ?? type }} ({{ list.length }})

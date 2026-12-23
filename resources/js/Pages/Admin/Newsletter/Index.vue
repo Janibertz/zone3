@@ -286,7 +286,7 @@ function formatDate(d) {
                                         </svg>
                                     </button>
                                     <button @click="confirmSend(nl)"
-                                        class="h-8 px-3 flex items-center gap-1.5 rounded-lg text-xs font-semibold bg-accent hover:opacity-90 text-white transition-colors">
+                                        class="h-8 px-3 flex items-center gap-1.5 rounded-lg text-xs font-semibold bg-accent hover:opacity-90 text-on-accent transition-colors">
                                         <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
                                         </svg>

@@ -111,7 +111,7 @@ function doSearch() {
                                 <div class="truncate text-[13px] text-ink-3">{{ r.meta }}</div>
                             </div>
                             <button v-if="r.kind === 'waitlist'" type="button" :disabled="busy === r.user_id"
-                                class="h-8 shrink-0 rounded-2xl bg-accent px-3.5 text-[14px] font-semibold text-white active:opacity-80 disabled:opacity-50"
+                                class="h-8 shrink-0 rounded-2xl bg-accent px-3.5 text-[14px] font-semibold text-on-accent active:opacity-80 disabled:opacity-50"
                                 @click="approve(r.user_id)">Freigeben</button>
                             <svg v-else width="8" height="14" viewBox="0 0 8 14" fill="none" class="shrink-0 stroke-line-strong" stroke-width="2" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>
                         </component>

@@ -158,7 +158,7 @@ const dissolve = () => router.delete(route('friends.crews.destroy', props.crew.i
                             <UserAvatar :user="f" size="sm" />
                             <span class="min-w-0 flex-1 truncate text-[17px] text-ink">{{ f.name }}</span>
                             <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2"
-                                :class="chosen.includes(f.id) ? 'border-accent bg-accent text-white' : 'border-line text-transparent'">
+                                :class="chosen.includes(f.id) ? 'border-accent bg-accent text-on-accent' : 'border-line text-transparent'">
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
                             </span>
                         </button>

@@ -28,7 +28,7 @@ defineProps({
             <g transform="translate(50 50) scale(0.88) translate(-54.5 -50.5)">
                 <path d="M33 22 H48 A13.5 13.5 0 0 1 48 49 A15 15 0 0 1 48 79 H34" fill="none" class="stroke-ink"
                     stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
-                <circle cx="75" cy="78" r="6.5" class="fill-accent" />
+                <circle cx="75" cy="78" r="6.5" class="fill-brand" />
             </g>
         </svg>
     </span>

@@ -82,7 +82,7 @@ function dismiss() {
         <div v-if="open" id="starter-steps" class="border-t border-line">
             <!-- Geschafft: das Abzeichen, dann schliessen. -->
             <div v-if="checklist.complete" class="flex flex-col items-center px-6 py-6 text-center">
-                <span class="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-white">
+                <span class="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-on-accent">
                     <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4l-5.2 2.7 1-5.8L3.5 9.2l5.9-.9L12 3z" /></svg>
                 </span>
                 <p class="mt-3 text-[20px] font-bold text-ink">{{ inApp ? 'Pionier' : 'Beta-Tester' }}</p>

@@ -21,7 +21,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update', 'open']);
 
-const meta = computed(() => sessionType(props.card.type));
+const meta = computed(() => sessionType(props.card.type, props.card.sport_type));
 const picking = ref(false);
 const busy = ref(false);
 

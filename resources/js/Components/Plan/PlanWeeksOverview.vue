@@ -56,25 +56,21 @@ const isRun = isRunSession;
 const isCross = (s) => s.type === 'cross_training' || (!!s.sport_label && !isRun(s));
 const isGym = (s) => ['strength', 'core', 'mobility'].includes(s.type);
 
-/** Gestreift statt einer zweiten Bedeutung für Lila. */
-const STRIPES = 'repeating-linear-gradient(135deg, rgb(var(--z-info)) 0 4px, rgb(var(--z-info) / 0.45) 4px 8px)';
-
-/** Farbe einer Einheit in Balken und Kacheln — eine Farbe, eine Bedeutung. */
+/** Farbe einer Einheit in Balken und Kacheln: eine Farbe je Laufart und Sportart („Zone3 mutig“). */
 function look(s) {
-    if (isCross(s)) return { cls: '', style: { background: STRIPES }, key: 'cross', dark: false };
-    if (isGym(s))   return { cls: 'bg-ink-3', style: null, key: 'gym', dark: false };
-    const meta = sessionType(s.type);
-    return { cls: meta.dot, style: null, key: meta.dot, dark: meta.accent !== 'neutral' };
+    const meta = sessionType(s.type, s.sport_type);
+    return { cls: meta.dot, style: null, key: meta.accent, dark: meta.accent !== 'neutral' };
 }
 
 const LEGEND = [
-    { key: 'bg-danger',  label: 'Intervall' },
-    { key: 'bg-warn',    label: 'Tempo' },
-    { key: 'bg-success', label: 'Locker' },
-    { key: 'bg-info',    label: 'Langer Lauf' },
-    { key: 'bg-accent',  label: 'Rennen & Test' },
-    { key: 'gym',        label: 'Kraft & Mobilität', cls: 'bg-ink-3' },
-    { key: 'cross',      label: 'Rad & Schwimmen', style: { background: STRIPES } },
+    { key: 'interval', label: 'Intervall',         cls: 'bg-sport-interval' },
+    { key: 'tempo',    label: 'Tempo',             cls: 'bg-sport-tempo' },
+    { key: 'easy',     label: 'Locker',            cls: 'bg-sport-easy' },
+    { key: 'long',     label: 'Langer Lauf',       cls: 'bg-sport-long' },
+    { key: 'race',     label: 'Rennen & Test',     cls: 'bg-sport-race' },
+    { key: 'strength', label: 'Kraft & Mobilität', cls: 'bg-sport-strength' },
+    { key: 'bike',     label: 'Rad',               cls: 'bg-sport-bike' },
+    { key: 'swim',     label: 'Schwimmen',         cls: 'bg-sport-swim' },
 ];
 
 const sizeOf = (s) => s.duration_min || (s.distance_km ? s.distance_km * 6 : 20);

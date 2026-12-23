@@ -11,26 +11,15 @@ import { paceValue, sessionType, stepProfile, swimSummary, withDayPart, zoneSpan
 const STRENGTH = ['strength', 'core', 'mobility'];
 const BIKE = ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'];
 
-/** Eine Farbe je Typ, kräftig genug für weiße Schrift (Kontrast ≥ 4,5:1). */
+/** Eine Farbe je Typ („Zone3 mutig“). Die Fläche trägt dunkle Schrift, nur der Ruhetag weiße. */
 export function heroColor(session) {
-    const t = session.type;
-    if (session.sport_type === 'Swim') return '#0A5EB0';
-    if (BIKE.includes(session.sport_type)) return '#0E7C86';
-    if (STRENGTH.includes(t)) return '#48484A';
-    return {
-        long_run: '#5856D6', back_to_back_long: '#5856D6', time_on_feet: '#5856D6',
-        tempo_run: '#C45C00',
-        interval: '#D70015',
-        easy_run: '#248A3D', progressive_run: '#248A3D', night_run: '#248A3D',
-        race_prep: '#0071E3', test_run: '#0071E3', yard_simulation: '#0071E3',
-        rest: '#636366',
-    }[t] ?? '#0071E3';
+    return sessionType(session.type, session.sport_type).hex;
 }
 
 /**
  * @param {object} s       Einheit (type, sport_type, sport_label, title, Zahlen, status)
  * @param {Array|null} steps
- * @returns {{color: string, chip: string, numbers: Array, bars: Array}}
+ * @returns {{color: string, ink: string, chip: string, numbers: Array, bars: Array}}
  */
 export function heroParts(s, steps = null) {
     const isStrength = STRENGTH.includes(s.type);
@@ -73,8 +62,13 @@ export function heroParts(s, steps = null) {
         }
     }
 
+    const color = heroColor(s);
+    // Die kräftigen Flächen tragen dunkle Schrift, nur der Ruhetag (dunkel) weiße.
+    const ink = color === '#2A2A35' ? '#FFFFFF' : '#0B0B12';
+
     return {
-        color: heroColor(s),
+        color,
+        ink,
         chip,
         numbers,
         bars: isStrength ? [] : stepProfile(steps ?? []),

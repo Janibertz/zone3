@@ -689,7 +689,7 @@ const bar = computed(() => {
                 <template v-else-if="stepKey === 'goal'">
                     <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Worauf trainierst du hin?</h1>
                     <div v-if="triOffered" class="flex gap-1.5" role="radiogroup" aria-label="Sportart">
-                        <button type="button" role="radio" aria-checked="true" class="h-9 rounded-full bg-accent px-3.5 text-[15px] font-semibold text-white">Laufen</button>
+                        <button type="button" role="radio" aria-checked="true" class="h-9 rounded-full bg-accent px-3.5 text-[15px] font-semibold text-on-accent">Laufen</button>
                         <button type="button" role="radio" aria-checked="false" class="h-9 rounded-full bg-surface-2 px-3.5 text-[15px] font-semibold text-ink-2 active:scale-[0.97]" @click="sport = 'triathlon'">Triathlon <span class="text-[12px] text-ink-3">Beta</span></button>
                     </div>
                     <CoachBubble :name="firstName" :text="say('goal')" />
@@ -704,7 +704,7 @@ const bar = computed(() => {
                                     <span class="block text-[17px]" :class="goalKind === 'race' ? 'font-bold' : ''">Ein Rennen</span>
                                     <span v-if="goalKind !== 'race'" class="block text-[13px] text-ink-3">5 km bis Marathon, mit Datum</span>
                                 </span>
-                                <span v-if="goalKind === 'race'" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-white" aria-hidden="true">
+                                <span v-if="goalKind === 'race'" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent" aria-hidden="true">
                                     <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
                                 </span>
                             </button>
@@ -766,7 +766,7 @@ const bar = computed(() => {
                                     <span class="block text-[17px]" :class="goalKind === g.value ? 'font-bold' : ''">{{ g.title }}</span>
                                     <span class="block text-[13px] text-ink-3">{{ g.text }}</span>
                                 </span>
-                                <span v-if="goalKind === g.value" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-white" aria-hidden="true">
+                                <span v-if="goalKind === g.value" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent" aria-hidden="true">
                                     <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
                                 </span>
                             </button>
@@ -837,7 +837,7 @@ const bar = computed(() => {
                                 <div class="flex justify-between gap-1">
                                     <button v-for="day in days" :key="day.key" type="button" :aria-pressed="chosenDays.includes(day.key)" :aria-label="day.full"
                                         class="flex aspect-square w-10 min-w-0 shrink items-center justify-center rounded-full text-[15px] font-bold transition active:scale-[0.94]"
-                                        :class="chosenDays.includes(day.key) ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                        :class="chosenDays.includes(day.key) ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                                         @click="toggleChosen(day.key)">{{ day.label }}</button>
                                 </div>
                             </div>
@@ -859,7 +859,7 @@ const bar = computed(() => {
                             <div class="flex flex-wrap gap-2">
                                 <button v-for="v in VOLUMES" :key="v.value" type="button" role="radio" :aria-checked="volume === v.value"
                                     class="h-9 rounded-full px-3.5 text-[15px] font-semibold transition active:scale-[0.97]"
-                                    :class="volume === v.value ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                    :class="volume === v.value ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                                     @click="volume = v.value">{{ v.label }}</button>
                             </div>
                         </div>
@@ -1071,7 +1071,7 @@ const bar = computed(() => {
                                 <span class="block text-[17px]" :class="selectedCoachId === coach.id ? 'font-bold' : ''">{{ coach.name }} <span class="font-normal text-ink-3">· {{ SPECIALTY[coach.specialty] ?? coach.specialty }}</span></span>
                                 <span class="block text-[13px] leading-snug text-ink-3">„{{ coach.tagline }}“</span>
                             </span>
-                            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-white" :class="selectedCoachId === coach.id ? '' : 'invisible'" aria-hidden="true">
+                            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent" :class="selectedCoachId === coach.id ? '' : 'invisible'" aria-hidden="true">
                                 <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
                             </span>
                         </button>

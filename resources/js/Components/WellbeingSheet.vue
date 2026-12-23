@@ -161,7 +161,7 @@ watch(() => props.show, async (open) => {
                 <div class="grid grid-cols-10 gap-[3px] rounded-[10px] bg-surface-2 p-[3px]">
                     <button v-for="n in 10" :key="n" type="button" role="radio" :aria-checked="form[s.key] === n"
                         class="h-9 rounded-[7px] text-[15px] font-semibold tabular-nums transition-colors duration-150"
-                        :class="form[s.key] === n ? 'bg-accent text-white' : 'text-ink-2 active:bg-surface-3'"
+                        :class="form[s.key] === n ? 'bg-accent text-on-accent' : 'text-ink-2 active:bg-surface-3'"
                         @click="form[s.key] = n">{{ n }}</button>
                 </div>
             </div>

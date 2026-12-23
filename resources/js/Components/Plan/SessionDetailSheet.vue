@@ -409,7 +409,7 @@ function onStrengthUpdated(updated) {
         <div class="flex flex-wrap gap-2">
             <button v-for="r in SKIP_REASONS" :key="r" type="button" @click="skipReason = skipReason === r ? '' : r"
                 class="rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors active:scale-95"
-                :class="skipReason === r ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'">
+                :class="skipReason === r ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'">
                 {{ r }}
             </button>
         </div>

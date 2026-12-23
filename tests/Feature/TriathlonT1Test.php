@@ -173,6 +173,87 @@ class TriathlonT1Test extends TestCase
         $this->assertNull(collect($this->plannedSessions($user, $event))->firstWhere('workout', TriathlonWorkouts::FTP_TEST));
     }
 
+    // ── Rad ohne FTP: Puls als Rückfall (Jan, 23.12.2026) ────────────
+
+    public function test_without_ftp_the_rides_carry_heart_rate_ranges(): void
+    {
+        $user = $this->athlete();
+        $user->runnerProfile->update(['threshold_heart_rate' => 170, 'max_heart_rate' => 188]);
+
+        $rides = collect($this->plannedSessions($user, $this->sprint($user)))
+            ->filter(fn ($s) => in_array($s['sport_type'] ?? null, ['Ride', 'VirtualRide', 'Brick'], true)
+                && ($s['workout'] ?? null) !== TriathlonWorkouts::FTP_TEST);
+        $this->assertNotEmpty($rides);
+
+        $rides->each(function ($ride) {
+            foreach (collect($ride['steps'])->filter(fn ($s) => isset($s['power_low'])) as $step) {
+                $this->assertNull($step['watts']);
+                $this->assertGreaterThan(90, $step['hr_low']);
+                $this->assertLessThanOrEqual(175, $step['hr_high']);
+                $this->assertLessThanOrEqual($step['hr_high'], $step['hr_low']);
+            }
+            $this->assertStringContainsString('nach Puls', $ride['description']);
+        });
+
+        // Locker (60–75 % FTP) heißt unter der Rad-Schwelle von 163: 117–135.
+        $easy = app(TriathlonWorkouts::class)->bike('easy', 60, null, false, 163)['steps'][1];
+        $this->assertSame([117, 135], [$easy['hr_low'], $easy['hr_high']]);
+    }
+
+    public function test_without_ftp_and_without_heart_rate_it_stays_feel(): void
+    {
+        $user  = $this->athlete();
+        $rides = collect($this->plannedSessions($user, $this->sprint($user)))
+            ->filter(fn ($s) => in_array($s['sport_type'] ?? null, ['Ride', 'VirtualRide', 'Brick'], true));
+        $this->assertNotEmpty($rides);
+
+        $rides->each(function ($ride) {
+            foreach ($ride['steps'] as $step) {
+                $this->assertArrayNotHasKey('hr_low', $step);
+            }
+            $this->assertStringNotContainsString('nach Puls', $ride['description']);
+        });
+    }
+
+    public function test_with_an_ftp_the_rides_carry_watts_and_no_heart_rate(): void
+    {
+        $user = $this->athlete();
+        $user->runnerProfile->update(['threshold_heart_rate' => 170, 'ftp' => 240]);
+
+        $rides = collect($this->plannedSessions($user, $this->sprint($user)))
+            ->filter(fn ($s) => in_array($s['sport_type'] ?? null, ['Ride', 'VirtualRide', 'Brick'], true));
+        $this->assertNotEmpty($rides);
+
+        $rides->each(function ($ride) {
+                foreach (collect($ride['steps'])->filter(fn ($s) => isset($s['power_low'])) as $step) {
+                    $this->assertNotNull($step['watts']);
+                    $this->assertArrayNotHasKey('hr_low', $step);
+                }
+            });
+    }
+
+    public function test_a_new_ftp_turns_heart_rate_into_watts_also_in_the_brick(): void
+    {
+        $user    = $this->athlete();
+        $workout = app(TriathlonWorkouts::class)->brick(75, 15, null, 330, false, 163);
+        $brick   = TrainingSession::create(['user_id' => $user->id, 'planned_date' => '2027-03-06', 'type' => 'cross_training',
+            'sport_type' => TrainingSession::SPORT_BRICK, 'title' => 'Koppel', 'status' => 'planned', 'intensity' => 'medium',
+            'duration_min' => 90, 'steps' => $workout['steps'], 'description' => $workout['description']]);
+        $this->assertNotNull($brick->steps[1]['hr_low']);
+        $this->assertStringContainsString('nach Puls', $brick->description);
+
+        \App\Services\Bike\BikeWorkoutResolver::refreshWatts($user, 240);
+
+        $brick->refresh();
+        $bike = collect($brick->steps)->where('part', 'bike');
+        $bike->each(function ($step) {
+            $this->assertNotNull($step['watts']);
+            $this->assertArrayNotHasKey('hr_low', $step);
+        });
+        $this->assertSame('run', collect($brick->steps)->last()['part']);
+        $this->assertStringNotContainsString('nach Puls', $brick->description);
+    }
+
     // ── Koppel ───────────────────────────────────────────────────────
 
     private function brick(User $user, string $date = '2027-03-06'): TrainingSession

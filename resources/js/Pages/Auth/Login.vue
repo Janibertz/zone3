@@ -155,7 +155,7 @@ function submit() {
                         <button
                             type="submit"
                             :disabled="linkForm.processing"
-                            class="flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-40">
+                            class="flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-on-accent transition active:scale-[0.97] disabled:opacity-40">
                             Link schicken
                         </button>
                     </form>
@@ -180,7 +180,7 @@ function submit() {
                         <button
                             type="submit"
                             :disabled="form.processing"
-                            class="flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-white transition active:scale-[0.97] disabled:opacity-40">
+                            class="flex h-[50px] w-full items-center justify-center rounded-full bg-accent text-[17px] font-semibold text-on-accent transition active:scale-[0.97] disabled:opacity-40">
                             Anmelden
                         </button>
                     </form>

@@ -22,7 +22,7 @@ defineProps({
                 stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
             <path class="z3-draw" pathLength="100" d="M33 22 H48 A13.5 13.5 0 0 1 48 49 A15 15 0 0 1 48 79 H34"
                 stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
-            <circle v-if="dot" class="z3-pop fill-accent" cx="75" cy="78" r="6.5" />
+            <circle v-if="dot" class="z3-pop fill-brand" cx="75" cy="78" r="6.5" />
         </g>
     </svg>
 </template>

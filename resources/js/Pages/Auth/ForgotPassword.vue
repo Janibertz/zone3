@@ -55,7 +55,7 @@ const submit = () => { form.post(route('password.email')); };
                     <button
                         type="submit"
                         :disabled="form.processing"
-                        class="inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-[17px] font-semibold text-white transition active:scale-[0.97] hover:opacity-90 disabled:opacity-40"
+                        class="inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-[17px] font-semibold text-on-accent transition active:scale-[0.97] hover:opacity-90 disabled:opacity-40"
                     >
                         <ZoneSpinner v-if="form.processing" class="h-4 w-4" />
                         Reset-Link senden

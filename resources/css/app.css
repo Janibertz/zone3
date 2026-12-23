@@ -17,28 +17,35 @@
 @layer base {
 
   /*
-   * Apple-nativ (15.10.2026). Die Werte sind die iOS-Systemfarben, wo sie
-   * Kontrast halten, und deren dunklere „accessible"-Varianten, wo nicht:
-   * #007AFF traegt weisse Schrift nur mit 4,0:1, darum steht das Blau auf
-   * #0071E3. Die enduco-Richtung davor (Indigo, Ambient-Wash, Schatten)
-   * ist nach zwei Monaten Benutzung durchgefallen.
+   * „Zone3 mutig“ (23.12.2026, Mockup von Jan abgenommen): Grund ist warmes
+   * Papier bzw. Nacht statt iOS-Grau und Schwarz, die Aktionsfarbe Orange.
+   * Das Blau lebt als `brand` weiter (Logo-Punkt, Zone 3, Rennen). Auf Orange
+   * steht dunkle Schrift (`on-accent`), Weiß hätte nur 2,6:1. `text-accent`
+   * liest `accent-text`: im Hellen ein dunkleres Orange, das auf Papier
+   * Kontrast hält. Davor: Apple-nativ (15.10.2026).
    */
   :root {
-    /* ── Neutrals (light) — systemGroupedBackground & Co. ── */
-    --z-bg:            242 242 247;
+    /* ── Neutrals (light) — Papier ───────────────────────── */
+    --z-bg:            245 241 234;
     --z-surface:       255 255 255;
-    --z-surface-2:     233 233 238;   /* Fuellungen: Chips, Sekundaer-Buttons */
-    --z-surface-3:     220 220 226;   /* gedrueckt */
-    --z-border:        226 226 230;   /* Trennlinien in Listen */
-    --z-border-strong: 198 198 200;
-    --z-ink:             0   0   0;
-    --z-ink-2:          60  60  67;
-    --z-ink-3:         108 108 112;
+    --z-surface-2:     236 231 222;   /* Fuellungen: Chips, Sekundaer-Buttons */
+    --z-surface-3:     224 218 207;   /* gedrueckt */
+    --z-border:        231 225 215;   /* Trennlinien in Listen */
+    --z-border-strong: 205 198 186;
+    --z-ink:            11  11  18;
+    --z-ink-2:          62  60  66;
+    --z-ink-3:         106 102  98;
 
     /* ── Accents (light) ──────────────────────────────── */
-    --z-accent:          0 113 227;
-    --z-accent-soft:   230 241 253;
-    --z-accent-ink:      0  88 184;
+    --z-accent:        255 122  26;
+    --z-accent-text:   179  71   0;
+    --z-accent-soft:   255 233 214;
+    --z-accent-ink:    143  58   0;
+    --z-on-accent:      11  11  18;
+
+    --z-brand:           0 113 227;
+    --z-brand-soft:    224 238 255;
+    --z-brand-ink:       0  88 184;
 
     --z-success:        36 138  61;
     --z-success-soft:  227 245 232;
@@ -56,6 +63,17 @@
     --z-info-soft:     238 238 252;
     --z-info-ink:       64  62 180;
 
+    /* ── Farbe je Laufart und Sportart: Fläche (trägt dunkle Schrift, Rennen
+          und Rad weiße), blasse Fläche, Schrift auf Karte ── */
+    --z-easy:           43 214 123;  --z-easy-soft:     221 248 233;  --z-easy-ink:      16 112  58;
+    --z-long:          198 244  50;  --z-long-soft:     241 252 204;  --z-long-ink:      78 104   0;
+    --z-tempo:         255 194  26;  --z-tempo-soft:    255 242 205;  --z-tempo-ink:    130  88   0;
+    --z-interval:      255  77 109;  --z-interval-soft: 255 225 231;  --z-interval-ink: 190  18  56;
+    --z-race:           10 132 255;  --z-race-soft:     222 238 255;  --z-race-ink:       0  92 196;
+    --z-bike:          123  92 255;  --z-bike-soft:     233 228 255;  --z-bike-ink:      82  54 212;
+    --z-swim:            0 180 216;  --z-swim-soft:     212 243 250;  --z-swim-ink:       0 108 136;
+    --z-strength:      255 127 191;  --z-strength-soft: 255 229 242;  --z-strength-ink: 176  36 114;
+
     /* ── Kennzahl-Farben — je Kennzahl eine, wie in Health ── */
     --z-form:          211  32  79;   /* Form (TSB) */
     --z-fitness:       138  63 209;   /* Fitness (CTL) */
@@ -67,21 +85,27 @@
   }
 
   .dark {
-    /* ── Neutrals (dark) ──────────────────────────────── */
-    --z-bg:              0   0   0;
-    --z-surface:        28  28  30;
-    --z-surface-2:      44  44  46;
-    --z-surface-3:      58  58  60;
-    --z-border:         56  56  58;
-    --z-border-strong:  84  84  88;
+    /* ── Neutrals (dark) — Nacht ──────────────────────── */
+    --z-bg:             11  11  18;
+    --z-surface:        28  28  38;
+    --z-surface-2:      42  42  53;
+    --z-surface-3:      58  58  72;
+    --z-border:         50  50  62;
+    --z-border-strong:  82  82  98;
     --z-ink:           255 255 255;
-    --z-ink-2:         174 174 178;
-    --z-ink-3:         142 142 147;
+    --z-ink-2:         178 178 188;
+    --z-ink-3:         148 148 160;
 
-    /* ── Accents (dark) — die hellen iOS-Varianten ────── */
-    --z-accent:         10 132 255;
-    --z-accent-soft:    10  38  74;
-    --z-accent-ink:    100 170 255;
+    /* ── Accents (dark) ───────────────────────────────── */
+    --z-accent:        255 122  26;
+    --z-accent-text:   255 140  56;
+    --z-accent-soft:    66  34  10;
+    --z-accent-ink:    255 178 116;
+    --z-on-accent:      11  11  18;
+
+    --z-brand:          10 132 255;
+    --z-brand-soft:     10  38  74;
+    --z-brand-ink:     100 170 255;
 
     --z-success:        48 209  88;
     --z-success-soft:   14  46  24;
@@ -98,6 +122,15 @@
     --z-info:           94  92 230;
     --z-info-soft:      30  30  66;
     --z-info-ink:      160 158 255;
+
+    --z-easy-soft:      20  58  42;  --z-easy-ink:      70 226 144;
+    --z-long-soft:      52  62  24;  --z-long-ink:     206 246  80;
+    --z-tempo-soft:     64  52  18;  --z-tempo-ink:    255 204  64;
+    --z-interval-soft:  68  28  40;  --z-interval-ink: 255 120 144;
+    --z-race-soft:      14  42  76;  --z-race-ink:     100 176 255;
+    --z-bike-soft:      40  34  82;  --z-bike-ink:     168 148 255;
+    --z-swim-soft:      10  54  66;  --z-swim-ink:      64 204 232;
+    --z-strength-soft:  68  34  54;  --z-strength-ink: 255 150 204;
 
     --z-form:          255  55  95;
     --z-fitness:       191  90 242;
@@ -247,7 +280,7 @@
   .field-flash { animation: z3-field-flash 1.8s ease-out; }
 
   /* Rad in der Woche unter „Ich“: lila gestreift wie im Mockup (Konzept 3). */
-  .bg-bike-stripes   { background-image: repeating-linear-gradient(135deg, rgb(var(--z-fitness)) 0 6px, rgb(var(--z-fitness) / 0.55) 6px 12px); }
+  .bg-bike-stripes   { background-image: repeating-linear-gradient(135deg, rgb(var(--z-bike)) 0 6px, rgb(var(--z-bike) / 0.55) 6px 12px); }
 
   /* Sheets: content must clear the home indicator */
   .pb-safe-sheet     { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
@@ -405,8 +438,8 @@
 
 /* Ladelinie beim Seitenwechsel (Inertia/NProgress): Akzent statt Grau,
    im dunklen Thema das hellere Blau. Die Farbe in app.js gilt fürs helle. */
-html.dark #nprogress .bar { background: #0A84FF !important; }
-html.dark #nprogress .peg { box-shadow: 0 0 10px #0A84FF, 0 0 5px #0A84FF !important; }
+html.dark #nprogress .bar { background: #FF7A1A !important; }
+html.dark #nprogress .peg { box-shadow: 0 0 10px #FF7A1A, 0 0 5px #FF7A1A !important; }
 #nprogress .bar { height: 3px !important; border-radius: 0 3px 3px 0; top: env(safe-area-inset-top, 0) !important; }
 
 @keyframes z3-field-flash {

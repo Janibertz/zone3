@@ -19,8 +19,10 @@ const ZONE_FIELD = { 1: '#8E8E93', 2: '#30A14E', 3: '#0071E3', 4: '#E07800', 5: 
 const STEP_NAME = { warmup: 'Einlaufen', work: 'Hauptteil', rest: 'Pause', cooldown: 'Auslaufen' };
 const SWIM_STEP_NAME = { warmup: 'Einschwimmen', work: 'Hauptteil', rest: 'Pause', cooldown: 'Ausschwimmen' };
 
+// Ohne FTP trägt ein Triathlon-Radabschnitt einen Pulsbereich (hr_low/hr_high).
 const power = (s) => s.watts
     ? `${s.watts}${String(s.watts).includes('W') ? '' : ' W'}`
+    : s.hr_low ? (s.hr_low === s.hr_high ? `Puls ${s.hr_low}` : `Puls ${s.hr_low}–${s.hr_high}`)
     : (s.power_low != null ? `${Math.round(s.power_low * 100)}–${Math.round(s.power_high * 100)} % FTP` : null);
 
 // Ein Radabschnitt ohne Zone (Rampe beim Ein-/Ausfahren) bekommt sie aus

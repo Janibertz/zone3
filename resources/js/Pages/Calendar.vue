@@ -120,7 +120,7 @@ const mainSession = (sessions) => sessions.find((s) => s.type !== 'rest') ?? nul
 
 /** Phase je Datum, ab heute aus den Segmenten des aktiven Plans. */
 const PHASE_LABELS = { base: 'Grundlage', build: 'Aufbau', peak: 'Spitze', taper: 'Taper', race_week: 'Rennwoche' };
-const PHASE_COLORS = { base: 'bg-success', build: 'bg-accent', peak: 'bg-warn', taper: 'bg-info', race_week: 'bg-danger' };
+const PHASE_COLORS = { base: 'bg-success', build: 'bg-brand', peak: 'bg-warn', taper: 'bg-info', race_week: 'bg-danger' };
 
 const phaseByDay = computed(() => {
     const map = new Map();
@@ -153,7 +153,7 @@ const cells = computed(() => {
 
         let dot = null;
         if (event) dot = sessionType('race_prep').dot;
-        else if (main) dot = sessionType(main.type).dot;
+        else if (main) dot = sessionType(main.type, main.sport_type).dot;
         else if (acts.length) dot = 'bg-ink-3';
 
         return {
@@ -336,7 +336,7 @@ const LEGEND = [
                             @click="selectedKey = c.key">
                             <span class="flex h-[30px] w-[30px] items-center justify-center rounded-full text-[17px] tabular-nums"
                                 :class="c.key === selectedKey && !c.isToday ? 'bg-ink font-bold text-canvas'
-                                    : c.isToday ? 'bg-accent font-bold text-white'
+                                    : c.isToday ? 'bg-accent font-bold text-on-accent'
                                     : c.inMonth ? 'text-ink' : 'text-ink-3/60'">
                                 {{ c.day }}
                             </span>
@@ -348,7 +348,7 @@ const LEGEND = [
                                 :title="c.event ? c.event.name : c.main.title"
                                 class="hidden w-full px-1 text-[12px] font-medium leading-tight [overflow-wrap:anywhere] sm:line-clamp-2"
                                 :class="[
-                                    c.event ? sessionType('race_prep').text : sessionType(c.main.type).text,
+                                    c.event ? sessionType('race_prep').text : sessionType(c.main.type, c.main.sport_type).text,
                                     c.main && canMove(c.main) ? 'cursor-grab' : '',
                                     c.main && drag.active && drag.item?.id === c.main.id ? 'opacity-40' : '',
                                 ]"

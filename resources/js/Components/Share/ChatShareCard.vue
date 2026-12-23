@@ -66,11 +66,11 @@ async function join() {
         <div v-if="canJoin || canTake" class="flex gap-2">
             <button v-if="canJoin" type="button" :disabled="busy"
                 class="h-10 flex-1 rounded-[10px] text-[15px] font-semibold transition active:scale-[0.97] disabled:opacity-50"
-                :class="joining ? 'bg-surface-2 text-ink' : 'bg-accent text-white'"
+                :class="joining ? 'bg-surface-2 text-ink' : 'bg-accent text-on-accent'"
                 @click="join">{{ joining ? 'Du kommst ✓' : 'Ich komme' }}</button>
             <button v-if="canTake" type="button"
                 class="h-10 flex-1 rounded-[10px] text-[15px] font-semibold transition active:scale-[0.97]"
-                :class="canJoin && !joining ? 'bg-surface-2 text-ink' : (share.taken ? 'bg-surface-2 text-ink' : 'bg-accent text-white')"
+                :class="canJoin && !joining ? 'bg-surface-2 text-ink' : (share.taken ? 'bg-surface-2 text-ink' : 'bg-accent text-on-accent')"
                 @click="emit('take')">{{ share.taken ? 'Übernommen ✓' : 'Übernehmen' }}</button>
         </div>
         <p v-if="foot" class="text-[12px] text-ink-2">{{ foot }}</p>

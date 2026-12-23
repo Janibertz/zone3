@@ -251,8 +251,8 @@ function add(e, fromDetail = false) {
                         <div class="flex items-center justify-between gap-3">
                             <span class="text-[15px] text-ink">Je Satz</span>
                             <span class="grid grid-cols-2 gap-1 rounded-[10px] bg-surface p-0.5">
-                                <button type="button" class="h-8 rounded-[8px] px-3 text-[15px] font-semibold" :class="b.mode !== 'time' ? 'bg-accent text-white' : 'text-ink-3'" @click="setMode(b, 'reps')">Wdh.</button>
-                                <button type="button" class="h-8 rounded-[8px] px-3 text-[15px] font-semibold" :class="b.mode === 'time' ? 'bg-accent text-white' : 'text-ink-3'" @click="setMode(b, 'time')">Sekunden</button>
+                                <button type="button" class="h-8 rounded-[8px] px-3 text-[15px] font-semibold" :class="b.mode !== 'time' ? 'bg-accent text-on-accent' : 'text-ink-3'" @click="setMode(b, 'reps')">Wdh.</button>
+                                <button type="button" class="h-8 rounded-[8px] px-3 text-[15px] font-semibold" :class="b.mode === 'time' ? 'bg-accent text-on-accent' : 'text-ink-3'" @click="setMode(b, 'time')">Sekunden</button>
                             </span>
                         </div>
 

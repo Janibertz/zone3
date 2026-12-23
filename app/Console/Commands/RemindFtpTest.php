@@ -51,7 +51,8 @@ class RemindFtpTest extends Command
             }
 
             $channel = $push->notify($user, 'Dein FTP-Test fehlt noch',
-                '20 Minuten auf der Rolle, dann stimmen deine Watt auf dem Rad. Bis dahin fährst du nach Gefühl.',
+                '20 Minuten auf der Rolle, dann stimmen deine Watt auf dem Rad. Bis dahin fährst du '
+                    . (TriathlonWorkouts::bikeLthr($profile) ? 'nach Puls.' : 'nach Gefühl.'),
                 route('more.triathlon', [], false));
 
             if ($channel) {

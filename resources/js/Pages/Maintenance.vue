@@ -23,7 +23,7 @@ function reload() {
                 Bitte versuche es in wenigen Minuten erneut.
             </p>
             <button @click="reload"
-                class="inline-flex h-11 items-center rounded-full bg-accent px-5 text-[17px] font-semibold text-white transition active:scale-[0.97]">
+                class="inline-flex h-11 items-center rounded-full bg-accent px-5 text-[17px] font-semibold text-on-accent transition active:scale-[0.97]">
                 Seite neu laden
             </button>
         </div>

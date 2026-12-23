@@ -147,7 +147,7 @@ async function take() {
             <div class="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4" role="radiogroup" aria-label="Tag">
                 <button v-for="d in days" :key="d.date" type="button" role="radio" :aria-checked="date === d.date"
                     class="w-[52px] shrink-0 rounded-[12px] py-2 text-center text-[14px] leading-tight transition active:scale-95"
-                    :class="date === d.date ? 'bg-accent text-white' : 'bg-surface text-ink'" @click="pickDay(d.date)">
+                    :class="date === d.date ? 'bg-accent text-on-accent' : 'bg-surface text-ink'" @click="pickDay(d.date)">
                     <b class="block">{{ d.day }}</b>{{ d.num }}
                 </button>
             </div>

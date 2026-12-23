@@ -131,7 +131,7 @@ const selectCls = 'max-w-[60%] appearance-none border-0 bg-transparent p-0 pr-1 
 
             <div class="flex gap-2">
                 <button type="button" class="h-11 flex-1 rounded-xl bg-surface-2 text-[16px] font-semibold disabled:opacity-40" :disabled="!canSend" :title="`An dich ${me}`" @click="send(true)">Test an mich</button>
-                <button type="button" class="h-11 flex-1 rounded-xl bg-accent text-[16px] font-semibold text-white disabled:opacity-40" :disabled="!canSend" @click="send(false)">Senden</button>
+                <button type="button" class="h-11 flex-1 rounded-xl bg-accent text-[16px] font-semibold text-on-accent disabled:opacity-40" :disabled="!canSend" @click="send(false)">Senden</button>
             </div>
 
             <div v-if="history.length" class="flex flex-col gap-1.5">

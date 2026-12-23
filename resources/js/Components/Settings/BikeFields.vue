@@ -74,7 +74,7 @@ function toggleDay(key) {
                     <button v-for="d in days" :key="d.key" type="button"
                         class="h-9 rounded-full text-[15px] font-semibold transition active:scale-95"
                         :class="(model.bike_preferred_days ?? []).includes(d.key)
-                            ? 'bg-accent text-white'
+                            ? 'bg-accent text-on-accent'
                             : 'bg-surface-2 text-ink-2'"
                         @click="toggleDay(d.key)">
                         {{ d.label }}

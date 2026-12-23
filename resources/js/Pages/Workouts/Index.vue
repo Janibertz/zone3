@@ -39,8 +39,7 @@ const FILTERS = [
 const STRENGTH_TYPES = ['strength', 'core', 'mobility'];
 const isStrengthType = (t) => STRENGTH_TYPES.includes(t);
 
-const TEXT = { success: 'text-success', warn: 'text-warn', danger: 'text-danger', info: 'text-info', accent: 'text-accent', neutral: 'text-ink-3' };
-const typeText = (type) => TEXT[sessionType(type).accent] ?? 'text-ink-3';
+const typeText = (type) => sessionType(type).plain;
 
 const filteredWorkouts = computed(() => {
     let list = workouts.value;
@@ -377,7 +376,7 @@ async function submitSchedule() {
                 <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" role="radiogroup" aria-label="Tag">
                     <button v-for="d in scheduleDays" :key="d.iso" type="button" role="radio" :aria-checked="scheduleDate === d.iso"
                         class="flex h-14 w-11 shrink-0 flex-col items-center justify-center rounded-xl transition-colors"
-                        :class="scheduleDate === d.iso ? 'bg-accent text-white' : 'bg-surface-2 text-ink active:bg-line'"
+                        :class="scheduleDate === d.iso ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink active:bg-line'"
                         @click="pickDay(d.iso)">
                         <span class="text-[12px] font-semibold" :class="scheduleDate === d.iso ? 'text-white/80' : 'text-ink-3'">{{ d.wd }}</span>
                         <span class="font-rounded text-[17px] font-bold tabular-nums">{{ d.day }}</span>

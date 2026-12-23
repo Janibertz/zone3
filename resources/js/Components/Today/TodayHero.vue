@@ -24,7 +24,7 @@ const props = defineProps({
     flush: { type: Boolean, default: false },
 });
 
-const meta  = computed(() => sessionType(props.session.type));
+const meta  = computed(() => sessionType(props.session.type, props.session.sport_type));
 const photo = computed(() => heroPhoto(props.session.type, props.session.sport_type));
 const rest  = computed(() => props.session.type === 'rest');
 const RIDES = ['Ride', 'VirtualRide'];

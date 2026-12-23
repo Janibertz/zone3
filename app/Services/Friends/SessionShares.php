@@ -391,7 +391,8 @@ class SessionShares
             if (! is_array($step)) {
                 return $step;
             }
-            unset($step['pace_key']);
+            // Pulsbereiche kommen aus dem Puls des Absenders: nie weitergeben.
+            unset($step['pace_key'], $step['hr_low'], $step['hr_high']);
             if (! $paces) {
                 unset($step['pace_target'], $step['watts'], $step['pace_100m']);
             }
@@ -669,6 +670,7 @@ class SessionShares
             $ftp = (int) ($user->runnerProfile?->ftp ?? 0);
             $steps = array_map(function ($step) use ($ftp) {
                 if (is_array($step) && isset($step['power_low'])) {
+                    unset($step['hr_low'], $step['hr_high']);
                     $step['watts'] = $ftp ? BikeWorkoutResolver::watts((int) round($step['power_low'] * 100), (int) round(($step['power_high'] ?? $step['power_low']) * 100), $ftp) : null;
                 }
 

@@ -47,7 +47,7 @@ function apply() {
     // Keep the browser chrome (iOS status bar, Android address bar) in sync.
     document
         .querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', isDark.value ? '#000000' : '#f2f2f7');
+        ?.setAttribute('content', isDark.value ? '#0b0b12' : '#f5f1ea');
 }
 
 if (media) {

@@ -80,7 +80,7 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                 :subtitle="`${memberCount(crew.members)} · Woche vom ${weekRange(week.from, week.until)}`">
                 <template v-if="crew.founder" #action>
                     <Link :href="route('friends.crews.manage', crew.id)" class="text-[17px] text-accent transition-opacity active:opacity-60">
-                        Verwalten<span v-if="crew.requests" class="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[12px] font-semibold text-white">{{ crew.requests }}</span>
+                        Verwalten<span v-if="crew.requests" class="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[12px] font-semibold text-on-accent">{{ crew.requests }}</span>
                     </Link>
                 </template>
             </PageHeader>
@@ -93,7 +93,7 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                         :class="view === t.value ? 'bg-surface text-ink shadow-[0_1px_3px_rgb(0_0_0/0.12),0_1px_1px_rgb(0_0_0/0.04)] dark:bg-surface-3' : 'text-ink-2'"
                         @click="show(t.value)">
                         {{ t.label }}
-                        <span v-if="t.value === 'chat' && unread && view !== 'chat'" class="rounded-full bg-accent px-1.5 text-[12px] font-semibold leading-[18px] text-white" :aria-label="`${unread} neu`">{{ unread }}</span>
+                        <span v-if="t.value === 'chat' && unread && view !== 'chat'" class="rounded-full bg-accent px-1.5 text-[12px] font-semibold leading-[18px] text-on-accent" :aria-label="`${unread} neu`">{{ unread }}</span>
                     </button>
                 </div>
             </div>

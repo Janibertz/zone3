@@ -21,7 +21,7 @@ const open = ref(false);
 /** Die Schwelle aus dem VDOT; die gemessene nur, solange es keinen gibt. */
 const shown = computed(() => props.tempo.display?.pace ?? props.tempo.measured);
 
-const ZONE_DOT = { z1: 'bg-ink-3', z2: 'bg-success', z3: 'bg-accent', z4: 'bg-warn', z5: 'bg-danger' };
+const ZONE_DOT = { z1: 'bg-ink-3', z2: 'bg-success', z3: 'bg-brand', z4: 'bg-warn', z5: 'bg-danger' };
 
 const syncing = ref(false);
 function sync() {
@@ -145,7 +145,7 @@ const chart = computed(() => {
                             <p v-if="s.note" class="italic text-ink-3">{{ s.note }}</p>
                         </div>
                         <p class="shrink-0 tabular-nums" :class="s.used ? 'font-semibold text-ink' : 'text-ink-3'">
-                            {{ s.pace }}<span v-if="s.used" class="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-white">gilt</span>
+                            {{ s.pace }}<span v-if="s.used" class="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-on-accent">gilt</span>
                         </p>
                     </div>
                     <p class="mt-2.5 text-[12px] leading-relaxed text-ink-3">

@@ -390,7 +390,7 @@ const goalLine = computed(() => {
                         <div class="mt-2 flex flex-wrap gap-1.5">
                             <button v-for="m in CHIPS" :key="m" type="button"
                                 class="rounded-full px-3 py-1.5 text-[14px] font-semibold active:scale-[0.97]"
-                                :class="day.duration_min === m ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                :class="day.duration_min === m ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                                 @click="remember(); day.duration_min = m">{{ minutesLabel(m) }}</button>
                         </div>
                     </div>
@@ -401,7 +401,7 @@ const goalLine = computed(() => {
                             <div class="flex flex-wrap gap-1.5">
                                 <button v-for="t in FIXED_TYPES" :key="t.value" type="button"
                                     class="rounded-full px-3 py-1.5 text-[14px] font-semibold active:scale-[0.97]"
-                                    :class="day.fixed.type === t.value ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                    :class="day.fixed.type === t.value ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                                     @click="remember(); day.fixed.type = t.value">{{ t.label }}</button>
                             </div>
                         </div>
@@ -418,7 +418,7 @@ const goalLine = computed(() => {
                         <div class="flex flex-wrap gap-1.5">
                             <button v-for="m in [0, 30, 45, 60]" :key="m" type="button"
                                 class="rounded-full px-3 py-1.5 text-[14px] font-semibold active:scale-[0.97]"
-                                :class="(day.second_min || 0) === m ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'"
+                                :class="(day.second_min || 0) === m ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'"
                                 @click="remember(); day.second_min = m">{{ m ? minutesLabel(m) : 'Nein' }}</button>
                         </div>
                     </div>

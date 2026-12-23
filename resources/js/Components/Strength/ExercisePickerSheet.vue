@@ -99,9 +99,9 @@ async function showDetail(e) {
             <input v-model="query" type="search" placeholder="Suchen" aria-label="Übung suchen"
                 class="h-10 w-full rounded-[10px] border-0 bg-surface-2 px-3 text-[17px] text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
             <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
-                <button type="button" class="h-8 shrink-0 rounded-full px-3.5 text-[15px] font-semibold" :class="!group ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'" @click="group = ''">Alle</button>
+                <button type="button" class="h-8 shrink-0 rounded-full px-3.5 text-[15px] font-semibold" :class="!group ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'" @click="group = ''">Alle</button>
                 <button v-for="(label, key) in groups" :key="key" type="button" class="h-8 shrink-0 rounded-full px-3.5 text-[15px] font-semibold"
-                    :class="group === key ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2'" @click="group = key">{{ label }}</button>
+                    :class="group === key ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'" @click="group = key">{{ label }}</button>
             </div>
             <label class="mt-3 flex items-center justify-between rounded-card bg-surface-2/60 px-4 py-3">
                 <span class="text-[15px] text-ink">Nur mit meinem Equipment</span>

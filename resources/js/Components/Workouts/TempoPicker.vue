@@ -88,17 +88,17 @@ const offset = computed(() => Number(props.item.threshold_offset ?? 0));
         <!-- Zone -->
         <div v-if="mode === 'zone'" class="flex flex-wrap gap-1.5">
             <button v-if="allowNone" type="button" class="h-9 rounded-full px-3 text-[14px]"
-                :class="Number(item.pace_zone ?? 0) === 0 ? 'bg-accent text-white' : 'bg-surface-2 text-ink'"
+                :class="Number(item.pace_zone ?? 0) === 0 ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink'"
                 @click="setZone(0)">keine</button>
             <button v-for="z in [1, 2, 3, 4, 5]" :key="z" type="button" class="h-9 min-w-[44px] rounded-full px-3 text-[14px] tabular-nums"
-                :class="Number(item.pace_zone) === z ? 'bg-accent text-white' : 'bg-surface-2 text-ink'"
+                :class="Number(item.pace_zone) === z ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink'"
                 @click="setZone(z)">Zone {{ z }}</button>
         </div>
 
         <!-- Renntempo -->
         <div v-else-if="mode === 'race'" class="grid grid-cols-2 gap-1.5">
             <button v-for="r in RACES" :key="r.id" type="button" class="flex h-11 min-w-0 items-center justify-between gap-2 rounded-field px-3 text-[14px]"
-                :class="item.race === r.id ? 'bg-accent text-white' : 'bg-surface-2 text-ink'"
+                :class="item.race === r.id ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink'"
                 @click="setRace(r.id)">
                 <span class="truncate">{{ r.short }}</span>
                 <span v-if="tempo?.races?.[r.id]" class="tabular-nums opacity-80">{{ pace(tempo.races[r.id]) }}</span>

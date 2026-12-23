@@ -22,8 +22,8 @@ const props = defineProps({
 });
 
 const variants = {
-    primary:   'bg-accent text-white hover:opacity-90',
-    secondary: 'bg-surface-2 text-accent hover:bg-surface-3',
+    primary:   'bg-accent text-on-accent hover:opacity-90',
+    secondary: 'bg-surface-2 text-ink hover:bg-surface-3',
     ghost:     'text-ink-2 hover:bg-surface-2 hover:text-ink',
     plain:     '!h-auto !px-0 !text-[17px] !font-normal text-accent hover:opacity-70',
     danger:    'bg-danger text-white hover:opacity-90',
@@ -36,7 +36,7 @@ const sizes = {
 };
 
 const classes = computed(() => [
-    'inline-flex items-center justify-center rounded-full font-semibold transition duration-150 ease-out-strong',
+    'inline-flex items-center justify-center rounded-full font-bold transition duration-150 ease-out-strong',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
     'active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40',
     variants[props.variant] ?? variants.primary,

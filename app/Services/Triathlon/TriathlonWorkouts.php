@@ -33,6 +33,24 @@ final class TriathlonWorkouts
     public const BRICK_RUN_MIN       = 15;
     public const BRICK_RUN_MIN_TAPER = 10;
 
+    /**
+     * Ohne FTP fährt man nach Puls (Jan, 19.12. und 23.12.2026: FTP-Test
+     * Standard, Puls als Rückfall). Die Schwelle auf dem Rad liegt einige
+     * Schläge unter der beim Laufen (Friel: 5–10).
+     */
+    public const BIKE_LTHR_OFFSET = 7;
+
+    /** Der Satz in der Beschreibung; fällt weg, sobald eine FTP eingetragen ist. */
+    public const HR_SENTENCE = 'Solange deine FTP fehlt, fährst du nach Puls: die Bereiche stehen an jedem Abschnitt.';
+
+    /**
+     * Leistung (Anteil der FTP) → Puls (Anteil der Rad-Schwellen-HF), nach
+     * Coggans Zonen: Z1 bis 55 % ↔ bis 68 %, Z2 bis 75 % ↔ bis 83 %, Z3 bis
+     * 90 % ↔ bis 94 %, Z4 bis 105 % ↔ bis 105 %. Darüber steigt der Puls
+     * kaum noch (in kurzen Intervallen hinkt er hinterher).
+     */
+    private const POWER_TO_HR = [[0.45, 0.60], [0.55, 0.68], [0.75, 0.83], [0.90, 0.94], [1.05, 1.03], [1.20, 1.06]];
+
     public function __construct(
         private readonly BikeWorkouts $bike,
         private readonly SwimWorkoutResolver $swim,
@@ -101,7 +119,7 @@ final class TriathlonWorkouts
     }
 
     /** Eine Radeinheit; draußen gefahren heißt sie auch so. */
-    public function bike(string $kind, int $minutes, ?int $ftp, bool $outdoor = false): array
+    public function bike(string $kind, int $minutes, ?int $ftp, bool $outdoor = false, ?int $bikeLthr = null): array
     {
         $workout = $this->bike->build($kind, $minutes, $ftp);
 
@@ -112,7 +130,10 @@ final class TriathlonWorkouts
                 : $workout['description'];
         }
 
-        if (! $ftp && $kind !== BikeWorkouts::EASY) {
+        if (! $ftp && $bikeLthr) {
+            $workout['steps'] = self::withHeartRate($workout['steps'], $bikeLthr);
+            $workout['description'] .= ' ' . self::HR_SENTENCE;
+        } elseif (! $ftp && $kind !== BikeWorkouts::EASY) {
             $workout['description'] .= ' Ohne FTP gilt das Gefühl: Schwelle ist ein Tempo, das du rund eine Stunde halten könntest.';
         }
 
@@ -146,13 +167,59 @@ final class TriathlonWorkouts
     }
 
     /**
+     * Die Schwellen-HF auf dem Rad: die Schwellen-HF des Profils minus
+     * {@see BIKE_LTHR_OFFSET}; ohne sie 89 % der Maximal-HF minus derselben
+     * Schläge. Ohne beides null — dann bleibt es beim Gefühl.
+     */
+    public static function bikeLthr(?\App\Models\RunnerProfile $profile): ?int
+    {
+        $run = $profile?->threshold_heart_rate
+            ? (int) $profile->threshold_heart_rate
+            : ($profile?->max_heart_rate ? (int) round($profile->max_heart_rate * 0.89) : null);
+
+        return $run && $run >= 100 && $run <= 220 ? $run - self::BIKE_LTHR_OFFSET : null;
+    }
+
+    /** Hängt an jeden Radabschnitt `hr_low`/`hr_high` (Schläge) aus seinem Leistungsbereich. */
+    public static function withHeartRate(array $steps, int $bikeLthr): array
+    {
+        return array_map(function (array $step) use ($bikeLthr) {
+            if (! isset($step['power_low'])) {
+                return $step;
+            }
+            $a = (int) round(self::hrFraction((float) $step['power_low']) * $bikeLthr);
+            $b = (int) round(self::hrFraction((float) ($step['power_high'] ?? $step['power_low'])) * $bikeLthr);
+
+            return $step + ['hr_low' => min($a, $b), 'hr_high' => max($a, $b)];
+        }, $steps);
+    }
+
+    private static function hrFraction(float $power): float
+    {
+        $points = self::POWER_TO_HR;
+        if ($power <= $points[0][0]) {
+            return $points[0][1];
+        }
+        foreach ($points as $i => [$p, $h]) {
+            if ($i > 0 && $power <= $p) {
+                [$p0, $h0] = $points[$i - 1];
+
+                return $h0 + ($h - $h0) * ($power - $p0) / ($p - $p0);
+            }
+        }
+
+        return end($points)[1];
+    }
+
+    /**
      * Die Koppel: Rad, dann direkt Laufen. Eine Einheit mit zwei Teilen
      * (`part` = bike | run an jedem Schritt).
      */
-    public function brick(int $bikeMinutes, int $runMinutes, ?int $ftp, ?int $easyPaceSec, bool $outdoor = false): array
+    public function brick(int $bikeMinutes, int $runMinutes, ?int $ftp, ?int $easyPaceSec, bool $outdoor = false, ?int $bikeLthr = null): array
     {
         $bike = $this->bike->build(BikeWorkouts::EASY, max(40, $bikeMinutes), $ftp);
-        $steps = array_map(fn ($s) => $s + ['part' => 'bike', 'outdoor' => $outdoor], $bike['steps']);
+        $bikeSteps = ! $ftp && $bikeLthr ? self::withHeartRate($bike['steps'], $bikeLthr) : $bike['steps'];
+        $steps = array_map(fn ($s) => $s + ['part' => 'bike', 'outdoor' => $outdoor], $bikeSteps);
 
         $steps[] = [
             'type'         => 'work',
@@ -170,7 +237,8 @@ final class TriathlonWorkouts
             'title'        => "Koppel: Rad {$bikeMin} min + Lauf {$runMinutes} min",
             'description'  => ($outdoor ? 'Draußen aufs Rad, ' : 'Aufs Rad, ')
                 . 'gleichmäßig im Grundlagenbereich. Danach zügig umziehen und direkt loslaufen: '
-                . 'die ersten Minuten fühlen sich schwer an, das ist normal. Ruhig anlaufen, nach ein paar Minuten findest du deinen Schritt.',
+                . 'die ersten Minuten fühlen sich schwer an, das ist normal. Ruhig anlaufen, nach ein paar Minuten findest du deinen Schritt.'
+                . ($bikeSteps !== $bike['steps'] ? ' ' . self::HR_SENTENCE : ''),
             'intensity'    => 'medium',
             'duration_min' => $bikeMin + $runMinutes,
             'steps'        => $steps,

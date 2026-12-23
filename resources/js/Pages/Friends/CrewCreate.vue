@@ -68,7 +68,7 @@ const submit = () => form.post(route('friends.crews.store'));
                                     <span v-if="weekLine(f)" class="block text-[13px] text-ink-3">{{ weekLine(f) }}</span>
                                 </span>
                                 <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition"
-                                    :class="picked(f) ? 'border-accent bg-accent text-white' : 'border-line text-transparent'">
+                                    :class="picked(f) ? 'border-accent bg-accent text-on-accent' : 'border-line text-transparent'">
                                     <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
                                 </span>
                             </button>
