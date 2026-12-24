@@ -4,7 +4,8 @@
  * eine Radeinheit aus dem Plan direkt in Zone3 fahren. Drei Bildschirme im
  * Vollbild ohne App-Hülle: Start (Geräte koppeln), Intervall-Bühne, Fertig.
  *
- * Der Trainer hängt per Web Bluetooth am Browser (Chrome und Edge) und hält
+ * Der Trainer hängt per Web Bluetooth am Browser (Chrome und Edge), in der
+ * iOS-App über das Plugin `RideBluetooth` (`nativeBluetooth.js`), und hält
  * im ERG-Modus die Leistung des Abschnitts. Zeitachse und Bewertung kommen
  * vom Server (`RidePlan`, `RideExecution`), die Seite zeichnet und steuert.
  */
@@ -16,8 +17,11 @@ import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import { clock, fmtIf } from '@/Composables/useFormat';
 import { floatingWindowAvailable, openFloatingWindow } from '@/ride/floatingWindow';
 import { createSimulatorDriver } from '@/ride/simulator';
+import { playRideSound, soundForChange, unlockRideSounds, useRideSounds } from '@/ride/sounds';
 import { dropBackup, readBackup, useRideSession } from '@/ride/useRideSession';
-import { createWebBluetoothDriver, isCancelled, webBluetoothAvailable } from '@/ride/webBluetooth';
+import { createNativeBluetoothDriver, nativeBluetooth } from '@/ride/nativeBluetooth';
+import { createWebBluetoothDriver, isCancelled, knownDevices, webBluetoothAvailable } from '@/ride/webBluetooth';
+import { isIosApp } from '@/Composables/useNativeApp';
 
 const props = defineProps({
     session:   { type: Object, required: true },
@@ -40,12 +44,17 @@ const simSpeed = props.simulator.allowed ? Math.min(240, Math.max(1, Number(quer
 const simOffset = props.simulator.allowed ? Number(query.get('offset')) || 0 : 0;
 const simMax = props.simulator.allowed ? Number(query.get('max')) || 0 : 0;
 
-const bluetooth = webBluetoothAvailable();
+// In der App das eigene Plugin (ein älterer Build hat es nicht), sonst der Browser.
+const native = nativeBluetooth();
+const bluetooth = !!native || webBluetoothAvailable();
+const oldApp = isIosApp() && !native;
 const devices = reactive({
     trainer:   { state: 'off', name: '', controllable: false },
     heartRate: { state: 'off', name: '' },
 });
 const connectError = ref('');
+// Geräte, die dieser Browser der Seite schon erlaubt hat: ein Tipp statt der Suche.
+const known = reactive({ trainer: null, heartRate: null });
 const usingSimulator = ref(false);
 
 const ride = useRideSession({
@@ -64,6 +73,7 @@ const driverEvents = {
         const wasLost = devices[part].state === 'lost';
         devices[part].state = state;
         devices[part].name = name || devices[part].name;
+        if (part === 'heartRate' && state !== 'connected') live.heartRate = null;
         if (part === 'trainer' && state === 'connected') {
             devices.trainer.controllable = !!extra.controllable;
             if (!extra.controllable) erg.value = false;
@@ -80,16 +90,20 @@ function useDriver(simulated) {
     if (driver && usingSimulator.value === simulated) return driver;
     driver?.disconnect();
     usingSimulator.value = simulated;
-    driver = simulated ? createSimulatorDriver(driverEvents, { offset: simOffset, speed: simSpeed, max: simMax }) : createWebBluetoothDriver(driverEvents);
+    driver = simulated ? createSimulatorDriver(driverEvents, { offset: simOffset, speed: simSpeed, max: simMax }) : native
+            ? createNativeBluetoothDriver(driverEvents, native)
+            : createWebBluetoothDriver(driverEvents);
 
     return driver;
 }
 
-async function connect(part) {
+async function connect(part, { remembered = false } = {}) {
     connectError.value = '';
     try {
         const d = useDriver(false);
-        await (part === 'trainer' ? d.connectTrainer() : d.connectHeartRate());
+        const options = { known: remembered };
+        await (part === 'trainer' ? d.connectTrainer(options) : d.connectHeartRate(options));
+        known[part] = (await knownDevices())[part];
     } catch (e) {
         if (isCancelled(e)) {
             if (devices[part].state === 'connecting') devices[part].state = 'off';
@@ -97,10 +111,33 @@ async function connect(part) {
             return;
         }
         devices[part].state = 'off';
+        // Bluetooth aus oder nicht erlaubt: das sagt die App selbst am besten.
+        if (['unauthorized', 'off', 'unsupported'].includes(e?.code)) {
+            connectError.value = e.message;
+
+            return;
+        }
+        if (remembered) {
+            // Das gemerkte Gerät meldet sich nicht: beim nächsten Tipp sucht der Browser neu.
+            known[part] = null;
+            connectError.value = part === 'trainer'
+                ? 'Der Trainer meldet sich nicht. Ist er an? Tippe noch einmal, dann sucht der Browser neu.'
+                : 'Der Pulsgurt meldet sich nicht. Sitzt er, sind die Kontakte feucht? Tippe noch einmal, dann sucht der Browser neu.';
+
+            return;
+        }
         connectError.value = part === 'trainer'
             ? 'Der Trainer ließ sich nicht verbinden. Ist er an und mit keiner anderen App verbunden?'
             : 'Der Pulsgurt ließ sich nicht verbinden. Feuchte die Kontakte an und versuch es noch einmal.';
     }
+}
+
+/** In der Fahrt: der Gurt ist weg, ein Tipp auf die Puls-Kachel verbindet neu. */
+const strapGone = computed(() => !usingSimulator.value && ['lost', 'off'].includes(devices.heartRate.state) && !!devices.heartRate.name);
+
+function reconnectStrap() {
+    if (usingSimulator.value || devices.heartRate.state === 'connected' || devices.heartRate.state === 'connecting') return;
+    connect('heartRate', { remembered: !!known.heartRate });
 }
 
 async function connectSimulator() {
@@ -112,8 +149,12 @@ async function connectSimulator() {
 
 const ready = computed(() => devices.trainer.state === 'connected' && !props.refusal);
 
+const { soundOn, toggleSound } = useRideSounds();
+
 function go() {
     if (!ready.value) return;
+    // Im Klick, sonst lässt der Browser später keinen Ton zu.
+    unlockRideSounds();
     ride.start(driver, { simulated: usingSimulator.value, device: devices.trainer.name });
 }
 
@@ -311,14 +352,27 @@ watchEffect(() => {
     }
 });
 
-watch(phase, (now) => {
+watch(phase, (now, before) => {
     if (now === 'done' || now === 'short') driver?.disconnect();
+    if (now === 'saving' || (now === 'done' && before !== 'saving')) playRideSound('done');
+});
+
+// Signalton beim Wechsel des Abschnitts, davor drei kurze Töne (nicht im schnellen Zeitraffer).
+watch(() => position.value.index, (now, before) => {
+    if (phase.value !== 'riding' || now === before) return;
+    const sound = soundForChange(props.segments[before], props.segments[now]);
+    if (sound) playRideSound(sound);
+});
+watch(() => position.value.left, (left) => {
+    if (phase.value !== 'riding' || simSpeed > 4 || !next.value) return;
+    if (left <= 3 && left >= 1 && segment.value?.seconds > 10) playRideSound('tick');
 });
 
 onMounted(() => {
     leftover.value = readBackup(props.session.id);
     window.addEventListener('beforeunload', warnBeforeLeaving);
     window.addEventListener('keydown', onKey);
+    knownDevices().then((found) => Object.assign(known, found));
     if (props.simulator.allowed && query.get('sim') === '1') connectSimulator();
 });
 
@@ -397,15 +451,16 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                 <div class="flex min-h-[60px] items-center gap-3 border-b border-white/5 py-2">
                     <span class="h-[10px] w-[10px] shrink-0 rounded-full" :class="devices.trainer.state === 'connected' ? 'bg-[#30D158]' : 'bg-[#3A3A45]'"></span>
                     <div class="min-w-0 flex-1">
-                        <p class="truncate text-[16px] font-bold">{{ devices.trainer.name || 'Smart-Trainer' }}</p>
+                        <p class="truncate text-[16px] font-bold">{{ devices.trainer.name || known.trainer?.name || 'Smart-Trainer' }}</p>
                         <p class="text-[13px] text-[#A1A1AA]">
                             <template v-if="devices.trainer.state === 'connected'">Leistung, Widerstand · {{ devices.trainer.controllable ? 'ERG bereit' : 'ohne ERG' }}</template>
+                            <template v-else-if="known.trainer">Zuletzt verbunden · <button type="button" class="font-bold text-white underline underline-offset-2" data-ride-other="trainer" @click="known.trainer = null">anderes Gerät</button></template>
                             <template v-else>Trainer einschalten und kurz antreten</template>
                         </p>
                     </div>
                     <button v-if="devices.trainer.state !== 'connected'" type="button" :disabled="!bluetooth || devices.trainer.state === 'connecting'"
                         class="flex min-h-[40px] shrink-0 items-center gap-2 rounded-[12px] bg-[#FF9F0A] px-3 text-[14px] font-extrabold text-[#1A1200] active:opacity-80 disabled:opacity-40"
-                        data-ride-connect="trainer" @click="connect('trainer')">
+                        data-ride-connect="trainer" @click="connect('trainer', { remembered: !!known.trainer })">
                         <ZoneSpinner v-if="devices.trainer.state === 'connecting'" class="h-4" />
                         {{ DEVICE_STATE[devices.trainer.state] }}
                     </button>
@@ -414,12 +469,16 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                 <div class="flex min-h-[60px] items-center gap-3 border-b border-white/5 py-2">
                     <span class="h-[10px] w-[10px] shrink-0 rounded-full" :class="devices.heartRate.state === 'connected' ? 'bg-[#30D158]' : 'bg-[#3A3A45]'"></span>
                     <div class="min-w-0 flex-1">
-                        <p class="truncate text-[16px] font-bold">{{ devices.heartRate.name || 'Pulsgurt' }}</p>
-                        <p class="text-[13px] text-[#A1A1AA]">{{ devices.heartRate.state === 'connected' ? 'Puls wird gesendet' : 'Freiwillig, geht auch ohne' }}</p>
+                        <p class="truncate text-[16px] font-bold">{{ devices.heartRate.name || known.heartRate?.name || 'Pulsgurt' }}</p>
+                        <p class="text-[13px] text-[#A1A1AA]">
+                            <template v-if="devices.heartRate.state === 'connected'">Puls wird gesendet</template>
+                            <template v-else-if="known.heartRate">Zuletzt verbunden · <button type="button" class="font-bold text-white underline underline-offset-2" data-ride-other="heartRate" @click="known.heartRate = null">anderes Gerät</button></template>
+                            <template v-else>Freiwillig, geht auch ohne</template>
+                        </p>
                     </div>
                     <button v-if="devices.heartRate.state !== 'connected'" type="button" :disabled="!bluetooth || devices.heartRate.state === 'connecting'"
                         class="flex min-h-[40px] shrink-0 items-center gap-2 rounded-[12px] bg-[#26262E] px-3 text-[14px] font-bold active:opacity-80 disabled:opacity-40"
-                        data-ride-connect="heartRate" @click="connect('heartRate')">
+                        data-ride-connect="heartRate" @click="connect('heartRate', { remembered: !!known.heartRate })">
                         <ZoneSpinner v-if="devices.heartRate.state === 'connecting'" class="h-4" />
                         {{ DEVICE_STATE[devices.heartRate.state] }}
                     </button>
@@ -435,8 +494,14 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
             </section>
 
             <p v-if="!refusal && !bluetooth && !usingSimulator" class="mt-3 rounded-[16px] bg-[#17171D] p-4 text-[14px] leading-snug text-[#A1A1AA]" data-ride-no-bluetooth>
-                Dieser Browser kann keine Bluetooth-Geräte koppeln. Öffne Zone3 am Laptop in <strong class="text-white">Chrome</strong> oder
-                <strong class="text-white">Edge</strong>. Safari und die iPhone-App können es noch nicht.
+                <template v-if="oldApp">
+                    Diese Version der Zone3-App kann noch keine Bluetooth-Geräte koppeln. Aktualisiere die App, oder öffne Zone3 am
+                    Laptop in <strong class="text-white">Chrome</strong> oder <strong class="text-white">Edge</strong>.
+                </template>
+                <template v-else>
+                    Dieser Browser kann keine Bluetooth-Geräte koppeln. Öffne Zone3 in der <strong class="text-white">Zone3-App</strong>
+                    oder am Laptop in <strong class="text-white">Chrome</strong> oder <strong class="text-white">Edge</strong>.
+                </template>
             </p>
             <p v-if="connectError" class="mt-3 text-[14px] font-bold text-[#FF453A]" role="alert">{{ connectError }}</p>
             <p v-if="!refusal && test && !ftpKnown" class="mt-3 text-[13px] text-[#A1A1AA]" data-ride-no-ftp>
@@ -490,6 +555,15 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                                 <rect x="3" y="5" width="18" height="14" rx="3" /><rect x="12" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none" />
                             </svg>
                         </button>
+                        <button type="button" class="flex h-12 w-12 items-center justify-center rounded-full bg-[#17171D] active:scale-95"
+                            :class="soundOn ? 'text-white' : 'text-[#5A5A66]'" :aria-label="soundOn ? 'Töne ausschalten' : 'Töne einschalten'"
+                            :aria-pressed="soundOn" data-ride-sound @click="toggleSound">
+                            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none" />
+                                <template v-if="soundOn"><path d="M15.5 9a4.2 4.2 0 0 1 0 6" /><path d="M18 6.5a7.8 7.8 0 0 1 0 11" /></template>
+                                <path v-else d="M16 9.5l5 5m0-5l-5 5" />
+                            </svg>
+                        </button>
                         <button type="button" class="flex h-12 w-12 items-center justify-center rounded-full bg-[#17171D] text-[16px] font-black tracking-[0.08em] active:scale-95"
                             aria-label="Pause" data-ride-pause @click="ride.pause()">
                             II
@@ -537,7 +611,12 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
 
             <!-- Kacheln -->
             <div class="relative mt-5 grid grid-cols-3 gap-2">
-                <div class="rounded-[18px] bg-[#17171D] px-[14px] py-3">
+                <button v-if="strapGone" type="button" class="rounded-[18px] bg-[#17171D] px-[14px] py-3 text-left ring-1 ring-[#FF453A]/60 active:scale-[0.98]"
+                    data-ride-strap-gone @click="reconnectStrap">
+                    <span class="block text-[12px] font-bold text-[#FF453A]">Pulsgurt weg</span>
+                    <span class="mt-1 block text-[14px] font-extrabold leading-tight">{{ devices.heartRate.state === 'lost' ? 'Verbindet neu …' : 'Tippen zum Verbinden' }}</span>
+                </button>
+                <div v-else class="rounded-[18px] bg-[#17171D] px-[14px] py-3">
                     <p class="text-[12px] font-bold text-[#A1A1AA]">Puls</p>
                     <p class="text-[28px] font-extrabold tabular-nums text-[#FF453A]" data-ride-hr>
                         {{ live.heartRate ?? '–' }}<span v-if="live.heartRate" class="ml-1 text-[12px] font-bold text-[#A1A1AA]">bpm</span>

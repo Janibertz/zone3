@@ -197,6 +197,7 @@ class ActivityController extends Controller
             // Verlaufskurve (Etappe 4): Messpunkte der Uhr, Zielband aus
             // `execution.windows`, gestrichelt die letzte gleiche Einheit.
             'chart'         => $chart->series($stream, $activity->isRun()),
+            'powerWindows'  => $activity->ride_start !== null ? $chart->powerWindows($activity) : [],
             'comparison'    => $linkedSession && ! $linkedSession->was_unplanned && ! $brick && $stream ? $chart->comparison($linkedSession, $activity) : null,
             // Von Hand verbinden (28.11.2026): offene Einheiten rund um den Tag,
             // solange die Aktivität keiner geplanten Einheit gehört.

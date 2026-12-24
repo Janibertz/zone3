@@ -227,6 +227,23 @@ class FtpTest
             : null;
     }
 
+    /**
+     * Die Nachricht nach einem FTP-Test, ohne Modell: das Ergebnis und der
+     * Weg, es zu übernehmen. Der Test steht nur an der Fahrt aus Zone3 Ride;
+     * kam die Fahrt von woanders, gibt es kein Ergebnis von hier.
+     */
+    public static function reviewFor(TrainingSession $session): string
+    {
+        $ftp     = (int) ($session->activity?->ride_test_ftp ?? 0);
+        $current = (int) ($session->user?->runnerProfile?->ftp ?? 0);
+
+        return match (true) {
+            $ftp > 0 && $ftp === $current => "FTP-Test gefahren, das war hart. Deine FTP steht jetzt bei {$ftp} Watt, alle Radeinheiten rechnen damit.",
+            $ftp > 0                      => "FTP-Test gefahren, das war hart. Heraus kommen {$ftp} Watt. Übernimm sie unter Ich → Rad, dann rechnen alle Radeinheiten damit.",
+            default                       => 'FTP-Test gefahren. Für ein Ergebnis hat es diesmal nicht gereicht, trag deine FTP unter Ich → Rad ein oder fahr den Test noch einmal an einem frischen Tag.',
+        };
+    }
+
     private static function step(string $type, string $label, int $minutes, float $low, float $high, int $zone): array
     {
         return [
