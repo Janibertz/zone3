@@ -334,3 +334,38 @@ test('Vorschau: Freunde zeigen am Telefon Farbkarten, Bestenliste und die Crew i
     await page.getByRole('tab', { name: /Chat/ }).click();
     await expect(page.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true');
 });
+
+test('Vorschau: Der Coach-Chat zeigt am Telefon runde Blasen und den Vorschlag als Farbkarte', async ({ page, isMobile }) => {
+    const now = new Date().toISOString();
+    await page.route('**/api/coach/messages*', (route) => route.fulfill({ json: { messages: [
+        { id: 1, role: 'assistant', content: 'Der Tempolauf gestern saß.', created_at: now, actions: [] },
+        { id: 2, role: 'user', content: 'Schwer. Kann ich die Intervalle leichter machen?', created_at: now, actions: [] },
+        { id: 3, role: 'assistant', content: 'Ja. Mein Vorschlag für Samstag:', created_at: now, actions: [{
+            type: 'proposal', recommendation_id: 4711, when: 'Sa 26. Dez.', status: 'pending', reason: 'Die Beine sind schwer.',
+            before: { type: 'interval', title: 'Intervalle 6 × 800' },
+            after: { type: 'easy_run', title: 'Locker mit Steigerungen', duration_min: 45, pace_target: '5:40' },
+        }] },
+    ] } }));
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+    const open = page.getByRole('button', { name: /Chat mit/ }).filter({ visible: true }).first();
+    await expect(async () => {
+        if (!(await page.getByText('Der Tempolauf gestern saß.').isVisible())) await open.click({ timeout: 2_000 });
+        await expect(page.getByText('Der Tempolauf gestern saß.')).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+
+    if (!isMobile) {
+        await expect(page.locator('[data-bold-chat]')).toHaveCount(0);
+        await expect(page.getByTestId('bold-proposal')).toHaveCount(0);
+        return;
+    }
+
+    await expect(page.locator('[data-bold-chat]')).toHaveCount(1);
+    const card = page.getByTestId('bold-proposal');
+    await expect(card).toContainText('Locker mit Steigerungen');
+    await expect(card).toContainText('45');
+    await expect(card.getByRole('button', { name: 'Annehmen' })).toBeVisible();
+    const radius = await page.locator('.bubble').first().evaluate((el) => getComputedStyle(el).borderBottomRightRadius);
+    expect(radius).toBe('22px');
+    expect(await page.locator('.bubble.them').first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('6px');
+});

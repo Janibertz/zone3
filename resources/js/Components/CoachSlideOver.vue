@@ -6,6 +6,8 @@ import { useFinePointer } from '@/Composables/useFinePointer';
 import AppButton from '@/Components/UI/AppButton.vue';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import axios from 'axios';
+import { usePreview } from '@/Composables/usePreview';
+import { sessionType } from '@/Composables/useSessionTypes';
 
 /**
  * Coach-Chat im Stil von Nachrichten (iMessage), Mockup „Zone3 Coach-Chat
@@ -321,6 +323,28 @@ function onTouchEnd() {
 const vp = ref({ height: null, top: 0, keyboard: false });
 const isPhone = ref(false);
 
+// Mutiges Design (Paket 6, Board „Coach-Chat“): nur in der Vorschau und am Telefon.
+const preview = usePreview();
+const bold = computed(() => preview.value && isPhone.value);
+
+/** Farbe und große Zahlen der Vorschlagskarte: die der Einheit, wie sie nach dem Annehmen gilt. */
+function proposalTone(p) {
+    const type = p.after?.type ?? p.before?.type;
+    const meta = sessionType(type, p.after?.sport_type ?? p.before?.sport_type);
+    const rest = type === 'rest';
+
+    return rest || !meta?.dot ? { fill: 'bg-surface-3', on: 'text-ink', dark: false } : { fill: meta.dot, on: meta.on ?? 'text-[#0B0B12]', dark: true };
+}
+function proposalFacts(p) {
+    const a = p.after ?? {};
+    const out = [];
+    if (a.distance_km) out.push({ value: String(a.distance_km).replace('.', ','), unit: 'km' });
+    if (a.duration_min) out.push({ value: String(a.duration_min), unit: 'min' });
+    if (a.pace_target) out.push({ value: String(a.pace_target).replace(/\s*(min)?\/km$/, ''), unit: '/km' });
+
+    return out.slice(0, 3);
+}
+
 function syncViewport() {
     isPhone.value = window.innerWidth < 640;
     const vv = window.visualViewport;
@@ -575,6 +599,8 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                 v-if="isOpen"
                 ref="panelEl"
                 class="chat fixed inset-0 z-50 flex w-full flex-col overflow-hidden sm:left-auto sm:max-w-[480px] sm:shadow-[-8px_0_40px_rgba(0,0,0,0.18)]"
+                :class="bold ? 'bold' : ''"
+                :data-bold-chat="bold ? '' : null"
                 :style="panelStyle"
                 role="dialog"
                 aria-modal="true"
@@ -585,15 +611,15 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                      Desktop: Avatar und Name links, Schließen rechts. -->
                 <header
                     v-if="!isEmpty || !isPhone"
-                    class="relative z-10 shrink-0 border-b-[0.5px] border-black/15 bg-[#F9F9F9]/95 pt-safe backdrop-blur-xl dark:border-white/15 dark:bg-[#161618]/95"
+                    class="head relative z-10 shrink-0 border-b-[0.5px] border-black/15 bg-[#F9F9F9]/95 pt-safe backdrop-blur-xl dark:border-white/15 dark:bg-[#161618]/95"
                 >
                     <div class="flex h-[72px] items-start justify-between px-2 sm:hidden">
-                        <button aria-label="Zurück" class="flex h-11 w-11 items-center justify-center text-accent active:opacity-50" @click="closePanel">
+                        <button aria-label="Zurück" class="back flex h-11 w-11 items-center justify-center text-accent active:opacity-50" @click="closePanel">
                             <svg width="13" height="22" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2 2 11l9 9" /></svg>
                         </button>
                         <button class="flex flex-col items-center gap-[3px] pt-0.5 active:opacity-60" :aria-label="`${coachName}: Optionen`" @click="sheet = 'coach'">
                             <CoachAvatar :coach="coach" class="h-[48px] w-[48px] text-[18px]" />
-                            <span class="flex items-center gap-0.5 text-[11px] text-ink">
+                            <span class="who flex items-center gap-0.5 text-[11px] text-ink">
                                 {{ coachName }}
                                 <svg width="6" height="10" viewBox="0 0 6 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" class="text-ink-3" aria-hidden="true"><path d="m1 1 4 4-4 4" /></svg>
                             </span>
@@ -618,7 +644,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                 <!-- Erster Start am Telefon: nur Zurück -->
                 <header v-else class="shrink-0 pt-safe">
                     <div class="flex h-11 items-center px-2">
-                        <button aria-label="Zurück" class="flex h-11 w-11 items-center justify-center text-accent active:opacity-50" @click="closePanel">
+                        <button aria-label="Zurück" class="back flex h-11 w-11 items-center justify-center text-accent active:opacity-50" @click="closePanel">
                             <svg width="13" height="22" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2 2 11l9 9" /></svg>
                         </button>
                     </div>
@@ -659,7 +685,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                     <div class="flex min-h-full flex-col justify-end">
                         <template v-for="r in rows" :key="r.key">
                             <!-- Zeitzeile -->
-                            <p v-if="r.kind === 'time'" class="mb-2.5 mt-4 text-center text-[11px] text-ink-3 first:mt-0">
+                            <p v-if="r.kind === 'time'" class="sysline mb-2.5 mt-4 text-center text-[11px] text-ink-3 first:mt-0">
                                 <b class="font-semibold">{{ r.day }}</b> {{ r.time }}
                             </p>
 
@@ -677,7 +703,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                                         class="bubble relative max-w-[min(78%,300px)] select-text rounded-[19px] px-[13px] pb-2 pt-[7px] text-[17px] leading-[22px] tracking-[-0.015em] sm:text-[15px] sm:leading-5"
                                         :class="[
                                             r.role === 'user' ? 'me mr-1 whitespace-pre-wrap' : (r.msg.isError ? 'err ml-1 whitespace-pre-wrap' : 'them ml-1'),
-                                            r.tail ? 'tail' : '',
+                                            r.tail ? 'tail' : '', r.groupStart ? 'lead' : '',
                                         ]"
                                         v-html="r.role === 'assistant' && !r.msg.isError ? renderMarkdown(r.msg.content) : escapeHtml(r.msg.content)"
                                     />
@@ -692,6 +718,27 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             </div>
 
                             <!-- Vorschlag als Blase -->
+                            <article v-else-if="r.kind === 'proposal' && bold" data-testid="bold-proposal"
+                                class="my-1 w-[86%] self-start rounded-[24px] px-4 py-3.5" :class="[proposalTone(r.p).fill, proposalTone(r.p).on]">
+                                <p class="text-[11px] font-black uppercase tracking-[0.08em] opacity-80">Vorschlag · {{ r.p.when }}</p>
+                                <p v-if="r.p.before?.title" class="mt-2 flex items-center gap-2 text-[14px] font-extrabold"><span class="min-w-0 truncate line-through opacity-60">{{ r.p.before.title }}</span><span aria-hidden="true">→</span></p>
+                                <p class="mt-0.5 text-[22px] font-black leading-[1.05] tracking-[-0.035em]" lang="de" style="hyphens: auto">{{ r.p.after?.title }}</p>
+                                <div v-if="proposalFacts(r.p).length" class="mt-2 flex gap-4">
+                                    <p v-for="f in proposalFacts(r.p)" :key="f.unit" class="leading-none">
+                                        <span class="block whitespace-nowrap font-rounded text-[26px] font-black tracking-[-0.03em]">{{ f.value }}</span>
+                                        <span class="mt-0.5 block text-[11px] font-extrabold">{{ f.unit }}</span>
+                                    </p>
+                                </div>
+                                <p v-if="r.p.reason" class="mt-2 text-[14px] font-bold leading-[19px] opacity-85">{{ r.p.reason }}</p>
+                                <div v-if="!r.p.status || r.p.status === 'pending'" class="mt-3 flex gap-2">
+                                    <button class="h-11 flex-1 rounded-full text-[15px] font-black transition active:scale-[0.97] disabled:opacity-40"
+                                        :class="proposalTone(r.p).dark ? 'bg-[#0B0B12] text-white' : 'bg-accent text-on-accent'"
+                                        :disabled="deciding === r.p.recommendation_id" @click="decideProposal(r.p, 'accept')">Annehmen</button>
+                                    <button class="h-11 flex-1 rounded-full border-2 border-current text-[15px] font-black transition active:scale-[0.97] disabled:opacity-40"
+                                        :disabled="deciding === r.p.recommendation_id" @click="decideProposal(r.p, 'reject')">Ablehnen</button>
+                                </div>
+                                <p v-else class="mt-2.5 text-[14px] font-black">{{ r.p.status === 'accepted' ? '✓ Angenommen' : (r.p.status === 'rejected' ? 'Abgelehnt' : 'Nicht mehr offen') }}</p>
+                            </article>
                             <article v-else-if="r.kind === 'proposal'"
                                 class="them ml-1 mt-0.5 w-[min(82%,300px)] self-start rounded-[19px] px-3.5 py-3">
                                 <p class="text-[12px] font-semibold text-accent-ink">Vorschlag · {{ r.p.when }}</p>
@@ -720,12 +767,12 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             </article>
 
                             <!-- Entscheidung als Systemzeile -->
-                            <p v-else-if="r.kind === 'decision'" class="mx-6 mt-2.5 text-center text-[11px] leading-4 text-ink-3">
+                            <p v-else-if="r.kind === 'decision'" class="sysline mx-6 mt-2.5 text-center text-[11px] leading-4 text-ink-3">
                                 {{ decisionText(r.p).lead }}<template v-if="decisionText(r.p).bold"> · <b class="font-semibold text-ink-2">{{ decisionText(r.p).bold }}</b></template>
                             </p>
 
                             <!-- Was der Coach geändert hat -->
-                            <p v-else-if="r.kind === 'change'" class="mx-6 mt-2.5 flex items-start justify-center gap-1.5 text-center text-[11px] leading-4 text-ink-3">
+                            <p v-else-if="r.kind === 'change'" class="sysline mx-6 mt-2.5 flex items-start justify-center gap-1.5 text-center text-[11px] leading-4 text-ink-3">
                                 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 shrink-0" aria-hidden="true"><path :d="changeIcons[r.a.type] ?? editIcon" /></svg>
                                 <span>
                                     <b class="font-semibold text-ink-2" :class="r.a.undone || r.a.forgotten ? 'line-through' : ''">{{ r.a.label }}</b>
@@ -740,8 +787,8 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             </p>
 
                             <!-- Zugestellt / Wird gesendet -->
-                            <p v-if="r.key === deliveredKey" class="mr-1.5 mt-[3px] text-right text-[11px] font-medium text-ink-3">Zugestellt</p>
-                            <p v-if="r.key === sendingKey" class="mr-1.5 mt-[3px] text-right text-[11px] font-medium text-ink-3">Wird gesendet …</p>
+                            <p v-if="r.key === deliveredKey" class="sysline mr-1.5 mt-[3px] text-right text-[11px] font-medium text-ink-3">Zugestellt</p>
+                            <p v-if="r.key === sendingKey" class="sysline mr-1.5 mt-[3px] text-right text-[11px] font-medium text-ink-3">Wird gesendet …</p>
                         </template>
 
                         <!-- Der Coach schreibt -->
@@ -768,12 +815,12 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                     :class="vp.keyboard ? 'pb-2' : 'pb-safe-chat'">
                     <div class="flex items-end gap-2">
                         <button aria-label="Fragen und mehr"
-                            class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-3 transition active:scale-95 sm:h-8 sm:w-8"
+                            class="plus flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-3 transition active:scale-95 sm:h-8 sm:w-8"
                             :class="sheet === 'prompts' ? 'rotate-45' : ''"
                             @click="sheet = sheet === 'prompts' ? null : 'prompts'">
                             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 2v12M2 8h12" /></svg>
                         </button>
-                        <label class="flex min-h-[34px] flex-1 items-end gap-1.5 rounded-[18px] border border-line-strong py-[3px] pl-[13px] pr-[3px] transition-colors focus-within:border-accent sm:min-h-8">
+                        <label class="field flex min-h-[34px] flex-1 items-end gap-1.5 rounded-[18px] border border-line-strong py-[3px] pl-[13px] pr-[3px] transition-colors focus-within:border-accent sm:min-h-8">
                             <span class="sr-only">Nachricht</span>
                             <textarea
                                 ref="inputEl"
@@ -789,7 +836,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             <button v-if="inputText.trim()"
                                 aria-label="Senden"
                                 :disabled="isLoading"
-                                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition active:scale-90 disabled:opacity-40 sm:h-[26px] sm:w-[26px]"
+                                class="send flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition active:scale-90 disabled:opacity-40 sm:h-[26px] sm:w-[26px]"
                                 @mousedown.prevent
                                 @click="sendMessage()">
                                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12V2M2.5 6.5 7 2l4.5 4.5" /></svg>
@@ -877,6 +924,24 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
 .them.tail::after  { left: -26px; width: 26px; background: rgb(var(--chat-bg)); border-bottom-right-radius: 10px; }
 .err.tail::before  { left: -7px; width: 20px; background: rgb(var(--z-danger-soft)); border-bottom-right-radius: 16px 14px; }
 .err.tail::after   { left: -26px; width: 26px; background: rgb(var(--chat-bg)); border-bottom-right-radius: 10px; }
+
+/* Mutiges Design (Vorschau, Telefon): runde Blasen mit einer spitzen Ecke
+ * statt der Nachrichten-Spitze, Systemzeilen kräftig, Eingabe als Pille. */
+.chat.bold { --chat-bg: 245 241 234; }
+.dark .chat.bold { --chat-bg: 11 11 18; }
+.bold .bubble { border-radius: 22px; padding: 10px 14px; font-size: 16px; line-height: 1.35; letter-spacing: 0; }
+.bold .me { font-weight: 600; }
+.bold .them { font-weight: 500; background: rgb(var(--z-surface)); }
+.bold .tail::before, .bold .tail::after { display: none; }
+.bold .me.lead { border-top-right-radius: 6px; }
+.bold .them.lead, .bold .err.lead { border-top-left-radius: 6px; }
+.bold .head { background: rgb(var(--chat-bg)); backdrop-filter: none; border-bottom: 1px solid rgb(var(--z-ink) / 0.12); }
+.bold .head .back { color: rgb(var(--z-ink)); }
+.bold .head .who { font-size: 13px; font-weight: 900; }
+.bold .sysline { font-size: 12px; font-weight: 800; }
+.bold .plus { width: 44px; height: 44px; background: rgb(var(--z-surface)); color: rgb(var(--z-ink)); }
+.bold .field { min-height: 44px; border: 0; border-radius: 22px; background: rgb(var(--z-surface)); padding: 7px 7px 7px 16px; }
+.bold .send { width: 30px; height: 30px; }
 
 .typing-dot {
     width: 8px; height: 8px; border-radius: 9999px;
