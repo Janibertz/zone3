@@ -61,6 +61,9 @@ const flash = computed(() => usePage().props.flash ?? {});
 const preview = usePreview();
 const belowLg = useBelowLg();
 const bold = computed(() => preview.value && belowLg.value);
+// Desktop in der Vorschau: derselbe Kopf und dieselbe lila Wochenkarte, nur breiter.
+const desk = computed(() => preview.value && !belowLg.value);
+const fresh = computed(() => bold.value || desk.value);
 const counts = computed(() => props.week.pct !== null);
 const line = computed(() => crewLine({ ...props.week, waiting: props.crew.waiting }));
 
@@ -85,9 +88,9 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
 <template>
     <Head :title="crew.name" />
 
-    <AuthenticatedLayout>
+    <AuthenticatedLayout :wide="desk">
         <div class="min-h-screen bg-canvas">
-            <header v-if="bold" class="px-4 pt-2" data-testid="bold-crew-head">
+            <header v-if="fresh" class="px-4 pt-2" :class="desk ? 'mx-auto w-full max-w-[1100px] lg:px-8 lg:pt-6' : ''" data-testid="bold-crew-head">
                 <Link :href="route('friends.index', { tab: 'crew' })" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink active:opacity-60" aria-label="Zurück">
                     <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
                 </Link>
@@ -117,7 +120,7 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                 </template>
             </PageHeader>
 
-            <div v-if="!bold" class="mx-auto max-w-2xl px-4 pt-3 lg:px-8">
+            <div v-if="!fresh" class="mx-auto max-w-2xl px-4 pt-3 lg:px-8">
                 <div class="flex rounded-[9px] bg-surface-2 p-0.5" role="tablist" aria-label="Ansicht">
                     <button v-for="t in [{ value: 'woche', label: 'Woche' }, { value: 'chat', label: 'Chat' }]" :key="t.value" type="button" role="tab"
                         :aria-selected="view === t.value"
@@ -130,17 +133,17 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                 </div>
             </div>
 
-            <div v-if="view === 'chat'" class="mx-auto max-w-2xl px-4 pt-3 lg:px-8">
+            <div v-if="view === 'chat'" class="mx-auto px-4 pt-3 lg:px-8" :class="desk ? 'max-w-[1100px]' : 'max-w-2xl'">
                 <CrewChat :crew="crew" @read="unread = 0" />
             </div>
 
-            <div v-else class="mx-auto max-w-2xl px-4 pb-10 pt-4 lg:px-8" :class="bold ? 'space-y-4' : 'space-y-7'">
+            <div v-else class="mx-auto px-4 pb-10 pt-4 lg:px-8" :class="[fresh ? 'space-y-4' : 'space-y-7', desk ? 'max-w-[1100px]' : 'max-w-2xl']">
                 <p v-if="flash.success" class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">{{ flash.success }}</p>
 
-                <CrewWeek v-if="bold" :crew="crew" :week="week" :people="people" :history="history" :chat="chat" :unread="unread"
+                <CrewWeek v-if="fresh" :crew="crew" :week="week" :people="people" :history="history" :chat="chat" :unread="unread"
                     :line="line" :card-of="cardOf" @chat="show('chat')" @cheer="cheering = $event" @share="sharing = true" />
 
-                <section v-if="!bold" class="rounded-card bg-surface px-4 py-4" aria-label="Wochenziel">
+                <section v-if="!fresh" class="rounded-card bg-surface px-4 py-4" aria-label="Wochenziel">
                     <div class="flex items-start gap-3">
                         <p class="min-w-0 flex-1 text-[13px] font-semibold text-ink-3">Wochenziel: Plantreue</p>
                         <span v-if="week.reached" class="shrink-0 rounded-full bg-success-soft px-2.5 py-1 text-[13px] font-semibold text-success-ink">Ziel geschafft</span>
@@ -161,7 +164,7 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                     </template>
                 </section>
 
-                <button v-if="!bold" type="button" class="!mt-3 flex min-h-[60px] w-full items-center gap-3 rounded-card bg-surface px-4 py-2.5 text-left transition active:scale-[0.99]"
+                <button v-if="!fresh" type="button" class="!mt-3 flex min-h-[60px] w-full items-center gap-3 rounded-card bg-surface px-4 py-2.5 text-left transition active:scale-[0.99]"
                     aria-label="Zum Chat" @click="show('chat')">
                     <template v-if="chat.last">
                         <UserAvatar :user="chat.last.author" />
@@ -176,7 +179,7 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
 
                 <CrewAvatars v-if="avatars" :people="people" :week="week" :avatars="avatars" />
 
-                <section v-if="!bold" aria-label="Wer ist dran">
+                <section v-if="!fresh" aria-label="Wer ist dran">
                     <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Wer ist dran</h2>
                     <ul class="divide-y divide-line overflow-hidden rounded-card bg-surface">
                         <li v-for="p in people" :key="p.id" class="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
@@ -206,7 +209,7 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
                     </ul>
                 </section>
 
-                <section v-if="history.length && !bold" aria-label="Letzte Wochen">
+                <section v-if="history.length && !fresh" aria-label="Letzte Wochen">
                     <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Letzte Wochen</h2>
                     <ul class="divide-y divide-line overflow-hidden rounded-card bg-surface">
                         <li v-for="w in history" :key="w.from">

@@ -26,6 +26,9 @@ import ActivityHero from '@/Components/Activity/Bold/ActivityHero.vue';
 import ScoreCard from '@/Components/Activity/Bold/ScoreCard.vue';
 import LapBars from '@/Components/Activity/Bold/LapBars.vue';
 import ZoneBand from '@/Components/Activity/Bold/ZoneBand.vue';
+import ScoreDetails from '@/Components/Activity/Bold/ScoreDetails.vue';
+import ActivityHeroDesk from '@/Components/Activity/Bold/ActivityHeroDesk.vue';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 
 /**
  * Eine Aktivität im Story-Look (Redesign 28.10.2026).
@@ -499,6 +502,11 @@ const routeSegments = computed(() => {
 const preview = usePreview();
 const belowLg = useBelowLg();
 const bold = computed(() => preview.value && belowLg.value);
+// Ab `lg` (Desktop, iPad quer) das Board „Aktivität · Desktop“: Kopf als
+// Farbfläche, darunter zwei Spalten. `fresh` = eine der beiden mutigen Fassungen.
+const desk = computed(() => preview.value && !belowLg.value);
+const fresh = computed(() => bold.value || desk.value);
+const scoreOpen = ref(false);
 
 /** Woher die Daten kommen, als Wort für den Kopf der Rundenkarte. */
 const sourceName = computed(() => {
@@ -619,19 +627,20 @@ function pickLap(i) {
     toggleActiveLap(i);
 }
 const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
+const DESK_MAP_PADDING = { top: 56, bottom: 72, left: 56, right: 56 };
 </script>
 
 <template>
     <Head :title="activity.name" />
 
-    <AuthenticatedLayout :immersive="bold">
+    <AuthenticatedLayout :immersive="bold" :wide="desk">
         <div class="min-h-screen bg-canvas pb-8" :class="bold ? 'activity-bold' : ''">
-            <div class="mx-auto max-w-3xl lg:px-8 lg:pt-6">
+            <div class="mx-auto lg:px-8 lg:pt-6" :class="desk ? 'max-w-none' : 'max-w-3xl'">
                 <!-- ── Karte randlos oben ─────────────────────────── -->
                 <!-- `isolate`: Karte und Knöpfe bleiben unter jedem Sheet (die
                      Knöpfe lagen mit z-[500] über Löschen, Teilen und Sätzen). -->
                 <ActivityHero v-if="bold" v-bind="boldHero" :back-href="backHref" :hide-actions="shareOpen" @share="shareOpen = true" />
-                <div v-else class="relative isolate">
+                <div v-else-if="!desk" class="relative isolate">
                     <RouteMap v-if="hasMap" :coords="routeCoords" :segments="routeSegments" :active="activeLap" :focus="pickedLap"
                         mode="calm" :distance="activity.distance || 0" :padding="MAP_PADDING"
                         class="z-0 h-[460px] w-full overflow-hidden bg-surface-2 lg:h-[520px] lg:rounded-card" />
@@ -675,36 +684,11 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                     </Link>
                 </div>
 
-                <div class="space-y-7 px-4 lg:px-0" :class="bold ? 'pt-2' : 'pt-5'">
+                <div class="space-y-7 px-4 lg:px-0" :class="bold ? 'pt-2' : desk ? 'pt-0' : 'pt-5'">
                     <!-- ── Mutig am Telefon (Vorschau): Soll/Ist, Strecke, Runden, Zonen ── -->
                     <div v-if="bold && (execution || hasMap || hasLaps || zoneShare)" class="space-y-3">
                         <ScoreCard v-if="execution" :score="execution.score" :sentence="execution.sentence" :line="scoreLine">
-                            <div class="space-y-2">
-                                <div class="grid grid-cols-[64px_minmax(0,1fr)] items-end gap-3">
-                                    <span class="text-[13px] text-ink-3">geplant</span>
-                                    <StepProfile :parts="execution.planned" :total="execution.total" :height="26" class="opacity-40" label="Ablauf geplant" />
-                                </div>
-                                <div class="grid grid-cols-[64px_minmax(0,1fr)] items-end gap-3">
-                                    <span class="text-[13px] font-semibold text-ink">{{ execution.method === 'ride' ? 'gefahren' : 'gelaufen' }}</span>
-                                    <StepProfile :parts="execution.actual" :total="execution.total" :height="26" :label="execution.method === 'ride' ? 'Ablauf gefahren' : 'Ablauf gelaufen'" />
-                                </div>
-                            </div>
-                            <p v-if="execution.method === 'ride'" class="mt-4 rounded-[14px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
-                                Zone3 Ride vergleicht je Abschnitt deine mittlere Leistung mit dem Ziel. Im Bereich (mindestens 3 % um das Ziel) ist ein Block 100.
-                                Darunter kostet jedes Prozent 5 Punkte, darüber sind die ersten 5 % frei, danach kostet jedes Prozent 2,5 Punkte.
-                                Was kürzer war als geplant, zählt anteilig. Die Blöcke zählen nach ihrer Dauer, Ein- und Ausfahren ein Fünftel,
-                                und nur, wenn sie deutlich zu hart waren.
-                            </p>
-                            <p v-else class="mt-4 rounded-[14px] bg-surface-2 p-3 text-[13px] leading-snug text-ink-2">
-                                Jede Runde der Uhr gehört zu einem Abschnitt des Plans. Im Pace-Bereich ist ein Block 100, jede Sekunde daneben kostet 8 Punkte,
-                                und was kürzer war als geplant, zählt anteilig. Die Blöcke zählen nach ihrer Dauer, Ein- und Auslaufen ein Fünftel —
-                                und nur, wenn sie mehr als 10 s zu schnell waren.
-                                <template v-if="execution.method === 'stream'">
-                                    Deine Uhr hatte keine Runde je Abschnitt (etwa Autolap je Kilometer). Darum sind die Abschnitte
-                                    der Reihe nach auf die Messpunkte gelegt, nach ihrer Strecke oder Zeit.
-                                </template>
-                            </p>
-                            <p v-if="execution.easy" class="mt-3 text-[13px] text-ink-3">{{ execution.easy }}</p>
+                            <ScoreDetails :execution="execution" />
                         </ScoreCard>
 
                         <!-- Die Strecke als Karte: sie nimmt keine Berührung an (sonst
@@ -732,8 +716,73 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                         <ZoneBand v-if="zoneShare" :zones="zoneShare" />
                     </div>
 
+                    <!-- ── Mutig am Desktop und iPad (Vorschau, Board „Aktivität · Desktop“) ── -->
+                    <div v-if="desk" data-testid="bold-activity-desk" class="space-y-5">
+                        <ActivityHeroDesk v-bind="boldHero" :back-href="backHref" :score="execution ? execution.score : null"
+                            :score-open="scoreOpen" @share="shareOpen = true" @score="scoreOpen = !scoreOpen" />
+
+                        <section v-if="execution && scoreOpen" id="bold-score-more" class="rounded-[28px] bg-surface p-6">
+                            <p class="text-[12px] font-extrabold uppercase tracking-[0.08em] text-sport-easy-ink">Soll und Ist</p>
+                            <p class="mt-1 text-[22px] font-black leading-tight tracking-[-0.03em] text-ink">{{ execution.sentence }}</p>
+                            <p v-if="scoreLine" class="mt-1 text-[14px] font-semibold tabular-nums text-ink-3">{{ scoreLine }}</p>
+                            <ScoreDetails :execution="execution" class="mt-5 max-w-3xl" />
+                        </section>
+
+                        <div class="grid items-start gap-5" :class="hasMap || headerPhoto || chart ? 'grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]' : 'grid-cols-1'">
+                            <div v-if="hasMap || headerPhoto || chart" class="min-w-0 space-y-5">
+                                <div v-if="hasMap" data-testid="bold-map-desk" class="relative isolate overflow-hidden rounded-[32px] bg-surface-2">
+                                    <RouteMap :coords="routeCoords" :segments="routeSegments" :active="activeLap" :focus="pickedLap"
+                                        mode="calm" :distance="activity.distance || 0" :padding="DESK_MAP_PADDING"
+                                        class="z-0 h-[440px] w-full xl:h-[500px] 2xl:h-[580px]" />
+                                    <button v-if="pickedLap !== null && lapRows[pickedLap]" type="button" @click="clearPickedLap(); pickedBlock = null"
+                                        class="absolute left-4 top-4 z-10 flex h-10 max-w-[calc(100%-32px)] items-center gap-2 rounded-full bg-surface px-4 text-[14px] font-bold tabular-nums text-ink active:scale-95">
+                                        <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="lapRows[pickedLap].bar" />
+                                        <span class="truncate">Runde {{ lapRows[pickedLap].n }} · {{ lapRows[pickedLap].distance }} km · {{ lapRows[pickedLap].value }}{{ isCycling ? ' km/h' : ' /km' }}</span>
+                                        <span class="text-ink-3">✕</span>
+                                    </button>
+                                    <p v-if="sourceName" class="pointer-events-none absolute bottom-4 left-4 z-10 rounded-full bg-surface px-4 py-2.5 text-[13px] font-extrabold leading-none text-ink">Daten von {{ sourceName }}</p>
+                                </div>
+                                <img v-else-if="headerPhoto" :src="sportPhoto.src" alt="" :style="{ objectPosition: sportPhoto.pos }"
+                                    class="h-[360px] w-full rounded-[32px] bg-surface-2 object-cover xl:h-[420px]" />
+
+                                <section v-if="chart" class="activity-bold">
+                                    <div class="mb-2 flex items-baseline justify-between gap-3 px-1">
+                                        <h2 class="text-[20px] font-black tracking-[-0.03em] text-ink">Verlauf</h2>
+                                        <span v-if="comparison" class="text-[13px] text-ink-3">gestrichelt: {{ comparison.date }}</span>
+                                    </div>
+                                    <ActivityChart :chart="chart" :windows="execution?.windows" :comparison="comparison" />
+                                </section>
+                            </div>
+
+                            <div class="min-w-0 space-y-5">
+                                <LapBars v-if="namedLaps" named title="Runden" note="nach deinem Ablauf"
+                                    :rows="namedLaps" :active="pickedLap" @pick="pickLap" />
+                                <LapBars v-else-if="execution" named title="Blöcke" :rows="blockRows" :active="pickedBlock" @pick="pickBlock" />
+                                <LapBars v-if="hasLaps && !namedLaps" title="Runden" :note="isCycling ? 'km/h' : 'Pace'"
+                                    :rows="numberedLaps" :active="pickedBlock === null ? pickedLap : null" @pick="pickLap" />
+
+                                <ZoneBand v-if="zoneShare" :zones="zoneShare" />
+
+                                <div v-if="miniMetrics.length" data-testid="bold-metrics-desk" class="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-x-4 gap-y-5 rounded-[28px] bg-surface p-6">
+                                    <div v-for="m in miniMetrics" :key="m.k" class="min-w-0">
+                                        <p class="text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">{{ m.k }}</p>
+                                        <p class="mt-1.5 whitespace-nowrap font-rounded text-[30px] font-black leading-none tracking-[-0.04em] tabular-nums text-ink">{{ m.v }}<span v-if="m.u" class="ml-1 text-[12px] font-bold tracking-normal text-ink-3">{{ m.u }}</span></p>
+                                    </div>
+                                </div>
+
+                                <section v-if="linkedSession?.coach_review" aria-label="Coach" data-testid="bold-review-desk" class="flex items-end gap-3">
+                                    <CoachAvatar :coach="$page.props.coach" class="h-[52px] w-[52px] shrink-0 text-[16px]" />
+                                    <div class="min-w-0 flex-1 rounded-[22px] rounded-bl-[6px] bg-sport-easy px-5 py-4 text-[#0B0B12]">
+                                        <p class="whitespace-pre-line text-[16px] font-bold leading-[1.35]">{{ linkedSession.coach_review }}</p>
+                                        <p v-if="reviewedAt" class="mt-2 text-[12px] font-bold opacity-70">{{ reviewedAt }}</p>
+                                    </div>
+                                </section>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- ── Kopf ───────────────────────────────────── -->
-                    <header v-if="!bold && !onVisual">
+                    <header v-if="!fresh && !onVisual">
                         <p class="flex items-center gap-1.5 text-[15px] font-semibold" :class="label.color">
                             <span class="h-2 w-2 shrink-0 rounded-full" :class="label.dot" />{{ label.text }}
                         </p>
@@ -741,14 +790,14 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                         <p class="mt-1 text-[15px] text-ink-3">{{ dateLine }}</p>
                     </header>
 
-                    <div v-if="!bold && !onVisual" class="grid grid-cols-3 gap-3">
+                    <div v-if="!fresh && !onVisual" class="grid grid-cols-3 gap-3">
                         <div v-for="m in bigMetrics" :key="m.k" class="min-w-0">
                             <p class="text-[13px] text-ink-3">{{ m.k }}</p>
                             <p class="whitespace-nowrap font-rounded text-[30px] font-extrabold leading-9 tracking-[-0.035em] tabular-nums text-ink">{{ m.v }}<span v-if="m.u" class="ml-0.5 text-[15px] font-semibold tracking-normal text-ink-3">{{ m.u }}</span></p>
                         </div>
                     </div>
 
-                    <div v-if="miniMetrics.length" class="grid grid-cols-3 gap-y-4 rounded-card bg-surface p-4">
+                    <div v-if="miniMetrics.length && !desk" class="grid grid-cols-3 gap-y-4 rounded-card bg-surface p-4">
                         <div v-for="m in miniMetrics" :key="m.k" class="min-w-0">
                             <p class="text-[13px] text-ink-3">{{ m.k }}</p>
                             <p class="whitespace-nowrap font-rounded text-[20px] font-bold tracking-[-0.02em] tabular-nums text-ink">{{ m.v }}<span v-if="m.u" class="ml-0.5 text-[13px] font-semibold tracking-normal text-ink-3">{{ m.u }}</span></p>
@@ -774,7 +823,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                     <BrickCard v-if="brick" :brick="brick" :current="activity.id" />
 
                     <!-- ── Coach ──────────────────────────────────── -->
-                    <section v-if="linkedSession?.coach_review">
+                    <section v-if="linkedSession?.coach_review && !desk">
                         <SectionHeader title="Coach" />
                         <div class="rounded-card bg-surface p-4">
                             <p class="whitespace-pre-line text-[17px] leading-[25px] text-ink">{{ linkedSession.coach_review }}</p>
@@ -783,7 +832,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                     </section>
 
                     <!-- ── Soll und Ist (Mockup 25.11.2026) ─────────── -->
-                    <section v-if="execution && !bold">
+                    <section v-if="execution && !fresh">
                         <SectionHeader title="Soll und Ist">
                             <template #action>
                                 <button type="button" class="text-[15px] text-accent active:opacity-60" :aria-expanded="showHow" @click="showHow = !showHow">Wie gerechnet?</button>
@@ -850,7 +899,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                     </section>
 
                     <!-- ── Verlauf (Etappe 4) ─────────────────────── -->
-                    <section v-if="chart">
+                    <section v-if="chart && !desk">
                         <SectionHeader title="Verlauf">
                             <template v-if="comparison" #action>
                                 <span class="text-[13px] text-ink-3">gestrichelt: {{ comparison.date }}</span>
@@ -926,7 +975,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                     </section>
 
                     <!-- ── Runden ─────────────────────────────────── -->
-                    <section v-if="hasLaps && !bold">
+                    <section v-if="hasLaps && !fresh">
                         <SectionHeader title="Runden">
                             <template #action><span class="text-[13px] text-ink-3">{{ zoneShare ? 'nach Zone' : (lapsByPower ? 'Watt' : isCycling ? 'km/h' : 'Pace') }}</span></template>
                         </SectionHeader>
@@ -950,7 +999,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                     </section>
 
                     <!-- ── Zonen ──────────────────────────────────── -->
-                    <section v-if="zoneShare && !bold">
+                    <section v-if="zoneShare && !fresh">
                         <SectionHeader title="Zonen" />
                         <div class="rounded-card bg-surface p-4">
                             <div class="flex h-3.5 gap-[2px] overflow-hidden rounded-full" aria-hidden="true">

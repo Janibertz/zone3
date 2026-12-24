@@ -269,6 +269,9 @@ function planHref(e) {
 const preview = usePreview();
 const belowLg = useBelowLg();
 const bold = computed(() => preview.value && belowLg.value);
+// Runde 2: ab `lg` dieselben Bausteine, Aufmacher links, Listen rechts.
+const desk = computed(() => preview.value && !belowLg.value);
+const fresh = computed(() => bold.value || desk.value);
 
 const shortDate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }).replace('.,', '');
 
@@ -338,13 +341,13 @@ watch(() => form.race_distance, (val) => {
 <template>
     <Head title="Rennen" />
 
-    <AuthenticatedLayout :immersive="bold">
-        <!-- ══ Mutiges Design, Paket 6: nur in der Vorschau und am Telefon ══ -->
-        <div v-if="bold" class="min-h-screen bg-canvas pb-8">
-            <RaceHero :event="featured" :eyebrow="boldEyebrow" :count="boldCount" :stats="boldStats" :line="boldLine"
+    <AuthenticatedLayout :immersive="bold" :wide="desk">
+        <!-- ══ Mutiges Design, Paket 6: nur in der Vorschau; ab `lg` zwei Spalten (Runde 2) ══ -->
+        <div v-if="fresh" class="min-h-screen bg-canvas pb-8" :class="desk ? 'grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-6 px-8 pt-8' : ''" :data-testid="desk ? 'bold-races-desk' : null">
+            <RaceHero :event="featured" :class="desk ? 'overflow-hidden rounded-[36px]' : ''" :eyebrow="boldEyebrow" :count="boldCount" :stats="boldStats" :line="boldLine"
                 :back-href="route('plan.home')" @create="openCreate()" @open="openDetail(featured)" />
 
-            <div class="flex flex-col gap-3 px-[18px] pt-[18px]">
+            <div class="flex flex-col gap-3" :class="desk ? '' : 'px-[18px] pt-[18px]'">
                 <div v-if="status === 'event-created' || status === 'event-updated'"
                     class="rounded-[18px] bg-success-soft px-4 py-3 text-[15px] font-bold text-success-ink">
                     Rennen {{ status === 'event-created' ? 'eingetragen' : 'gespeichert' }}.
@@ -357,6 +360,12 @@ watch(() => form.race_distance, (val) => {
                         <AppButton block @click="openCreate()">Rennen eintragen</AppButton>
                         <AppButton variant="secondary" block @click="openCreate('open')">Ohne Rennen trainieren</AppButton>
                     </div>
+                </div>
+
+                <!-- Am Desktop bliebe die rechte Spalte sonst leer. -->
+                <div v-if="desk && events.length && !later.length && !pastEvents.length" class="rounded-[22px] bg-surface p-6" data-testid="bold-races-more">
+                    <p class="text-[22px] font-black tracking-[-0.03em] text-ink">Danach</p>
+                    <p class="mt-1.5 text-[15px] font-semibold text-ink-2">Noch kein weiteres Rennen eingetragen. Jedes Rennen steht als fester Tag in deinem Plan.</p>
                 </div>
 
                 <template v-if="later.length">

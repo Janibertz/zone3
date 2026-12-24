@@ -43,6 +43,9 @@ const FILTERS = [
 const preview = usePreview();
 const belowLg = useBelowLg();
 const bold = computed(() => preview.value && belowLg.value);
+// Runde 2: ab `lg` dieselben Bausteine in voller Breite, Karten im Raster.
+const desk = computed(() => preview.value && !belowLg.value);
+const fresh = computed(() => bold.value || desk.value);
 const BOLD_FILTERS = [
     { value: 'all',      label: 'Alle' },
     { value: 'run',      label: 'Laufen' },
@@ -288,15 +291,15 @@ async function submitSchedule() {
 
 <template>
     <Head title="Workouts" />
-    <AuthenticatedLayout>
+    <AuthenticatedLayout :wide="desk">
         <div class="min-h-screen bg-canvas">
-            <!-- Mutiges Design, Paket 6 (nur Vorschau, nur Telefon) -->
-            <div v-if="bold" class="flex flex-col gap-4 px-4 pb-8 pt-2" data-testid="bold-workouts">
+            <!-- Mutiges Design, Paket 6 (nur Vorschau); ab `lg` in voller Breite (Runde 2) -->
+            <div v-if="fresh" class="flex flex-col gap-4 px-4 pb-8 pt-2" :class="desk ? 'lg:gap-5 lg:px-8 lg:pt-6' : ''" data-testid="bold-workouts">
                 <Link :href="route('more')" aria-label="Zurück" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink transition-transform active:scale-90">
                     <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
                 </Link>
                 <div class="flex items-end justify-between gap-3">
-                    <h1 class="text-[38px] font-black leading-none tracking-[-0.045em] text-ink">Workouts</h1>
+                    <h1 class="font-black leading-none text-ink" :class="desk ? 'text-[52px] tracking-[-0.05em]' : 'text-[38px] tracking-[-0.045em]'">Workouts</h1>
                     <Link :href="route('workouts.create')"
                         class="flex h-11 shrink-0 items-center rounded-full bg-accent px-4 text-[14px] font-extrabold text-on-accent transition-transform duration-150 ease-out-strong active:scale-[0.97]">
                         Neu
@@ -308,7 +311,7 @@ async function submitSchedule() {
                         :class="filterType === f.value ? 'bg-ink text-canvas' : 'bg-surface text-ink'"
                         @click="filterType = f.value">{{ f.label }}</button>
                 </div>
-                <div v-if="workouts.length >= SEARCH_FROM" class="relative">
+                <div v-if="workouts.length >= SEARCH_FROM" class="relative" :class="desk ? 'max-w-md' : ''">
                     <svg class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
                     <label for="workout-search-bold" class="sr-only">Workout suchen</label>
                     <input id="workout-search-bold" v-model="searchQuery" type="search" enterkeyhint="search" placeholder="Workout suchen"
@@ -321,7 +324,7 @@ async function submitSchedule() {
                     <Link v-if="!workouts.length" :href="route('workouts.create')"
                         class="mt-5 inline-flex h-11 items-center rounded-full bg-accent px-5 text-[15px] font-extrabold text-on-accent transition-transform duration-150 ease-out-strong active:scale-[0.97]">Workout bauen</Link>
                 </div>
-                <div v-else class="flex flex-col gap-3.5">
+                <div v-else :class="desk ? 'grid grid-cols-2 gap-4 min-[1500px]:grid-cols-3' : 'flex flex-col gap-3.5'" :data-testid="desk ? 'bold-workouts-desk' : null">
                     <WorkoutCard v-for="(w, i) in filteredWorkouts" :key="w.id" :workout="w" :index="i" @open="actions = $event" />
                 </div>
             </div>

@@ -47,6 +47,9 @@ const props = defineProps({
 const preview = usePreview();
 const belowLg = useBelowLg();
 const bold = computed(() => preview.value && belowLg.value);
+// Desktop in der Vorschau (Jan, 24.12.2026: volle Breite, aus dem Telefon-Board abgeleitet).
+const desk = computed(() => preview.value && !belowLg.value);
+const fresh = computed(() => bold.value || desk.value);
 
 /**
  * Das Ziel des aktiven Plans für den Kopf des Plan-Tabs: der Kalender ist
@@ -186,7 +189,7 @@ const selected = computed(() => cells.value.find((c) => c.key === selectedKey.va
 const selectedTitle = computed(() => {
     if (!selected.value) return '';
     // Mutig: kurz wie im Board („Do 24. Dezember“).
-    if (bold.value) {
+    if (fresh.value) {
         const d = new Date(selected.value.key + 'T00:00:00');
         return `${d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')} ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`;
     }
@@ -313,7 +316,7 @@ const LEGEND = [
 
 <template>
     <Head title="Plan · Monat – Zone3" />
-    <AuthenticatedLayout>
+    <AuthenticatedLayout :wide="desk">
         <div class="min-h-screen bg-canvas">
             <PlanTabHeader :event="planEvent" active="month">
                 <template v-if="planEvent" #action>
@@ -326,7 +329,7 @@ const LEGEND = [
             </PlanTabHeader>
 
             <!-- Monat und Blättern stehen unter dem Schalter: der Titel der Seite ist „Plan“. -->
-            <div v-if="bold" class="flex flex-col gap-4 px-4 pt-4">
+            <div v-if="fresh" class="flex flex-col gap-4 px-4 pt-4 lg:px-8">
                 <div class="flex items-center justify-between gap-3">
                     <h2 class="min-w-0 truncate text-[24px] font-black capitalize tracking-[-0.03em] text-ink">{{ monthName }}<span v-if="calYear !== today.getFullYear()" class="font-extrabold text-ink-3"> {{ calYear }}</span></h2>
                     <div class="flex shrink-0 items-center gap-1.5">
@@ -339,7 +342,7 @@ const LEGEND = [
                         </button>
                     </div>
                 </div>
-                <MonthGrid :cells="cells" :selected-key="selectedKey" :over-date="drag.overDate" :today-key="todayKey"
+                <MonthGrid v-if="bold" :cells="cells" :selected-key="selectedKey" :over-date="drag.overDate" :today-key="todayKey"
                     :phase-track="phaseTrack" :phase-labels="PHASE_LABELS" @select="selectedKey = $event" />
             </div>
 
@@ -356,9 +359,17 @@ const LEGEND = [
                 </div>
             </div>
 
-            <div class="flex flex-col gap-6 px-4 pb-8 pt-1 lg:flex-row lg:items-start lg:px-8">
+            <div class="flex flex-col gap-6 px-4 pb-8 pt-1 lg:flex-row lg:items-start lg:px-8" :class="desk ? 'lg:pt-4' : ''">
+                <!-- Desktop in der Vorschau: das mutige Raster breit, mit Titel im Feld. -->
+                <section v-if="desk" class="min-w-0 lg:flex-1">
+                    <MonthGrid desk :cells="cells" :selected-key="selectedKey" :over-date="drag.overDate" :today-key="todayKey"
+                        :phase-track="phaseTrack" :phase-labels="PHASE_LABELS" :movable="canMove" :dragging-id="drag.active ? drag.item?.id : null"
+                        @select="selectedKey = $event"
+                        @grab="(e, s) => startDrag(e, s, s.planned_date, s.title)" />
+                </section>
+
                 <!-- ── Raster ───────────────────────────────────── -->
-                <section v-if="!bold" class="rounded-card bg-surface px-2 pb-3 pt-3.5 lg:flex-1">
+                <section v-if="!fresh" class="rounded-card bg-surface px-2 pb-3 pt-3.5 lg:flex-1">
                     <div class="mb-1.5 grid grid-cols-7 text-center text-[13px] font-semibold text-ink-3">
                         <span v-for="d in ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']" :key="d">{{ d }}</span>
                     </div>
@@ -404,10 +415,10 @@ const LEGEND = [
                 </section>
 
                 <!-- ── Gewählter Tag ────────────────────────────── -->
-                <section v-if="selected" class="min-w-0 lg:w-[360px] lg:shrink-0">
+                <section v-if="selected" class="min-w-0 lg:shrink-0" :class="desk ? 'lg:sticky lg:top-6 lg:w-[380px] xl:w-[420px]' : 'lg:w-[360px]'">
                     <div class="mb-2.5 flex items-baseline justify-between gap-3">
-                        <h2 :class="bold ? 'text-[20px] font-black tracking-[-0.03em] text-ink' : 'text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink'">{{ selectedTitle }}</h2>
-                        <span v-if="selected.isToday" class="shrink-0 text-[13px]" :class="bold ? 'font-extrabold text-ink-3' : 'font-semibold text-accent'">Heute</span>
+                        <h2 :class="fresh ? 'text-[20px] font-black tracking-[-0.03em] text-ink' : 'text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink'">{{ selectedTitle }}</h2>
+                        <span v-if="selected.isToday" class="shrink-0 text-[13px]" :class="fresh ? 'font-extrabold text-ink-3' : 'font-semibold text-accent'">Heute</span>
                     </div>
 
                     <p v-if="actionError" class="mb-3 rounded-field bg-danger-soft px-3 py-2 text-[13px] text-danger-ink">{{ actionError }}</p>
@@ -463,13 +474,14 @@ const LEGEND = [
                                 @mousedown="canMove(s) && startDrag($event, s, s.planned_date, s.title)"
                                 @contextmenu="canMove(s) && $event.preventDefault()"
                                 @click="openSession(s)">
-                                <MonthDayCard v-if="bold" :session="s" :today="selected.isToday" :pause="selected.pause" />
+                                <MonthDayCard v-if="fresh" :session="s" :today="selected.isToday" :pause="selected.pause" />
                                 <SessionCard v-else :session="s"
                                     :badge="s.status === 'completed' ? 'Erledigt' : s.status === 'skipped' ? (selected.pause ? 'Pause' : 'Ausgelassen') : isMissed(s) ? 'Verpasst' : s.status === 'appointment' ? 'Fester Termin' : null"
                                     :badge-tone="s.status === 'completed' ? 'success' : 'neutral'" />
                                 <button v-if="finePointer && canChange(s)" type="button"
                                     :aria-label="`${s.title} löschen`" title="Löschen"
-                                    class="absolute right-3 top-3 rounded-full p-1.5 text-ink-3 transition hover:bg-danger-soft hover:text-danger-ink active:scale-95"
+                                    class="absolute rounded-full p-1.5 text-ink-3 transition hover:bg-danger-soft hover:text-danger-ink active:scale-95"
+                                    :class="fresh ? '-right-2 -top-2 z-[2] bg-surface shadow-md ring-1 ring-ink/10' : 'right-3 top-3'"
                                     @click.stop="confirmDelete(s)">
                                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                                 </button>
@@ -497,7 +509,7 @@ const LEGEND = [
                         <p v-if="dayIsEmpty" class="rounded-card bg-surface px-4 py-6 text-center text-[15px] text-ink-3">Nichts geplant, nichts aufgezeichnet.</p>
                     </div>
 
-                    <div v-if="!bold" class="mt-5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px] text-ink-3">
+                    <div v-if="!fresh" class="mt-5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px] text-ink-3">
                         <span v-for="l in LEGEND" :key="l.type" class="flex items-center gap-1.5">
                             <span class="h-2 w-2 rounded-full" :class="sessionType(l.type).dot" />{{ l.label }}
                         </span>

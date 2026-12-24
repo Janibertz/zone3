@@ -29,6 +29,8 @@ const props = defineProps({
     immersive: { type: Boolean, default: false },
     /** Im Slider: die Reihe selbst reicht bis an den Rand, die Folie nicht. */
     flush: { type: Boolean, default: false },
+    /** Vorschau ab `lg` (Board „Desktop · Heute“): Foto links, schräge Farbfläche rechts. */
+    desk: { type: Boolean, default: false },
 });
 
 const meta  = computed(() => sessionType(props.session.type, props.session.sport_type));
@@ -96,7 +98,49 @@ const eyebrow = computed(() => chip.value.replace(' · Zone ', ' · Z'));
 </script>
 
 <template>
-    <section class="relative isolate overflow-hidden bg-black text-white lg:rounded-[28px]"
+    <section v-if="desk" data-testid="bold-hero-desk"
+        class="hero-desk relative isolate overflow-hidden rounded-[32px] bg-[color:var(--hero-fill)] text-[color:var(--hero-ink)]"
+        :style="colors" :aria-label="`Heute: ${session.title}`">
+        <!-- Links das Foto bzw. die gelaufene Strecke, rechts die Fläche in der Farbe der Einheit. -->
+        <div class="absolute inset-y-0 left-0 w-1/2 overflow-hidden" aria-hidden="true">
+            <template v-if="route">
+                <div class="absolute inset-0 bg-[#0B0E12]" />
+                <svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid meet" class="absolute left-[6%] top-[19%] h-[62%] w-[66%]">
+                    <path :d="route" fill="none" stroke="#0A84FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".25" />
+                    <path :d="route" fill="none" stroke="#64B5FF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </template>
+            <img v-else :src="photo.src" alt="" class="h-full w-full object-cover" :style="{ objectPosition: photo.pos }" />
+        </div>
+        <div class="absolute inset-y-0 left-[36%] right-0 bg-[color:var(--hero-fill)]" aria-hidden="true"
+            style="clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%);" />
+
+        <p v-if="context" class="absolute left-6 top-[22px] max-w-[38%] truncate rounded-full bg-[#0B0B12] px-3.5 py-2 text-[13px] font-extrabold text-white">{{ context }}</p>
+        <div v-if="$slots.sticker" class="absolute bottom-[26px] left-[30px]"><slot name="sticker" /></div>
+
+        <div class="relative z-[1] ml-[48%] mr-7 flex min-h-[380px] min-w-0 flex-col pb-7 pt-[30px] max-xl:min-h-[340px]">
+            <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span class="text-[11px] font-extrabold uppercase tracking-[0.08em]">{{ eyebrow }}</span>
+                <span v-if="badge" class="inline-flex h-[22px] items-center rounded-full bg-[color:var(--hero-ink)] px-2 text-[11px] font-extrabold text-[color:var(--hero-fill)]">{{ badge }}</span>
+            </p>
+            <h2 class="mt-2.5 line-clamp-3 shrink-0 hyphens-auto font-black leading-none tracking-[-0.045em] [overflow-wrap:break-word]" lang="de"
+                :class="session.title.length > 26 ? 'text-[32px]' : (session.title.length > 16 ? 'text-[38px]' : 'text-[46px] max-xl:text-[40px]')">{{ session.title }}</h2>
+            <p v-if="rest" class="mt-3 line-clamp-3 text-[16px] font-semibold leading-[22px]">{{ session.readiness_rest || session.pause ? session.description : 'Erholung gehört zum Training. Genieß den freien Tag.' }}</p>
+            <p v-else-if="session.description && session.intro" class="mt-3 line-clamp-2 text-[15px] font-semibold leading-5">{{ session.description }}</p>
+            <div v-if="numbers.length" class="mt-5 flex shrink-0 flex-wrap gap-x-[26px] gap-y-2 max-xl:mt-4 max-xl:gap-x-5">
+                <div v-for="n in numbers" :key="n.label">
+                    <p class="whitespace-nowrap font-black tabular-nums leading-none tracking-[-0.05em]"
+                        :class="n.value.length > 7 ? 'text-[32px]' : 'text-[50px] max-xl:text-[36px]'">{{ n.value }}</p>
+                    <p class="mt-1 text-[13px] font-extrabold">{{ n.unit }}</p>
+                </div>
+            </div>
+            <div class="min-h-4 flex-1" />
+            <StepProfile v-if="band.length" :steps="session.steps" tone="ink" :height="44" :gap="3" />
+            <div v-if="$slots.default" class="mt-4"><slot /></div>
+        </div>
+    </section>
+
+    <section v-else class="relative isolate overflow-hidden bg-black text-white lg:rounded-[28px]"
         :class="immersive ? (flush ? 'max-lg:rounded-none rounded-[28px]' : 'max-lg:-mx-4 max-lg:rounded-none rounded-[28px]') : 'rounded-[28px]'"
         :style="colors" :aria-label="`Heute: ${session.title}`">
         <template v-if="route">

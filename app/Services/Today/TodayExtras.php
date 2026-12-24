@@ -55,6 +55,8 @@ class TodayExtras
             'date_label' => $event->event_date->locale('de')->translatedFormat('j. F Y'),
             'target'     => $event->target_time_formatted,
             'progress'   => $plan && $plan->event_id === $event->id ? app(PeriodizationService::class)->progress($event) : null,
+            // Phasenstreifen der Rennkarte (Vorschau am Desktop): derselbe wie auf der Planseite.
+            'phase_track' => $plan && $plan->event_id === $event->id ? app(PeriodizationService::class)->track($event) : [],
             'prediction' => $prediction['time'] ?? null,
             'href'       => $plan && $plan->event_id === $event->id ? route('events.plan.show', $event->id) : route('events.index'),
         ];

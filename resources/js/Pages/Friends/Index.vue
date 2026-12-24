@@ -58,6 +58,9 @@ const flash = computed(() => usePage().props.flash ?? {});
 const preview = usePreview();
 const belowLg = useBelowLg();
 const bold = computed(() => preview.value && belowLg.value);
+// Desktop in der Vorschau: dieselben Bausteine, die Timeline in zwei Spalten.
+const desk = computed(() => preview.value && !belowLg.value);
+const fresh = computed(() => bold.value || desk.value);
 
 // ── Timeline ──────────────────────────────────────────────────────────
 const upcoming = ref([...props.upcoming]);
@@ -189,12 +192,13 @@ const intro = computed(() => {
 <template>
     <Head title="Freunde" />
 
-    <AuthenticatedLayout>
+    <AuthenticatedLayout :wide="desk">
         <div class="min-h-screen bg-canvas">
-            <FriendsHead v-if="bold" :active="tab" :count="count" :crew-unread="crewUnread" />
+            <FriendsHead v-if="fresh" :active="tab" :count="count" :crew-unread="crewUnread" :class="desk ? 'bold-desk-friends-head lg:px-8 lg:pt-6' : ''" />
             <FriendsHeader v-else :active="tab" :count="count" :crew-unread="crewUnread" />
 
-            <div class="mx-auto max-w-2xl space-y-6 px-4 pb-10 pt-4 lg:px-8">
+            <div class="space-y-6 px-4 pb-10 pt-4 lg:px-8"
+                :class="desk ? ['bold-desk-friends', `bold-desk-friends-${tab}`] : 'mx-auto max-w-2xl'">
                 <p v-if="flash.success" class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">{{ flash.success }}</p>
 
                 <!-- ── Timeline ─────────────────────────────────────── -->
@@ -212,12 +216,12 @@ const intro = computed(() => {
 
                     <template v-else>
                         <template v-if="news.length">
-                            <NewsCard v-if="bold" :items="news" @open="openSession" />
+                            <NewsCard v-if="fresh" :items="news" @open="openSession" />
                             <NewsList v-else :items="news" @open="openSession" />
                         </template>
 
                         <section aria-label="Zusammen laufen">
-                            <div v-if="bold" class="mb-2.5 flex items-center justify-between gap-3">
+                            <div v-if="fresh" class="mb-2.5 flex items-center justify-between gap-3">
                                 <h2 class="text-[22px] font-black leading-none tracking-[-0.03em] text-ink">Zusammen laufen</h2>
                                 <button type="button" class="flex h-11 shrink-0 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink active:scale-[0.97]" @click="planning = true">Lauf planen</button>
                             </div>
@@ -233,7 +237,7 @@ const intro = computed(() => {
                             </p>
                         </section>
 
-                        <template v-if="bold">
+                        <template v-if="fresh">
                             <section v-if="upcoming.length" data-testid="bold-friends-upcoming">
                                 <h2 class="mb-2.5 text-[22px] font-black leading-none tracking-[-0.03em] text-ink">Steht an</h2>
                                 <div class="space-y-2.5">
@@ -272,7 +276,7 @@ const intro = computed(() => {
 
                 <!-- ── Freunde ──────────────────────────────────────── -->
                 <template v-else-if="tab === 'freunde'">
-                    <template v-if="bold">
+                    <template v-if="fresh">
                         <InviteCard :link="link" :code="code" open />
                         <Link :href="route('friends.settings')" class="flex min-h-[52px] items-center justify-between gap-3 rounded-[22px] bg-surface px-4 text-[16px] font-black text-ink active:opacity-70">
                             <span>Sichtbarkeit</span>
@@ -295,7 +299,7 @@ const intro = computed(() => {
                     <p v-if="friends.length" class="mx-1 -mt-3 text-[13px] text-ink-3">
                         „Zeigt dir“ und „Du zeigst“ meinen den Plan. Erledigte Einheiten teilt ihr unabhängig davon.
                     </p>
-                    <InviteCard v-if="!bold" :link="link" :code="code" :open="!friends.length" />
+                    <InviteCard v-if="!fresh" :link="link" :code="code" :open="!friends.length" />
                 </template>
 
                 <!-- ── Crew ─────────────────────────────────────────── -->
@@ -364,7 +368,7 @@ const intro = computed(() => {
                 </template>
 
                 <!-- ── Bestenliste ──────────────────────────────────── -->
-                <template v-else-if="board && bold">
+                <template v-else-if="board && fresh">
                     <div class="flex gap-2" data-testid="bold-board">
                         <button v-for="l in lists" :key="l.key" type="button"
                             class="flex h-11 items-center rounded-full px-4 text-[14px] font-extrabold transition active:scale-[0.97] max-[359px]:px-3 max-[359px]:text-[13px]"

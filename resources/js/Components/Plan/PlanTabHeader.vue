@@ -15,7 +15,8 @@ import { usePreview } from '@/Composables/usePreview';
  *
  * In der Vorschau (`usePreview()`, Paket Plan des mutigen Designs) steht am
  * Telefon der Kopf des Boards „Plan“: Ziel als kleine Versalzeile, Titel 38 px,
- * „Rennen“ als Pille, der Schalter als Pille. Ab `lg` bleibt der alte Kopf.
+ * „Rennen“ als Pille, der Schalter als Pille. Ab `lg` steht derselbe Kopf in
+ * einer Zeile (Board „Desktop · Plan“, 24.12.2026).
  */
 const preview = usePreview();
 
@@ -44,23 +45,29 @@ const eyebrow = computed(() => {
 
 <template>
     <div>
-        <div v-if="preview" data-testid="bold-plan-header" class="flex flex-col gap-4 px-4 pb-1 pt-2 lg:hidden">
-            <div class="flex items-end justify-between gap-3">
-                <div class="min-w-0">
-                    <p v-if="eyebrow" class="truncate text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">{{ eyebrow }}</p>
-                    <h1 class="text-[38px] font-black leading-none tracking-[-0.045em] text-ink">Plan</h1>
+        <!--
+            Ab `lg` (Board „Desktop · Plan“) eine Zeile: Titel links, rechts
+            der Schalter, „Rennen“ und die Aktionen der Seite als Pillen.
+        -->
+        <div v-if="preview" data-testid="bold-plan-header"
+            class="flex flex-col gap-4 px-4 pb-1 pt-2 lg:flex-row lg:items-end lg:gap-2.5 lg:px-8 lg:pb-3 lg:pt-7"
+            :class="width ? ['mx-auto w-full', width] : null">
+            <div class="flex items-end justify-between gap-3 lg:contents">
+                <div class="min-w-0 lg:mr-auto">
+                    <p v-if="eyebrow" class="truncate text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3 lg:mb-1 lg:text-[12px]">{{ eyebrow }}</p>
+                    <h1 class="text-[38px] font-black leading-none tracking-[-0.045em] text-ink lg:text-[46px]">Plan</h1>
                 </div>
-                <div class="flex shrink-0 items-center gap-1">
+                <div class="flex shrink-0 items-center gap-1 lg:order-3 lg:flex-row-reverse lg:gap-2.5">
                     <slot name="action" />
                     <Link :href="route('events.index')"
-                        class="flex h-11 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97]">
+                        class="flex h-11 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97] lg:px-5">
                         Rennen
                     </Link>
                 </div>
             </div>
-            <PlanViewSwitch :active="active" bold />
+            <PlanViewSwitch :active="active" bold class="lg:order-2 lg:w-[220px] lg:shrink-0" />
         </div>
-        <div :class="preview ? 'max-lg:hidden' : null">
+        <div v-else>
         <PageHeader :eyebrow="eyebrow" title="Plan" :width="width">
             <template #action>
                 <div class="flex items-end gap-1">

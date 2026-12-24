@@ -23,8 +23,16 @@ const props = defineProps({
     phaseTrack:  { type: Object, default: null },
     phaseLabels: { type: Object, default: () => ({}) },
     todayKey:    { type: String, required: true },
+    /** Desktop: flache, breite Felder mit dem Titel der Einheit darin. */
+    desk:        { type: Boolean, default: false },
+    /** Desktop: darf man diese Einheit auf einen anderen Tag ziehen? */
+    movable:     { type: Function, default: null },
+    draggingId:  { type: Number, default: null },
 });
-defineEmits(['select']);
+defineEmits(['select', 'grab']);
+
+const canGrab = (c) => !!(props.desk && !c.event && c.main && props.movable?.(c.main));
+const cellTitle = (c) => (c.event ? c.event.name : c.main && c.main.status !== 'skipped' ? c.main.title : c.acts[0]?.display_name ?? null);
 
 const label = (c) => new Date(c.key + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -135,11 +143,18 @@ const stripLabels = computed(() => {
                 :aria-hidden="!c.inMonth"
                 :aria-label="label(c) + (c.state === 'pause' ? ', Pause' : '')"
                 :aria-pressed="c.key === selectedKey"
-                class="relative flex aspect-square min-w-0 items-center justify-center rounded-[14px] font-rounded text-[15px] font-black transition-transform duration-150 ease-out-strong active:scale-[0.94]"
-                :class="cellClass(c)"
+                class="relative flex min-w-0 rounded-[14px] font-rounded text-[15px] font-black transition-transform duration-150 ease-out-strong"
+                :class="[cellClass(c), desk ? 'h-[104px] flex-col items-start justify-between gap-1 p-2.5 text-left active:scale-[0.98] 2xl:h-[116px]' : 'aspect-square items-center justify-center active:scale-[0.94]']"
                 :style="['open', 'faded'].includes(c.state) && c.inMonth ? { borderBottomColor: c.tone.hex } : null"
                 @click="$emit('select', c.key)">
                 {{ c.day }}
+                <template v-if="desk && c.inMonth">
+                    <span v-if="c.state === 'pause'" class="font-sans text-[12px] font-extrabold leading-tight">Pause</span>
+                    <span v-else-if="cellTitle(c)" :title="cellTitle(c)" lang="de"
+                        class="line-clamp-2 w-full hyphens-auto font-sans text-[12px] font-extrabold leading-[1.2] [overflow-wrap:anywhere]"
+                        :class="[canGrab(c) ? 'cursor-grab' : '', draggingId && c.main && draggingId === c.main.id ? 'opacity-40' : '']"
+                        @mousedown="canGrab(c) && $emit('grab', $event, c.main)">{{ cellTitle(c) }}</span>
+                </template>
             </button>
         </div>
     </div>

@@ -11,13 +11,30 @@ defineProps({
     text:   { type: String, required: true },
     coach:  { type: Object, default: null },
     review: { type: Boolean, default: false },
+    /** Vorschau ab `lg` (Board „Desktop · Heute“): die Blase wie am Telefon, größer. */
+    desk:   { type: Boolean, default: false },
 });
 defineEmits(['reply', 'review']);
 </script>
 
 <template>
+    <section v-if="desk" aria-label="Coach" data-testid="bold-coach-desk" class="flex items-end gap-3">
+        <CoachAvatar :coach="coach" class="h-[52px] w-[52px] shrink-0 text-[16px]" />
+        <div class="min-w-0 flex-1 rounded-[24px] rounded-bl-[6px] bg-sport-easy px-[18px] py-[15px] text-[#0B0B12]">
+            <p class="text-[17px] font-extrabold leading-[1.3]">
+                <span class="sr-only">{{ coach?.name ?? 'Dein Coach' }}: </span>{{ text }}
+            </p>
+            <div class="mt-2.5 flex flex-wrap gap-2">
+                <button type="button" class="inline-flex h-10 items-center rounded-full bg-[#0B0B12] px-4 text-[14px] font-extrabold text-white transition active:scale-95"
+                    @click="$emit('reply')">Antworten</button>
+                <button v-if="review" type="button" class="inline-flex h-10 items-center rounded-full px-4 text-[14px] font-extrabold shadow-[inset_0_0_0_2px_#0B0B12] transition active:scale-95"
+                    @click="$emit('review')">Deine Woche im Rückblick</button>
+            </div>
+        </div>
+    </section>
+
     <!-- Telefon (Mockup „Zone3 mutig“): der Coach spricht in einer Blase. -->
-    <section aria-label="Coach" class="flex items-end gap-2.5 lg:hidden">
+    <section v-else aria-label="Coach" class="flex items-end gap-2.5 lg:hidden">
         <CoachAvatar :coach="coach" class="h-10 w-10 shrink-0 text-[14px]" />
         <div class="min-w-0 flex-1 rounded-[22px] rounded-bl-[6px] bg-sport-easy px-4 py-3.5 text-[#0B0B12]">
             <p class="text-[15px] font-bold leading-[1.3]">
@@ -35,7 +52,7 @@ defineEmits(['reply', 'review']);
     </section>
 
     <!-- Desktop: die Karte wie bisher, bis der Desktop sein eigenes Mockup hat. -->
-    <section aria-label="Coach" class="hidden h-full flex-col gap-4 rounded-[24px] bg-surface p-7 lg:flex">
+    <section v-if="!desk" aria-label="Coach" class="hidden h-full flex-col gap-4 rounded-[24px] bg-surface p-7 lg:flex">
         <div class="flex items-center gap-3">
             <CoachAvatar :coach="coach" class="h-14 w-14 text-[18px]" />
             <div class="min-w-0">

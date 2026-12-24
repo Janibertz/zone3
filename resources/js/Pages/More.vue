@@ -14,6 +14,7 @@ import WeekRing from '@/Components/Training/WeekRing.vue';
 import SportCards from '@/Components/Training/SportCards.vue';
 import SettingsSearch from '@/Components/Training/SettingsSearch.vue';
 import MeTop from '@/Components/More/Bold/MeTop.vue';
+import MeTopDesk from '@/Components/More/Bold/MeTopDesk.vue';
 import { usePreview } from '@/Composables/usePreview';
 import { useBelowLg } from '@/Composables/useBelowLg';
 
@@ -60,6 +61,8 @@ const formLine = computed(() => {
 const preview = usePreview();
 const belowLg = useBelowLg();
 const bold = computed(() => preview.value && belowLg.value);
+// Runde 2 (Board „Ich · Desktop“): ab `lg` in voller Breite, nur in der Vorschau.
+const desk = computed(() => preview.value && !belowLg.value);
 const formLines = computed(() => {
     const lines = [];
     if (s.value.form) lines.push(`Form: ${s.value.form.label} in ${s.value.form.time}`);
@@ -118,12 +121,33 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
 <template>
     <Head title="Ich" />
 
-    <AuthenticatedLayout>
+    <AuthenticatedLayout :wide="desk">
         <div class="min-h-screen bg-canvas">
-            <PageHeader v-if="!bold" width="max-w-2xl" title="Ich" :eyebrow="today" />
+            <PageHeader v-if="!bold && !desk" width="max-w-2xl" title="Ich" :eyebrow="today" />
 
-            <div class="mx-auto max-w-2xl space-y-[18px] px-4 pb-8 lg:px-8" :class="bold ? 'overflow-x-clip pt-2' : 'pt-3'">
-                <template v-if="bold">
+            <div class="mx-auto px-4 pb-8 lg:px-8" :class="[desk ? 'max-w-none space-y-6 overflow-x-clip pt-8' : 'max-w-2xl space-y-[18px]', bold ? 'overflow-x-clip pt-2' : (desk ? '' : 'pt-3')]">
+                <template v-if="desk">
+                    <MeTopDesk :user="user" :summary="summary" :sports="sports" :overview="overview" :search="search" :form-lines="formLines" :badge="badge" />
+                    <Link v-if="page.props.auth?.triathlon" :href="route('more.triathlon')"
+                        class="flex items-center gap-3.5 rounded-[22px] bg-[#0B0B12] px-5 py-4 text-white ring-1 ring-white/10 active:scale-[0.99]">
+                        <span class="flex gap-1">
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#00B4D8]" />
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#7B5CFF]" />
+                            <span class="h-3.5 w-3.5 rounded-full bg-[#2BD67B]" />
+                        </span>
+                        <span class="flex-1">
+                            <span class="block text-[17px] font-black tracking-[-0.02em]">Deine drei Motoren</span>
+                            <span class="block text-[13px] text-[#A1A1AA]">Schwimmen, Rad, Laufen · Triathlon-Beta</span>
+                        </span>
+                        <span class="text-xl text-[#FF7A1A]">›</span>
+                    </Link>
+                    <div data-testid="bold-me-rows-desk" class="grid grid-cols-3 items-stretch gap-4">
+                        <RowGroup inset title="Training" :rows="training" />
+                        <RowGroup inset title="Zone3" :rows="zone3" />
+                        <RowGroup inset title="App" :rows="isAdmin ? [...app, ...admin] : app" />
+                    </div>
+                </template>
+                <template v-else-if="bold">
                     <MeTop :user="user" :summary="summary" :sports="sports" :search="search" :form-lines="formLines" :badge="badge" />
                     <div v-if="page.props.auth?.triathlon">
                     <!-- Triathlon-Beta (T1): die drei Schwellen auf einer Seite. -->
@@ -220,10 +244,12 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
 
                 </template>
 
+                <template v-if="!desk">
                 <RowGroup title="Training" :rows="training" />
                 <RowGroup title="Zone3" :rows="zone3" />
                 <RowGroup :rows="app" />
                 <RowGroup v-if="isAdmin" :rows="admin" />
+                </template>
 
                 <!-- Quellenangabe, die die RepDB-Lizenz verlangt (Kraftübungen) -->
                 <p class="mx-4 text-center text-[13px] text-ink-3">

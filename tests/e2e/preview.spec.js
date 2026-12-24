@@ -40,7 +40,7 @@ test.afterEach(async () => {
     expect(problems, problems.join('\n')).toEqual([]);
 });
 
-test('Vorschau: Heute zeigt unten das mutige Design am Telefon, am Desktop den alten Stand', async ({ page, isMobile }) => {
+test('Vorschau: Heute zeigt unten das mutige Design am Telefon, am Desktop in voller Breite', async ({ page, isMobile }) => {
     await page.goto('/dashboard');
 
     const week = page.getByTestId('bold-week');
@@ -49,10 +49,14 @@ test('Vorschau: Heute zeigt unten das mutige Design am Telefon, am Desktop den a
     const body = page.getByTestId('bold-body');
 
     if (!isMobile) {
-        // Der Desktop bekommt seine eigene Mockup-Runde: bis dahin unverändert.
+        // Ab lg steht der Desktop aus der zweiten Mockup-Runde, in voller Breite.
         await expect(week).toBeHidden();
-        await expect(next).toBeHidden();
-        await expect(page.getByRole('region', { name: 'Deine Woche' }).filter({ visible: true })).toHaveCount(1);
+        await expect(page.getByTestId('bold-hero-desk').filter({ visible: true }).first()).toBeVisible();
+        await expect(page.getByTestId('bold-race-desk')).toContainText('Testdev-Halbmarathon');
+        await expect(page.getByTestId('bold-week-desk')).toBeVisible();
+        await expect(page.getByTestId('bold-next-desk')).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
         return;
     }
 
@@ -76,7 +80,7 @@ test('Vorschau: Heute zeigt unten das mutige Design am Telefon, am Desktop den a
     await expect(page).toHaveURL(/\/events\/\d+\/plan\?open=\d+/);
 });
 
-test('Vorschau: der Plan zeigt am Telefon Ring-Karte und Tagesbalken, am Desktop den alten Stand', async ({ page, isMobile }) => {
+test('Vorschau: der Plan zeigt am Telefon Ring-Karte und Tagesbalken, am Desktop in voller Breite', async ({ page, isMobile }) => {
     await page.goto('/plan');
     await expect(page).toHaveURL(/\/events\/\d+\/plan/);
 
@@ -85,10 +89,13 @@ test('Vorschau: der Plan zeigt am Telefon Ring-Karte und Tagesbalken, am Desktop
     const weeks = page.getByTestId('bold-plan-weeks');
 
     if (!isMobile) {
-        await expect(header).toBeHidden();
         await expect(card).toBeHidden();
         await expect(weeks).toBeHidden();
+        await expect(page.getByTestId('bold-plan-card-desk')).toContainText('Prognose');
+        await expect(page.getByTestId('bold-plan-week-desk')).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Alle Einheiten' })).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
         return;
     }
 
@@ -120,7 +127,7 @@ test('Vorschau: der Plan zeigt am Telefon Ring-Karte und Tagesbalken, am Desktop
     await expect(page.getByTestId('bold-plan-switch').getByRole('link', { name: 'Monat' })).toHaveAttribute('aria-current', 'page');
 });
 
-test('Vorschau: eine Aktivität zeigt am Telefon den farbigen Kopf, am Desktop den alten Stand', async ({ page, isMobile }) => {
+test('Vorschau: eine Aktivität zeigt am Telefon den farbigen Kopf, am Desktop in voller Breite', async ({ page, isMobile }) => {
     await page.goto('/activities');
     await page.waitForLoadState('networkidle');
 
@@ -139,17 +146,25 @@ test('Vorschau: eine Aktivität zeigt am Telefon den farbigen Kopf, am Desktop d
         expect(wider).toBe(false);
     } else {
         await expect(hero).toHaveCount(0);
+        await expect(page.getByTestId('bold-activity-hero-desk')).toBeVisible();
+        await expect(page.getByTestId('bold-activity-hero-desk').getByRole('button', { name: 'Teilen' })).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
     }
 });
 
-test('Vorschau: Ich zeigt am Telefon die farbigen Karten, am Desktop den alten Stand', async ({ page, isMobile }) => {
+test('Vorschau: Ich zeigt am Telefon die farbigen Karten, am Desktop in voller Breite', async ({ page, isMobile }) => {
     await page.goto('/mehr');
     await page.waitForLoadState('networkidle');
 
     const top = page.getByTestId('bold-me');
     if (!isMobile) {
         await expect(top).toHaveCount(0);
-        await expect(page.getByRole('heading', { level: 1, name: 'Ich' }).filter({ visible: true })).toBeVisible();
+        await expect(page.getByTestId('bold-me-desk')).toBeVisible();
+        await expect(page.getByTestId('bold-sports-desk').getByRole('link', { name: /Laufen/ })).toBeVisible();
+        await expect(page.getByTestId('bold-me-rows-desk')).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
         return;
     }
 
@@ -176,13 +191,17 @@ test('Vorschau: die Unterseiten Kraft, Rad und Schwimmen tragen am Telefon die S
     }
 });
 
-test('Vorschau: der Monat zeigt am Telefon Farbfelder je Tag, am Desktop den alten Stand', async ({ page, isMobile }) => {
+test('Vorschau: der Monat zeigt am Telefon Farbfelder je Tag, am Desktop in voller Breite', async ({ page, isMobile }) => {
     await page.goto('/calendar');
 
     const month = page.getByTestId('bold-month');
 
     if (!isMobile) {
-        await expect(month).toBeHidden();
+        // Am Desktop dasselbe Raster in breiten Feldern, der Tag steht rechts daneben.
+        await expect(month).toBeVisible();
+        await expect(page.getByTestId('bold-month-day').first()).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
         return;
     }
 
@@ -199,14 +218,17 @@ test('Vorschau: der Monat zeigt am Telefon Farbfelder je Tag, am Desktop den alt
     await expect(page.getByTestId('bold-month-day').first()).toBeVisible();
 });
 
-test('Vorschau: Rennen zeigt am Telefon die blaue Fläche mit Countdown, am Desktop den alten Stand', async ({ page, isMobile }) => {
+test('Vorschau: Rennen zeigt am Telefon die blaue Fläche mit Countdown, am Desktop in voller Breite', async ({ page, isMobile }) => {
     await page.goto('/events');
 
     const hero = page.getByTestId('bold-race-hero');
 
     if (!isMobile) {
-        await expect(hero).toBeHidden();
-        await expect(page.getByRole('heading', { name: 'Rennen' }).filter({ visible: true }).first()).toBeVisible();
+        await expect(hero).toBeVisible();
+        await expect(hero.getByText('Testdev-Halbmarathon')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Rennen eintragen' })).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
         return;
     }
 
@@ -324,8 +346,10 @@ test('Vorschau: Statistik zeigt am Telefon die Farbfläche mit dem Umfang und di
     const head = page.getByTestId('bold-stats-head');
 
     if (!isMobile) {
-        await expect(head).toHaveCount(0);
-        await expect(page.getByRole('heading', { name: 'Statistik' }).filter({ visible: true }).first()).toBeVisible();
+        await expect(head).toBeVisible();
+        await expect(page.getByTestId('bold-stats-volume')).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
         return;
     }
 
@@ -360,8 +384,10 @@ test('Vorschau: Workouts stehen am Telefon als Farbkarten je Sportart', async ({
     const bold = page.getByTestId('bold-workouts');
 
     if (!isMobile) {
-        await expect(bold).toHaveCount(0);
-        await expect(page.getByRole('heading', { name: 'Workouts' }).filter({ visible: true }).first()).toBeVisible();
+        await expect(bold).toBeVisible();
+        await expect(bold.getByTestId('bold-workout').first()).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
         return;
     }
 
@@ -395,8 +421,13 @@ test('Vorschau: Freunde zeigen am Telefon Farbkarten, Bestenliste und die Crew i
     const head = page.getByTestId('bold-friends-head');
 
     if (!isMobile) {
-        await expect(head).toHaveCount(0);
-        await expect(page.getByTestId('bold-done')).toHaveCount(0);
+        // Am Desktop zwei Spalten: links Neues und was ansteht, rechts Gelaufenes.
+        await expect(head).toBeVisible();
+        await expect(page.getByTestId('bold-friends-done')).toBeVisible();
+        const wideDesk = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        expect(wideDesk).toBe(false);
+        await page.goto('/freunde/crew/1');
+        await expect(page.getByRole('heading', { name: 'Morgenläufer' }).filter({ visible: true }).first()).toBeVisible();
         return;
     }
 
@@ -432,7 +463,7 @@ test('Vorschau: Freunde zeigen am Telefon Farbkarten, Bestenliste und die Crew i
     await expect(page.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('Vorschau: Der Coach-Chat zeigt am Telefon runde Blasen und den Vorschlag als Farbkarte', async ({ page, isMobile }) => {
+test('Vorschau: Der Coach-Chat zeigt runde Blasen und den Vorschlag als Farbkarte', async ({ page, isMobile }) => {
     const now = new Date().toISOString();
     await page.route('**/api/coach/messages*', (route) => route.fulfill({ json: { messages: [
         { id: 1, role: 'assistant', content: 'Der Tempolauf gestern saß.', created_at: now, actions: [] },
@@ -445,17 +476,12 @@ test('Vorschau: Der Coach-Chat zeigt am Telefon runde Blasen und den Vorschlag a
     ] } }));
     await page.goto('/dashboard');
     await page.waitForLoadState('networkidle');
-    const open = page.getByRole('button', { name: /Chat mit/ }).filter({ visible: true }).first();
+    const open = page.getByRole('button', { name: /Chat mit|Frag/ }).filter({ visible: true }).first();
     await expect(async () => {
         if (!(await page.getByText('Der Tempolauf gestern saß.').isVisible())) await open.click({ timeout: 2_000 });
         await expect(page.getByText('Der Tempolauf gestern saß.')).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
 
-    if (!isMobile) {
-        await expect(page.locator('[data-bold-chat]')).toHaveCount(0);
-        await expect(page.getByTestId('bold-proposal')).toHaveCount(0);
-        return;
-    }
 
     await expect(page.locator('[data-bold-chat]')).toHaveCount(1);
     const card = page.getByTestId('bold-proposal');

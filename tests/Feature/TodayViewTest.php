@@ -384,6 +384,23 @@ class TodayViewTest extends TestCase
         }
     }
 
+    // ── Rennkarte mit Phasenstreifen (Desktop in der Vorschau) ───────────
+
+    public function test_the_race_card_carries_the_phase_track_of_the_plan_page(): void
+    {
+        [$user] = $this->athlete();
+        $event = Event::where('user_id', $user->id)->firstOrFail();
+
+        $card = app(\App\Services\Today\TodayExtras::class)->raceCard($user);
+
+        $this->assertNotEmpty($card['phase_track']);
+        $this->assertSame(app(\App\Services\PeriodizationService::class)->track($event), $card['phase_track']);
+
+        // Ohne Plan zu diesem Rennen gibt es keinen Streifen.
+        TrainingPlan::where('user_id', $user->id)->update(['is_active' => false]);
+        $this->assertSame([], app(\App\Services\Today\TodayExtras::class)->raceCard($user->fresh())['phase_track']);
+    }
+
     // ── Die Seite entscheidet nichts mehr ────────────────────────────────
 
     public function test_the_page_no_longer_decides_the_hero(): void
