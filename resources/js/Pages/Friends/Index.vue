@@ -16,6 +16,14 @@ import NewsList from '@/Components/Friends/NewsList.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import { clock } from '@/Composables/useFormat';
 import { dayLabel, memberCount, planLevel } from '@/Composables/useFriends';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
+import FriendsHead from '@/Components/Friends/Bold/FriendsHead.vue';
+import NewsCard from '@/Components/Friends/Bold/NewsCard.vue';
+import UpcomingRow from '@/Components/Friends/Bold/UpcomingRow.vue';
+import DoneCard from '@/Components/Friends/Bold/DoneCard.vue';
+import Podium from '@/Components/Friends/Bold/Podium.vue';
+import Face from '@/Components/Friends/Bold/Face.vue';
 
 /**
  * Freunde (Paket A, 09.12.2026, Mockups „Timeline“ und „Bestenliste“):
@@ -44,6 +52,12 @@ const props = defineProps({
 });
 
 const flash = computed(() => usePage().props.flash ?? {});
+
+// Mutiges Design (Paket 6, Boards „Freunde · Timeline“ und „Bestenliste“):
+// nur in der Vorschau und nur am Telefon, sonst der alte Stand.
+const preview = usePreview();
+const belowLg = useBelowLg();
+const bold = computed(() => preview.value && belowLg.value);
 
 // ── Timeline ──────────────────────────────────────────────────────────
 const upcoming = ref([...props.upcoming]);
@@ -142,6 +156,28 @@ function foot(row) {
     return row.on ? new Date(`${row.on}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
 }
 
+// Mutige Bestenliste: die ersten drei mit Platz stehen auf dem Podest, der Rest
+// als Zeilen darunter. Mit weniger als drei Plätzen bleibt es bei Zeilen.
+const podium = computed(() => {
+    const ranked = rows.value.filter((r) => r.rank);
+    return ranked.length >= 3 ? ranked.slice(0, 3) : [];
+});
+const below = computed(() => {
+    const ids = new Set(podium.value.map((r) => r.id));
+    return rows.value.filter((r) => !ids.has(r.id));
+});
+const boardLine = computed(() => {
+    const m = props.board?.month ?? '';
+    if (list.value === 'adherence') return `${m} · erledigt von geplant`;
+    if (list.value === 'movement') return `${m} · Zeit in Bewegung`;
+    return 'Bestzeiten · über alle Zeit';
+});
+const boardNote = computed(() => {
+    if (list.value === 'adherence') return 'Gezählt wird, wer seinen Plan einhält, ab drei Planeinheiten im Monat. Tempo und Kilometer zählen hier nicht, Pause und Krankheit zählen nicht gegen dich.';
+    if (list.value === 'movement') return 'Gezählt wird die Trainingszeit, egal in welchem Sport. Gehen und kurze Wege zählen nicht.';
+    return 'Von allen Freunden, die mitmachen und ihre Zahlen zeigen.';
+});
+
 const intro = computed(() => {
     const m = props.board?.month ?? '';
     if (list.value === 'adherence') return `${m} · wer seinen eigenen Plan am treuesten läuft. Tempo zählt hier nicht.`;
@@ -155,7 +191,8 @@ const intro = computed(() => {
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <FriendsHeader :active="tab" :count="count" :crew-unread="crewUnread" />
+            <FriendsHead v-if="bold" :active="tab" :count="count" :crew-unread="crewUnread" />
+            <FriendsHeader v-else :active="tab" :count="count" :crew-unread="crewUnread" />
 
             <div class="mx-auto max-w-2xl space-y-6 px-4 pb-10 pt-4 lg:px-8">
                 <p v-if="flash.success" class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">{{ flash.success }}</p>
@@ -174,10 +211,17 @@ const intro = computed(() => {
                     </div>
 
                     <template v-else>
-                        <NewsList v-if="news.length" :items="news" @open="openSession" />
+                        <template v-if="news.length">
+                            <NewsCard v-if="bold" :items="news" @open="openSession" />
+                            <NewsList v-else :items="news" @open="openSession" />
+                        </template>
 
                         <section aria-label="Zusammen laufen">
-                            <div class="mx-1 mb-2 flex items-baseline justify-between">
+                            <div v-if="bold" class="mb-2.5 flex items-center justify-between gap-3">
+                                <h2 class="text-[22px] font-black leading-none tracking-[-0.03em] text-ink">Zusammen laufen</h2>
+                                <button type="button" class="flex h-11 shrink-0 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink active:scale-[0.97]" @click="planning = true">Lauf planen</button>
+                            </div>
+                            <div v-else class="mx-1 mb-2 flex items-baseline justify-between">
                                 <h2 class="text-[13px] font-semibold text-ink-3">Zusammen laufen</h2>
                                 <button type="button" class="text-[15px] font-semibold text-accent" @click="planning = true">Lauf planen</button>
                             </div>
@@ -189,6 +233,22 @@ const intro = computed(() => {
                             </p>
                         </section>
 
+                        <template v-if="bold">
+                            <section v-if="upcoming.length" data-testid="bold-friends-upcoming">
+                                <h2 class="mb-2.5 text-[22px] font-black leading-none tracking-[-0.03em] text-ink">Steht an</h2>
+                                <div class="space-y-2.5">
+                                    <UpcomingRow v-for="c in upcoming" :key="`${c.user.id}-${c.date}`" :card="c" @cheer="cheering = $event" />
+                                </div>
+                            </section>
+
+                            <section v-if="feed.length" data-testid="bold-friends-done">
+                                <h2 class="mb-2.5 text-[22px] font-black leading-none tracking-[-0.03em] text-ink">Gelaufen</h2>
+                                <div class="space-y-3">
+                                    <DoneCard v-for="c in feed" :key="c.id" :card="c" @update="updated" @open="opened = $event" />
+                                </div>
+                            </section>
+                        </template>
+                        <template v-else>
                         <section v-if="upcoming.length">
                             <h2 class="mx-1 mb-2 text-[13px] font-semibold text-ink-3">Steht an</h2>
                             <div class="space-y-3">
@@ -202,6 +262,7 @@ const intro = computed(() => {
                                 <FeedCard v-for="c in day.cards" :key="c.id" :card="c" @update="updated" @open="opened = $event" />
                             </div>
                         </section>
+                        </template>
 
                         <div v-if="!upcoming.length && !days.length" class="rounded-card bg-surface px-4 py-4 text-[15px] text-ink-2">
                             Hier steht, was du und deine Freunde in den letzten 30 Tagen erledigt habt. Noch ist nichts dabei.
@@ -211,6 +272,13 @@ const intro = computed(() => {
 
                 <!-- ── Freunde ──────────────────────────────────────── -->
                 <template v-else-if="tab === 'freunde'">
+                    <template v-if="bold">
+                        <InviteCard :link="link" :code="code" open />
+                        <Link :href="route('friends.settings')" class="flex min-h-[52px] items-center justify-between gap-3 rounded-[22px] bg-surface px-4 text-[16px] font-black text-ink active:opacity-70">
+                            <span>Sichtbarkeit</span>
+                            <span class="text-[13px] font-bold text-ink-3">Was Freunde von dir sehen</span>
+                        </Link>
+                    </template>
                     <nav v-if="friends.length" class="divide-y divide-line overflow-hidden rounded-card bg-surface" aria-label="Deine Freunde">
                         <Link v-for="f in friends" :key="f.id" :href="route('friends.show', f.id)"
                             class="flex min-h-[60px] items-center gap-3 px-4 py-2.5 transition-colors active:bg-surface-2">
@@ -227,7 +295,7 @@ const intro = computed(() => {
                     <p v-if="friends.length" class="mx-1 -mt-3 text-[13px] text-ink-3">
                         „Zeigt dir“ und „Du zeigst“ meinen den Plan. Erledigte Einheiten teilt ihr unabhängig davon.
                     </p>
-                    <InviteCard :link="link" :code="code" :open="!friends.length" />
+                    <InviteCard v-if="!bold" :link="link" :code="code" :open="!friends.length" />
                 </template>
 
                 <!-- ── Crew ─────────────────────────────────────────── -->
@@ -296,6 +364,53 @@ const intro = computed(() => {
                 </template>
 
                 <!-- ── Bestenliste ──────────────────────────────────── -->
+                <template v-else-if="board && bold">
+                    <div class="flex gap-2" data-testid="bold-board">
+                        <button v-for="l in lists" :key="l.key" type="button"
+                            class="flex h-11 items-center rounded-full px-4 text-[14px] font-extrabold transition active:scale-[0.97] max-[359px]:px-3 max-[359px]:text-[13px]"
+                            :class="list === l.key ? 'bg-accent text-on-accent' : 'bg-surface text-ink'"
+                            :aria-pressed="list === l.key" @click="list = l.key">
+                            {{ l.label }}
+                        </button>
+                    </div>
+
+                    <div v-if="list === 'bests'" class="-mt-3 flex gap-2">
+                        <button v-for="(name, key) in distances" :key="key" type="button"
+                            class="flex h-11 items-center rounded-full px-3.5 text-[13px] font-extrabold transition active:scale-[0.97]"
+                            :class="distance === key ? 'bg-ink text-canvas' : 'bg-surface text-ink-2'"
+                            :aria-pressed="distance === key" @click="distance = key">
+                            {{ name }}
+                        </button>
+                    </div>
+
+                    <p class="-mt-2 text-[11px] font-black uppercase tracking-[0.08em] text-ink-3">{{ boardLine }}</p>
+
+                    <p v-if="!board.joined" class="rounded-[22px] bg-surface px-4 py-3 text-[15px] font-semibold text-ink-2">
+                        Du machst bei der Bestenliste nicht mit und stehst in keiner Liste.
+                        <Link :href="route('friends.settings')" class="font-black text-accent">Unter Sichtbarkeit ändern</Link>
+                    </p>
+
+                    <Podium v-if="podium.length" :rows="podium" :value="value" />
+
+                    <ol v-if="below.length" class="space-y-2">
+                        <li v-for="row in below" :key="row.id" class="flex items-center gap-3 rounded-[20px] px-3.5 py-2.5"
+                            :class="row.me ? 'bg-accent text-on-accent' : 'bg-surface text-ink'">
+                            <span class="w-7 shrink-0 text-center font-rounded text-[22px] font-black leading-none">{{ row.rank ?? '–' }}</span>
+                            <Face :user="row" :dark="row.me" class="h-[38px] w-[38px] text-[13px]" />
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate text-[16px] font-black leading-tight">{{ row.me ? 'Du' : row.first }}</span>
+                                <span class="block text-[12px] font-bold leading-snug" :class="row.me ? 'opacity-70' : 'text-ink-3'">{{ foot(row) }}</span>
+                            </span>
+                            <span class="shrink-0 font-rounded font-black leading-none tracking-[-0.02em]" :class="String(value(row)).length > 5 ? 'text-[17px]' : 'text-[24px]'">{{ value(row) }}</span>
+                        </li>
+                    </ol>
+                    <p v-else-if="!podium.length" class="rounded-[22px] bg-surface px-4 py-4 text-[15px] font-semibold text-ink-2">
+                        {{ list === 'bests' ? 'Über diese Distanz hat noch niemand eine Bestzeit.' : 'Noch nichts zu zeigen.' }}
+                    </p>
+
+                    <p class="text-[13px] font-semibold leading-snug text-ink-3">{{ boardNote }}</p>
+                </template>
+
                 <template v-else-if="board">
                     <div class="flex gap-2">
                         <button v-for="l in lists" :key="l.key" type="button"

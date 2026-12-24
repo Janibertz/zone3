@@ -291,3 +291,46 @@ test('Vorschau: Workouts stehen am Telefon als Farbkarten je Sportart', async ({
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test('Vorschau: Freunde zeigen am Telefon Farbkarten, Bestenliste und die Crew in Lila', async ({ page, isMobile }) => {
+    await page.goto('/freunde');
+
+    const head = page.getByTestId('bold-friends-head');
+
+    if (!isMobile) {
+        await expect(head).toHaveCount(0);
+        await expect(page.getByTestId('bold-done')).toHaveCount(0);
+        return;
+    }
+
+    await expect(head).toBeVisible();
+    await expect(head.getByRole('link', { name: 'Einladen' })).toBeVisible();
+    await expect(page.locator('[data-friends-news]')).toContainText('Neu für dich');
+    await expect(page.getByTestId('bold-upcoming').first()).toContainText('Lena');
+    const done = page.getByTestId('bold-done').first();
+    await expect(done).toContainText('Lena');
+    await expect(done.getByRole('button', { name: 'Reagieren' })).toBeVisible();
+
+    let overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Bestenliste: Pillen und die Zeile für mich in Orange.
+    await page.goto('/freunde?tab=bestenliste');
+    const board = page.getByTestId('bold-board');
+    await expect(board).toBeVisible();
+    await expect(board.getByRole('button', { name: 'Plantreue' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Gezählt wird, wer seinen Plan einhält')).toBeVisible();
+    await board.getByRole('button', { name: 'Bewegung' }).click();
+    await expect(page.getByText('Zeit in Bewegung')).toBeVisible();
+
+    // Crew: Wochenziel als Karte mit allen Mitgliedern, der Schalter führt in den Chat.
+    await page.goto('/freunde/crew/1');
+    await expect(page.getByTestId('bold-crew-head')).toContainText('Morgenläufer');
+    const week = page.getByTestId('bold-crew-week');
+    await expect(week).toContainText('Wochenziel');
+    await expect(week).toContainText('Lena');
+    overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.getByRole('tab', { name: /Chat/ }).click();
+    await expect(page.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true');
+});
