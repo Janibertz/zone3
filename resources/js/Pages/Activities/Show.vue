@@ -19,7 +19,7 @@ import { sessionType, sportName } from '@/Composables/useSessionTypes';
 import { fmtNum, clock, speedOf, distanceOf, paceFromSpeed } from '@/Composables/useFormat';
 import { safeBack } from '@/Composables/useActivityLink';
 import BrickCard from '@/Components/Triathlon/BrickCard.vue';
-import { activityPhoto } from '@/Composables/useMomentPhotos';
+import { activityPhoto, sharePhoto } from '@/Composables/useMomentPhotos';
 import { usePreview } from '@/Composables/usePreview';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import ActivityHero from '@/Components/Activity/Bold/ActivityHero.vue';
@@ -348,11 +348,18 @@ const shareOpen = ref(false);
 const crewShareOpen = ref(false);
 const crewPost = computed(() => !!usePage().props.auth?.friends && planned.value);
 
+const SHARE_NOUNS = { run: 'Lauf', ride: 'Fahrt', swim: 'Schwimmen', strength: 'Training' };
+
 const shareData = computed(() => {
     const a = props.activity;
     const d = new Date(a.start_date);
     const dateShort = d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
-    const typeLabel = planned.value ? sessionType(props.linkedSession.type).label : activityType(a.type).label;
+    // Sportart zuerst (Jan, 24.12.2026): eine geplante Radeinheit hieß im Bild
+    // „Alternativtraining“ und stand vor dem Läuferfeld.
+    const sport = activityType(a.type);
+    const run = sport.group === 'run';
+    const typeLabel = planned.value && run ? sessionType(props.linkedSession.type).label : sport.label;
+    const picture = sharePhoto(sport.group);
 
     const metrics = bigMetrics.value;
     const first = metrics[0];
@@ -368,7 +375,8 @@ const shareData = computed(() => {
     return {
         eyebrow:   `${typeLabel} · ${dateShort}`,
         title:     planned.value ? (props.linkedSession.title || typeLabel) : a.name,
-        color:     planned.value ? sessionType(props.linkedSession.type, props.linkedSession.sport_type).hex : '#FF7A1A',
+        noun:      SHARE_NOUNS[sport.group] ?? 'Aktivität',
+        color:     planned.value ? sessionType(props.linkedSession.type, props.linkedSession.sport_type).hex : (run ? '#FF7A1A' : activityTone(a.type).hex ?? '#FF7A1A'),
         place:     a.location_city || null,
         dateShort,
         big,
@@ -376,7 +384,8 @@ const shareData = computed(() => {
         extra,
         zones:     zoneShare.value?.map(z => ({ pct: z.pct })) ?? null,
         coords:    routeCoords.value,
-        photo:     sportPhoto.value?.src ?? null,
+        photo:     picture ? picture.src : null,
+        noPhoto:   picture === false,
     };
 });
 

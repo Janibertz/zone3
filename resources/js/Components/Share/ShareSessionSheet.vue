@@ -68,7 +68,7 @@ const people = computed(() => [
 ]);
 
 const title = computed(() => ({
-    main: done.value ? 'Lauf teilen' : 'Einheit teilen',
+    main: done.value && !card.value?.sport_type && !['strength', 'core', 'mobility'].includes(card.value?.type) ? 'Lauf teilen' : 'Einheit teilen',
     story: 'Story-Bild',
     banner: 'Banner',
 }[view.value]));

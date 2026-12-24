@@ -62,4 +62,16 @@ export function activityPhoto(activityType) {
     return null;
 }
 
+/**
+ * Foto fürs Teilen einer Aktivität (Jan, 24.12.2026: eine Radeinheit stand
+ * mit dem Läuferfeld da). `group` ist die Gruppe aus `activityType()`.
+ * `false` = für diese Sportart passt keins unserer Fotos (Gehen, Wandern,
+ * Sonstiges): dort gibt es die Foto-Vorlage nur mit eigenem Bild.
+ * `null` = ein Lauf, die Vorlage mit dem Läuferfeld passt.
+ */
+export function sharePhoto(group) {
+    if (group === 'run') return null;
+    return { ride: PHOTOS.ride, swim: PHOTOS.swim, strength: PHOTOS.strength }[group] ?? false;
+}
+
 export const RACE_PHOTO = PHOTOS.race;
