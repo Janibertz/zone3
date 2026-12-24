@@ -220,3 +220,39 @@ test('Vorschau: Rennen zeigt am Telefon die blaue Fläche mit Countdown, am Desk
     await hero.getByText('Testdev-Halbmarathon').click();
     await expect(page.getByText('Zum Plan').filter({ visible: true }).first()).toBeVisible();
 });
+
+test('Vorschau: Statistik zeigt am Telefon die Farbfläche mit dem Umfang und die Form als Rechnung', async ({ page, isMobile }) => {
+    await page.goto('/statistics');
+
+    const head = page.getByTestId('bold-stats-head');
+
+    if (!isMobile) {
+        await expect(head).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'Statistik' }).filter({ visible: true }).first()).toBeVisible();
+        return;
+    }
+
+    await expect(head).toBeVisible();
+    const volume = page.getByTestId('bold-stats-volume');
+    await expect(volume).toBeVisible();
+    await expect(volume.getByText(/bis heute/)).toBeVisible();
+    await expect(volume.getByText('Einheiten', { exact: true }).first()).toBeVisible();
+
+    // Der Zeitraum wechselt über die Pillen.
+    await volume.getByRole('button', { name: 'Woche' }).click();
+    await expect(page).toHaveURL(/period=week/);
+    await expect(page.getByTestId('bold-stats-volume')).toBeVisible();
+
+    // „Form“ zeigt die Rechnung, die Schwelle und die Prognosen.
+    await page.getByTestId('bold-stats-head').getByRole('tab', { name: 'Form' }).click();
+    const form = page.getByTestId('bold-stats-form');
+    await expect(form).toBeVisible();
+    await expect(form.getByText('Schwelle', { exact: true })).toBeVisible();
+    await expect(form.getByRole('heading', { name: 'Prognosen' })).toBeVisible();
+
+    await form.getByRole('button', { name: 'Zone 4' }).click();
+    await expect(page.getByTestId('bold-zone-range')).toBeVisible();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+});

@@ -57,8 +57,28 @@ class AthleteInsights
                 // Dieselbe Quelle wie auf der Planseite, aus dem VDOT.
                 'predictions'   => $profile?->threshold_speed && $vdot ? $this->predictions->standardDistances($vdot) : null,
                 'can_sync'      => (bool) $user->stravaAccount,
+                // Welche Prognose die des Ziels ist (mutiges Design: blaue Karte „dein Ziel“).
+                'goal_key'      => $this->goalKey($user),
             ],
         ];
+    }
+
+    /**
+     * Die Distanz des Ziels als Schlüssel der Prognosen (`5k`, `10k`, `half`,
+     * `marathon`): das Rennen des aktiven Plans, sonst das nächste. Ein Ziel
+     * ohne Rennen oder eine freie Distanz hat keine.
+     */
+    private function goalKey(User $user): ?string
+    {
+        $goal = $user->activeTrainingPlan?->event;
+        if (! $goal || $goal->days_until < 0) {
+            $goal = $user->events()->races()->whereDate('event_date', '>=', today())->orderBy('event_date')->first();
+        }
+        if (! $goal || $goal->isOpen()) {
+            return null;
+        }
+
+        return ['5km' => '5k', '10km' => '10k', 'half_marathon' => 'half', 'marathon' => 'marathon'][$goal->race_distance] ?? null;
     }
 
     /**

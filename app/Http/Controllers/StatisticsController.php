@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Activity;
+use App\Models\TrainingSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
@@ -98,6 +99,8 @@ class StatisticsController extends Controller
             ->orderBy('start_date')
             ->get(['id', 'type', 'start_date', 'distance', 'moving_time', 'total_elevation_gain']);
 
+        $tones = $this->tones($activities);
+
         $buckets = [];
         for ($i = 0; $i < self::BUCKETS[$period]; $i++) {
             $from = $this->shift($first, $period, $i);
@@ -109,6 +112,7 @@ class StatisticsController extends Controller
                 'km'      => round($in->sum('distance') / 1000, 1),
                 'count'   => $in->count(),
                 'seconds' => (int) $in->sum('moving_time'),
+                'parts'   => $this->parts($in, $tones),
             ];
         }
 
@@ -183,6 +187,64 @@ class StatisticsController extends Controller
             'year'  => $date->copy()->addYearsNoOverflow($n),
             default => $date->copy()->addMonthsNoOverflow($n),
         };
+    }
+
+    /** Reihenfolge der Farbanteile in einer Säule, von unten nach oben. */
+    private const TONE_ORDER = ['easy', 'tempo', 'interval', 'long', 'race', 'bike', 'swim', 'strength', 'other'];
+
+    /** Art der Planeinheit → Farbe der Laufart (wie `sessionType()` im Frontend). */
+    private const RUN_TONES = [
+        'long_run' => 'long', 'tempo_run' => 'tempo', 'interval' => 'interval', 'race_prep' => 'race',
+    ];
+
+    /**
+     * Die Farbe je Aktivität für die Säulen im mutigen Design: ein Lauf
+     * trägt die Farbe seiner Planeinheit (lang, Tempo, Intervall, Rennen),
+     * ohne Planeinheit die des lockeren Laufs; alles andere die Sportart.
+     *
+     * @return array<int, string> Aktivitäts-ID → Farbschlüssel
+     */
+    private function tones($activities): array
+    {
+        $types = TrainingSession::whereIn('activity_id', $activities->pluck('id'))
+            ->where('status', 'completed')
+            ->pluck('type', 'activity_id');
+
+        $tones = [];
+        foreach ($activities as $a) {
+            $tones[$a->id] = match (self::groupOf($a->type)) {
+                'run'      => self::RUN_TONES[$types[$a->id] ?? ''] ?? 'easy',
+                'ride'     => 'bike',
+                'swim'     => 'swim',
+                'strength' => 'strength',
+                default    => 'other',
+            };
+        }
+
+        return $tones;
+    }
+
+    /**
+     * Die Kilometer eines Zeitraums nach Farbe, in fester Reihenfolge.
+     *
+     * @return list<array{tone: string, km: float}>
+     */
+    private function parts($activities, array $tones): array
+    {
+        $sums = [];
+        foreach ($activities as $a) {
+            $tone = $tones[$a->id] ?? 'other';
+            $sums[$tone] = ($sums[$tone] ?? 0) + $a->distance;
+        }
+
+        $parts = [];
+        foreach (self::TONE_ORDER as $tone) {
+            if (($sums[$tone] ?? 0) > 0) {
+                $parts[] = ['tone' => $tone, 'km' => round($sums[$tone] / 1000, 1)];
+            }
+        }
+
+        return $parts;
     }
 
     private function bucketLabel(Carbon $from, string $period): string

@@ -12,7 +12,12 @@ import FormCard from '@/Components/Stats/FormCard.vue';
 import IntensityCard from '@/Components/Stats/IntensityCard.vue';
 import TempoCard from '@/Components/Stats/TempoCard.vue';
 import GarminRecovery from '@/Components/GarminRecovery.vue';
+import StatsHead from '@/Components/Stats/Bold/StatsHead.vue';
+import VolumeView from '@/Components/Stats/Bold/VolumeView.vue';
+import FormView from '@/Components/Stats/Bold/FormView.vue';
 import { fmtNum, clock, hours } from '@/Composables/useFormat';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
 
 /**
  * Statistik im Story-Look (Redesign 28.10.2026).
@@ -27,6 +32,11 @@ import { fmtNum, clock, hours } from '@/Composables/useFormat';
  * Locker/Hart, Tempo) und „Erholung“ (Werte der Uhr) standen bis dahin als
  * Module auf „Heute“. Der Server rechnet nur den Reiter, der gezeigt wird.
  */
+const preview = usePreview();
+const belowLg = useBelowLg();
+/** Mutiges Design, Paket 6: nur in der Vorschau und nur am Telefon. */
+const bold = computed(() => preview.value && belowLg.value);
+
 const props = defineProps({
     tab:          { type: String, default: 'umfang' },
     tabs:         { type: Array,  default: () => [] },
@@ -135,6 +145,17 @@ const dateLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
+            <!-- Mutiges Design, Paket 6 (nur Vorschau, nur am Telefon). -->
+            <div v-if="bold" class="flex flex-col gap-4 px-4 pb-8 pt-2">
+                <StatsHead :tab="tab" :tabs="tabs" @open="openTab" />
+                <FormView v-if="tab === 'form' && form" :load="form.load" :tempo="form.tempo" />
+                <GarminRecovery v-else-if="tab === 'erholung' && recovery?.metrics" :metrics="recovery.metrics" :activities="recovery.activities" />
+                <VolumeView v-else :period="period" :periods="PERIODS" :sport="sport" :sport-options="sportOptions"
+                    :buckets="buckets" :current="current" :intensity="intensity" :bests="bests" :speed="speed" :has-data="hasData"
+                    @visit="visit" />
+            </div>
+
+            <template v-else>
             <PageHeader width="max-w-3xl" title="Statistik" :eyebrow="eyebrow">
                 <template #action>
                     <AppButton :href="route('wrapped.index')" variant="plain" size="sm">Rückblick</AppButton>
@@ -256,6 +277,7 @@ const dateLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE
                 </AppCard>
                 </template>
             </div>
+            </template>
         </div>
     </AuthenticatedLayout>
 </template>
