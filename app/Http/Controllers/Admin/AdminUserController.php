@@ -132,6 +132,8 @@ class AdminUserController extends Controller
                 'first'       => $insights->first($user->name),
             ],
             'user'             => $user,
+            // Punkte (Jan, 24.12.2026): Stand, Verlauf, vergeben.
+            'points'           => app(\App\Services\Points\Points::class)->forAdmin($user),
             'activities'       => $activities,
             'events'           => $events,
             'wellbeingEntries' => $wellbeingEntries,
@@ -242,6 +244,34 @@ class AdminUserController extends Controller
         $user->update(['preview_enabled' => ! $user->preview_enabled]);
 
         return back()->with('success', $user->preview_enabled ? 'Vorschau eingeschaltet.' : 'Vorschau ausgeschaltet.');
+    }
+
+    /**
+     * Punkte vergeben (Jan, 24.12.2026: auch an Tester, damit sie alles
+     * ausprobieren können). Steht als „Von Zone3“ im Verlauf des Athleten.
+     */
+    public function grantPoints(\Illuminate\Http\Request $request, User $user, \App\Services\Points\Points $points)
+    {
+        $data = $request->validate([
+            'points' => ['required', 'integer', 'min:1', 'max:100000'],
+            'reason' => ['nullable', 'string', 'max:80'],
+        ], [], ['points' => 'Punkte', 'reason' => 'Grund']);
+
+        $points->grant($user, (int) $data['points'], $data['reason'] ?? null, $request->user());
+        \Illuminate\Support\Facades\Log::info('Admin hat Punkte vergeben', [
+            'admin_id' => $request->user()->id, 'user_id' => $user->id, 'points' => (int) $data['points'],
+        ]);
+
+        return back()->with('success', number_format((int) $data['points'], 0, ',', '.').' Punkte vergeben.');
+    }
+
+    /** Eine vergebene Gutschrift zurücknehmen. Nur was ein Admin vergeben hat. */
+    public function revokePoints(User $user, \App\Models\PointEntry $entry)
+    {
+        abort_unless($entry->user_id === $user->id && $entry->kind === \App\Services\Points\Points::ADMIN, 404);
+        $entry->delete();
+
+        return back()->with('success', 'Punkte zurückgenommen.');
     }
 
     /** Zone3 Ride (eigener Indoor-Trainer) je Athlet freischalten (Jan, 23.12.2026). */

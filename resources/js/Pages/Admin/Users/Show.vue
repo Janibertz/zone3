@@ -3,6 +3,7 @@ import AdminLayout from '@/Layouts/AdminLayout.vue';
 import AdminPage from '@/Components/Admin/AdminPage.vue';
 import AdminSection from '@/Components/Admin/AdminSection.vue';
 import Dot from '@/Components/Admin/Dot.vue';
+import AdminPoints from '@/Components/Admin/AdminPoints.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
@@ -26,6 +27,7 @@ const props = defineProps({
     aiBlockReason:    String,
     planDiagnostics:  Object,
     overview:         { type: Object, default: () => ({}) },
+    points:           { type: Object, default: null },
 });
 
 const o = computed(() => props.overview ?? {});
@@ -332,6 +334,8 @@ const zoneColors = [
                             </div>
                         </div>
                     </AdminSection>
+
+                    <AdminPoints v-if="points" :user-id="user.id" :points="points" />
                 </div>
 
                 <!-- Was passiert ist -->
