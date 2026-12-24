@@ -61,15 +61,16 @@ const LEGS = [
                 :style="{ background: TRI.orange }">
                 <div class="flex items-center justify-between gap-2.5">
                     <span class="text-[24px] font-black tracking-[-0.03em]">{{ d.label }}</span>
-                    <span class="tri-k" :class="bold ? ['whitespace-nowrap', sticker && d.free ? 'max-[359px]:hidden' : ''] : ''">{{ d.free ? 'du wählst' : 'gewählt' }}</span>
+                    <span class="tri-k" :class="bold ? ['whitespace-nowrap', d.free ? 'max-[359px]:hidden' : ''] : ''">{{ d.free ? 'du wählst' : 'gewählt' }}</span>
                 </div>
                 <div v-if="d.free" class="flex gap-1.5">
-                    <label v-for="leg in LEGS" :key="leg.key" class="min-w-0 flex-1 rounded-[14px] bg-[#0B0B12] px-2.5 py-2" :style="{ color: leg.color }">
+                    <label v-for="leg in LEGS" :key="leg.key" class="min-w-0 flex-1 rounded-[14px] bg-[#0B0B12] px-2.5 py-2" :class="bold ? 'max-[359px]:px-2' : ''" :style="{ color: leg.color }">
                         <span class="tri-k block !text-[10px]">{{ leg.label }}</span>
-                        <span class="flex items-baseline gap-1 text-[20px] font-black">
+                        <span class="flex items-baseline gap-1 text-[20px] font-black" :class="bold ? 'max-[359px]:gap-0.5 max-[359px]:text-[16px]' : ''">
                             <input :value="model[leg.key]" type="number" inputmode="decimal" :min="leg.min" :max="leg.max" :step="leg.step"
                                 :aria-label="`${leg.label} in ${leg.unit}`"
                                 class="w-full min-w-0 border-0 bg-transparent p-0 text-[20px] font-black text-inherit focus:ring-0"
+                                :class="bold ? 'max-[359px]:text-[16px] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none' : ''"
                                 @input="setLeg(leg.key, $event.target.value)" />
                             <span class="shrink-0">{{ leg.unit }}</span>
                         </span>

@@ -221,6 +221,36 @@ test('Vorschau: Rennen zeigt am Telefon die blaue Fläche mit Countdown, am Desk
     await expect(page.getByText('Zum Plan').filter({ visible: true }).first()).toBeVisible();
 });
 
+// Die Triathlon-Zielwahl im Blatt „Rennen eintragen“ (geschlossene Beta): in der
+// Vorschau am Telefon auf den Tokens, am Desktop im festen Dunkel aus T1.
+test('Vorschau: die Triathlon-Zielwahl auf der Rennen-Seite ist am Telefon mutig', async ({ page, isMobile }) => {
+    await page.route(/\/events(\?.*)?$/, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text())
+            .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true').replace('"preview":false', '"preview":true')
+            .replace('&quot;triathlon&quot;:false', '&quot;triathlon&quot;:true').replace('"triathlon":false', '"triathlon":true');
+        await route.fulfill({ response, body });
+    });
+    await page.goto('/events');
+
+    await page.getByRole('button', { name: /Rennen eintragen|Neues Rennen|Rennen hinzufügen/ }).filter({ visible: true }).first().click();
+    await page.getByText('Triathlon', { exact: true }).filter({ visible: true }).first().click();
+
+    const boldBox = page.locator('[data-bold-tri-goal]');
+    const olympic = page.getByRole('radio', { name: /Olympisch/ }).filter({ visible: true }).first();
+    await expect(olympic).toBeVisible();
+
+    if (!isMobile) {
+        await expect(boldBox).toHaveCount(0);
+        return;
+    }
+
+    await expect(boldBox).toBeVisible();
+    await expect(olympic).toHaveClass(/bg-surface/);
+    await olympic.click();
+    await expect(olympic).toHaveAttribute('aria-checked', 'true');
+});
+
 // Das Testkonto hat keine Uhr, also keinen Reiter „Erholung“: der Test legt
 // den Reiter und 30 Tage Werte in die Antwort des Servers.
 test('Vorschau: Statistik zeigt „Locker und hart“ und die Erholung im neuen Look', async ({ page, isMobile }) => {

@@ -554,7 +554,11 @@ watch(() => form.race_distance, (val) => {
                         <input v-model="form.name" type="text" required placeholder="z.B. Triathlon Hannover" class="z-input" />
                         <p v-if="form.errors.name" class="z-error">{{ form.errors.name }}</p>
                     </div>
-                    <div class="rounded-[26px] bg-[#0B0B12] p-3.5 text-white">
+                    <!-- Vorschau am Telefon: mutig auf Papier/Nacht, sonst das feste Dunkel aus T1. -->
+                    <div v-if="bold" class="rounded-[26px] bg-canvas p-3.5 max-[359px]:p-2.5" data-bold-tri-goal>
+                        <TriGoalPicker v-model="triGoal" bold :min-date="editingEvent ? '' : todayIso" />
+                    </div>
+                    <div v-else class="rounded-[26px] bg-[#0B0B12] p-3.5 text-white">
                         <TriGoalPicker v-model="triGoal" :min-date="editingEvent ? '' : todayIso" />
                     </div>
                     <p v-for="key in ['event_date', 'race_date', 'race_distance', 'swim_m', 'bike_km', 'run_km']" v-show="form.errors[key]" :key="key" class="z-error">{{ form.errors[key] }}</p>
