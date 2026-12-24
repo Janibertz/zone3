@@ -16,13 +16,27 @@ defineProps({
     onPhoto: { type: Boolean, default: false },
     /** Triathlon (dunkel, Mockup T1): orange Abschnitte. */
     tri: { type: Boolean, default: false },
+    /** Mutiges Design (Board „Onboarding“): dicke Abschnitte, Zurück ohne Kreis. */
+    bold: { type: Boolean, default: false },
 });
 
 defineEmits(['back']);
 </script>
 
 <template>
-    <div class="flex items-center gap-2.5" role="group" :aria-label="step ? `Schritt ${step} von ${total}` : `${total} Schritte`">
+    <div v-if="bold" class="flex items-center gap-2.5" data-bold-stepbar role="group" :aria-label="step ? `Schritt ${step} von ${total}` : `${total} Schritte`">
+        <button v-if="back" type="button" aria-label="Zurück"
+            class="-ml-2.5 -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center text-ink transition active:opacity-60"
+            @click="$emit('back')">
+            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <div class="flex flex-1 gap-[5px]" aria-hidden="true">
+            <i v-for="n in total" :key="n" class="block h-2 flex-1 rounded-full transition-colors duration-300"
+                :class="n <= step ? 'bg-accent' : 'bg-ink/15'" />
+        </div>
+        <span v-if="step && back" class="shrink-0 text-[14px] font-black tabular-nums text-ink">{{ step }}/{{ total }}</span>
+    </div>
+    <div v-else class="flex items-center gap-2.5" role="group" :aria-label="step ? `Schritt ${step} von ${total}` : `${total} Schritte`">
         <button v-if="back" type="button" aria-label="Zurück"
             class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:opacity-60"
             :class="onPhoto ? 'bg-white/20 text-white' : (tri ? 'bg-[#1C1C26] text-white' : 'bg-surface-2 text-ink-2')"

@@ -10,7 +10,7 @@
  * führt jeder Zustand mit einem Knopf nach Heute.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppButton from '@/Components/UI/AppButton.vue';
 import CoachBubble from '@/Components/Onboarding/CoachBubble.vue';
@@ -18,6 +18,10 @@ import StepBar from '@/Components/Onboarding/StepBar.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
 import { fmtNum } from '@/Composables/useFormat';
 import { formatMinutes, sessionType, withDayPart } from '@/Composables/useSessionTypes';
+import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
+import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
 
 const props = defineProps({
     event:      { type: Object, required: true },
@@ -31,6 +35,23 @@ const props = defineProps({
     starts_on:  { type: String, default: null },
     has_watch:  { type: Boolean, default: false },
     onboarding: { type: Boolean, default: false },
+});
+
+// Mutiges Design (Board „Dein Plan steht“): nur in der Vorschau, nur am Telefon.
+const preview = usePreview();
+const belowLg = useBelowLg();
+const bold    = computed(() => preview.value && belowLg.value);
+
+const ROW_LABELS = { form: 'Form', time: 'Zeit', path: 'Aufbau' };
+
+/** Breite des Balkens: Anteil an der längsten Einheit der Woche, nie unter 58 %. */
+const longest = computed(() => Math.max(1, ...props.week.map(s => s.duration_min ?? 0)));
+const barWidth = (s) => `${Math.round(Math.max(58, ((s.duration_min ?? 0) / longest.value) * 100))}%`;
+
+const sticker = computed(() => {
+    if (props.event.open) return ['12 Wochen', 'im Block'];
+    if (!props.event.weeks) return null;
+    return [props.event.weeks === 1 ? '1 Woche' : `${props.event.weeks} Wochen`, `bis ${props.event.name}`];
 });
 
 const building = ref(props.state === 'building');
@@ -111,7 +132,86 @@ function title(s) {
 <template>
     <Head title="Dein Plan" />
 
-    <div class="min-h-screen bg-canvas text-ink">
+    <!-- ── Mutig (Vorschau, Telefon): Board „Dein Plan steht“ ── -->
+    <div v-if="bold" class="min-h-screen bg-canvas text-ink" data-bold-first-plan>
+        <main class="mx-auto flex max-w-xl flex-col gap-3.5 px-[18px] pb-44 pt-[max(env(safe-area-inset-top),16px)]">
+            <StepBar v-if="onboarding" class="mt-3.5" :step="4" bold />
+
+            <template v-if="ready">
+                <div class="relative mt-1.5" :class="sticker ? 'pb-8 max-[359px]:pb-14' : ''">
+                    <h1 class="text-[60px] font-black leading-[0.9] tracking-[-0.055em] max-[359px]:text-[50px]">Dein Plan<br>steht.</h1>
+                    <div v-if="sticker" class="absolute right-0 top-[58px] max-w-[150px] rotate-[8deg] rounded-[14px] bg-sport-long px-3.5 py-3 text-center text-[16px] font-black leading-[1.05] text-[#0B0B12] motion-reduce:rotate-0 max-[359px]:top-[50px] max-[359px]:max-w-[120px] max-[359px]:text-[13px]" lang="de">
+                        <span class="block whitespace-nowrap">{{ sticker[0] }}</span>
+                        <span class="line-clamp-2 block hyphens-auto break-words">{{ sticker[1] }}</span>
+                    </div>
+                </div>
+
+                <dl v-if="rows.length" class="rounded-[24px] bg-surface px-4 py-1.5">
+                    <div v-for="(row, i) in rows" :key="row.key" class="py-[9px]" :class="i ? 'border-t border-ink/10' : ''">
+                        <div class="flex justify-between gap-3 text-[14px] font-extrabold">
+                            <dt class="shrink-0 text-ink-3">{{ ROW_LABELS[row.key] ?? '' }}</dt>
+                            <dd class="min-w-0 text-right">{{ row.title }}</dd>
+                        </div>
+                        <p v-if="row.detail" class="mt-0.5 text-right text-[12px] font-semibold leading-snug text-ink-3">{{ row.detail }}</p>
+                    </div>
+                </dl>
+
+                <template v-if="week.length">
+                    <h2 class="text-[22px] font-black leading-none tracking-[-0.03em]">Deine erste Woche</h2>
+                    <div class="flex flex-col gap-2" data-testid="first-week">
+                        <div v-for="s in week" :key="s.id" class="flex items-center gap-2.5">
+                            <span class="w-[44px] shrink-0 text-[13px] font-black text-ink-3">{{ s.day }}</span>
+                            <div class="flex min-w-0 items-center justify-between gap-2 rounded-[14px] px-3 py-2.5 text-[14px] font-black"
+                                :class="[sessionType(s.type, s.sport_type).dot, sessionType(s.type, s.sport_type).on]" :style="{ width: barWidth(s) }">
+                                <span class="min-w-0 truncate">{{ s.title }}</span>
+                                <span class="shrink-0 whitespace-nowrap">{{ s.intro && s.duration_min ? `${s.duration_min} min` : amount(s) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <p v-else-if="starts_on" class="rounded-[20px] bg-surface px-4 py-3.5 text-[15px] font-semibold leading-snug text-ink-2">
+                    Dein Plan beginnt am {{ starts_on }}. Bis dahin steht auf Heute jeden Tag ein Vorschlag.
+                </p>
+
+                <div v-if="sentence" class="flex items-start gap-2.5">
+                    <CoachAvatar v-if="coach" :coach="coach" class="h-9 w-9 shrink-0 text-[13px]" />
+                    <ZoneIcon v-else class="h-9 w-9 shrink-0 !rounded-[12px]" />
+                    <p class="min-w-0 rounded-[20px] rounded-tl-[6px] bg-sport-easy px-3.5 py-2.5 text-[15px] font-bold leading-[1.35] text-[#0B0B12]">{{ sentence }}</p>
+                </div>
+            </template>
+
+            <template v-else-if="failed">
+                <h1 class="mt-1.5 text-[38px] font-black leading-[0.95] tracking-[-0.045em]">Das hat nicht geklappt</h1>
+                <p class="rounded-[20px] bg-surface px-4 py-3.5 text-[15px] font-semibold leading-snug text-ink-2" role="alert">{{ failed }}</p>
+            </template>
+
+            <template v-else>
+                <h1 class="mt-1.5 text-[38px] font-black leading-[0.95] tracking-[-0.045em]">Dein Plan entsteht</h1>
+                <div class="rounded-[24px] bg-surface">
+                    <PlanBuildSteps :progress="progress" :coach-name="coach?.name ?? 'Dein Coach'" />
+                </div>
+            </template>
+        </main>
+
+        <div class="fixed inset-x-0 bottom-0 z-10 bg-canvas">
+            <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-canvas to-transparent" aria-hidden="true"></div>
+            <div class="mx-auto max-w-xl px-[18px] pb-[max(env(safe-area-inset-bottom),16px)] pt-1">
+                <template v-if="ready">
+                    <Link :href="route('dashboard')" class="flex h-14 w-full items-center justify-center rounded-full bg-accent text-[18px] font-black text-on-accent transition active:scale-[0.97]">
+                        {{ week[0]?.today && week[0]?.run ? 'Zum ersten Lauf' : 'Zu Heute' }}
+                    </Link>
+                    <Link v-if="!has_watch" :href="route('profile.edit', { section: 'connections' })" class="mt-1 flex h-11 items-center justify-center text-[15px] font-extrabold text-accent">Uhr verbinden</Link>
+                </template>
+                <template v-else-if="failed">
+                    <button type="button" class="flex h-14 w-full items-center justify-center rounded-full bg-accent text-[18px] font-black text-on-accent transition active:scale-[0.97]" @click="build">Noch einmal versuchen</button>
+                    <Link :href="route('dashboard')" class="mt-1 flex h-11 items-center justify-center text-[15px] font-extrabold text-accent">Zu Heute</Link>
+                </template>
+                <Link v-else :href="route('dashboard')" class="flex h-11 items-center justify-center text-[15px] font-extrabold text-accent">Später ansehen, zu Heute</Link>
+            </div>
+        </div>
+    </div>
+
+    <div v-else class="min-h-screen bg-canvas text-ink">
         <!-- Aus dem Onboarding: derselbe Kopf, der Balken ist voll. -->
         <div class="mx-auto max-w-xl px-5 pt-[max(env(safe-area-inset-top),16px)]">
             <StepBar v-if="onboarding" class="mt-3.5 min-h-8" :step="4" />

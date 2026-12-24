@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
 
     // Erste Seite (HTML mit eingebetteten Props) und Inertia-Antworten (JSON).
-    await page.route(/\/(dashboard|plan|calendar|events|statistics|workouts|freunde(\/crew\/\d+)?|events\/\d+\/plan|activities(\/\d+)?|mehr(\/(kraft|rad|schwimmen))?)(\?.*)?$/, async (route) => {
+    await page.route(/\/(dashboard|plan|calendar|events|statistics|workouts|freunde(\/crew\/\d+)?|onboarding|plan\/erster\/\d+|events\/\d+\/plan|activities(\/\d+)?|mehr(\/(kraft|rad|schwimmen))?)(\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const body = (await response.text())
             .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
@@ -368,4 +368,51 @@ test('Vorschau: Der Coach-Chat zeigt am Telefon runde Blasen und den Vorschlag a
     const radius = await page.locator('.bubble').first().evaluate((el) => getComputedStyle(el).borderBottomRightRadius);
     expect(radius).toBe('22px');
     expect(await page.locator('.bubble.them').first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('6px');
+});
+
+// Das Onboarding läuft mit dem leeren Konto, also ohne die gespeicherte
+// Anmeldung. Der Test schließt nicht ab: nach ihm läuft der alte Weg weiter.
+test.describe('Vorschau: Onboarding', () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test('Vorschau: das Onboarding zeigt am Telefon die mutigen Schritte bis vor „Plan erstellen“', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Am Desktop bleibt das Onboarding beim alten Stand.');
+
+        await page.goto('/login');
+        await page.waitForLoadState('networkidle');
+        await expect(async () => {
+            if (!(await page.locator('#password').isVisible())) {
+                await page.getByRole('button', { name: 'Anmelden', exact: true }).click({ timeout: 2_000 });
+            }
+            await expect(page.locator('#password')).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 20_000 });
+        await page.locator('#email').fill('testneu@zone3.test');
+        await page.locator('#password').fill('testneu-passwort');
+        await page.locator('#password').press('Enter');
+        await page.waitForURL(/onboarding/);
+        // Die Weiterleitung nach der Anmeldung kommt ohne Vorschau an.
+        await page.goto('/onboarding');
+
+        await expect(page.locator('[data-bold-onboarding="welcome"]')).toBeVisible();
+        await expect(page.getByText('2 Minuten')).toBeVisible();
+        await page.getByRole('button', { name: 'Los geht’s' }).click();
+
+        await expect(page.locator('[data-bold-onboarding="goal"]')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Worauf trainierst du?' })).toBeVisible();
+        await expect(page.locator('[data-bold-stepbar]')).toBeVisible();
+        await page.getByRole('radio', { name: 'Ohne Rennen' }).click();
+        await page.getByRole('radio', { name: /Fit bleiben/ }).click();
+        await page.locator('[data-bold-next]').click();
+
+        await expect(page.getByRole('heading', { name: 'Wann hast du Zeit?' })).toBeVisible();
+        await page.getByRole('radio', { name: /10–25 km/ }).click();
+        await page.locator('[data-bold-next]').click();
+
+        await expect(page.getByRole('heading', { name: 'Welche Uhr trägst du?' })).toBeVisible();
+        await page.locator('[data-bold-next]').click();
+
+        await expect(page.getByRole('heading', { name: 'Wer coacht dich?' })).toBeVisible();
+        await expect(page.getByTestId('bold-coach-active')).toBeVisible();
+        await expect(page.locator('[data-bold-next]')).toHaveText(/Plan erstellen/);
+    });
 });

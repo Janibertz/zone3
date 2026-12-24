@@ -89,6 +89,7 @@ class FirstPlan
                 'type'         => $s->type,
                 'run'          => $s->isRun(),
                 'sport_label'  => $s->isRun() || $s->sport_type === null ? null : $s->sportLabel(),
+                'sport_type'   => $s->sport_type,
                 'title'        => $s->title,
                 'day_part'     => $s->dayPartLabel(),
                 'intro'        => $s->isIntroRun(),

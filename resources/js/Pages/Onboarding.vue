@@ -38,6 +38,9 @@ import { isAndroidApp, isIosApp } from '@/Composables/useNativeApp';
 import { clockInput } from '@/Composables/useFormat';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AiConsentText from '@/Components/Consent/AiConsentText.vue';
+import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
 import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
 import TriTimeStep from '@/Components/Triathlon/TriTimeStep.vue';
 import { triTimeFrom, triGrid, triSettings, TRI_DISTANCES } from '@/Composables/useTriathlon';
@@ -400,6 +403,32 @@ async function submitTriTime() {
 const darkStep = computed(() => (stepKey.value === 'goal' && sport.value === 'triathlon')
     || (stepKey.value === 'availability' && triPlan.value));
 
+// Mutiges Design (Paket 6, Boards „Onboarding“, 24.12.2026): nur in der
+// Vorschau und am Telefon. Die Triathlon-Schritte haben ihr eigenes dunkles
+// Design und bleiben, wie sie sind.
+const preview = usePreview();
+const belowLg = useBelowLg();
+const bold = computed(() => preview.value && belowLg.value && !darkStep.value);
+
+/** Coach-Farbe aus `avatar_color` (CoachVoice): Fläche und Kante. */
+const COACH_TONES = {
+    orange: { bg: 'bg-accent',     edge: 'border-accent' },
+    blue:   { bg: 'bg-sport-race', edge: 'border-sport-race' },
+    green:  { bg: 'bg-sport-easy', edge: 'border-sport-easy' },
+    purple: { bg: 'bg-sport-bike', edge: 'border-sport-bike' },
+};
+const coachTone = (coach) => COACH_TONES[coach?.avatar_color] ?? COACH_TONES.orange;
+const otherCoaches = computed(() => (props.coaches ?? []).filter(c => c.id !== selectedCoachId.value));
+
+/** Platzhalter der Admin-Texte, wie in der Blase. */
+const fill = (text, coach = null) => (text ?? '')
+    .replaceAll('{name}', firstName.value || '')
+    .replaceAll('{coach}', coach?.name ?? 'dein Coach')
+    .replace(/\s+,/g, ',');
+
+const longDayFull = computed(() => days.find(d => d.key === longDay.value)?.full ?? '');
+const longDayPick = ref(false);
+
 // ════════════════════════════════════════════════════════════════════════
 // 3 — Uhr
 // ════════════════════════════════════════════════════════════════════════
@@ -629,7 +658,34 @@ const bar = computed(() => {
              Vollbild mit Foto (09.11.2026, Mockup 5): der erste Eindruck nach
              der Anmeldung. Der Balken steht schon da, noch leer — vier kurze
              Fragen, mehr kommt nicht. -->
-        <div v-if="stepKey === 'welcome'" class="fixed inset-0 z-20 overflow-y-auto bg-black text-white">
+        <div v-if="stepKey === 'welcome' && bold" data-bold-onboarding="welcome" class="fixed inset-0 z-20 overflow-y-auto bg-accent text-[#0B0B12]">
+            <img src="/images/moments/bestzeit.jpg" alt="" aria-hidden="true"
+                class="pointer-events-none absolute inset-x-0 top-0 h-[calc(44vh+140px)] max-h-[520px] w-full object-cover object-[30%_center]" />
+            <div class="relative flex min-h-full flex-col">
+                <div class="h-[44vh] max-h-[380px] shrink-0" />
+                <div class="relative flex flex-1 flex-col bg-accent px-[22px] pb-[max(env(safe-area-inset-bottom),18px)] pt-[96px]"
+                    style="clip-path: polygon(0 70px, 100% 0, 100% 100%, 0 100%);">
+                    <span class="absolute right-5 top-[44px] rotate-[8deg] rounded-[10px] bg-sport-long px-3 py-1.5 text-[14px] font-black text-[#0B0B12] motion-reduce:rotate-0">2 Minuten</span>
+                    <Wordmark class="h-[22px] self-start text-[#0B0B12]" />
+                    <h1 class="mt-4 text-[50px] font-black leading-[0.95] tracking-[-0.045em] max-[359px]:text-[40px]">
+                        Dein Plan.<br>In {{ totalSteps === 4 ? 'vier' : 'drei' }} Schritten.
+                    </h1>
+                    <p class="mt-3.5 text-[16px] font-bold leading-snug">
+                        <template v-if="totalSteps === 4">Ziel, Zeit, Uhr, Coach. Danach steht deine erste Woche.</template>
+                        <template v-else-if="firstPlan">Zeit, Uhr, Coach. Danach steht deine erste Woche.</template>
+                        <template v-else>Zeit, Uhr, Coach. Danach ist alles wieder eingestellt.</template>
+                    </p>
+                    <div class="min-h-[28px] flex-1" />
+                    <button type="button"
+                        class="flex h-14 w-full shrink-0 items-center justify-center rounded-full bg-[#0B0B12] text-[18px] font-black text-white transition active:scale-[0.97]"
+                        @click="nextStep">
+                        Los geht’s
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div v-else-if="stepKey === 'welcome'" class="fixed inset-0 z-20 overflow-y-auto bg-black text-white">
             <img src="/images/moments/bestzeit.jpg" alt="" aria-hidden="true"
                 class="pointer-events-none fixed inset-0 h-full w-full object-cover object-[30%_center]" />
             <div class="pointer-events-none fixed inset-0" aria-hidden="true"
@@ -668,10 +724,10 @@ const bar = computed(() => {
 
         <template v-else>
             <div class="mx-auto max-w-xl px-5 pt-[max(env(safe-area-inset-top),16px)]">
-                <StepBar class="mt-3.5" :step="current" :total="totalSteps" back :tri="darkStep" @back="back" />
+                <StepBar class="mt-3.5" :step="current" :total="totalSteps" back :tri="darkStep" :bold="bold" @back="back" />
             </div>
 
-            <main class="mx-auto flex max-w-xl flex-col gap-[18px] px-5 pt-[22px]" :class="stepKey === 'coach' ? 'pb-64' : 'pb-40'">
+            <main class="mx-auto flex max-w-xl flex-col px-5 pt-[22px]" :class="[stepKey === 'coach' ? 'pb-64' : 'pb-40', bold ? 'gap-3.5' : 'gap-[18px]']" :data-bold-onboarding="bold ? stepKey : null">
 
                 <!-- ══ 1 · Ziel ══ -->
                 <!-- ══ 1 · Ziel, Triathlon (geschlossene Beta) ══ -->
@@ -684,6 +740,102 @@ const bar = computed(() => {
                     </div>
                     <TriGoalPicker v-model="triGoal" sticker :min-date="minDate" />
                     <p v-for="msg in goalErrorList" :key="msg" data-error role="alert" class="mx-1 text-[15px] leading-snug text-[#FF8A80]">{{ msg }}</p>
+                </template>
+
+                <template v-else-if="stepKey === 'goal' && bold">
+                    <h1 class="text-[38px] font-black leading-[0.98] tracking-[-0.045em] text-ink max-[359px]:text-[32px]">Worauf trainierst du?</h1>
+                    <div class="flex items-center gap-3">
+                        <ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" />
+                        <p class="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink-2">{{ fill(say('goal')) }}</p>
+                    </div>
+                    <div v-if="triOffered" class="flex gap-1.5" role="radiogroup" aria-label="Sportart">
+                        <button type="button" role="radio" aria-checked="true" class="h-9 rounded-full bg-ink px-3.5 text-[14px] font-extrabold text-canvas">Laufen</button>
+                        <button type="button" role="radio" aria-checked="false" class="h-9 rounded-full bg-surface px-3.5 text-[14px] font-extrabold text-ink-2 active:scale-[0.97]" @click="sport = 'triathlon'">Triathlon <span class="text-[11px] text-ink-3">Beta</span></button>
+                    </div>
+
+                    <div class="flex rounded-full bg-surface p-1" role="radiogroup" aria-label="Dein Ziel">
+                        <button type="button" role="radio" :aria-checked="goalKind === 'race'"
+                            class="h-10 flex-1 rounded-full text-[14px] font-extrabold transition active:scale-[0.97]"
+                            :class="goalKind === 'race' ? 'bg-ink text-canvas' : 'text-ink-2'" @click="goalKind = 'race'">Rennen</button>
+                        <button type="button" role="radio" :aria-checked="goalKind !== 'race'"
+                            class="h-10 flex-1 rounded-full text-[14px] font-extrabold transition active:scale-[0.97]"
+                            :class="goalKind !== 'race' ? 'bg-ink text-canvas' : 'text-ink-2'" @click="goalKind === 'race' && (goalKind = 'speed')">Ohne Rennen</button>
+                    </div>
+
+                    <template v-if="goalKind === 'race'">
+                        <p class="mx-1 mt-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">Distanz</p>
+                        <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Distanz">
+                            <button v-for="r in RACES" :key="r.value" type="button" role="radio" :aria-checked="goalForm.race_distance === r.value"
+                                class="flex h-16 items-center justify-center rounded-[20px] text-[18px] max-[359px]:text-[16px] font-black tracking-[-0.02em] transition active:scale-[0.97]"
+                                :class="goalForm.race_distance === r.value ? 'bg-sport-race text-[#0B0B12] -rotate-[1.5deg] motion-reduce:rotate-0' : 'bg-surface text-ink'"
+                                @click="pickRace(r.value)">{{ r.value === 'half_marathon' ? 'Halbmarathon' : r.label }}</button>
+                        </div>
+                        <button v-if="!otherRace" type="button" class="mx-1 self-start text-[14px] font-extrabold text-accent active:opacity-60" @click="pickRace('custom')">
+                            Andere Strecke oder Backyard Ultra
+                        </button>
+                        <template v-else>
+                            <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Andere Strecke">
+                                <button v-for="r in OTHER_RACES" :key="r.value" type="button" role="radio" :aria-checked="goalForm.race_distance === r.value"
+                                    class="flex h-14 items-center justify-center rounded-[20px] px-2 text-[15px] font-black transition active:scale-[0.97]"
+                                    :class="goalForm.race_distance === r.value ? 'bg-sport-race text-[#0B0B12]' : 'bg-surface text-ink'"
+                                    @click="pickRace(r.value)">{{ r.label }}</button>
+                            </div>
+                            <label v-if="!isBackyard" class="flex min-h-[60px] items-center justify-between gap-3 rounded-[20px] bg-surface px-4">
+                                <span class="text-[15px] font-extrabold">Strecke</span>
+                                <span class="flex items-baseline gap-1 text-[17px] font-black">
+                                    <input v-model.number="goalForm.distance_km" type="number" inputmode="decimal" min="0.1" max="500" step="0.1" placeholder="z. B. 15"
+                                        class="z-inline w-24 !text-accent" />
+                                    <span class="text-ink-3">km</span>
+                                </span>
+                            </label>
+                            <label v-else class="flex min-h-[60px] items-center justify-between gap-3 rounded-[20px] bg-surface px-4">
+                                <span class="text-[15px] font-extrabold">Runden <span class="block text-[12px] font-bold text-ink-3">zu je einer Stunde</span></span>
+                                <input v-model.number="goalForm.target_yards" type="number" inputmode="numeric" min="1" max="100" placeholder="z. B. 12"
+                                    class="z-inline w-20 text-[17px] font-black !text-accent" />
+                            </label>
+                        </template>
+
+                        <label class="relative flex min-h-[60px] items-center justify-between gap-3 rounded-[20px] bg-surface px-4">
+                            <span class="text-[15px] font-extrabold">Wann</span>
+                            <span class="text-[17px] font-black" :class="dateLabel ? 'text-ink' : 'text-accent'">{{ dateLabel || 'Wählen' }}</span>
+                            <input v-model="goalForm.race_date" type="date" :min="minDate" aria-label="Datum des Rennens"
+                                class="absolute inset-0 h-full w-full cursor-pointer text-[17px] opacity-0" @click="openPicker" />
+                        </label>
+                        <div v-if="!isBackyard" class="flex min-h-[60px] items-center justify-between gap-3 rounded-[20px] bg-surface px-4">
+                            <span class="text-[15px] font-extrabold">Zielzeit <span class="block text-[12px] font-bold text-ink-3">freiwillig</span></span>
+                            <span class="flex items-center gap-2 text-[17px] font-black">
+                                <select v-model="goalForm.target_time_hours" aria-label="Zielzeit, Stunden" class="z-inline cursor-pointer appearance-none !text-accent">
+                                    <option :value="null">keine</option>
+                                    <option v-for="h in hourOptions" :key="h" :value="h">{{ h }} h</option>
+                                </select>
+                                <select v-if="goalForm.target_time_hours !== null" v-model="goalForm.target_time_minutes" aria-label="Zielzeit, Minuten"
+                                    class="z-inline cursor-pointer appearance-none !text-accent">
+                                    <option v-for="m in 60" :key="m" :value="m - 1">{{ String(m - 1).padStart(2, '0') }} min</option>
+                                </select>
+                            </span>
+                        </div>
+                        <p v-else-if="backyardKm" class="mx-1 text-[13px] font-bold text-ink-3">{{ goalForm.target_yards }} Runden sind {{ backyardKm }} km.</p>
+                    </template>
+
+                    <div v-else class="flex flex-col gap-2.5" role="radiogroup" aria-label="Ziel ohne Rennen">
+                        <div v-for="g in OPEN_GOALS" :key="g.value" class="rounded-[20px] transition"
+                            :class="goalKind === g.value ? 'bg-sport-race text-[#0B0B12] -rotate-[1deg] motion-reduce:rotate-0' : 'bg-surface text-ink'">
+                            <button type="button" role="radio" :aria-checked="goalKind === g.value"
+                                class="block w-full px-4 py-3.5 text-left active:opacity-70" @click="goalKind = g.value">
+                                <span class="block text-[18px] font-black tracking-[-0.02em]">{{ g.title }}</span>
+                                <span class="block text-[13px] font-bold" :class="goalKind === g.value ? '' : 'text-ink-3'">{{ g.text }}</span>
+                            </button>
+                            <div v-if="g.value === 'speed' && goalKind === 'speed'" class="flex gap-2 px-4 pb-3.5" role="radiogroup" aria-label="Distanz">
+                                <button v-for="d in ['5km', '10km']" :key="d" type="button" role="radio" :aria-checked="speedDistance === d"
+                                    class="h-11 flex-1 rounded-full text-[15px] font-black transition active:scale-[0.97]"
+                                    :class="speedDistance === d ? 'bg-[#0B0B12] text-white' : 'bg-white/35 text-[#0B0B12]'"
+                                    @click="speedDistance = d">{{ d === '5km' ? '5 km' : '10 km' }}</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p v-for="msg in goalErrorList" :key="msg" data-error role="alert" class="mx-1 text-[15px] font-bold leading-snug text-danger">{{ msg }}</p>
+                    <p v-if="goalReply" aria-live="polite" class="rounded-[20px] bg-sport-race px-4 py-3.5 text-[15px] font-extrabold leading-snug text-[#0B0B12]">{{ fill(goalReply) }}</p>
                 </template>
 
                 <template v-else-if="stepKey === 'goal'">
@@ -790,8 +942,17 @@ const bar = computed(() => {
                 </template>
 
                 <template v-else-if="stepKey === 'availability'">
-                    <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Wann kannst du laufen?</h1>
-                    <CoachBubble :name="firstName" :text="say('availability')" />
+                    <template v-if="bold">
+                        <h1 class="text-[38px] font-black leading-[0.98] tracking-[-0.045em] text-ink max-[359px]:text-[32px]">Wann hast du Zeit?</h1>
+                        <div class="flex items-center gap-3">
+                            <ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" />
+                            <p class="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink-2">{{ fill(say('availability')) }}</p>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Wann kannst du laufen?</h1>
+                        <CoachBubble :name="firstName" :text="say('availability')" />
+                    </template>
 
                     <!-- Tage einzeln: je Tag Zeit und fester Termin. -->
                     <template v-if="!simple">
@@ -825,12 +986,53 @@ const bar = computed(() => {
                                 </div>
                             </div>
                         </FormGroup>
-                        <button type="button" class="mx-1 -mt-1.5 self-start text-[15px] text-accent active:opacity-60" @click="simple = true">
+                        <button type="button" class="mx-1 -mt-1.5 self-start text-[15px] text-accent active:opacity-60" :class="bold ? 'font-extrabold' : ''" @click="simple = true">
                             Zurück zur einfachen Auswahl
                         </button>
                     </template>
 
-                    <div v-if="simple || askVolume" class="flex flex-col gap-4 rounded-[14px] bg-surface p-4">
+                    <template v-if="bold && (simple || askVolume)">
+                        <template v-if="simple">
+                            <div class="flex gap-1.5" role="group" aria-label="Tage">
+                                <button v-for="day in days" :key="day.key" type="button" :aria-pressed="chosenDays.includes(day.key)" :aria-label="day.full"
+                                    class="flex h-[58px] min-w-0 flex-1 items-center justify-center rounded-[18px] text-[15px] font-black transition active:scale-[0.94]"
+                                    :class="chosenDays.includes(day.key) ? (day.key === longDay ? 'bg-sport-long text-[#0B0B12]' : 'bg-sport-easy text-[#0B0B12]') : 'bg-surface text-ink-3'"
+                                    @click="toggleChosen(day.key)">{{ day.label }}</button>
+                            </div>
+                            <p v-if="chosenDays.length" class="mx-1 flex flex-wrap items-center gap-x-1.5 text-[13px] font-bold text-ink-2">
+                                <span class="h-3 w-3 shrink-0 rounded-[4px] bg-sport-long" aria-hidden="true"></span>
+                                Langer Lauf am {{ longDayFull }}
+                                <button v-if="longDayOptions.length > 1" type="button" :aria-expanded="longDayPick" class="-my-2 py-2 font-extrabold text-accent active:opacity-60" @click="longDayPick = !longDayPick">· ändern</button>
+                            </p>
+                            <div v-if="longDayPick && longDayOptions.length > 1" class="flex flex-wrap gap-2" role="radiogroup" aria-label="Langer Lauf am">
+                                <button v-for="o in longDayOptions" :key="o.value" type="button" role="radio" :aria-checked="longDay === o.value" class="h-11 rounded-full px-4 text-[14px] font-extrabold transition active:scale-[0.97]"
+                                    :class="longDay === o.value ? 'bg-sport-long text-[#0B0B12]' : 'bg-surface text-ink'" @click="longDay = o.value; longDayPick = false">{{ o.label }}</button>
+                            </div>
+                            <div role="radiogroup" aria-label="Meist pro Tag">
+                                <p class="mx-1 mb-2 mt-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">Meist pro Tag</p>
+                                <div class="flex flex-wrap gap-2">
+                                    <button v-for="m in PER_DAY" :key="m" type="button" role="radio" :aria-checked="perDay === m" class="h-11 rounded-full px-4 text-[14px] font-extrabold transition active:scale-[0.97]"
+                                        :class="perDay === m ? 'bg-ink text-canvas' : 'bg-surface text-ink'" @click="perDay = m">{{ hoursLabel(m) }}</button>
+                                </div>
+                            </div>
+                            <div v-if="chosenDays.length" role="radiogroup" aria-label="Zeit am langen Tag">
+                                <p class="mx-1 mb-2 mt-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">Zeit am langen Tag</p>
+                                <div class="flex flex-wrap gap-2">
+                                    <button v-for="o in longMinOptions" :key="o.value" type="button" role="radio" :aria-checked="longMin === o.value" class="h-11 rounded-full px-4 text-[14px] font-extrabold transition active:scale-[0.97]"
+                                        :class="longMin === o.value ? 'bg-ink text-canvas' : 'bg-surface text-ink'" @click="longMin = o.value">{{ o.label }}</button>
+                                </div>
+                            </div>
+                        </template>
+                        <div v-if="askVolume" role="radiogroup" aria-label="Wie viel läufst du zurzeit pro Woche?">
+                            <p class="mx-1 mb-2 mt-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">Wie viel läufst du zurzeit pro Woche?</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button v-for="v in VOLUMES" :key="v.value" type="button" role="radio" :aria-checked="volume === v.value" class="h-11 rounded-full px-4 text-[14px] font-extrabold transition active:scale-[0.97]"
+                                    :class="volume === v.value ? 'bg-ink text-canvas' : 'bg-surface text-ink'" @click="volume = v.value">{{ v.label }}</button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div v-else-if="simple || askVolume" class="flex flex-col gap-4 rounded-[14px] bg-surface p-4">
                         <template v-if="simple">
                             <div role="group" aria-label="Tage">
                                 <p class="mb-2 text-[13px] text-ink-3">Tage</p>
@@ -866,10 +1068,11 @@ const bar = computed(() => {
                     </div>
 
                     <p v-for="msg in availabilityErrors" :key="msg" data-error role="alert" class="mx-1 text-[15px] leading-snug text-danger">{{ msg }}</p>
-                    <CoachBubble v-if="availabilityReply" :name="firstName" :text="availabilityReply" aria-live="polite" />
+                    <p v-if="bold && availabilityReply" aria-live="polite" class="rounded-[20px] bg-sport-easy px-4 py-3.5 text-[15px] font-extrabold leading-snug text-[#0B0B12]">{{ fill(availabilityReply) }}</p>
+                    <CoachBubble v-else-if="availabilityReply" :name="firstName" :text="availabilityReply" aria-live="polite" />
 
-                    <button v-if="simple" type="button" class="mx-1 self-start text-left text-[15px] leading-snug text-accent active:opacity-60" @click="openDetail">
-                        Fester Termin wie ein Laufclub? Tage einzeln einstellen
+                    <button v-if="simple" type="button" class="mx-1 self-start text-left text-[15px] leading-snug text-accent active:opacity-60" :class="bold ? 'font-extrabold' : ''" @click="openDetail">
+                        {{ bold ? 'Tage einzeln einstellen' : 'Fester Termin wie ein Laufclub? Tage einzeln einstellen' }}
                     </button>
                     <p class="mx-1 text-[13px] leading-[1.45] text-ink-3">
                         Kraft und Rad kannst du nach dem ersten Plan auf Heute dazunehmen, das Trainingsmodell unter Ich.
@@ -879,8 +1082,17 @@ const bar = computed(() => {
 
                 <!-- ══ 3 · Uhr ══ -->
                 <template v-else-if="stepKey === 'connect'">
-                    <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">{{ triPlan ? 'Woher kommt dein Training?' : 'Woher kommen deine Läufe?' }}</h1>
-                    <CoachBubble :name="firstName" :text="say('connect')" />
+                    <template v-if="bold">
+                        <h1 class="text-[38px] font-black leading-[0.98] tracking-[-0.045em] text-ink max-[359px]:text-[32px]">Welche Uhr trägst du?</h1>
+                        <div class="flex items-center gap-3">
+                            <ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" />
+                            <p class="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink-2">{{ fill(say('connect')) }}</p>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">{{ triPlan ? 'Woher kommt dein Training?' : 'Woher kommen deine Läufe?' }}</h1>
+                        <CoachBubble :name="firstName" :text="say('connect')" />
+                    </template>
 
                     <FormGroup>
                         <div v-if="connections.garminAvailable">
@@ -1058,6 +1270,37 @@ const bar = computed(() => {
                 </template>
 
                 <!-- ══ 4 · Coach ══ -->
+                <template v-else-if="stepKey === 'coach' && bold">
+                    <h1 class="text-[38px] font-black leading-[0.98] tracking-[-0.045em] text-ink max-[359px]:text-[32px]">Wer coacht dich?</h1>
+                    <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Dein Coach">
+                        <button v-if="activeCoach" type="button" role="radio" aria-checked="true" data-testid="bold-coach-active"
+                            class="col-span-3 flex -rotate-[1deg] items-center gap-3.5 rounded-[26px] p-4 text-left text-[#0B0B12] motion-reduce:rotate-0"
+                            :class="coachTone(activeCoach).bg">
+                            <CoachAvatar :coach="activeCoach" class="h-[72px] w-[72px] shrink-0 text-[22px]" />
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-[11px] font-extrabold uppercase tracking-[0.08em]">{{ SPECIALTY[activeCoach.specialty] ?? activeCoach.specialty }}</span>
+                                <span class="block text-[26px] font-black leading-[1.05] tracking-[-0.03em]">{{ activeCoach.name }}</span>
+                                <span class="mt-0.5 block text-[14px] font-extrabold leading-snug">„{{ activeCoach.tagline }}“</span>
+                            </span>
+                        </button>
+                        <button v-for="coach in otherCoaches" :key="coach.id" type="button" role="radio" aria-checked="false"
+                            class="flex min-w-0 flex-col items-center gap-1.5 rounded-[22px] border-b-[5px] bg-surface p-3 text-center transition active:scale-[0.96]"
+                            :class="coachTone(coach).edge" @click="selectedCoachId = coach.id">
+                            <CoachAvatar :coach="coach" class="h-12 w-12 text-[15px]" />
+                            <span class="block max-w-full truncate text-[15px] font-black">{{ coach.name }}</span>
+                            <span class="block max-w-full truncate text-[10px] font-extrabold uppercase tracking-[0.04em] text-ink-3">{{ SPECIALTY[coach.specialty] ?? coach.specialty }}</span>
+                        </button>
+                    </div>
+                    <div v-if="activeCoach?.intro || say('coach')" class="flex items-start gap-2.5">
+                        <CoachAvatar v-if="activeCoach" :coach="activeCoach" class="h-9 w-9 shrink-0 text-[12px]" />
+                        <p class="min-w-0 flex-1 rounded-[20px] rounded-tl-[6px] bg-surface px-3.5 py-3 text-[15px] font-semibold leading-[1.4] text-ink">
+                            <span class="sr-only">{{ activeCoach?.name ?? 'Zone3' }}: </span>{{ fill(activeCoach?.intro || say('coach'), activeCoach) }}
+                        </p>
+                    </div>
+                    <p v-if="coachNote" class="mx-1 text-[12px] font-bold leading-snug text-ink-3">{{ coachNote }}</p>
+                    <AiConsentText only="text" class="mx-1" />
+                </template>
+
                 <template v-else-if="stepKey === 'coach'">
                     <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Wer begleitet dich?</h1>
                     <CoachBubble :coach="activeCoach" :name="firstName" :text="activeCoach?.intro || say('coach')" />
@@ -1088,9 +1331,22 @@ const bar = computed(() => {
                 <div class="mx-auto max-w-xl space-y-2.5 px-5">
                     <template v-if="stepKey === 'coach'">
                         <p v-if="coachError" role="alert" class="mx-1 text-[15px] leading-snug text-danger">{{ coachError }}</p>
-                        <AiConsentText v-model="aiConsent" only="check" />
+                        <label v-if="bold" class="flex cursor-pointer items-start gap-3 px-1">
+                            <input v-model="aiConsent" type="checkbox" class="peer sr-only" />
+                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] border-2 border-accent text-transparent peer-checked:bg-accent peer-checked:text-[#0B0B12] peer-focus-visible:ring-2 peer-focus-visible:ring-accent/50" aria-hidden="true">
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+                            </span>
+                            <span class="text-[13px] font-bold leading-snug text-ink">
+                                Ich willige ein, dass Zone3 diese Daten an OpenAI übermittelt.
+                                <a href="/privacy#ki" target="_blank" class="text-accent">Mehr in der Datenschutzerklärung</a>
+                            </span>
+                        </label>
+                        <AiConsentText v-else v-model="aiConsent" only="check" />
                     </template>
-                    <button v-if="bar.label && darkStep" type="button" :disabled="bar.loading"
+                    <button v-if="bar.label && bold" type="button" :disabled="bar.disabled || bar.loading" data-bold-next
+                        class="flex h-14 w-full items-center justify-center rounded-full bg-accent text-[18px] font-black text-[#0B0B12] transition active:scale-[0.97] disabled:opacity-60"
+                        @click="bar.run">{{ bar.loading ? 'Einen Moment …' : bar.label }}</button>
+                    <button v-else-if="bar.label && darkStep" type="button" :disabled="bar.loading"
                         class="flex h-[54px] w-full items-center justify-center rounded-full bg-[#FF7A1A] text-[18px] font-black text-[#0B0B12] transition active:scale-[0.97] disabled:opacity-60"
                         @click="bar.run">{{ bar.loading ? 'Einen Moment …' : bar.label }}</button>
                     <AppButton v-else-if="bar.label" size="lg" block class="!h-[54px] !text-[18px] !font-bold"
@@ -1100,3 +1356,23 @@ const bar = computed(() => {
         </template>
     </div>
 </template>
+
+<style>
+/* Mutiges Onboarding, Schritt „Uhr“: jede Verbindung ist eine eigene Karte. */
+[data-bold-onboarding="connect"] .z-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: visible;
+    border-radius: 0;
+    background: transparent;
+}
+[data-bold-onboarding="connect"] .z-group > * {
+    border-radius: 20px;
+    background-color: rgb(var(--z-surface));
+    background-image: none;
+}
+[data-bold-onboarding="connect"] .z-group button.text-accent {
+    font-weight: 800;
+}
+</style>
