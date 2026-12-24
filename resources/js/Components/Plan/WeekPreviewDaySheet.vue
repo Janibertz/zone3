@@ -26,6 +26,8 @@ const stats = computed(() => {
     if (r.run) out.push({ label: 'Pace', value: 'folgt', unit: '' });
     return out.slice(0, 3);
 });
+/** Der Hinweis zur vorderen Einheit; die weiteren stehen unten als eigene Blöcke. */
+const mainNote = computed(() => props.row ? (props.row.main_note ?? props.row.note) : '');
 /** Platzhalter-Balken: harte Tage mit Blöcken, sonst eine ruhige Fläche. */
 const bars = computed(() => props.row?.hard
     ? [[3, 30], [1, 90], [1, 30], [1, 90], [1, 30], [1, 90], [2, 30]]
@@ -49,7 +51,20 @@ const bars = computed(() => props.row?.hard
             </div>
 
             <p v-if="row.purpose" class="text-[17px] text-ink">{{ row.purpose }}</p>
-            <p v-if="row.note" class="-mt-2 text-[15px] text-ink-3">{{ row.note }}</p>
+            <p v-if="mainNote" class="-mt-2 text-[15px] text-ink-3">{{ mainNote }}</p>
+
+            <div v-for="(e, i) in row.extras || []" :key="i" data-preview-extra
+                class="flex gap-3 rounded-[18px] bg-surface px-4 py-3.5">
+                <i class="mt-1.5 block h-3 w-3 shrink-0 rounded-full" :class="sessionType(e.type, e.sport).dot" aria-hidden="true" />
+                <div class="min-w-0 flex-1">
+                    <p class="text-[13px] font-extrabold text-ink-2">Dazu am selben Tag</p>
+                    <p class="flex items-baseline justify-between gap-3">
+                        <span class="min-w-0 text-[17px] font-extrabold text-ink hyphens-auto" lang="de">{{ e.title }}</span>
+                        <span v-if="e.amount" class="shrink-0 whitespace-nowrap text-[15px] font-extrabold tabular-nums text-ink">{{ e.amount }}</span>
+                    </p>
+                    <p v-if="e.purpose" class="mt-0.5 text-[15px] text-ink-3">{{ e.purpose }}</p>
+                </div>
+            </div>
 
             <div v-if="row.run">
                 <p class="text-[13px] font-extrabold text-ink-2">Ablauf</p>

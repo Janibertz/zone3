@@ -32,7 +32,14 @@ function fixture() {
         run: !['rest', 'cross_training'].includes(type),
         purpose: type === 'rest' ? null : 'Wofür dieser Tag da ist.',
         amount: type === 'rest' ? null : (long ? `ca. ${km} km` : `ca. ${minutes} min`),
+        main_note: note.startsWith('+') ? '' : note,
+        day_minutes: minutes,
+        extras: [],
     }));
+    // Montag: Lauf mit Rad daneben, wie in Jans Woche (24.12.2026).
+    Object.assign(rows[0], { note: '+ Rad · ca. 55 min', day_minutes: 125, extras: [
+        { type: 'cross_training', sport: 'VirtualRide', title: 'Rad', minutes: 55, amount: 'ca. 55 min', purpose: 'Ausdauer auf dem Rad, die Beine bekommen eine Pause vom Aufprall.' },
+    ] });
 
     return {
         preview: {
@@ -106,6 +113,17 @@ test('Ab Donnerstag zeigt die Planseite die nächste Woche als Vorschau', async 
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText('noch nicht fest')).toBeVisible();
     await expect(sheet.getByText('ca. 20 km').first()).toBeVisible();
+
+    // Ein Lauf mit Rad daneben: das Rad steht im Blatt mit eigener Dauer und
+    // eigenem Zweck (vorher las man dort nur „Locker laufen …“).
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await card.locator('[data-preview-day]').first().click();
+    const extra = page.locator('[data-preview-sheet] [data-preview-extra]');
+    await expect(extra).toHaveCount(1);
+    await expect(extra.getByText('Ausdauer auf dem Rad')).toBeVisible();
+    await expect(extra.getByText('ca. 55 min')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('vorschau-lauf-und-rad.png') });
 
     // „Zeiten für diese Woche ändern“ öffnet das Blatt der Verfügbarkeit.
     await sheet.getByRole('button', { name: 'Zeiten für diese Woche ändern' }).click();

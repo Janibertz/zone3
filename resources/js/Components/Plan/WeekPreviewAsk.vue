@@ -13,10 +13,10 @@ const props = defineProps({
 });
 const emit = defineEmits(['confirm', 'change']);
 
-const max = computed(() => Math.max(1, ...props.preview.rows.map(r => r.minutes || 0)));
-const bar = (r) => r.type === 'rest' || !r.minutes
+const max = computed(() => Math.max(1, ...props.preview.rows.map(r => r.day_minutes ?? r.minutes ?? 0)));
+const bar = (r) => r.type === 'rest' || !(r.day_minutes ?? r.minutes)
     ? { rest: true }
-    : { rest: false, height: Math.max(18, Math.round(r.minutes / max.value * 100)), cls: sessionType(r.type, r.sport).dot };
+    : { rest: false, height: Math.max(18, Math.round((r.day_minutes ?? r.minutes) / max.value * 100)), cls: sessionType(r.type, r.sport).dot };
 </script>
 
 <template>

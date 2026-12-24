@@ -243,9 +243,21 @@ class WeekPreview
             // Vorn steht der Lauf, sonst das Erste des Tages.
             $main  = collect($items)->firstWhere('run', true) ?? $items[0];
             $extra = array_values(array_filter($items, fn ($i) => $i !== $main && $i['type'] !== 'rest'));
-            $note  = $main['note'];
-            if ($extra) {
-                $plus = implode(' + ', array_map(fn ($i) => $i['title'], $extra));
+            // Jede weitere Einheit des Tages (Rad, Kraft) steht in der Zeile als
+            // „+ Rad · ca. 55 min“ und im Blatt als eigener Block mit ihrem Zweck.
+            // Vorher trug die Zeile nur den Zweck des Laufs und die Summe der
+            // Minuten: wer auf die Radeinheit tippte, las „Locker laufen …“.
+            $extras = array_map(fn ($i) => [
+                'type'    => $i['type'],
+                'sport'   => $i['sport'],
+                'title'   => $i['title'],
+                'minutes' => (int) $i['minutes'],
+                'amount'  => self::amount($i),
+                'purpose' => self::PURPOSES[self::kind($i)] ?? null,
+            ], $extra);
+            $note = $main['note'];
+            if ($extras) {
+                $plus = implode(' + ', array_map(fn ($e) => $e['title'] . ($e['amount'] ? ' · ' . $e['amount'] : ''), $extras));
                 $note = trim($note . ($note ? ' · ' : '') . '+ ' . $plus);
             }
             $minutes = array_sum(array_map(fn ($i) => (int) $i['minutes'], $items));
@@ -257,18 +269,18 @@ class WeekPreview
                 'sport'   => $main['sport'],
                 'title'   => $main['title'],
                 'note'    => $note,
+                // Der Hinweis zur vorderen Einheit allein (das Blatt zeigt die weiteren als Blöcke).
+                'main_note' => $main['note'],
                 'hard'    => $main['hard'],
                 'long'    => $main['long'],
-                'minutes' => $minutes,
+                // Die Minuten der vorderen Einheit; der ganze Tag steht in `day_minutes`.
+                'minutes'     => (int) $main['minutes'],
+                'day_minutes' => $minutes,
                 'km'      => $main['km'] ? (int) round((float) $main['km']) : null,
                 'run'     => $main['run'],
                 'purpose' => self::PURPOSES[self::kind($main)] ?? null,
-                'amount'  => match (true) {
-                    $main['type'] === 'rest'          => null,
-                    $main['long'] && $main['km']      => 'ca. ' . self::km((float) $main['km']) . ' km',
-                    $minutes > 0                      => 'ca. ' . (int) (round($minutes / 5) * 5) . ' min',
-                    default                           => null,
-                },
+                'amount'  => self::amount($main),
+                'extras'  => $extras,
             ];
         }
 
@@ -282,6 +294,19 @@ class WeekPreview
             'rows'      => $rows,
             'sentence'  => self::sentence($preview),
         ];
+    }
+
+    /** „ca. 12 km“ beim langen Lauf, sonst „ca. 55 min“, beim Ruhetag nichts. */
+    private static function amount(array $item): ?string
+    {
+        $minutes = (int) $item['minutes'];
+
+        return match (true) {
+            $item['type'] === 'rest'          => null,
+            $item['long'] && $item['km']      => 'ca. ' . self::km((float) $item['km']) . ' km',
+            $minutes > 0                      => 'ca. ' . (int) (round($minutes / 5) * 5) . ' min',
+            default                           => null,
+        };
     }
 
     /** Eine Zeile, die sagt, was nächste Woche ansteht (Sonntagsfrage, Telegram, Coach). */
