@@ -323,9 +323,10 @@ function onTouchEnd() {
 const vp = ref({ height: null, top: 0, keyboard: false });
 const isPhone = ref(false);
 
-// Mutiges Design (Paket 6, Board „Coach-Chat“): nur in der Vorschau und am Telefon.
+// Mutiges Design (Paket 6, Board „Coach-Chat“): nur in der Vorschau.
 const preview = usePreview();
-const bold = computed(() => preview.value && isPhone.value);
+// Am Desktop (Panel rechts) gilt in der Vorschau derselbe Look wie am Telefon.
+const bold = computed(() => preview.value);
 
 /** Farbe und große Zahlen der Vorschlagskarte: die der Einheit, wie sie nach dem Annehmen gilt. */
 function proposalTone(p) {

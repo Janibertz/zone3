@@ -38,6 +38,9 @@ const preview = usePreview();
 const belowLg = useBelowLg();
 /** Mutiges Design, Paket 6: nur in der Vorschau und nur am Telefon. */
 const bold = computed(() => preview.value && belowLg.value);
+// Desktop in der Vorschau: dieselben Bausteine, in Spalten über die volle Breite.
+const desk = computed(() => preview.value && !belowLg.value);
+const fresh = computed(() => bold.value || desk.value);
 
 const props = defineProps({
     tab:          { type: String, default: 'umfang' },
@@ -145,10 +148,10 @@ const dateLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE
 <template>
     <Head title="Statistik" />
 
-    <AuthenticatedLayout>
+    <AuthenticatedLayout :wide="desk">
         <div class="min-h-screen bg-canvas">
-            <!-- Mutiges Design, Paket 6 (nur Vorschau, nur am Telefon). -->
-            <div v-if="bold" class="flex flex-col gap-4 px-4 pb-8 pt-2">
+            <!-- Mutiges Design, Paket 6 (nur Vorschau). Am Desktop in Spalten (`bold-desk-columns`). -->
+            <div v-if="fresh" class="flex flex-col gap-4 px-4 pb-8 pt-2" :class="desk ? 'bold-desk-columns lg:gap-5 lg:px-8 lg:pt-6' : ''">
                 <StatsHead :tab="tab" :tabs="tabs" @open="openTab" />
                 <FormView v-if="tab === 'form' && form" :load="form.load" :tempo="form.tempo">
                     <template v-if="form.intensity" #intensity>

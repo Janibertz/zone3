@@ -11,6 +11,8 @@ import { fmtNum } from '@/Composables/useFormat';
 
 const props = defineProps({
     sessions: { type: Array, default: () => [] },
+    /** Vorschau ab `lg` (Board „Desktop · Heute“): vier Kacheln nebeneinander, die die Höhe füllen. */
+    desk: { type: Boolean, default: false },
 });
 /** Eine Einheit ohne Plan (`sheet`) öffnet das Details-Sheet auf Heute. */
 const emit = defineEmits(['open']);
@@ -45,7 +47,24 @@ const tiles = computed(() => props.sessions.map((s) => {
 </script>
 
 <template>
-    <div class="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4" role="list" aria-label="Nächste Einheiten" data-testid="bold-next">
+    <div v-if="desk" class="flex min-h-[150px] min-w-0 flex-1 gap-3.5" role="list" aria-label="Nächste Einheiten" data-testid="bold-next-desk">
+        <component :is="t.href ? Link : 'button'" v-for="(t, i) in tiles.slice(0, 5)" :key="t.id" :href="t.href ?? undefined"
+            :type="t.href ? undefined : 'button'" role="listitem" @click="!t.href && t.sheet && emit('open', t.id)"
+            class="min-w-0 flex-1 flex-col rounded-[24px] p-[18px] text-left text-[#0B0B12] transition hover:brightness-105 active:scale-[0.98]"
+            :class="[t.meta.dot, i >= 4 ? 'hidden 2xl:flex' : (i >= 3 ? 'hidden min-[1150px]:flex' : 'flex')]">
+            <span class="block truncate text-[11px] font-extrabold uppercase tracking-[0.08em]">{{ t.day }} · {{ t.label }}</span>
+            <span class="mt-2 line-clamp-3 hyphens-auto text-[19px] font-black leading-[1.08] tracking-[-0.03em] [overflow-wrap:break-word]" lang="de">{{ t.title }}</span>
+            <span class="min-h-2 flex-1" />
+            <span class="flex flex-wrap gap-x-3.5 gap-y-0.5 tabular-nums">
+                <span v-for="n in t.numbers" :key="n.unit" class="whitespace-nowrap">
+                    <span class="text-[25px] font-black leading-none tracking-[-0.04em]">{{ n.value }}</span>
+                    <span class="ml-1 text-[12px] font-extrabold">{{ n.unit }}</span>
+                </span>
+            </span>
+        </component>
+    </div>
+
+    <div v-else class="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4" role="list" aria-label="Nächste Einheiten" data-testid="bold-next">
         <component :is="t.href ? Link : 'button'" v-for="t in tiles" :key="t.id" :href="t.href ?? undefined"
             :type="t.href ? undefined : 'button'" role="listitem" @click="!t.href && t.sheet && emit('open', t.id)"
             class="flex h-[176px] w-[236px] shrink-0 snap-start flex-col justify-between rounded-[24px] px-4 py-3.5 text-left text-[#0B0B12] transition active:scale-[0.98]"

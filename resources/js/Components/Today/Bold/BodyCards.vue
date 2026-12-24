@@ -13,7 +13,15 @@ import { garminGauges, wellbeingGauges, tagesformTile } from '@/Composables/useR
 const props = defineProps({
     /** { readiness, wellbeing, metrics } aus `AthleteInsights::body()` */
     body: { type: Object, required: true },
+    /** Vorschau ab `lg` (Board „Desktop · Heute“): eine Reihe über die ganze Breite. */
+    desk: { type: Boolean, default: false },
 });
+
+/** Am Desktop trägt jede Kennzahl ihre Farbe auf dem Label (Board). */
+const DESK_LABELS = {
+    hrv: 'text-sport-swim-ink', sleep: 'text-sport-bike-ink', resting_hr: 'text-sport-interval-ink',
+    body_battery: 'text-sport-easy-ink', recovery: 'text-sport-easy-ink', vo2max: 'text-sport-race-ink', tagesform: 'text-accent',
+};
 const emit = defineEmits(['tagesform']);
 
 /** Farbe je Stufe: Ring (CSS-Variable) und Schrift. */
@@ -62,7 +70,7 @@ function card(tile, opens) {
         key: tile.key,
         label: tile.label,
         value,
-        unit: tile.unit === '%' ? '%' : null,
+        unit: tile.unit === '%' ? '%' : (props.desk && ['ms', 'bpm'].includes(tile.unit) ? tile.unit : (props.desk && tile.key === 'sleep' && value !== tile.display ? 'h' : null)),
         sub,
         opens,
         labelClass: tone === 'success' ? TONES.success.text : tone === 'warn' ? TONES.warn.text : tone === 'danger' ? TONES.danger.text : 'text-ink-3',
@@ -81,7 +89,30 @@ function open(target) {
 </script>
 
 <template>
-    <section v-if="ready || cards.length" aria-label="Körper" data-testid="bold-body" class="min-w-0">
+    <section v-if="desk && (ready || cards.length)" aria-label="Körper" data-testid="bold-body-desk" class="flex min-w-0 gap-[18px]">
+        <button v-if="ready" type="button" data-testid="bold-ready"
+            class="flex min-w-0 flex-[1.6] items-center gap-[18px] rounded-[28px] bg-surface p-[22px] text-left transition active:scale-[0.99] xl:flex-[1.9]"
+            :aria-label="`Readiness ${ready.score}: ${ready.sentence}`" @click="open('history')">
+            <span class="flex h-[92px] w-[92px] shrink-0 items-center justify-center rounded-full xl:h-[100px] xl:w-[100px]" :style="{ background: ready.ring }">
+                <span class="flex h-[64px] w-[64px] items-center justify-center rounded-full bg-surface text-[30px] font-black tracking-[-0.04em] text-ink xl:h-[72px] xl:w-[72px]">{{ ready.score }}</span>
+            </span>
+            <span class="min-w-0">
+                <span class="block text-[11px] font-extrabold uppercase tracking-[0.08em]" :class="ready.text">Bereit</span>
+                <span class="mt-1 block text-[24px] font-black leading-[1.1] tracking-[-0.03em] text-ink max-xl:text-[20px]">{{ ready.sentence }}</span>
+                <span class="mt-1.5 block text-[13px] font-bold text-ink-3">Aus Schlaf, HRV, Ruhepuls und Belastung</span>
+            </span>
+        </button>
+        <button v-for="(c, i) in cards" :key="c.key" type="button"
+            class="min-w-0 flex-1 rounded-[28px] bg-surface p-[22px] text-left transition active:scale-[0.99]"
+            :class="i >= 5 ? 'hidden 2xl:block' : (i >= 4 ? 'hidden xl:block' : (i >= 3 && ready ? 'max-[1150px]:hidden' : ''))"
+            @click="open(c.opens)">
+            <span class="block truncate text-[11px] font-extrabold uppercase tracking-[0.08em]" :class="DESK_LABELS[c.key] ?? 'text-ink-3'">{{ c.label }}</span>
+            <span class="mt-3 block whitespace-nowrap text-[44px] font-black leading-none tracking-[-0.04em] text-ink max-xl:text-[36px]">{{ c.value }}<span v-if="c.unit" class="ml-1.5 text-[14px] font-extrabold tracking-normal text-ink-3">{{ c.unit }}</span></span>
+            <span class="mt-2 block truncate text-[13px] font-bold" :class="c.subClass">{{ c.sub ?? '\u00A0' }}</span>
+        </button>
+    </section>
+
+    <section v-else-if="ready || cards.length" aria-label="Körper" data-testid="bold-body" class="min-w-0">
         <div class="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4">
             <button v-if="ready" type="button" data-testid="bold-ready"
                 class="flex w-[206px] shrink-0 snap-start items-center gap-3 rounded-[22px] bg-surface p-3.5 text-left transition active:scale-[0.98]"

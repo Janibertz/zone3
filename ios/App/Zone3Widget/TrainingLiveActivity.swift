@@ -8,10 +8,20 @@ import WidgetKit
 struct TrainingLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TrainingActivityAttributes.self) { context in
-            TrainingLockView(state: context.state)
-                .activityBackgroundTint(Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255).opacity(0.78))
-                .activitySystemActionForegroundColor(.white)
-                .widgetURL(URL(string: context.state.url))
+            // „Zone3 mutig“: schickt der Server die Farbe mit, ist die ganze
+            // Karte in der Farbe der Einheit; sonst die dunkle wie bisher.
+            if let fill = context.state.fill {
+                let ink = Color(hex: context.state.ink ?? "#0B0B12")
+                BoldLockView(state: context.state, fill: Color(hex: fill), ink: ink)
+                    .activityBackgroundTint(Color(hex: fill))
+                    .activitySystemActionForegroundColor(ink)
+                    .widgetURL(URL(string: context.state.url))
+            } else {
+                TrainingLockView(state: context.state)
+                    .activityBackgroundTint(Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255).opacity(0.78))
+                    .activitySystemActionForegroundColor(.white)
+                    .widgetURL(URL(string: context.state.url))
+            }
         } dynamicIsland: { context in
             let s = context.state
             return DynamicIsland {
@@ -28,7 +38,12 @@ struct TrainingLiveActivity: Widget {
                             .lineLimit(1)
                         LiveMetrics(metrics: s.metrics, size: 22)
                         if !s.band.isEmpty {
-                            Band(segments: s.band.map { WidgetFeed.Segment(f: $0.f, z: $0.z, w: $0.w) }, height: 6)
+                            // Die Insel bleibt schwarz; im neuen Look steht dort das Profil in Zonenfarben.
+                            if s.fill != nil {
+                                StepProfile(segments: s.band.map { WidgetFeed.Segment(f: $0.f, z: $0.z, w: $0.w) }, height: 18)
+                            } else {
+                                Band(segments: s.band.map { WidgetFeed.Segment(f: $0.f, z: $0.z, w: $0.w) }, height: 6)
+                            }
                         }
                         if let foot = s.foot {
                             Text(foot)
@@ -42,7 +57,7 @@ struct TrainingLiveActivity: Widget {
                 }
             } compactLeading: {
                 HStack(spacing: 5) {
-                    Circle().fill(s.done ? Z.success : Z.accent(s.accent)).frame(width: 9, height: 9)
+                    LiveDot(state: s, size: 10)
                     Text(s.done ? "Erledigt" : s.label)
                         .font(Z.font(12, .bold))
                         .lineLimit(1)
@@ -53,10 +68,10 @@ struct TrainingLiveActivity: Widget {
                     .monospacedDigit()
                     .lineLimit(1)
             } minimal: {
-                Circle().fill(s.done ? Z.success : Z.accent(s.accent)).frame(width: 10, height: 10)
+                LiveDot(state: s, size: 10)
             }
             .widgetURL(URL(string: s.url))
-            .keylineTint(s.done ? Z.success : Z.accent(s.accent))
+            .keylineTint(s.fill.map { Color(hex: $0) } ?? (s.done ? Z.success : Z.accent(s.accent)))
         }
     }
 }
@@ -107,6 +122,21 @@ struct LiveChip: View {
     let state: TrainingActivityAttributes.ContentState
 
     var body: some View {
+        if let fill = state.fill {
+            // Im neuen Look: volle Farbe der Einheit mit der Schrift, die darauf steht.
+            Text(state.boldKind)
+                .font(Z.font(11))
+                .lineLimit(1)
+                .foregroundStyle(Color(hex: state.ink ?? "#0B0B12"))
+                .padding(.horizontal, 9)
+                .frame(height: 22)
+                .background(Color(hex: fill), in: Capsule())
+        } else {
+            old
+        }
+    }
+
+    @ViewBuilder private var old: some View {
         let color = state.done ? Z.success : Z.accent(state.accent)
         Text(state.done ? "✓ Erledigt" : state.name)
             .font(Z.font(11, .bold))
@@ -138,5 +168,95 @@ struct LiveMetrics: View {
                 Metric(value: m.v, unit: m.u, size: size)
             }
         }
+    }
+}
+
+// MARK: - „Zone3 mutig“ (24.12.2026, Mockup „Live Activity (Vorschlag)“)
+
+extension TrainingActivityAttributes.ContentState {
+    /// „Tempolauf · Z4“, erledigt nur der Name.
+    var boldKind: String {
+        if done { return name }
+        guard let zone else { return name }
+        return "\(name) · Z\(zone)"
+    }
+}
+
+/// Punkt in der schmalen Insel: im neuen Look ein Quadrat in der Farbe der Einheit.
+struct LiveDot: View {
+    let state: TrainingActivityAttributes.ContentState
+    var size: CGFloat = 10
+
+    var body: some View {
+        if let fill = state.fill {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(Color(hex: fill))
+                .frame(width: size, height: size)
+        } else {
+            Circle()
+                .fill(state.done ? Z.success : Z.accent(state.accent))
+                .frame(width: size, height: size)
+        }
+    }
+}
+
+/// Sperrbildschirm: die ganze Karte in der Farbe der Einheit, Schrift
+/// darauf dunkel (auf Lila und Blau weiß). iOS lässt der Karte höchstens
+/// 160 pt Höhe, darum sind Zahlen und Profil etwas kleiner als im Mockup.
+struct BoldLockView: View {
+    let state: TrainingActivityAttributes.ContentState
+    let fill: Color
+    let ink: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                KindLine(text: state.boldKind, ink: ink, size: 12)
+                Spacer(minLength: 4)
+                if !state.done, let r = state.readiness {
+                    Text("Bereit \(r)")
+                        .font(Z.font(11))
+                        .lineLimit(1)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .frame(height: 20)
+                        .background(Z.night, in: Capsule())
+                }
+                BoldWordmark(ink: ink)
+            }
+            Text(state.title)
+                .font(Z.font(17))
+                .tracking(-0.5)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(ink)
+                .padding(.top, 5)
+            HStack(alignment: .bottom, spacing: 8) {
+                BoldMetrics(list: state.metrics.prefix(3).map { ($0.v, $0.u) }, size: 22, ink: ink, spacing: 14)
+                Spacer(minLength: 4)
+                if state.done {
+                    Text("Erledigt")
+                        .font(Z.font(13))
+                        .foregroundStyle(fill)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(Z.night, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .rotationEffect(.degrees(-5))
+                }
+            }
+            .padding(.top, 5)
+            if !state.done, !state.band.isEmpty {
+                StepProfile(segments: state.band.map { WidgetFeed.Segment(f: $0.f, z: $0.z, w: $0.w) }, height: 14, color: ink)
+                    .padding(.top, 7)
+            }
+            if let foot = state.foot {
+                Text(foot)
+                    .font(Z.font(11, .bold))
+                    .foregroundStyle(ink.opacity(0.75))
+                    .lineLimit(1)
+                    .padding(.top, 6)
+            }
+        }
+        .padding(14)
     }
 }

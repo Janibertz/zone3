@@ -68,7 +68,12 @@ class GenerateSessionReviewJob implements ShouldQueue
             return;
         }
 
-        $result = $this->draft($session, $sessions, $loadService);
+        // Ein FTP-Test ist kein gewöhnliches Training: was dazu zu sagen ist,
+        // steht fest (Jan, 24.12.2026: nach dem Rampentest lobte der Coach
+        // eine „gute Ergänzung für die Grundlage“). Kein Modellaufruf.
+        $result = \App\Services\Ride\FtpTest::is($session)
+            ? ['review' => \App\Services\Ride\FtpTest::reviewFor($session), 'question' => null, 'options' => []]
+            : $this->draft($session, $sessions, $loadService);
 
         if (! $result) {
             Log::warning('Session review generation returned null', ['session_id' => $session->id]);

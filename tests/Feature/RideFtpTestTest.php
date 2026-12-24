@@ -276,4 +276,38 @@ class RideFtpTestTest extends TestCase
         $this->actingAs($this->user->fresh())->postJson(route('ride.finish', $session->id), $ride)->assertOk()
             ->assertJsonPath('execution.score', 100);
     }
+
+    public function test_the_activity_page_draws_watts_and_cadence_with_the_ramp_as_target(): void
+    {
+        $session = $this->start(FtpTest::RAMP);
+        $this->actingAs($this->user)->postJson(route('ride.finish', $session->id), $this->ride($session, fn ($seg, $ftp) => (int) round($seg['from'] * $ftp), stopAfter: 12))->assertOk();
+
+        $this->actingAs($this->user)->get(route('activities.show', Activity::sole()->id))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('chart.w')
+                ->has('chart.cad')
+                ->has('chart.hr')
+                ->missing('chart.pace')
+                ->where('chart.w', fn ($w) => max(collect($w)->filter()->all()) === 320)
+                // Einfahren, zwölf Stufen, Ausfahren.
+                ->has('powerWindows', 14)
+                ->where('powerWindows.1.range', [97, 103]));
+    }
+
+    public function test_the_message_after_a_test_names_the_result_without_a_model(): void
+    {
+        \Illuminate\Support\Facades\Http::fake();
+        $session = $this->start(FtpTest::RAMP);
+        $this->actingAs($this->user)->postJson(route('ride.finish', $session->id), $this->ride($session, fn ($seg, $ftp) => (int) round($seg['from'] * $ftp), stopAfter: 12))->assertOk();
+
+        (new \App\Jobs\GenerateSessionReviewJob($session->id))->handle(
+            app(\App\Services\AI\SessionContentService::class),
+            app(\App\Services\WeatherService::class),
+            app(\App\Services\TrainingLoadService::class),
+        );
+
+        $this->assertStringContainsString('240 Watt', $session->fresh()->coach_review);
+        $this->assertStringContainsString('Ich → Rad', $session->fresh()->coach_review);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+    }
 }

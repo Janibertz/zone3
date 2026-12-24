@@ -553,4 +553,45 @@ class LiveActivityTest extends TestCase
         $service->tick();
         $this->assertCount(0, $this->starts());
     }
+
+    // ── „Zone3 mutig“ (24.12.2026, nur in der Vorschau) ───────────────────
+
+    public function test_the_card_carries_the_session_colour_only_in_the_preview(): void
+    {
+        [$user, $plan] = $this->athlete();
+        $this->plannedSession($plan);
+        $day = CarbonImmutable::parse(self::TODAY);
+
+        $old = app(LiveActivityService::class)->state($user, $day);
+        $this->assertArrayNotHasKey('fill', $old);
+        $this->assertArrayNotHasKey('ink', $old);
+
+        $user->forceFill(['preview_enabled' => true])->save();
+        $new = app(LiveActivityService::class)->state($user->fresh(), $day);
+
+        $this->assertSame(['#FFC21A', '#0B0B12'], [$new['fill'], $new['ink']]);
+        // Alles andere ist dasselbe: ein älterer App-Build zeichnet daraus die dunkle Karte.
+        $this->assertSame($old, array_diff_key($new, ['fill' => 1, 'ink' => 1]));
+    }
+
+    public function test_a_finished_session_is_yellow_green_in_the_preview(): void
+    {
+        [$user, $plan] = $this->athlete();
+        $user->forceFill(['preview_enabled' => true])->save();
+        $this->plannedSession($plan, ['status' => 'completed']);
+
+        $state = app(LiveActivityService::class)->state($user->fresh(), CarbonImmutable::parse(self::TODAY));
+
+        $this->assertTrue($state['done']);
+        $this->assertSame(['#C6F432', '#0B0B12'], [$state['fill'], $state['ink']]);
+    }
+
+    /** Die Felder der Activity sind ein Vertrag mit der App. */
+    public function test_the_swift_content_state_knows_the_new_fields(): void
+    {
+        $swift = file_get_contents(base_path('ios/App/Shared/TrainingActivity.swift'));
+
+        $this->assertStringContainsString('var fill: String?', $swift);
+        $this->assertStringContainsString('var ink: String?', $swift);
+    }
 }

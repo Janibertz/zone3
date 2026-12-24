@@ -493,8 +493,54 @@ button.hero-btn:active, a.hero-btn:active { transform: scale(.95); }
     .hero-btn-2 { background: rgba(255,255,255,.2); color: #fff; box-shadow: none; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 }
 
+/* Vorschau ab lg (Board „Desktop · Heute“): die Knöpfe stehen auch dort auf der Farbfläche. */
+@media (min-width: 1024px) {
+    .hero-desk .hero-btn { height: 48px; font-weight: 900; padding: 0 22px; }
+    .hero-desk .hero-btn-1 { background: var(--hero-ink, #fff); color: var(--hero-on, #000); }
+    .hero-desk .hero-btn-2 {
+        background: var(--hero-ghost, rgba(255,255,255,.2)); color: var(--hero-ink, #fff);
+        box-shadow: inset 0 0 0 2px var(--hero-line, transparent);
+        -webkit-backdrop-filter: var(--hero-blur, blur(12px)); backdrop-filter: var(--hero-blur, blur(12px));
+    }
+}
+
 /* Der Sticker „… feuert dich an“ im Aufmacher: schräg, springt einmal herein. */
 .hero-sticker { transform: rotate(-8deg); animation: hero-sticker-pop .5s cubic-bezier(0.23, 1, 0.32, 1) both; }
 .hero-sticker:active { transform: rotate(-8deg) scale(.96); }
 @keyframes hero-sticker-pop { from { transform: rotate(-8deg) scale(.6); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .hero-sticker { animation: none; } }
+
+/* Statistik am Desktop in der Vorschau: die Bausteine des Telefons fließen in
+   Spalten statt untereinander. Kein Baustein wird geteilt. */
+.bold-desk-columns > [data-testid^="bold-stats-"]:not([data-testid="bold-stats-head"]) {
+    display: block;
+    columns: 2;
+    column-gap: 20px;
+}
+.bold-desk-columns > [data-testid^="bold-stats-"]:not([data-testid="bold-stats-head"]) > * {
+    break-inside: avoid;
+    margin-bottom: 20px;
+}
+@media (min-width: 1700px) {
+    .bold-desk-columns > [data-testid^="bold-stats-"]:not([data-testid="bold-stats-head"]) { columns: 3; }
+}
+.bold-desk-columns > [data-testid="bold-stats-head"] [role="tablist"] {
+    max-width: 440px;
+}
+
+/* Freunde am Desktop in der Vorschau: die Timeline in zwei Spalten (links, was
+   ansteht, rechts, was gelaufen wurde), Freunde und Crew fließen in Spalten. */
+.bold-desk-friends-timeline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    column-gap: 24px;
+    align-items: start;
+}
+.bold-desk-friends-timeline > * { grid-column: 1; margin-top: 0 !important; margin-bottom: 24px !important; }
+.bold-desk-friends-timeline > [data-testid="bold-friends-done"] { grid-column: 2; grid-row: 1 / span 12; }
+.bold-desk-friends-freunde,
+.bold-desk-friends-crew { columns: 2; column-gap: 24px; }
+.bold-desk-friends-freunde > *,
+.bold-desk-friends-crew > * { break-inside: avoid; margin-top: 0 !important; margin-bottom: 24px !important; }
+.bold-desk-friends-bestenliste { max-width: 880px; }
+.bold-desk-friends-head nav { max-width: 560px; }

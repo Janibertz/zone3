@@ -13,6 +13,12 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 const layoutProps = defineProps({
     immersive: { type: Boolean, default: false },
     dark: { type: Boolean, default: false },
+    /**
+     * `wide`: die Seite ist für den Desktop in voller Breite gebaut (mutiges
+     * Design, Runde 2, Jan 24.12.2026). Gilt nur in der Vorschau: der Inhalt
+     * wächst dann bis 1800 px statt bis 1280 px.
+     */
+    wide: { type: Boolean, default: false },
 });
 const scrolledPastHero = ref(false);
 function onScroll() { scrolledPastHero.value = window.scrollY > 380; }
@@ -40,6 +46,10 @@ import AiConsentSheet from '@/Components/Consent/AiConsentSheet.vue';
 import { isAndroidApp, isIosApp, isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AppLoader from '@/Components/Loader/AppLoader.vue';
+import { usePreview } from '@/Composables/usePreview';
+
+/** Vorschau (nur Jan): ab `lg` die Seitenleiste und Breite der Desktop-Boards. */
+const preview = usePreview();
 
 const { updateReady, startVersionPolling, reload } = useVersionCheck();
 onMounted(() => { startVersionPolling(); startUsageReporting(); startFreshOnReturn(); });
@@ -271,7 +281,38 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             der Akzentfarbe gefuellt, Abschnittsnamen klein und grau statt
             gesperrter Versalien.
         -->
-        <aside class="hidden flex-col border-r border-line bg-canvas lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64">
+        <!--
+            Vorschau (mutiges Design, Desktop-Boards vom 24.12.2026): schmale
+            Leiste nur mit Text, der aktive Punkt als dunkle Pille, unten der
+            Coach in Orange. Darstellung, Konto und Abmelden stehen unter
+            Ich → Einstellungen.
+        -->
+        <aside v-if="preview" data-testid="bold-sidebar"
+            class="hidden flex-col border-r border-line bg-canvas px-4 py-7 xl:fixed xl:inset-y-0 xl:left-0 xl:z-30 xl:flex xl:w-[216px]">
+            <Link :href="route('dashboard')" aria-label="Zone3, zu Heute" class="mb-7 block px-3 text-[26px] font-black leading-none tracking-[-0.04em] text-ink">
+                Zone3<span class="text-brand">.</span>
+            </Link>
+            <nav class="flex flex-1 flex-col gap-1.5 overflow-y-auto" aria-label="Hauptnavigation">
+                <Link
+                    v-for="item in sideNavItems"
+                    :key="item.routeName"
+                    :href="route(item.routeName)"
+                    :aria-current="item.active ? 'page' : undefined"
+                    class="flex h-12 shrink-0 items-center rounded-full px-[18px] text-[16px] font-extrabold transition duration-150 ease-out-strong active:scale-[0.98]"
+                    :class="item.active ? 'bg-ink text-canvas' : 'text-ink-2 hover:bg-surface'"
+                >{{ item.label }}</Link>
+                <Link v-if="isAdmin" :href="route('admin.dashboard')"
+                    class="mt-4 flex h-12 shrink-0 items-center rounded-full px-[18px] text-[14px] font-extrabold text-danger transition duration-150 ease-out-strong hover:bg-danger-soft">
+                    Admin-Bereich
+                </Link>
+            </nav>
+            <button v-if="coach" type="button" @click="openChat()"
+                class="flex h-14 shrink-0 items-center justify-center gap-2.5 rounded-full bg-accent px-4 text-[16px] font-black text-on-accent transition duration-150 ease-out-strong active:scale-[0.98]">
+                <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 8.7 8.7 0 0 1-3.6-.8L3 20.5l1.6-4.6A8.1 8.1 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" /></svg>
+                <span class="truncate">Frag {{ coach.name }}</span>
+            </button>
+        </aside>
+        <aside v-else class="hidden flex-col border-r border-line bg-canvas lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64">
             <!-- Logo -->
             <div class="flex h-16 shrink-0 items-center gap-3 px-5">
                 <ZoneIcon class="h-8 w-8" />
@@ -374,7 +415,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
         <!-- ══════════════════════════════════════
              MAIN CONTENT
              ══════════════════════════════════════ -->
-        <div class="flex min-h-screen flex-col lg:pl-64">
+        <div class="flex min-h-screen flex-col" :class="preview ? 'xl:pl-[216px]' : 'lg:pl-64'">
             <!-- Desktop page header slot -->
             <header v-if="$slots.header" class="hidden border-b border-line bg-surface lg:block">
                 <div class="px-6 py-4">
@@ -392,8 +433,8 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                 dreispaltigen Bloecke und schmal genug, dass eine Zeile noch
                 lesbar bleibt. Auf dem Telefon aendert sich dadurch nichts.
             -->
-            <main class="mx-auto w-full min-w-0 max-w-[1280px] flex-1 overflow-x-clip pb-mobile-tabbar lg:pb-0 lg:pt-0"
-                :class="layoutProps.immersive ? '' : 'pt-mobile-header'">
+            <main class="mx-auto w-full min-w-0 flex-1 overflow-x-clip pb-mobile-tabbar lg:pt-0"
+                :class="[layoutProps.immersive ? '' : 'pt-mobile-header', preview ? 'lg:pb-28 xl:pb-0' : 'lg:pb-0', preview && layoutProps.wide ? 'max-w-[1800px]' : 'max-w-[1280px]']">
                 <slot />
             </main>
         </div>
@@ -412,7 +453,9 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             Tab ist eine umgekehrte Pille (Schrift auf Grund), der Coach-Knopf
             orange mit dunklem Zeichen.
         -->
-        <div class="pointer-events-none fixed inset-x-3 z-30 flex items-center gap-2.5 bottom-floating-tabbar lg:hidden">
+        <!-- Vorschau, Tablet-Breite (Board „iPad quer“): die Leiste bleibt, mittig; die Seitenleiste kommt erst ab xl. -->
+        <div class="pointer-events-none fixed inset-x-3 z-30 flex items-center gap-2.5 bottom-floating-tabbar"
+            :class="preview ? 'lg:inset-x-auto lg:left-1/2 lg:w-[520px] lg:-translate-x-1/2 xl:hidden' : 'lg:hidden'">
             <nav class="pointer-events-auto flex h-[60px] min-w-0 flex-1 items-center justify-around rounded-full bg-surface px-1.5 shadow-[0_10px_32px_rgba(0,0,0,0.45)] ring-1 ring-ink/20" aria-label="Hauptnavigation">
                 <Link
                     v-for="item in mobileNavItems"

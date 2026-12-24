@@ -10,6 +10,7 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import { useCoachChat } from '@/Composables/useCoachChat';
 import { router } from '@inertiajs/vue3';
 import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
 import BoldBodyCards from '@/Components/Today/Bold/BodyCards.vue';
 import BoldWeekCard from '@/Components/Today/Bold/WeekCard.vue';
 import BoldNextTiles from '@/Components/Today/Bold/NextTiles.vue';
@@ -868,6 +869,10 @@ const TODAY_RING = {
  * Stand bleibt daneben stehen, bis Jan abnimmt.
  */
 const preview = usePreview();
+// Desktop in voller Breite (Boards „Desktop · Heute“ und „iPad quer“), nur in der Vorschau.
+const belowLg = useBelowLg();
+const desk = computed(() => preview.value && !belowLg.value);
+const isBrickHero = (item) => item.sport_type === 'Brick' && item.status !== 'completed';
 const boldHead = computed(() => (preview.value ? 'max-lg:text-[22px] max-lg:font-black max-lg:tracking-[-0.03em]' : ''));
 const boldLink = computed(() => (preview.value ? 'max-lg:font-extrabold' : ''));
 /** Das Rennen als Fußzeile der Wochenkarte: Name, darunter Tage, Planwoche, Phase. */
@@ -1019,7 +1024,7 @@ function weekSaved() {
 <template>
     <Head title="Übersicht" />
 
-    <AuthenticatedLayout :immersive="hasHero">
+    <AuthenticatedLayout :immersive="hasHero" wide>
 
         <!--
             Grosser Titel mit dem Datum darueber, wie „Übersicht" in Health.
@@ -1032,7 +1037,14 @@ function weekSaved() {
                     <FriendsButton :unseen="props.friends.unseen" />
                 </template>
             </PageHeader>
-            <PageHeader :eyebrow="headerLine" :title="greeting" class="hidden lg:block">
+            <header v-if="desk" data-testid="bold-head-desk" class="flex items-end justify-between gap-4 px-7 pt-9 xl:px-9 xl:pt-8">
+                <div class="min-w-0">
+                    <p class="truncate text-[13px] font-extrabold uppercase tracking-[0.08em] text-ink-3">{{ headerLine }}</p>
+                    <h1 class="mt-1 text-[44px] font-black leading-none tracking-[-0.035em] text-ink">Heute</h1>
+                </div>
+                <FriendsButton v-if="props.friends" :unseen="props.friends.unseen" tone="label" class="!font-extrabold" />
+            </header>
+            <PageHeader v-else :eyebrow="headerLine" :title="greeting" class="hidden lg:block">
                 <template #action>
                     <div class="flex items-center gap-2.5">
                     <FriendsButton v-if="props.friends" :unseen="props.friends.unseen" tone="label" />
@@ -1045,20 +1057,21 @@ function weekSaved() {
                 </template>
             </PageHeader>
 
-            <div class="space-y-7 px-4 pb-8 pt-2 lg:space-y-6 lg:px-8" :class="hasHero ? 'max-lg:!pt-0 max-lg:!space-y-[22px]' : ''">
+            <div class="px-4 pb-8" :class="[desk ? 'space-y-[18px] px-7 pt-5 xl:px-9' : 'space-y-7 pt-2 lg:space-y-6 lg:px-8', hasHero ? 'max-lg:!pt-0 max-lg:!space-y-[22px]' : '']">
                 <!-- ══════════════════════════════════════════════════
                      REIHE 1: HEUTE MIT FOTO + RENNEN (Mockup „Zone3 mit mehr
                      Leben", 10.11.2026). Am Telefon randlos bis unter die
                      Statusleiste, mit Datum, „Heute" und Avatar im Foto.
                      ══════════════════════════════════════════════════ -->
-                <div v-if="hasHero" class="grid gap-5 lg:grid-cols-3">
+                <div v-if="hasHero" :class="desk ? 'flex gap-[18px]' : 'grid gap-5 lg:grid-cols-3'">
                     <!-- Mehrere Einheiten heute: wischbar mit Punkten (Jan, 17.11.2026). -->
                     <SnapSlider :items="heroSlides" :item-key="(s) => s.key" label="Heute" overlay class="max-lg:-mx-4"
-                        :class="props.raceCard ? 'lg:col-span-2' : 'lg:col-span-3'">
+                        :class="desk ? 'min-w-0 flex-[1.9]' : (props.raceCard ? 'lg:col-span-2' : 'lg:col-span-3')">
                     <template #default="{ item }">
                     <!-- Triathlon: eine offene Koppel hat ihren eigenen Aufmacher (T1-Mockup, Bildschirm 5). -->
-                    <component :is="item.sport_type === 'Brick' && item.status !== 'completed' ? BrickHero : TodayHero"
-                        :session="item" :badge="item.badge" :context="heroContext" immersive flush>
+                    <component :is="isBrickHero(item) ? BrickHero : TodayHero"
+                        :session="item" :badge="item.badge" :context="heroContext" immersive flush
+                        v-bind="isBrickHero(item) ? {} : { desk }">
                         <template #top>
                             <!-- Ohne Avatar: „Ich“ ist seit Dezember 2026 ein Tab in der Leiste. -->
                             <div class="flex items-start justify-between gap-3">
@@ -1080,7 +1093,7 @@ function weekSaved() {
                                 </span>
                             </Link>
                         </template>
-                        <Link v-if="props.friends?.cheers && item.main" :href="route('friends.index')"
+                        <Link v-if="props.friends?.cheers && item.main && (!desk || isBrickHero(item))" :href="route('friends.index')"
                             :class="item.sport_type === 'Brick' && item.status !== 'completed' ? 'flex' : 'hidden lg:flex'"
                             class="mb-3 items-center gap-2.5 rounded-[16px] bg-white/15 px-3 py-2.5 text-white backdrop-blur-md transition active:scale-[0.99]">
                             <span class="flex shrink-0 -space-x-2">
@@ -1167,7 +1180,7 @@ function weekSaved() {
                     </component>
                     </template>
                     </SnapSlider>
-                    <RaceCard v-if="props.raceCard" :race="props.raceCard" class="max-lg:hidden" />
+                    <RaceCard v-if="props.raceCard" :race="props.raceCard" :bold="desk" :class="desk ? 'flex-1' : 'max-lg:hidden'" />
                 </div>
 
                 <!-- Einsteiger-Checkliste — fest oben, bis alles erledigt ist. -->
@@ -1465,13 +1478,28 @@ function weekSaved() {
                      ist zugleich die Frage nach der Tagesform. Solange die
                      Checkliste danach fragt, fragt er nicht ein zweites Mal.
                      ══════════════════════════════════════════════════ -->
-                <BoldBodyCards v-if="preview && showBody" class="lg:hidden" :body="props.body" @tagesform="showWellbeingModal = true" />
-                <BodyRow v-if="showBody" :class="preview ? 'max-lg:hidden' : ''" :body="props.body" @tagesform="showWellbeingModal = true" />
+                <BoldBodyCards v-if="preview && showBody" :desk="desk" :class="desk ? '' : 'lg:hidden'" :body="props.body" @tagesform="showWellbeingModal = true" />
+                <BodyRow v-if="showBody && !desk" :class="preview ? 'max-lg:hidden' : ''" :body="props.body" @tagesform="showWellbeingModal = true" />
 
                 <!-- ══════════════════════════════════════════════════
                      COACH + WOCHE. Am Telefon: Coach, Woche mit dem Rennen als Fußzeile.
                      ══════════════════════════════════════════════════ -->
-                <div v-if="weekHasContent || coachText" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
+                <div v-if="desk && (weekHasContent || coachText || props.today.next.length)" data-testid="bold-row3-desk" class="flex gap-[18px]">
+                    <BoldWeekCard v-if="weekHasContent" desk class="min-w-0 flex-[1.25]" :columns="weekColumns" :run-km="weekRunKm" :planned-km="weekPlannedKm"
+                        :shareable="weekShareable" :pause-line="props.today.week?.pause?.line ?? null" :race="boldRace" @share="weekShareOpen = true" />
+                    <div class="flex min-w-0 flex-[2] flex-col gap-3.5">
+                        <CoachLine v-if="coachText" desk :text="coachText" :coach="coach" :review="!!props.weeklyReview"
+                            @reply="openChat()" @review="showWeeklyReview = true" />
+                        <template v-if="props.today.next.length">
+                            <div class="flex items-baseline justify-between">
+                                <h2 class="text-[22px] font-black tracking-[-0.02em] text-ink">Als Nächstes</h2>
+                                <Link :href="props.today.plan_href" class="text-[15px] font-extrabold text-accent">Plan</Link>
+                            </div>
+                            <BoldNextTiles desk :sessions="props.today.next" @open="detailSessionId = $event" />
+                        </template>
+                    </div>
+                </div>
+                <div v-if="!desk && (weekHasContent || coachText)" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
                     <CoachLine v-if="coachText" :text="coachText" :coach="coach" :review="!!props.weeklyReview" :class="weekHasContent ? 'lg:col-start-3 lg:row-start-1' : 'lg:col-span-3'"
                         @reply="openChat()" @review="showWeeklyReview = true" />
                     <!-- Vorschau (mutiges Design): am Telefon die Woche nach dem Board „Heute · weiter unten“. -->
@@ -1536,8 +1564,8 @@ function weekSaved() {
                 <!-- ══════════════════════════════════════════════════
                      REIHE 3: ALS NÄCHSTES + ZULETZT
                      ══════════════════════════════════════════════════ -->
-                <div v-if="props.today.next.length || props.lastActivities.length" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
-                    <section v-if="props.today.next.length" aria-label="Als Nächstes" class="min-w-0"
+                <div v-if="(props.today.next.length && !desk) || props.lastActivities.length" class="grid gap-[22px] lg:grid-cols-3 lg:gap-5">
+                    <section v-if="props.today.next.length && !desk" aria-label="Als Nächstes" class="min-w-0"
                         :class="props.lastActivities.length ? 'lg:col-span-2' : 'lg:col-span-3'">
                         <div class="mx-1 mb-2.5 flex items-baseline justify-between lg:mx-0 lg:mb-3">
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]" :class="boldHead">Als Nächstes</h2>
@@ -1547,17 +1575,20 @@ function weekSaved() {
                         <UpcomingSessions :class="preview ? 'max-lg:hidden' : ''" :sessions="props.today.next" @open="detailSessionId = $event" />
                     </section>
                     <section v-if="props.lastActivities.length" aria-label="Zuletzt" class="min-w-0"
-                        :class="props.today.next.length ? '' : 'lg:col-span-3'">
+                        :class="props.today.next.length && !desk ? '' : 'lg:col-span-3'">
                         <div class="mx-1 mb-2.5 flex items-baseline justify-between lg:mx-0 lg:mb-3">
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]" :class="boldHead">Zuletzt</h2>
                             <Link href="/activities" class="text-[15px] font-semibold text-accent" :class="boldLink">Alle</Link>
                         </div>
-                        <SnapSlider v-if="preview" class="lg:hidden" :items="props.lastActivities" label="Zuletzt" :peek="62" :gap="10">
+                        <SnapSlider v-if="preview && !desk" class="lg:hidden" :items="props.lastActivities" label="Zuletzt" :peek="62" :gap="10">
                             <template #default="{ item }">
                                 <BoldLastCard :activity="item" />
                             </template>
                         </SnapSlider>
-                        <SnapSlider :class="preview ? 'max-lg:hidden' : ''" :items="props.lastActivities" label="Zuletzt" :peek="28" :gap="10">
+                        <div v-if="desk" data-testid="bold-last-desk" class="grid grid-cols-3 gap-[18px] 2xl:grid-cols-4">
+                            <BoldLastCard v-for="(item, i) in props.lastActivities.slice(0, 4)" :key="item.id" :activity="item" :class="i === 3 ? 'max-2xl:hidden' : ''" />
+                        </div>
+                        <SnapSlider v-else :class="preview ? 'max-lg:hidden' : ''" :items="props.lastActivities" label="Zuletzt" :peek="28" :gap="10">
                             <template #default="{ item }">
                                 <LastActivityCard :activity="item" />
                             </template>

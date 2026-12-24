@@ -32,7 +32,9 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'crew']);
 
-const template = ref(props.execution ? 'plan' : 'photo');
+// Ohne passendes Foto (Gehen, Wandern, Sonstiges) beginnt das Blatt bei den Zahlen.
+const startTemplate = () => (props.execution ? 'plan' : (props.data.noPhoto ? 'numbers' : 'photo'));
+const template = ref(startTemplate());
 const ownPhoto = ref(null);     // Object-URL des eigenen Fotos
 const preview  = ref(null);     // Object-URL der Vorschau
 const blob     = ref(null);
@@ -41,7 +43,8 @@ const note     = ref(null);
 const fileInput = ref(null);
 
 const available = computed(() => {
-    const list = TEMPLATES.filter(t => t.key !== 'route' || (props.data.coords?.length ?? 0) > 1);
+    const list = TEMPLATES.filter(t => t.key !== 'route' || (props.data.coords?.length ?? 0) > 1)
+        .filter(t => t.key !== 'photo' || !props.data.noPhoto || ownPhoto.value);
     if (!props.execution) return list;
     const at = list.findIndex(t => t.key === 'sticker');
     const plan = { key: 'plan', label: 'Soll/Ist' };
@@ -146,8 +149,8 @@ const isSticker = computed(() => template.value === 'sticker');
 </script>
 
 <template>
-    <AppSheet :show="show" tall title="Lauf teilen" @close="emit('close')">
-        <div class="flex flex-col items-center">
+    <AppSheet :show="show" tall :title="`${data.noun ?? 'Lauf'} teilen`" @close="emit('close')">
+        <div class="flex flex-col items-center" data-testid="share-run-sheet" :data-photo="data.photo || (data.noPhoto ? '' : DEFAULT_PHOTO)">
             <!-- Vorschau: 9:16, beim Sticker das Schachbrett für „durchsichtig“ -->
             <div class="relative w-[190px] overflow-hidden rounded-[14px]"
                 :class="isSticker ? 'aspect-[27/16] w-[260px] bg-[repeating-conic-gradient(#3a3a3c_0_25%,#2c2c2e_0_50%)] bg-[length:14px_14px]' : 'aspect-[9/16] bg-surface-2'">

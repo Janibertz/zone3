@@ -14,7 +14,9 @@ import AppCard from '@/Components/UI/AppCard.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import SectionHeader from '@/Components/UI/SectionHeader.vue';
 import PlanDesktopOverview from '@/Components/Plan/PlanDesktopOverview.vue';
+import PlanWeeksOverview from '@/Components/Plan/PlanWeeksOverview.vue';
 import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
+import { useBelowLg } from '@/Composables/useBelowLg';
 import PlanRingCard from '@/Components/Plan/Bold/PlanRingCard.vue';
 import PlanDayBars from '@/Components/Plan/Bold/PlanDayBars.vue';
 import { usePreview } from '@/Composables/usePreview';
@@ -484,6 +486,9 @@ const sessionWeeks = computed(() => {
 // Triathlonplan behält `TriWeek` und die alte Liste.
 const preview = usePreview();
 const bold = computed(() => preview.value && isPlanTab.value && !props.triWeek);
+/** Ab `lg` in der Vorschau: Board „Desktop · Plan“ (volle Breite, 24.12.2026). */
+const belowLg = useBelowLg();
+const desk = computed(() => bold.value && !belowLg.value);
 
 const isoOf = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 /** Erst auf ganze Minuten runden, dann teilen (sonst „1:60 h“). */
@@ -1294,7 +1299,7 @@ const lapHeightPct = computed(() => {
 <template>
     <Head :title="`Plan – ${event.name}`" />
 
-    <AuthenticatedLayout>
+    <AuthenticatedLayout wide>
         <div class="min-h-screen bg-canvas">
             <div class="space-y-5 px-4 py-4 lg:px-8 lg:py-6">
 
@@ -1325,16 +1330,29 @@ const lapHeightPct = computed(() => {
                 <div class="-mx-4 -mt-4 lg:-mx-8 lg:-mt-6">
                     <PlanTabHeader v-if="isPlanTab" :event="event" active="week">
                         <template #action>
-                            <button type="button" data-later-weeks-header @click="openLaterWeeks()"
-                                class="flex h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong hover:opacity-70 active:scale-95"
-                                aria-label="Zeit für spätere Wochen eintragen" title="Zeit für spätere Wochen eintragen">
-                                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4" /></svg>
-                            </button>
-                            <button type="button" :disabled="generating || refreshing || (currentPlan?.is_active && refreshBlocked)" @click="generatePlan()"
-                                class="hidden h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-95 disabled:opacity-50 lg:flex"
-                                aria-label="Plan aktualisieren" :title="currentPlan?.is_active && refreshBlocked ? 'Plan aktualisieren: morgen wieder möglich' : 'Plan aktualisieren'">
-                                <svg class="h-6 w-6" :class="generating || refreshing ? 'animate-spin' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg>
-                            </button>
+                            <template v-if="desk">
+                                <button type="button" :disabled="generating || refreshing || (currentPlan?.is_active && refreshBlocked)" @click="generatePlan()"
+                                    class="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-ink transition-transform duration-150 ease-out-strong active:scale-95 disabled:opacity-50"
+                                    aria-label="Plan aktualisieren" :title="currentPlan?.is_active && refreshBlocked ? 'Plan aktualisieren: morgen wieder möglich' : 'Plan aktualisieren'">
+                                    <svg class="h-5 w-5" :class="generating || refreshing ? 'animate-spin' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg>
+                                </button>
+                                <button type="button" data-later-weeks-header @click="openLaterWeeks()"
+                                    class="flex h-11 items-center rounded-full bg-surface px-5 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97]">
+                                    Zeiten ändern
+                                </button>
+                            </template>
+                            <template v-else>
+                                <button type="button" data-later-weeks-header @click="openLaterWeeks()"
+                                    class="flex h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong hover:opacity-70 active:scale-95"
+                                    aria-label="Zeit für spätere Wochen eintragen" title="Zeit für spätere Wochen eintragen">
+                                    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4" /></svg>
+                                </button>
+                                <button type="button" :disabled="generating || refreshing || (currentPlan?.is_active && refreshBlocked)" @click="generatePlan()"
+                                    class="hidden h-11 w-11 items-center justify-center rounded-full text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-95 disabled:opacity-50 lg:flex"
+                                    aria-label="Plan aktualisieren" :title="currentPlan?.is_active && refreshBlocked ? 'Plan aktualisieren: morgen wieder möglich' : 'Plan aktualisieren'">
+                                    <svg class="h-6 w-6" :class="generating || refreshing ? 'animate-spin' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg>
+                                </button>
+                            </template>
                         </template>
                     </PlanTabHeader>
                     <PageHeader v-else :back="currentPlan?.is_active ? null : route('events.index')" :eyebrow="headerEyebrow" :title="event.name" />
@@ -1438,7 +1456,23 @@ const lapHeightPct = computed(() => {
                     -->
                     <!-- Am Desktop: Fotoband, diese Woche, nächste Wochen (Mockup „mehr Leben“, 10.11.2026). -->
                     <TriWeek v-if="triWeek" :week="triWeek" class="mb-6 lg:max-w-xl" @open="openTriItem" />
-                    <PlanDesktopOverview v-if="!isPastEvent && !triWeek" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
+                    <template v-if="desk && !isPastEvent">
+                        <PlanRingCard desk class="mb-9"
+                            :run-km="week?.run_km ?? 0" :planned-km="week?.planned_km ?? 0"
+                            :eyebrow="boldCard.eyebrow" :headline="boldCard.headline" :line="boldCard.line"
+                            :segments="event.phase_track ?? []" :phase-labels="PHASE_LABELS">
+                            <template #action>
+                                <button type="button" :disabled="sharingPlan" @click="sharePlan"
+                                    class="flex h-12 items-center whitespace-nowrap rounded-full bg-ink px-6 text-[15px] font-black text-canvas transition-transform duration-150 ease-out-strong active:scale-[0.97] disabled:opacity-60">
+                                    Als Story teilen
+                                </button>
+                                <p v-if="sharePlanNote" class="mt-2 max-w-[180px] text-[13px] text-ink-3">{{ sharePlanNote }}</p>
+                            </template>
+                        </PlanRingCard>
+                        <PlanWeeksOverview bold :phase-labels="PHASE_LABELS" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
+                            :later-from="laterFrom" :later-card="laterCard" class="mb-9" @open="openDetail" @later="openLaterWeeks" />
+                    </template>
+                    <PlanDesktopOverview v-else-if="!isPastEvent && !triWeek" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
                         :prediction="backyard ? null : prediction" :is-open-goal="isOpenGoal" :sharing="sharingPlan"
                         :later-from="laterFrom" :later-card="laterCard"
                         class="mb-8" @open="openDetail" @share="sharePlan" @later="openLaterWeeks" />

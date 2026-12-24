@@ -1,7 +1,9 @@
 <script setup>
 /**
  * Verlaufskurve der Aktivitätsseite (Mockup „Zone3 Einheiten mit Profil und
- * Soll/Ist“, Etappe 4): Pace, Puls oder Höhe über die Zeit. Zur Pace das
+ * Soll/Ist“, Etappe 4): Pace, Puls oder Höhe über die Zeit, bei einer Fahrt
+ * mit Leistungsmesser auch Watt und Trittfrequenz (Jan, 24.12.2026; Watt
+ * steht dann vorn, mit dem Zielbereich aus Zone3 Ride). Zur Pace das
  * Zielband je Abschnitt in Zonenfarbe (aus `execution.windows`), gestrichelt
  * dieselbe Einheit beim letzten Mal. Antippen bzw. Hover zeigt die Werte an
  * der Stelle.
@@ -17,6 +19,7 @@ import { clock, pace as paceOf } from '@/Composables/useFormat';
 const props = defineProps({
     chart:      { type: Object, required: true },
     windows:    { type: Array, default: null },
+    powerWindows: { type: Array, default: () => [] },
     comparison: { type: Object, default: null },
 });
 
@@ -26,21 +29,27 @@ const H = 180;
 const ZONE_FILL = { 1: '--z-ink-3', 2: '--z-success', 3: '--z-brand', 4: '--z-warn', 5: '--z-danger' };
 
 const METRICS = [
+    { value: 'w', label: 'Watt' },
     { value: 'pace', label: 'Pace' },
     { value: 'hr', label: 'Puls' },
+    { value: 'cad', label: 'Tritt' },
     { value: 'alt', label: 'Höhe' },
 ];
 const options = computed(() => METRICS.filter((m) => props.chart[m.value]?.some((v) => v != null)));
 const metric = ref(options.value[0]?.value ?? 'hr');
 
 const pace = (s) => paceOf(s) ?? '–';
-const fmt = (m, v) => (v == null ? '–' : m === 'pace' ? `${pace(v)} /km` : m === 'hr' ? `${v} bpm` : `${Math.round(v)} m`);
+const UNIT = { hr: 'bpm', w: 'W', cad: 'U/min', alt: 'm' };
+const fmt = (m, v) => (v == null ? '–' : m === 'pace' ? `${pace(v)} /km` : `${Math.round(v)} ${UNIT[m] ?? ''}`);
 
 const duration = computed(() => props.chart.duration || props.chart.t.at(-1) || 1);
 const compare = computed(() => (props.comparison?.[metric.value] ? props.comparison : null));
 
-const bands = computed(() => (metric.value === 'pace' && props.windows
-    ? props.windows.filter((w) => w.range && w.to > w.from) : []));
+const bands = computed(() => {
+    const source = metric.value === 'pace' ? props.windows : metric.value === 'w' ? props.powerWindows : null;
+
+    return (source ?? []).filter((w) => w.range && w.to > w.from);
+});
 
 // Wertebereich ohne Ausreißer (5.–95. Perzentil), mit Zielband und Vergleich.
 const domain = computed(() => {
@@ -48,8 +57,10 @@ const domain = computed(() => {
     const values = [...(props.chart[m] || []), ...(compare.value?.[m] || [])].filter((v) => v != null).sort((a, b) => a - b);
     if (!values.length) return [0, 1];
     const q = (p) => values[Math.min(values.length - 1, Math.floor(p * (values.length - 1)))];
-    let lo = m === 'alt' ? values[0] : q(0.05);
-    let hi = m === 'alt' ? values.at(-1) : q(0.95);
+    // Höhe und Watt ganz zeigen: bei Watt sind gerade die Spitzen der Inhalt.
+    const whole = m === 'alt' || m === 'w';
+    let lo = whole ? values[0] : q(0.05);
+    let hi = whole ? values.at(-1) : q(0.95);
     for (const b of bands.value) { lo = Math.min(lo, b.range[0]); hi = Math.max(hi, b.range[1]); }
     const pad = Math.max((hi - lo) * 0.12, m === 'pace' ? 10 : m === 'hr' ? 4 : 5);
     return [lo - pad, hi + pad];
@@ -78,7 +89,8 @@ const line = computed(() => path(props.chart.t, props.chart[metric.value] || [])
 const compareLine = computed(() => (compare.value ? path(compare.value.t, compare.value[metric.value]) : ''));
 const area = computed(() => (metric.value === 'alt' && line.value ? `${line.value}L${W},${H}L0,${H}Z` : ''));
 
-const stroke = computed(() => (metric.value === 'hr' ? 'rgb(var(--z-danger))' : metric.value === 'alt' ? 'rgb(var(--z-ink-3))' : 'rgb(var(--z-accent))'));
+const STROKE = { hr: '--z-danger', alt: '--z-ink-3', cad: '--z-success' };
+const stroke = computed(() => `rgb(var(${STROKE[metric.value] ?? '--z-accent'}))`);
 
 const yLabels = computed(() => {
     const [lo, hi] = domain.value;

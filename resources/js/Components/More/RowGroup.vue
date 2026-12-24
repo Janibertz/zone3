@@ -9,6 +9,8 @@ import { Link } from '@inertiajs/vue3';
  */
 defineProps({
     title: { type: String, default: null },
+    /** Mutiges Design am Desktop: der Titel steht als Versalzeile in der Karte. */
+    inset: { type: Boolean, default: false },
     /**
      * `name`, `href`, dazu wahlweise `value` (Stand rechts), `foot` (zweite
      * Zeile), `external` (echtes `<a>`: Blade-Seiten und fremde Adressen),
@@ -19,14 +21,15 @@ defineProps({
 </script>
 
 <template>
-    <section>
-        <h2 v-if="title" class="mx-4 mb-1.5 text-[13px] text-ink-3">{{ title }}</h2>
-        <nav class="divide-y divide-line overflow-hidden rounded-card bg-surface" :aria-label="title ?? undefined">
+    <section :class="inset ? 'h-full' : ''">
+        <h2 v-if="title && !inset" class="mx-4 mb-1.5 text-[13px] text-ink-3">{{ title }}</h2>
+        <nav class="divide-y divide-line overflow-hidden bg-surface" :class="inset ? 'h-full rounded-[30px] px-2 pb-2' : 'rounded-card'" :aria-label="title ?? undefined">
+            <h2 v-if="title && inset" class="px-4 pb-3 pt-5 text-[11px] font-extrabold uppercase tracking-[0.1em] text-ink-3">{{ title }}</h2>
             <component :is="r.external ? 'a' : Link" v-for="r in rows" :key="r.name" :href="r.href"
                 :target="r.newTab ? '_blank' : undefined" :rel="r.newTab ? 'noopener noreferrer' : undefined"
                 class="flex min-h-[48px] items-center gap-2.5 px-4 py-2.5 transition-colors active:bg-surface-2">
                 <span class="min-w-0 flex-1">
-                    <span class="block truncate text-[17px] text-ink">{{ r.name }}</span>
+                    <span class="block truncate text-[17px] text-ink" :class="inset ? 'font-extrabold' : ''">{{ r.name }}</span>
                     <span v-if="r.foot" class="block truncate text-[13px] text-ink-3">{{ r.foot }}</span>
                 </span>
                 <span v-if="r.value" class="shrink-0 text-[15px] text-ink-3">{{ r.value }}</span>

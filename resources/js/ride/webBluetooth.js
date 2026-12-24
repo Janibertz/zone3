@@ -19,6 +19,65 @@ export const webBluetoothAvailable = () => typeof navigator !== 'undefined' && !
 export const isCancelled = (e) => e?.name === 'NotFoundError';
 
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000];
+/** Danach weiter in diesem Abstand, solange die Fahrt läuft: ein Gurt meldet sich oft erst nach einer Minute wieder. */
+const RECONNECT_EVERY = 15000;
+/** Ein gemerktes Gerät muss sich so schnell melden, sonst fragt die Seite neu. */
+const KNOWN_TIMEOUT = 8000;
+
+const STORE = { trainer: 'zone3.ride.trainer', heartRate: 'zone3.ride.strap' };
+
+function remembered(part) {
+    try {
+        return JSON.parse(localStorage.getItem(STORE[part]) ?? 'null');
+    } catch {
+        return null;
+    }
+}
+
+function remember(part, device) {
+    try {
+        localStorage.setItem(STORE[part], JSON.stringify({ id: device.id, name: device.name ?? '' }));
+    } catch {
+        // privater Modus: dann fragt die Seite beim nächsten Mal wieder
+    }
+}
+
+/**
+ * Geräte, die dieser Browser der Seite schon einmal erlaubt hat (Jan,
+ * 24.12.2026: „damit ich nicht immer wieder neu suchen muss“). Die Erlaubnis
+ * gehört dem Browser, nicht dem Konto: `getDevices()` liefert sie nur dort,
+ * wo gekoppelt wurde, und nur in Browsern, die sie dauerhaft speichern.
+ *
+ * @returns {Promise<{trainer: ?{id:string,name:string}, heartRate: ?{id:string,name:string}}>}
+ */
+export async function knownDevices() {
+    const none = { trainer: null, heartRate: null };
+    if (typeof navigator === 'undefined' || !navigator.bluetooth?.getDevices) return none;
+    try {
+        const ids = new Set((await navigator.bluetooth.getDevices()).map((d) => d.id));
+        const pick = (part) => {
+            const r = remembered(part);
+
+            return r && ids.has(r.id) ? r : null;
+        };
+
+        return { trainer: pick('trainer'), heartRate: pick('heartRate') };
+    } catch {
+        return none;
+    }
+}
+
+async function knownDevice(part) {
+    const r = remembered(part);
+    if (!r || !navigator.bluetooth?.getDevices) return null;
+
+    return (await navigator.bluetooth.getDevices()).find((d) => d.id === r.id) ?? null;
+}
+
+const within = (promise, ms) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+]);
 
 export function createWebBluetoothDriver(on) {
     const trainer = { device: null, control: null, hasControl: false, erg: false, range: null, closing: false };
@@ -121,9 +180,11 @@ export function createWebBluetoothDriver(on) {
             if (holder.closing) return;
             on.state(part, 'lost', holder.device.name ?? '');
 
-            for (const delay of RECONNECT_DELAYS) {
-                await new Promise((r) => setTimeout(r, delay));
-                if (holder.closing) return;
+            // Erst schnell, dann alle 15 s, bis die Fahrt endet oder ein anderes Gerät gewählt wird.
+            const device = holder.device;
+            for (let attempt = 0; ; attempt++) {
+                await new Promise((r) => setTimeout(r, RECONNECT_DELAYS[attempt] ?? RECONNECT_EVERY));
+                if (holder.closing || holder.device !== device) return;
                 try {
                     await open();
 
@@ -132,33 +193,50 @@ export function createWebBluetoothDriver(on) {
                     // weiter versuchen
                 }
             }
-
-            on.state(part, 'off', '');
         });
+    }
+
+    /** Ein Gerät wählen: das gemerkte ohne Auswahlfenster, sonst über den Browser. */
+    async function choose(part, holder, open, request, known) {
+        let device = known ? await knownDevice(part) : null;
+        const fromMemory = !!device;
+        if (!device) device = await request();
+
+        // Ein anderes Gerät als bisher: das alte loslassen, sein Wiederverbinden endet von selbst.
+        if (holder.device && holder.device !== device) {
+            try {
+                holder.device.gatt?.disconnect();
+            } catch {
+                // schon getrennt
+            }
+        }
+
+        const fresh = holder.device !== device;
+        holder.device = device;
+        holder.closing = false;
+        on.state(part, 'connecting', device.name ?? '');
+        if (fresh) watch(part, holder, open);
+
+        // Ein gemerktes Gerät, das gerade aus ist, hängt sonst ewig im Verbinden.
+        await (fromMemory ? within(open(), KNOWN_TIMEOUT) : open());
+        remember(part, device);
     }
 
     return {
         kind: 'bluetooth',
 
-        async connectTrainer() {
-            const device = await navigator.bluetooth.requestDevice({
+        /** `known`: das gemerkte Gerät nehmen, ohne das Auswahlfenster des Browsers. */
+        connectTrainer({ known = false } = {}) {
+            return choose('trainer', trainer, openTrainer, () => navigator.bluetooth.requestDevice({
                 filters: [{ services: [UUID.FTMS] }, { services: [UUID.CYCLING_POWER] }],
                 optionalServices: [UUID.FTMS, UUID.CYCLING_POWER],
-            });
-            trainer.device = device;
-            trainer.closing = false;
-            on.state('trainer', 'connecting', device.name ?? 'Smart-Trainer');
-            watch('trainer', trainer, openTrainer);
-            await openTrainer();
+            }), known);
         },
 
-        async connectHeartRate() {
-            const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [UUID.HEART_RATE] }] });
-            strap.device = device;
-            strap.closing = false;
-            on.state('heartRate', 'connecting', device.name ?? 'Pulsgurt');
-            watch('heartRate', strap, openStrap);
-            await openStrap();
+        connectHeartRate({ known = false } = {}) {
+            return choose('heartRate', strap, openStrap, () => navigator.bluetooth.requestDevice({
+                filters: [{ services: [UUID.HEART_RATE] }],
+            }), known);
         },
 
         /** ERG: der Trainer hält die Leistung, egal wie schnell man tritt. */
