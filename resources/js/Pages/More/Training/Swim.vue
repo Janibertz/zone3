@@ -96,7 +96,7 @@ const input = 'w-28 rounded-xl border-0 bg-surface-2 px-3 py-2.5 text-center fon
         <div class="min-h-screen bg-canvas pb-10">
             <div class="mx-auto max-w-2xl space-y-6 px-4 pt-3 lg:px-8 lg:pt-8">
                 <SportHero name="Schwimmen" subtitle="Für deine Schwimm-Workouts · nicht im Plan"
-                    gradient="linear-gradient(135deg,#64D2FF,#0A84FF)" :back="route('more')" :stats="stats" />
+                    gradient="linear-gradient(135deg,#64D2FF,#0A84FF)" sport="swim" :back="route('more')" :stats="stats" />
 
                 <p class="mx-1 text-[15px] text-ink-2">
                     Zone3 plant kein Schwimmen. Das Tempo hier gilt für Schwimm-Workouts, die du dir unter

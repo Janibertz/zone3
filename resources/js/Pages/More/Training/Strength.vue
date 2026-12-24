@@ -45,7 +45,7 @@ const stats = computed(() => [
         <div class="min-h-screen bg-canvas pb-10">
             <div class="mx-auto max-w-2xl space-y-6 px-4 pt-3 lg:px-8 lg:pt-8">
                 <SportHero name="Kraft" subtitle="Kraft und Rumpf · ergänzt das Laufen"
-                    gradient="linear-gradient(135deg,#636366,#AEAEB2)" :back="route('more')"
+                    gradient="linear-gradient(135deg,#636366,#AEAEB2)" sport="strength" :back="route('more')"
                     v-model:on="state.strength_enabled" :stats="stats" />
 
                 <p v-if="!state.strength_enabled" class="mx-1 text-[15px] text-ink-3">

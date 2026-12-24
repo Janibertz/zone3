@@ -73,7 +73,7 @@ const goesTo = computed(() => props.indoor.length ? props.indoor.join(' und ') :
         <div class="min-h-screen bg-canvas pb-10">
             <div class="mx-auto max-w-2xl space-y-6 px-4 pt-3 lg:px-8 lg:pt-8">
                 <SportHero name="Rad" :subtitle="`Zusätzlich zum Laufen · geht zu ${goesTo}`"
-                    gradient="linear-gradient(135deg,#BF5AF2,#7D2BB8)" :back="route('more')"
+                    gradient="linear-gradient(135deg,#BF5AF2,#7D2BB8)" sport="bike" :back="route('more')"
                     v-model:on="state.bike_enabled" :stats="stats" />
 
                 <div v-if="showSuggestion" class="rounded-card bg-surface p-4">

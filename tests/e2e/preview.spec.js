@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
 
     // Erste Seite (HTML mit eingebetteten Props) und Inertia-Antworten (JSON).
-    await page.route(/\/(dashboard|plan|calendar|events\/\d+\/plan|activities(\/\d+)?|mehr)(\?.*)?$/, async (route) => {
+    await page.route(/\/(dashboard|plan|calendar|events\/\d+\/plan|activities(\/\d+)?|mehr(\/(kraft|rad|schwimmen))?)(\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const body = (await response.text())
             .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
@@ -164,4 +164,14 @@ test('Vorschau: Ich zeigt am Telefon die farbigen Karten, am Desktop den alten S
     // Die Suche öffnet sich wie bisher über der Seite.
     await page.getByTestId('bold-search').click();
     await expect(page.getByRole('searchbox', { name: 'Einstellungen suchen' })).toBeVisible();
+});
+
+test('Vorschau: die Unterseiten Kraft, Rad und Schwimmen tragen am Telefon die Sportfarbe', async ({ page, isMobile }) => {
+    for (const [path, color] of [['kraft', 'bg-sport-strength'], ['rad', 'bg-sport-bike'], ['schwimmen', 'bg-sport-swim']]) {
+        await page.goto(`/mehr/${path}`);
+        await page.waitForLoadState('networkidle');
+        const hero = page.getByTestId('bold-sport-hero');
+        if (isMobile) await expect(hero).toHaveClass(new RegExp(color));
+        else await expect(hero).toHaveCount(0);
+    }
 });
