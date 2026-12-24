@@ -22,6 +22,9 @@ import { dropBackup, readBackup, useRideSession } from '@/ride/useRideSession';
 import { createNativeBluetoothDriver, nativeBluetooth } from '@/ride/nativeBluetooth';
 import { createWebBluetoothDriver, isCancelled, knownDevices, webBluetoothAvailable } from '@/ride/webBluetooth';
 import { isIosApp } from '@/Composables/useNativeApp';
+import { useFitFile } from '@/ride/fitFile';
+
+const fitFile = useFitFile();
 
 const props = defineProps({
     session:   { type: Object, required: true },
@@ -834,11 +837,12 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
             </div>
 
             <div class="relative mt-auto pb-5 pt-6">
-                <a v-if="result?.fit_url" :href="result.fit_url" download data-ride-fit
+                <a v-if="result?.fit_url" :href="result.fit_url" download data-ride-fit @click="fitFile.open($event, result.fit_url)"
                     class="mb-2 flex min-h-[52px] w-full flex-col items-center justify-center rounded-[16px] border border-white/15 px-4 py-2 text-center active:scale-[0.98]">
-                    <span class="text-[16px] font-extrabold">FIT-Datei laden</span>
+                    <span class="text-[16px] font-extrabold">{{ fitFile.state.busy ? 'Datei wird geholt …' : fitFile.state.ready ? 'Datei ist bereit: jetzt sichern' : 'FIT-Datei laden' }}</span>
                     <span class="text-[12px] font-semibold text-[#A1A1AA]">Für Garmin Connect und andere Trainings-Apps</span>
                 </a>
+                <p v-if="fitFile.state.error" class="mb-2 text-center text-[13px] font-bold text-[#FF453A]" role="alert">{{ fitFile.state.error }}</p>
                 <button type="button" class="min-h-[52px] w-full rounded-[16px] bg-[#17171D] text-[16px] font-extrabold active:scale-[0.98]" data-ride-finish @click="leave">
                     {{ result?.url ? 'Fertig' : 'Zurück' }}
                 </button>

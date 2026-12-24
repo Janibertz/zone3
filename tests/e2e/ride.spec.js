@@ -130,6 +130,17 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
         await expect(page.getByRole('tab', { name, exact: true }).filter({ visible: true }).first()).toBeVisible();
     }
     await page.screenshot({ path: 'test-results/ride-aktivitaet-' + test.info().project.name + '.png', fullPage: true });
+
+    // In der App lädt die WebView keine Dateien: dort geht die FIT-Datei an das Teilen-Menü.
+    await page.evaluate(() => {
+        window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: {} };
+        window.__shared = null;
+        navigator.canShare = () => true;
+        navigator.share = async ({ files }) => { window.__shared = { name: files[0].name, size: files[0].size }; };
+    });
+    await page.locator('[data-ride-fit]').filter({ visible: true }).first().click();
+    await expect.poll(() => page.evaluate(() => window.__shared?.name ?? '')).toMatch(/\.fit$/);
+    expect(await page.evaluate(() => window.__shared.size)).toBeGreaterThan(500);
 });
 
 // FTP-Test (24.12.2026): Ich → Rad → Rampentest. Der Simulator schafft höchstens

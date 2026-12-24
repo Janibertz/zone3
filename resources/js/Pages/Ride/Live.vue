@@ -11,6 +11,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { clock } from '@/Composables/useFormat';
 import { locate, totalSeconds } from '@/ride/timeline';
 import { useRideLive } from '@/ride/useRideLive';
+import { useFitFile } from '@/ride/fitFile';
+
+const fitFile = useFitFile();
 
 const props = defineProps({
     live: { type: Object, default: null },
@@ -315,7 +318,8 @@ onBeforeUnmount(() => {
 
             <div class="mt-auto flex flex-col gap-[10px] px-5 pb-[34px] pt-6">
                 <button type="button" class="min-h-[56px] rounded-[16px] bg-[#FF7A1A] text-[17px] font-extrabold text-[#0B0B12] active:opacity-80" data-ride-live-activity @click="leave(result.url)">Zur Aktivität</button>
-                <a v-if="result.fit_url" :href="result.fit_url" download class="flex min-h-[52px] items-center justify-center rounded-[16px] bg-[#1C1C26] text-[16px] font-bold active:opacity-80" data-ride-fit>FIT-Datei laden</a>
+                <a v-if="result.fit_url" :href="result.fit_url" download class="flex min-h-[52px] items-center justify-center rounded-[16px] bg-[#1C1C26] text-[16px] font-bold active:opacity-80" data-ride-fit @click="fitFile.open($event, result.fit_url)">{{ fitFile.state.busy ? 'Datei wird geholt …' : fitFile.state.ready ? 'Datei ist bereit: jetzt sichern' : 'FIT-Datei laden' }}</a>
+                <p v-if="fitFile.state.error" class="text-center text-[13px] font-bold text-[#FF4D6D]" role="alert">{{ fitFile.state.error }}</p>
             </div>
         </div>
 

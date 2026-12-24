@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
+import { useFitFile } from '@/ride/fitFile';
 import { Link, Head, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
@@ -39,6 +40,8 @@ import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
  * einer Karte, das Coach-Review, die Runden als Balken in Zonenfarbe und
  * die Zeit je Zone als ein Band.
  */
+
+const fitFile = useFitFile();
 
 const props = defineProps({
     activity:      Object,
@@ -1142,10 +1145,11 @@ const DESK_MAP_PADDING = { top: 56, bottom: 72, left: 56, right: 56 };
                         </div>
 
                         <div v-if="activity.ride_fit_url" class="overflow-hidden rounded-card bg-surface">
-                            <a :href="activity.ride_fit_url" download data-ride-fit
+                            <a :href="activity.ride_fit_url" download data-ride-fit @click="fitFile.open($event, activity.ride_fit_url)"
                                 class="flex min-h-[44px] w-full items-center gap-3 px-4 py-3 transition-colors active:bg-surface-2">
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[17px] font-semibold text-accent">FIT-Datei laden</span>
+                                    <span class="block text-[17px] font-semibold text-accent">{{ fitFile.state.busy ? 'Datei wird geholt …' : fitFile.state.ready ? 'Datei ist bereit: jetzt sichern' : 'FIT-Datei laden' }}</span>
+                                    <span v-if="fitFile.state.error" class="block text-[13px] font-semibold text-danger" role="alert">{{ fitFile.state.error }}</span>
                                     <span class="block text-[13px] leading-snug text-ink-3">Für Garmin Connect und andere Trainings-Apps: dort unter „Daten importieren“ hochladen.</span>
                                 </span>
                             </a>
