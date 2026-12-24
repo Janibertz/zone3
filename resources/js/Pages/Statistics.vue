@@ -12,6 +12,8 @@ import FormCard from '@/Components/Stats/FormCard.vue';
 import IntensityCard from '@/Components/Stats/IntensityCard.vue';
 import TempoCard from '@/Components/Stats/TempoCard.vue';
 import GarminRecovery from '@/Components/GarminRecovery.vue';
+import IntensityView from '@/Components/Stats/Bold/IntensityView.vue';
+import RecoveryView from '@/Components/Stats/Bold/RecoveryView.vue';
 import StatsHead from '@/Components/Stats/Bold/StatsHead.vue';
 import VolumeView from '@/Components/Stats/Bold/VolumeView.vue';
 import FormView from '@/Components/Stats/Bold/FormView.vue';
@@ -148,8 +150,12 @@ const dateLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE
             <!-- Mutiges Design, Paket 6 (nur Vorschau, nur am Telefon). -->
             <div v-if="bold" class="flex flex-col gap-4 px-4 pb-8 pt-2">
                 <StatsHead :tab="tab" :tabs="tabs" @open="openTab" />
-                <FormView v-if="tab === 'form' && form" :load="form.load" :tempo="form.tempo" />
-                <GarminRecovery v-else-if="tab === 'erholung' && recovery?.metrics" :metrics="recovery.metrics" :activities="recovery.activities" />
+                <FormView v-if="tab === 'form' && form" :load="form.load" :tempo="form.tempo">
+                    <template v-if="form.intensity" #intensity>
+                        <IntensityView :distribution="form.intensity" />
+                    </template>
+                </FormView>
+                <RecoveryView v-else-if="tab === 'erholung' && recovery?.metrics" :metrics="recovery.metrics" :activities="recovery.activities" />
                 <VolumeView v-else :period="period" :periods="PERIODS" :sport="sport" :sport-options="sportOptions"
                     :buckets="buckets" :current="current" :intensity="intensity" :bests="bests" :speed="speed" :has-data="hasData"
                     @visit="visit" />
