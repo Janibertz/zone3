@@ -72,7 +72,63 @@ class WidgetPayload
         'strength' => 'strength', 'core' => 'strength', 'mobility' => 'strength',
     ];
 
+    /**
+     * „Zone3 mutig“ im Widget und in der Live Activity (24.12.2026): eine
+     * Farbe je Laufart und Sportart, dieselbe Zuordnung wie `sessionType()`
+     * in `useSessionTypes.js`.
+     */
+    private const BOLD_FAMILY = [
+        'easy_run' => 'easy', 'progressive_run' => 'easy', 'night_run' => 'easy',
+        'long_run' => 'long', 'back_to_back_long' => 'long', 'time_on_feet' => 'long',
+        'tempo_run' => 'tempo', 'interval' => 'interval',
+        'race_prep' => 'race', 'test_run' => 'race', 'yard_simulation' => 'race',
+        'strength' => 'strength', 'core' => 'strength', 'mobility' => 'strength',
+        'cross_training' => 'bike', 'rest' => 'rest',
+    ];
+
+    /** Fläche und Schrift darauf, wie im Mockup „Widgets (Vorschlag)“: dunkle Schrift, auf Rad, Rennen und Ruhetag weiße. */
+    private const BOLD_FILL = [
+        'easy' => ['#2BD67B', '#0B0B12'], 'long' => ['#C6F432', '#0B0B12'], 'tempo' => ['#FFC21A', '#0B0B12'],
+        'interval' => ['#FF4D6D', '#0B0B12'], 'race' => ['#0A84FF', '#FFFFFF'], 'bike' => ['#7B5CFF', '#FFFFFF'],
+        'swim' => ['#00B4D8', '#0B0B12'], 'strength' => ['#FF7FBF', '#0B0B12'], 'rest' => ['#3A3A46', '#FFFFFF'],
+    ];
+
+    /** Erledigt: gelbgrün mit dunkler Schrift. */
+    private const BOLD_DONE = ['#C6F432', '#0B0B12'];
+
     public function __construct(private TodayExtras $extras, private TrainingWeek $week, private TrainingToday $today) {}
+
+    /**
+     * Farbe der Fläche und der Schrift darauf für eine Einheit.
+     *
+     * @return array{fill: string, ink: string}
+     */
+    public static function tone(string $type, ?string $sportType = null, bool $done = false): array
+    {
+        $family = $sportType === 'Swim' ? 'swim'
+            : (in_array($sportType, [...TrainingSession::BIKE_SPORTS, TrainingSession::SPORT_BRICK], true) ? 'bike'
+                : (self::BOLD_FAMILY[$type] ?? 'easy'));
+        [$fill, $ink] = $done ? self::BOLD_DONE : self::BOLD_FILL[$family];
+
+        return ['fill' => $fill, 'ink' => $ink];
+    }
+
+    /**
+     * Die Farben nur für Konten mit Vorschau: der neue Look in Widget und
+     * Live Activity hängt an diesen Feldern, ohne sie zeichnet die App den
+     * alten Stand (Jan, 24.12.2026: erst mit dem großen Update für alle).
+     *
+     * @param  array<string, mixed>|null  $item
+     * @return array<string, mixed>|null
+     */
+    private function bold(User $user, ?array $item, ?string $sportType = null): ?array
+    {
+        if (! $item || ! $user->seesPreview()) {
+            return $item;
+        }
+
+        return $item + self::tone($item['type'], $sportType, ($item['status'] ?? null) === 'completed');
+    }
 
     /** Foto im Widget, dieselbe Regel wie `key()` in `useMomentPhotos.js`. */
     public static function scene(string $type, ?string $sportType = null): string
@@ -99,6 +155,7 @@ class WidgetPayload
 
         return [
             'v'            => 1,
+            ...($user->seesPreview() ? ['bold' => true] : []),
             'generated_at' => now()->toIso8601String(),
             'base'         => rtrim(config('app.url'), '/'),
             'days'         => $this->days($user, $plan, $today),
@@ -111,7 +168,10 @@ class WidgetPayload
                 'open'   => $race['open'],
                 'week'   => $race['progress']['week'] ?? null,
                 'weeks'  => $race['progress']['weeks'] ?? null,
-            ] : null,
+            ] + ($user->seesPreview() ? [
+                // Phasenstreifen wie auf der Planseite: Tage und Zustand je Phase.
+                'track' => array_map(fn ($p) => ['d' => (int) $p['days'], 's' => $p['state']], $race['phase_track'] ?? []),
+            ] : []) : null,
             'week'         => $this->week($user, $plan, $today),
             // Zone3s Readiness (seit 18.11.2026); ältere Widgets lesen das Feld nicht.
             'readiness'    => ($r = app(ReadinessService::class)->forDay($user, $today)) ? [
@@ -136,14 +196,14 @@ class WidgetPayload
         $until = $today->addDays(self::DAYS - 1);
         $days  = $this->week->sessions($user, $today, $until)
             ->groupBy(fn ($s) => $s->planned_date->toDateString())
-            ->map(fn ($group) => $group->map(fn ($s) => $this->item($s, $this->href($plan, $s), self::twoRuns($group)))->values()->all())
+            ->map(fn ($group) => $group->map(fn ($s) => $this->bold($user, $this->item($s, $this->href($plan, $s), self::twoRuns($group)), $s->sport_type))->values()->all())
             ->all();
 
         foreach ($this->week->appointments($user, $today, $until) as $f) {
-            $days[$f['planned_date']][] = $this->appointmentItem($f);
+            $days[$f['planned_date']][] = $this->bold($user, $this->appointmentItem($f));
         }
         foreach (\Carbon\CarbonPeriodImmutable::create($today, $until) as $day) {
-            if ($pause = $this->pauseItem($user, $day)) {
+            if ($pause = $this->bold($user, $this->pauseItem($user, $day))) {
                 $days[$day->toDateString()][] = $pause;
             }
         }
@@ -208,11 +268,11 @@ class WidgetPayload
 
         return $this->markLead([
             ...$sessions
-                ->map(fn ($s) => $this->item($s, $this->href($plan, $s), self::twoRuns($sessions)))
+                ->map(fn ($s) => $this->bold($user, $this->item($s, $this->href($plan, $s), self::twoRuns($sessions)), $s->sport_type))
                 ->values()
                 ->all(),
-            ...array_map(fn ($f) => $this->appointmentItem($f), $this->week->appointments($user, $day, $day)),
-            ...array_filter([$this->pauseItem($user, $day)]),
+            ...array_map(fn ($f) => $this->bold($user, $this->appointmentItem($f)), $this->week->appointments($user, $day, $day)),
+            ...array_filter([$this->bold($user, $this->pauseItem($user, $day))]),
         ]);
     }
 
@@ -356,7 +416,7 @@ class WidgetPayload
         $steps = is_array($rec['steps'] ?? null) ? $rec['steps'] : [];
         $type  = $rec['type'];
 
-        return [
+        return $this->bold($user, [
             'date'   => $today->toDateString(),
             'id'     => null,
             'type'   => $type,
@@ -374,7 +434,7 @@ class WidgetPayload
             'status' => 'suggested',
             'actual' => null,
             'url'    => '/dashboard',
-        ];
+        ], $rec['sport_type'] ?? null);
     }
 
     /** Gelaufene gegen geplante Lauf-Kilometer, Montag bis Sonntag — aus `TrainingWeek`. */

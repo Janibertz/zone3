@@ -160,3 +160,185 @@ extension WidgetFeed.Item {
         return ""
     }
 }
+
+// MARK: - „Zone3 mutig“ (24.12.2026)
+
+extension Color {
+    /// „#RRGGBB“, wie der Server die Farben schickt.
+    init(hex: String) {
+        var text = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("#") { text.removeFirst() }
+        var value: UInt64 = 0
+        _ = Scanner(string: text).scanHexInt64(&value)
+        self.init(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
+    }
+}
+
+extension Z {
+    /// Grund „Nacht“ und Karte, wie `--z-*` in `resources/css/app.css`.
+    static let night  = Color(hex: "#0B0B12")
+    static let card   = Color(hex: "#1C1C26")
+    static let race   = Color(hex: "#0A84FF")
+    static let lime   = Color(hex: "#C6F432")
+    static let orange = Color(hex: "#FF7A1A")
+
+    /// Zonenfarbe eines Abschnitts im Profil, auch für Ein- und Auslaufen.
+    static func zoneFill(_ z: Int) -> Color {
+        switch z {
+        case 2: return success
+        case 3: return accent
+        case 4: return warn
+        case 5: return danger
+        default: return .white.opacity(0.45)
+        }
+    }
+}
+
+/// Der Ablauf als Höhenprofil: Breite = Dauer, Höhe = Zone
+/// (`ZONE_HEIGHT` in `useSessionTypes.js`). Mit `color` einfarbig (auf einer
+/// Farbfläche), sonst in Zonenfarben.
+struct StepProfile: View {
+    let segments: [WidgetFeed.Segment]
+    var height: CGFloat = 20
+    var color: Color? = nil
+
+    static func level(_ z: Int) -> CGFloat {
+        switch z {
+        case 2: return 0.45
+        case 3: return 0.65
+        case 4: return 0.85
+        case 5: return 1
+        default: return 0.3
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let gap: CGFloat = 2
+            let total = segments.reduce(0) { $0 + $1.f }
+            let usable = max(0, geo.size.width - gap * CGFloat(max(0, segments.count - 1)))
+            HStack(alignment: .bottom, spacing: gap) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, seg in
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(color ?? Z.zoneFill(seg.z))
+                        .frame(
+                            width: total > 0 ? usable * seg.f / total : 0,
+                            height: max(3, height * StepProfile.level(seg.z))
+                        )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+        .frame(height: height)
+    }
+}
+
+/// Fläche mit schräger linker Kante (mittleres Widget).
+struct SlantLeft: Shape {
+    var inset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX + inset, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Fläche mit schräger oberer Kante (großes Widget).
+struct SlantTop: Shape {
+    var rise: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY + rise))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// „TEMPO · Z4“ als kleine Zeile in Versalien.
+struct KindLine: View {
+    let text: String
+    var ink: Color = Z.night
+    var size: CGFloat = 11
+
+    var body: some View {
+        Text(text)
+            .font(Z.font(size))
+            .tracking(0.4)
+            .textCase(.uppercase)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(ink)
+    }
+}
+
+/// „Zone3.“ auf einer Farbfläche; der Punkt bleibt blau.
+struct BoldWordmark: View {
+    var ink: Color = Z.night
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("Zone3").foregroundStyle(ink)
+            Text(".").foregroundStyle(Z.race)
+        }
+        .font(Z.font(12))
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// Zahlen groß, die Einheit darunter.
+struct BoldMetrics: View {
+    let list: [(String, String)]
+    var size: CGFloat = 24
+    var ink: Color = Z.night
+    var spacing: CGFloat = 12
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: spacing) {
+            ForEach(Array(list.enumerated()), id: \.offset) { _, m in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(m.0).font(Z.font(size)).tracking(-0.03 * size).monospacedDigit()
+                    Text(m.1).font(Z.font(max(10, size * 0.42)))
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+        }
+        .foregroundStyle(ink)
+    }
+}
+
+/// Phasenstreifen des Rennens: geschafft gelbgrün, die laufende Phase orange.
+struct PhaseStrip: View {
+    let track: [WidgetFeed.Phase]
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { geo in
+            let gap: CGFloat = 3
+            let total = CGFloat(max(1, track.reduce(0) { $0 + $1.d }))
+            let usable = max(0, geo.size.width - gap * CGFloat(max(0, track.count - 1)))
+            HStack(spacing: gap) {
+                ForEach(Array(track.enumerated()), id: \.offset) { _, phase in
+                    Capsule()
+                        .fill(phase.s == "done" ? Z.lime : (phase.s == "current" ? Z.orange : Color.white.opacity(0.35)))
+                        .frame(width: usable * CGFloat(phase.d) / total)
+                }
+            }
+        }
+        .frame(height: height)
+    }
+}

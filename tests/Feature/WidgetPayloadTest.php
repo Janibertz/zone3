@@ -194,4 +194,82 @@ class WidgetPayloadTest extends TestCase
 
         $this->assertNull(app(WidgetPayload::class)->build($user->fresh())['suggestion']);
     }
+
+    // ── „Zone3 mutig“ im Widget (24.12.2026, nur in der Vorschau) ─────────
+
+    public function test_without_the_preview_the_feed_carries_no_colours(): void
+    {
+        [$user, $plan] = $this->athlete();
+        $this->plannedSession($plan);
+
+        $feed = app(WidgetPayload::class)->build($user);
+
+        $this->assertArrayNotHasKey('bold', $feed);
+        $this->assertArrayNotHasKey('fill', $feed['days'][0]['items'][0]);
+        $this->assertArrayNotHasKey('ink', $feed['days'][0]['items'][0]);
+        $this->assertArrayNotHasKey('track', $feed['race']);
+    }
+
+    public function test_with_the_preview_each_session_brings_its_colour(): void
+    {
+        [$user, $plan] = $this->athlete(['preview_enabled' => true]);
+        $this->plannedSession($plan);
+        $this->plannedSession($plan, ['planned_date' => '2026-11-12', 'type' => 'easy_run', 'title' => 'Locker']);
+        $this->plannedSession($plan, ['planned_date' => '2026-11-13', 'type' => 'cross_training', 'sport_type' => 'VirtualRide', 'title' => 'Rad locker', 'distance_km' => null]);
+        $this->plannedSession($plan, ['planned_date' => '2026-11-14', 'type' => 'cross_training', 'sport_type' => 'Swim', 'title' => 'Schwimmen', 'distance_km' => null]);
+        $this->plannedSession($plan, ['planned_date' => '2026-11-15', 'type' => 'rest', 'title' => 'Ruhetag', 'distance_km' => null, 'duration_min' => null, 'steps' => null]);
+
+        $feed  = app(WidgetPayload::class)->build($user);
+        $items = collect($feed['days'])->map(fn ($d) => $d['items'][0])->all();
+
+        $this->assertTrue($feed['bold']);
+        $this->assertSame(['#FFC21A', '#0B0B12'], [$items[0]['fill'], $items[0]['ink']]);
+        $this->assertSame('#2BD67B', $items[1]['fill']);
+        // Auf Lila steht weiße Schrift, wie im Mockup.
+        $this->assertSame(['#7B5CFF', '#FFFFFF'], [$items[2]['fill'], $items[2]['ink']]);
+        $this->assertSame('#00B4D8', $items[3]['fill']);
+        $this->assertSame(['#3A3A46', '#FFFFFF'], [$items[4]['fill'], $items[4]['ink']]);
+        // Die alten Felder bleiben, ein älterer App-Build liest sie weiter.
+        $this->assertSame('warn', $items[0]['accent']);
+
+        // Phasenstreifen des Rennens: Tage und Zustand je Phase.
+        $this->assertNotEmpty($feed['race']['track']);
+        $this->assertSame(['d', 's'], array_keys($feed['race']['track'][0]));
+        $this->assertContains('current', array_column($feed['race']['track'], 's'));
+    }
+
+    public function test_a_completed_session_is_yellow_green_in_the_preview(): void
+    {
+        [$user, $plan] = $this->athlete(['preview_enabled' => true]);
+        $this->plannedSession($plan, ['status' => 'completed']);
+
+        $item = app(WidgetPayload::class)->build($user)['days'][0]['items'][0];
+
+        $this->assertSame(['#C6F432', '#0B0B12'], [$item['fill'], $item['ink']]);
+    }
+
+    /** Dieselbe Zuordnung wie `sessionType()` in `useSessionTypes.js`. */
+    public function test_the_colours_are_the_ones_of_the_app(): void
+    {
+        $js = file_get_contents(resource_path('js/Composables/useSessionTypes.js'));
+
+        foreach (['easy_run' => 'easy', 'long_run' => 'long', 'tempo_run' => 'tempo', 'interval' => 'interval',
+            'race_prep' => 'race', 'strength' => 'strength', 'cross_training' => 'bike'] as $type => $family) {
+            $this->assertSame(1, preg_match("/^    {$family}: \{.*hex: '(#[0-9A-F]{6})'/m", $js, $m), $family);
+            $this->assertSame($m[1], WidgetPayload::tone($type)['fill'], $type);
+        }
+        $this->assertSame(1, preg_match("/^    swim: \{.*hex: '(#[0-9A-F]{6})'/m", $js, $m));
+        $this->assertSame($m[1], WidgetPayload::tone('cross_training', 'Swim')['fill']);
+        $this->assertSame(WidgetPayload::tone('cross_training')['fill'], WidgetPayload::tone('cross_training', 'Brick')['fill']);
+    }
+
+    /** Die neuen Felder liest das Widget als optionale Felder; fehlen sie, bleibt der alte Look. */
+    public function test_the_widget_reads_the_new_fields_as_optional(): void
+    {
+        $swift = file_get_contents(base_path('ios/App/Zone3Widget/Feed.swift'));
+
+        foreach (['let bold: Bool?', 'let fill: String?', 'let ink: String?', 'let track: [Phase]?'] as $field) {
+            $this->assertStringContainsString($field, $swift);
+        }
+    }
 }
