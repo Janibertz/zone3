@@ -710,6 +710,14 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     // Zone3 Ride (23.12.2026): eine Radeinheit direkt in Zone3 fahren.
     Route::post('/ride/ftp-test', [\App\Http\Controllers\RideController::class, 'startFtpTest'])->name('ride.ftp-test')->middleware('throttle:10,1');
     Route::post('/ride/{session}/ftp', [\App\Http\Controllers\RideController::class, 'acceptFtp'])->name('ride.ftp.accept')->middleware('throttle:10,1');
+    // Live-Ansicht am iPhone neben dem Laptop (muss vor /ride/{session} stehen). Eigene
+    // Zähler je Route: ohne Präfix teilen sich alle `throttle:`-Routen eines Kontos einen
+    // Zähler, und die Meldung pro Sekunde würde jede andere Grenze reißen.
+    Route::get('/ride/live', [\App\Http\Controllers\RideLiveController::class, 'show'])->name('ride.live');
+    Route::get('/ride/live/state', [\App\Http\Controllers\RideLiveController::class, 'state'])->name('ride.live.state')->middleware('throttle:240,1,ride-live-state');
+    Route::post('/ride/live/command', [\App\Http\Controllers\RideLiveController::class, 'command'])->name('ride.live.command')->middleware('throttle:120,1,ride-live-command');
+    Route::post('/ride/live/clear', [\App\Http\Controllers\RideLiveController::class, 'clear'])->name('ride.live.clear')->middleware('throttle:30,1,ride-live-clear');
+    Route::post('/ride/{session}/live', [\App\Http\Controllers\RideLiveController::class, 'beat'])->name('ride.live.beat')->middleware('throttle:180,1,ride-live-beat');
     Route::get('/ride/{session}', [\App\Http\Controllers\RideController::class, 'show'])->name('ride.show');
     Route::post('/ride/{session}/finish', [\App\Http\Controllers\RideController::class, 'finish'])->name('ride.finish');
     Route::get('/training-sessions/{session}/apple.workout', [TrainingSessionController::class, 'appleWorkout'])->name('training-sessions.apple-workout');

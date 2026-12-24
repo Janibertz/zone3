@@ -24,6 +24,7 @@ import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import WeekPreviewAsk from '@/Components/Plan/WeekPreviewAsk.vue';
 import TodayHero from '@/Components/Today/TodayHero.vue';
+import RideLiveCard from '@/Components/Ride/RideLiveCard.vue';
 import BrickHero from '@/Components/Triathlon/BrickHero.vue';
 import SnapSlider from '@/Components/UI/SnapSlider.vue';
 import RaceCard from '@/Components/Today/RaceCard.vue';
@@ -1182,6 +1183,9 @@ function weekSaved() {
                     </SnapSlider>
                     <RaceCard v-if="props.raceCard" :race="props.raceCard" :bold="desk" :class="desk ? 'flex-1' : 'max-lg:hidden'" />
                 </div>
+
+                <!-- Zone3 Ride: am Laptop läuft eine Fahrt, das iPhone wird zur Fernbedienung. -->
+                <RideLiveCard v-if="$page.props.auth.ride" />
 
                 <!-- Einsteiger-Checkliste — fest oben, bis alles erledigt ist. -->
                 <StarterChecklistCard v-if="starterChecklist" :checklist="starterChecklist" @action="starterAction" />

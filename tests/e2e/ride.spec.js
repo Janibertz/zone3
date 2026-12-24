@@ -86,6 +86,22 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     await page.keyboard.press('Space');
     await expect(page.locator('[data-ride-paused]')).toBeHidden();
 
+    // Live-Ansicht am iPhone: dasselbe Konto sieht die Fahrt auf Heute und steuert sie.
+    await page.keyboard.press('Space');
+    await expect(page.locator('[data-ride-paused]')).toBeVisible();
+    const phone = await page.context().newPage();
+    await phone.goto('/dashboard');
+    await expect(phone.locator('[data-ride-live-card]')).toContainText('Sweet Spot', { timeout: 15_000 });
+    await phone.locator('[data-ride-live-open]').click();
+    await expect(phone.locator('[data-ride-live]')).toHaveAttribute('data-phase', 'paused', { timeout: 15_000 });
+    await expect(phone.locator('[data-ride-live-power]')).toHaveText(/\d+\s*W/);
+    await phone.screenshot({ path: 'test-results/ride-live-pause-' + test.info().project.name + '.png' });
+    // „Weiter“ am iPhone lässt den Laptop weiterfahren, „Schwerer“ stellt ihn 5 % höher.
+    await phone.locator('[data-ride-live-pause]').click();
+    await expect(page.locator('[data-ride-paused]')).toBeHidden({ timeout: 10_000 });
+    await phone.locator('[data-ride-live-harder]').click();
+    await expect(page.locator('[data-ride-erg]')).toContainText('105 %', { timeout: 10_000 });
+
     // Schwebendes Werte-Fenster, wo der Browser es kann: öffnet mit den Werten der Fahrt und schließt wieder.
     if (await page.evaluate(() => 'documentPictureInPicture' in window)) {
         await page.locator('[data-ride-float]').click();
@@ -98,6 +114,12 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     // 11 Minuten im Zeitraffer: gut 11 Sekunden.
     await expect(page.locator('[data-ride-done]')).toBeVisible({ timeout: 40_000 });
     await expect(page.locator('[data-ride-score]')).toHaveText(/\d+/);
+
+    // Am iPhone steht jetzt die Auswertung.
+    await expect(phone.locator('[data-ride-live-done]')).toBeVisible({ timeout: 15_000 });
+    await expect(phone.locator('[data-ride-live-score]')).toHaveText(/Soll\/Ist \d+/);
+    await phone.screenshot({ path: 'test-results/ride-live-fertig-' + test.info().project.name + '.png' });
+    await phone.close();
 
     await expect(page.locator('[data-ride-fit]')).toBeVisible();
     await page.locator('[data-ride-finish]').click();

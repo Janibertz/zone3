@@ -172,6 +172,46 @@ function dropLeftover() {
     leftover.value = null;
 }
 
+/* ---------- Live-Ansicht am iPhone ---------- */
+
+// Einmal pro Sekunde meldet der Laptop seinen Stand; das iPhone desselben
+// Kontos zeigt ihn und legt Befehle ab, die mit der Antwort zurückkommen.
+const REMOTE = {
+    easier: () => ride.nudge(-1),
+    harder: () => ride.nudge(1),
+    pause: () => ride.pause(),
+    resume: () => ride.resume(),
+};
+let beating = false;
+
+async function beat(as = null) {
+    if (beating && !as) return;
+    beating = true;
+    try {
+        const res = await axios.post(props.urls.live, {
+            phase: as ?? phase.value,
+            paused_by: pausedBy.value,
+            elapsed: elapsed.value,
+            power: live.shown,
+            target: target.value,
+            heart_rate: live.heartRate,
+            cadence: live.cadence,
+            bias: bias.value,
+            grade: grade.value,
+            steering: steering.value,
+        });
+        for (const action of res.data?.commands ?? []) REMOTE[action]?.();
+    } catch {
+        // ohne Netz fährt die Fahrt weiter, das iPhone zeigt dann nichts Neues
+    } finally {
+        beating = false;
+    }
+}
+
+const beatTimer = setInterval(() => {
+    if (phase.value === 'riding' || phase.value === 'paused') beat();
+}, 1000);
+
 /* ---------- Bühne ---------- */
 
 const accent = computed(() => ZONE_COLOR[segment.value?.zone] ?? ZONE_COLOR[2]);
@@ -354,6 +394,8 @@ watchEffect(() => {
 
 watch(phase, (now, before) => {
     if (now === 'done' || now === 'short') driver?.disconnect();
+    // Nicht gespeichert (zu kurz, Simulator in der Produktion): am iPhone ist die Fahrt vorbei.
+    if (now === 'short' || (now === 'done' && before !== 'saving')) beat('ended');
     if (now === 'saving' || (now === 'done' && before !== 'saving')) playRideSound('done');
 });
 
@@ -379,6 +421,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', warnBeforeLeaving);
     window.removeEventListener('keydown', onKey);
+    clearInterval(beatTimer);
     floating.value?.close();
     driver?.disconnect();
 });
@@ -526,6 +569,10 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                 </button>
                 <p v-if="floatError" class="mt-2 text-[13px] font-bold text-[#FF453A]" role="alert">{{ floatError }}</p>
             </div>
+
+            <p v-if="!refusal" class="mt-4 text-center text-[13px] font-semibold text-[#A1A1AA]" data-ride-phone-hint>
+                Öffne Zone3 am iPhone, sobald du fährst: dort siehst du deine Werte und steuerst die Fahrt.
+            </p>
 
             <div class="mt-auto pb-5 pt-6">
                 <button type="button" :disabled="!ready"

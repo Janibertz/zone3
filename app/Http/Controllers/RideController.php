@@ -70,6 +70,7 @@ class RideController extends Controller
             ],
             'urls' => [
                 'finish' => route('ride.finish', $session->id),
+                'live'   => route('ride.live.beat', $session->id),
                 'ftp'    => route('more.bike', ['feld' => 'ftp']),
                 'back'   => route('dashboard'),
             ],
@@ -116,12 +117,17 @@ class RideController extends Controller
         $ftp      = RidePlan::ftp($user);
         $np       = $activity->weighted_average_watts;
         $if       = $np && $ftp ? $np / $ftp : null;
+        $fitUrl   = \App\Services\Ride\RideFitFile::available($activity) ? route('activities.ride-fit', $activity->id) : null;
+        $compared = $execution->compare($activity);
+
+        // Das iPhone neben dem Laptop zeigt ab jetzt die Auswertung.
+        \App\Services\Ride\RideLive::finished($user, $session, $activity, $compared, $fitUrl);
 
         return response()->json([
             'activity_id' => $activity->id,
             'url'         => route('activities.show', $activity->id),
-            'fit_url'     => \App\Services\Ride\RideFitFile::available($activity) ? route('activities.ride-fit', $activity->id) : null,
-            'execution'   => $execution->compare($activity),
+            'fit_url'     => $fitUrl,
+            'execution'   => $compared,
             'ftp_test'    => FtpTest::is($session) ? [
                 'ftp'    => $activity->ride_test_ftp ? (int) $activity->ride_test_ftp : null,
                 'old'    => $ftp,
