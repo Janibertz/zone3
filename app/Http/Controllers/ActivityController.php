@@ -15,6 +15,25 @@ use Inertia\Inertia;
 class ActivityController extends Controller
 {
     /**
+     * Eine Fahrt aus Zone3 Ride als FIT-Datei. Garmin nimmt von Partnern
+     * keine Aktivitäten an, also lädt der Athlet die Datei und importiert
+     * sie dort selbst ({@see \App\Services\Ride\RideFitFile}).
+     */
+    public function rideFit(Activity $activity)
+    {
+        abort_if($activity->user_id !== Auth::id(), 403);
+
+        $bytes = \App\Services\Ride\RideFitFile::for($activity);
+        abort_if($bytes === null, 404);
+
+        return response($bytes, 200, [
+            'Content-Type'        => 'application/vnd.ant.fit',
+            'Content-Disposition' => 'attachment; filename="'.\App\Services\Ride\RideFitFile::filename($activity).'"',
+            'Cache-Control'       => 'private, no-store',
+        ]);
+    }
+
+    /**
      * Eine Aktivität löschen.
      *
      * Bis hierher ging das nirgends — auch nicht im Admin-Bereich. Wer eine
@@ -158,6 +177,8 @@ class ActivityController extends Controller
                 'from_suunto'          => $activity->suunto_start !== null,
                 'intervals_activity_id' => $activity->intervals_activity_id,
                 'from_rouvy'           => $activity->rouvy_start !== null,
+                // Fahrt aus Zone3 Ride: als FIT-Datei für andere Trainings-Apps.
+                'ride_fit_url'         => \App\Services\Ride\RideFitFile::available($activity) ? route('activities.ride-fit', $activity->id) : null,
                 'device_name'          => $activity->device_name,
                 'name'                 => $activity->display_name,
                 'description'          => $activity->description,

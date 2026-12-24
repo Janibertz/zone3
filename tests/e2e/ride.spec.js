@@ -99,6 +99,7 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     await expect(page.locator('[data-ride-done]')).toBeVisible({ timeout: 40_000 });
     await expect(page.locator('[data-ride-score]')).toHaveText(/\d+/);
 
+    await expect(page.locator('[data-ride-fit]')).toBeVisible();
     await page.locator('[data-ride-finish]').click();
     await expect(page).toHaveURL(/\/activities\/\d+/);
     await expect(page.getByText('gefahren').filter({ visible: true }).first()).toBeVisible();

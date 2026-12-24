@@ -1141,6 +1141,16 @@ const DESK_MAP_PADDING = { top: 56, bottom: 72, left: 56, right: 56 };
                             </div>
                         </div>
 
+                        <div v-if="activity.ride_fit_url" class="overflow-hidden rounded-card bg-surface">
+                            <a :href="activity.ride_fit_url" download data-ride-fit
+                                class="flex min-h-[44px] w-full items-center gap-3 px-4 py-3 transition-colors active:bg-surface-2">
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-[17px] font-semibold text-accent">FIT-Datei laden</span>
+                                    <span class="block text-[13px] leading-snug text-ink-3">Für Garmin Connect und andere Trainings-Apps: dort unter „Daten importieren“ hochladen.</span>
+                                </span>
+                            </a>
+                        </div>
+
                         <p v-if="deleteError" class="z-error text-center">{{ deleteError }}</p>
                         <div class="overflow-hidden rounded-card bg-surface">
                             <button type="button" class="flex min-h-[44px] w-full items-center px-4 py-3 text-left text-[17px] text-danger transition-colors active:bg-surface-2"

@@ -356,6 +356,54 @@ class RideTest extends TestCase
             ->assertRedirect(route('activities.show', Activity::sole()->id));
     }
 
+    public function test_a_ride_can_be_loaded_as_a_fit_file(): void
+    {
+        $response = $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+        $activity = Activity::findOrFail($response->json('activity_id'));
+
+        $this->assertSame(route('activities.ride-fit', $activity->id), $response->json('fit_url'));
+
+        $file = $this->actingAs($this->user)->get(route('activities.ride-fit', $activity->id))->assertOk();
+        $this->assertStringContainsString('.fit', $file->headers->get('Content-Disposition'));
+
+        $bytes = $file->getContent();
+        $this->assertSame(\App\Services\Fit\FitWriter::crc(substr($bytes, 0, -2)), unpack('v', substr($bytes, -2))[1]);
+
+        $fit     = app(\App\Services\Fit\FitDecoder::class)->decode($bytes);
+        $stream  = $activity->stream->data;
+        $session = $fit['session'];
+
+        $this->assertCount(count($stream['t']), $fit['records']);
+        $this->assertSame((int) $activity->ride_start, (int) $fit['records'][0]['timestamp']);
+        $this->assertSame((int) $stream['w'][0], (int) $fit['records'][0]['power']);
+        $this->assertSame(140, (int) $fit['records'][0]['heart_rate']);
+        $this->assertSame(90, (int) $fit['records'][0]['cadence']);
+
+        $this->assertCount(count($activity->laps), $fit['laps']);
+        $this->assertEqualsWithDelta($activity->laps[0]['elapsed_time'], $fit['laps'][0]['total_elapsed_time'], 0.01);
+
+        $this->assertSame(2, (int) $session['sport']);
+        $this->assertSame((int) $activity->ride_start, (int) $session['start_time']);
+        $this->assertEqualsWithDelta($activity->moving_time, $session['total_timer_time'], 0.01);
+        $this->assertSame((int) $activity->average_watts, (int) $session['avg_power']);
+        $this->assertSame((int) $activity->weighted_average_watts, (int) $session['normalized_power']);
+    }
+
+    public function test_the_fit_file_belongs_to_the_rider_and_only_to_rides(): void
+    {
+        $response = $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+        $id       = $response->json('activity_id');
+
+        $this->actingAs(User::factory()->onboarded()->create())->get(route('activities.ride-fit', $id))->assertForbidden();
+
+        $run = Activity::create([
+            'user_id' => $this->user->id, 'source' => 'garmin', 'garmin_activity_id' => 4711, 'name' => 'Lauf',
+            'type' => 'Run', 'distance' => 5000, 'moving_time' => 1500, 'elapsed_time' => 1500,
+            'start_date' => Carbon::parse('2026-12-22 08:00:00'),
+        ]);
+        $this->actingAs($this->user)->get(route('activities.ride-fit', $run->id))->assertNotFound();
+    }
+
     public function test_normalized_power(): void
     {
         $this->assertNull(RideRecorder::normalizedPower(array_fill(0, 20, 200)));

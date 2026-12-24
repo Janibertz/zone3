@@ -120,6 +120,7 @@ class RideController extends Controller
         return response()->json([
             'activity_id' => $activity->id,
             'url'         => route('activities.show', $activity->id),
+            'fit_url'     => \App\Services\Ride\RideFitFile::available($activity) ? route('activities.ride-fit', $activity->id) : null,
             'execution'   => $execution->compare($activity),
             'ftp_test'    => FtpTest::is($session) ? [
                 'ftp'    => $activity->ride_test_ftp ? (int) $activity->ride_test_ftp : null,

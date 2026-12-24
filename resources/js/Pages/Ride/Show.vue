@@ -787,6 +787,11 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
             </div>
 
             <div class="relative mt-auto pb-5 pt-6">
+                <a v-if="result?.fit_url" :href="result.fit_url" download data-ride-fit
+                    class="mb-2 flex min-h-[52px] w-full flex-col items-center justify-center rounded-[16px] border border-white/15 px-4 py-2 text-center active:scale-[0.98]">
+                    <span class="text-[16px] font-extrabold">FIT-Datei laden</span>
+                    <span class="text-[12px] font-semibold text-[#A1A1AA]">Für Garmin Connect und andere Trainings-Apps</span>
+                </a>
                 <button type="button" class="min-h-[52px] w-full rounded-[16px] bg-[#17171D] text-[16px] font-extrabold active:scale-[0.98]" data-ride-finish @click="leave">
                     {{ result?.url ? 'Fertig' : 'Zurück' }}
                 </button>
