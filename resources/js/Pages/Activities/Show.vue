@@ -199,9 +199,33 @@ function zoneOf(speed) {
     return null;
 }
 
-/** Je Runde: Balkenbreite nach Tempo (schnell = lang, 40–100 %), Farbe nach Zone. */
+/**
+ * Eine Fahrt mit gemessener Leistung auf der Rolle (Zone3 Ride, Zwift, ROUVY)
+ * zeigt Watt statt km/h: die Geschwindigkeit ist dort nur gerechnet (Jan,
+ * 24.12.2026: „es wird keine Wattanzahl angezeigt“).
+ */
+const byPower = computed(() => isCycling.value && props.activity.type === 'VirtualRide' && !!props.activity.average_watts);
+const lapsByPower = computed(() => byPower.value && hasLaps.value && props.activity.laps.every((l) => l.average_watts != null));
+const lapUnit = computed(() => (lapsByPower.value ? ' W' : isCycling.value ? ' km/h' : ' /km'));
+
+/** Je Runde: Balkenbreite nach Tempo bzw. Leistung (40–100 %), Farbe nach Zone. */
 const lapRows = computed(() => {
     if (!hasLaps.value) return [];
+    if (lapsByPower.value) {
+        const watts = props.activity.laps.map((l) => l.average_watts || 0);
+        const low = Math.min(...watts);
+        const span = Math.max(...watts) - low;
+
+        return props.activity.laps.map((lap, i) => ({
+            n: lap.index ?? i + 1,
+            width: span ? Math.round(40 + ((lap.average_watts || 0) - low) / span * 60) : 70,
+            bar: lap.ride?.zone ? (ZONE_BG[`z${lap.ride.zone}`] ?? 'bg-accent') : 'bg-accent',
+            value: String(Math.round(lap.average_watts || 0)),
+            distance: fmtNum((lap.distance || 0) / 1000, 2),
+            time: clock(lap.moving_time || lap.elapsed_time || 0),
+            hr: lap.average_heartrate ? Math.round(lap.average_heartrate) : null,
+        }));
+    }
     const speeds = props.activity.laps.map((l) => l.average_speed || 0).filter((v) => v > 0);
     const min = Math.min(...speeds);
     const range = Math.max(...speeds) - min;
@@ -316,6 +340,10 @@ const bigMetrics = computed(() => {
     const d = distanceOf(a);
     if (d) out.push({ k: 'Distanz', v: d.value, u: d.unit });
     out.push({ k: 'Zeit', v: clock(a.moving_time), u: null });
+    if (byPower.value) {
+        out.push({ k: 'Leistung Ø', v: Math.round(a.average_watts), u: 'W' });
+        return out;
+    }
     const s = speedOf(a);
     if (s) out.push({ k: s.label, v: s.value, u: s.unit });
     return out;
@@ -327,7 +355,9 @@ const miniMetrics = computed(() => {
     if (a.average_heartrate) out.push({ k: 'Puls Ø', v: Math.round(a.average_heartrate), u: 'bpm' });
     if (a.max_heartrate)     out.push({ k: 'Puls max', v: Math.round(a.max_heartrate), u: 'bpm' });
     if (a.total_elevation_gain > 0) out.push({ k: 'Höhe', v: fmtNum(a.total_elevation_gain, 0), u: 'm' });
-    if (isCycling.value && a.average_watts) out.push({ k: 'Leistung', v: Math.round(a.average_watts), u: 'W' });
+    if (isCycling.value && a.average_watts && !byPower.value) out.push({ k: 'Leistung', v: Math.round(a.average_watts), u: 'W' });
+    if (byPower.value && speedOf(a)) out.push({ k: speedOf(a).label, v: speedOf(a).value, u: speedOf(a).unit });
+    if (a.ride_test_ftp) out.push({ k: 'FTP aus dem Test', v: a.ride_test_ftp, u: 'W' });
     if (isCycling.value && a.weighted_average_watts) out.push({ k: 'NP', v: Math.round(a.weighted_average_watts), u: 'W' });
     if (isRun.value && a.max_speed) out.push({ k: 'Schnellste', v: paceFromSpeed(a.max_speed), u: '/km' });
     if (a.elapsed_time && a.elapsed_time - a.moving_time >= 60) out.push({ k: 'Gesamtzeit', v: clock(a.elapsed_time), u: null });
@@ -622,7 +652,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                     <button v-if="hasMap && pickedLap !== null && lapRows[pickedLap]" type="button" @click="clearPickedLap"
                         class="absolute left-4 top-16 z-10 flex h-9 items-center gap-2 rounded-full bg-surface/80 px-3.5 text-[13px] font-semibold tabular-nums text-ink backdrop-blur-xl active:scale-95">
                         <span class="h-2.5 w-2.5 rounded-full" :class="lapRows[pickedLap].bar" />
-                        Runde {{ lapRows[pickedLap].n }} · {{ lapRows[pickedLap].distance }} km · {{ lapRows[pickedLap].value }}{{ isCycling ? ' km/h' : ' /km' }}<template v-if="lapRows[pickedLap].hr"> · {{ lapRows[pickedLap].hr }} bpm</template>
+                        Runde {{ lapRows[pickedLap].n }} · {{ lapRows[pickedLap].distance }} km · {{ lapRows[pickedLap].value }}{{ lapUnit }}<template v-if="lapRows[pickedLap].hr"> · {{ lapRows[pickedLap].hr }} bpm</template>
                         <span class="text-ink-3">✕</span>
                     </button>
                     <button v-if="!shareOpen" type="button" aria-label="Teilen" @click="shareOpen = true"
@@ -677,7 +707,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                             <button v-if="pickedLap !== null && lapRows[pickedLap]" type="button" @click="clearPickedLap(); pickedBlock = null"
                                 class="absolute left-3 top-3 z-10 flex h-9 max-w-[calc(100%-24px)] items-center gap-2 rounded-full bg-surface px-3.5 text-[13px] font-bold tabular-nums text-ink active:scale-95">
                                 <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="lapRows[pickedLap].bar" />
-                                <span class="truncate">Runde {{ lapRows[pickedLap].n }} · {{ lapRows[pickedLap].distance }} km · {{ lapRows[pickedLap].value }}{{ isCycling ? ' km/h' : ' /km' }}</span>
+                                <span class="truncate">Runde {{ lapRows[pickedLap].n }} · {{ lapRows[pickedLap].distance }} km · {{ lapRows[pickedLap].value }}{{ lapUnit }}</span>
                                 <span class="text-ink-3">✕</span>
                             </button>
                         </div>
@@ -687,7 +717,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                         <LapBars v-else-if="execution" named title="Blöcke"
                             :note="sourceName ? `Daten von ${sourceName}` : null" :rows="blockRows" :active="pickedBlock" @pick="pickBlock" />
                         <LapBars v-if="hasLaps && !namedLaps" title="Runden"
-                            :note="execution ? (isCycling ? 'km/h' : 'Pace') : (sourceName ? `Daten von ${sourceName}` : null)"
+                            :note="execution ? (lapsByPower ? 'Watt' : isCycling ? 'km/h' : 'Pace') : (sourceName ? `Daten von ${sourceName}` : null)"
                             :rows="numberedLaps" :active="pickedBlock === null ? pickedLap : null" @pick="pickLap" />
 
                         <ZoneBand v-if="zoneShare" :zones="zoneShare" />
@@ -889,7 +919,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                     <!-- ── Runden ─────────────────────────────────── -->
                     <section v-if="hasLaps && !bold">
                         <SectionHeader title="Runden">
-                            <template #action><span class="text-[13px] text-ink-3">{{ zoneShare ? 'nach Zone' : (isCycling ? 'km/h' : 'Pace') }}</span></template>
+                            <template #action><span class="text-[13px] text-ink-3">{{ zoneShare ? 'nach Zone' : (lapsByPower ? 'Watt' : isCycling ? 'km/h' : 'Pace') }}</span></template>
                         </SectionHeader>
                         <div class="space-y-1 rounded-card bg-surface p-3">
                             <button v-for="(r, i) in lapRows" :key="i" type="button"

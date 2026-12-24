@@ -293,4 +293,21 @@ class RideFtpTestTest extends TestCase
                 ->has('powerWindows', 14)
                 ->where('powerWindows.1.range', [97, 103]));
     }
+
+    public function test_the_message_after_a_test_names_the_result_without_a_model(): void
+    {
+        \Illuminate\Support\Facades\Http::fake();
+        $session = $this->start(FtpTest::RAMP);
+        $this->actingAs($this->user)->postJson(route('ride.finish', $session->id), $this->ride($session, fn ($seg, $ftp) => (int) round($seg['from'] * $ftp), stopAfter: 12))->assertOk();
+
+        (new \App\Jobs\GenerateSessionReviewJob($session->id))->handle(
+            app(\App\Services\AI\SessionContentService::class),
+            app(\App\Services\WeatherService::class),
+            app(\App\Services\TrainingLoadService::class),
+        );
+
+        $this->assertStringContainsString('240 Watt', $session->fresh()->coach_review);
+        $this->assertStringContainsString('Ich → Rad', $session->fresh()->coach_review);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+    }
 }
