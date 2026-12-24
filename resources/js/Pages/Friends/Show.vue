@@ -11,6 +11,7 @@ import UpcomingCard from '@/Components/Friends/UpcomingCard.vue';
 import CheerSheet from '@/Components/Friends/CheerSheet.vue';
 import SessionSheet from '@/Components/Friends/SessionSheet.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
+import FriendAvatar from '@/Components/Friends/FriendAvatar.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { PLAN_LEVELS, planLevel } from '@/Composables/useFriends';
@@ -27,6 +28,8 @@ const props = defineProps({
     planned: { type: Array, default: () => [] },
     feed:    { type: Array, default: () => [] },
     shows:   { type: Object, required: true },
+    /** Punkte P3, nur in der Vorschau: Avatar, Platz und Raum, nie Punkte. */
+    avatar:  { type: Object, default: null },
 });
 
 const flash = computed(() => usePage().props.flash ?? {});
@@ -106,6 +109,8 @@ const theirs = computed(() => {
                 <p v-if="flash.success" class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">{{ flash.success }}</p>
 
                 <AppButton variant="secondary" block @click="planning = true">Mit {{ friend.first }} zusammen laufen</AppButton>
+
+                <FriendAvatar v-if="avatar" :first="friend.first" :avatar="avatar" />
 
                 <!-- Die Woche -->
                 <section v-if="week.total !== null" class="rounded-card bg-surface px-4 py-4">

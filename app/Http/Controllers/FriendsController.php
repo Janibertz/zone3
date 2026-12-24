@@ -15,6 +15,7 @@ use App\Services\Friends\FriendFeed;
 use App\Services\Friends\FriendLeaderboard;
 use App\Services\Friends\Friends;
 use App\Services\Friends\FriendVisibility;
+use App\Services\Points\AvatarShowcase;
 use App\Services\WebPushService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -76,7 +77,7 @@ class FriendsController extends Controller
         return Inertia::render('Friends/Index', $props);
     }
 
-    public function show(Request $request, User $user): Response
+    public function show(Request $request, User $user, AvatarShowcase $showcase): Response
     {
         $me = $request->user();
         abort_unless($this->friends->areFriends($me, $user), 404);
@@ -98,6 +99,8 @@ class FriendsController extends Controller
             'week'    => $this->feed->week($user, $me),
             'planned' => $this->feed->planned($user, $me, $today, $today->addDays(FriendFeed::DAYS_AHEAD))->values()->all(),
             'feed'    => $this->feed->timeline($me, 10, collect([$user->id])),
+            // Avatar, Raum und Platz, nie der Punktestand (Punkte P3, nur in der Vorschau).
+            'avatar'  => $me->seesPreview() ? $showcase->person($user) : null,
             'shows'   => [
                 // Was der Freund mir zeigt, und was ich ihm zeige.
                 'theirs'  => $this->friends->planLevel($user, $me),

@@ -40,7 +40,7 @@ class AvatarShop
     public function grantEarned(User $user): void
     {
         $done = $this->earned($user);
-        foreach (AvatarCatalog::all() as $item) {
+        foreach (self::catalog() as $item) {
             if ($item['earn'] && ($done[$item['earn']] ?? false)) {
                 AvatarItem::firstOrCreate(
                     ['user_id' => $user->id, 'item' => $item['key']],
@@ -54,7 +54,7 @@ class AvatarShop
     public function owned(User $user): array
     {
         $rows = AvatarItem::where('user_id', $user->id)->pluck('source', 'item')->all();
-        foreach (AvatarCatalog::all() as $item) {
+        foreach (self::catalog() as $item) {
             if ($item['starter']) {
                 $rows[$item['key']] = 'start';
             }
@@ -63,9 +63,21 @@ class AvatarShop
         return $rows;
     }
 
+    /** Alle Teile: Avatar, Raum und Platz. */
+    public static function catalog(): array
+    {
+        return [...array_values(AvatarCatalog::all()), ...array_values(SpaceCatalog::all())];
+    }
+
+    /** Ein Teil aus Avatar-, Raum- oder Platz-Katalog. */
+    public static function item(string $key): ?array
+    {
+        return AvatarCatalog::find($key) ?? SpaceCatalog::find($key);
+    }
+
     public static function spent(User $user): int
     {
-        return (int) AvatarItem::where('user_id', $user->id)->sum('price_paid');
+        return (int) AvatarItem::where('user_id', $user->id)->sum('price_paid') + ItemUpgrades::spent($user);
     }
 
     /** Was der Athlet je Fach trägt; Fehlendes oder nicht mehr Besessenes fällt auf die Grundausstattung. */
@@ -84,14 +96,27 @@ class AvatarShop
         return $look;
     }
 
-    /** Die Werte, die die Figur der Sportart zeichnet. */
-    public function figure(User $user, string $sport, ?array $owned = null): array
+    /**
+     * Die Werte, die die Figur der Sportart zeichnet, mit der Stufe des
+     * verbesserbaren Teils (`tiers`) und dem, was mit der Stufe des Athleten
+     * dazukommt (Startnummer, Medaille, Jubel, Gold; P3).
+     */
+    public function figure(User $user, string $sport, ?array $owned = null, ?int $level = null): array
     {
-        $v = [];
-        foreach ($this->look($user, $sport, $owned) as $slot => $key) {
+        $v    = [];
+        $look = $this->look($user, $sport, $owned);
+        foreach ($look as $slot => $key) {
             $v[$slot] = AvatarCatalog::find($key);
         }
+        $slot  = ItemUpgrades::SLOTS[$sport] ?? null;
+        $tiers = $slot ? [$slot => app(ItemUpgrades::class)->tiers($user)[$look[$slot]] ?? 1] : [];
+        $level ??= Points::levelFor((int) PointEntry::where('user_id', $user->id)->sum('points'));
 
+        return ['tiers' => $tiers] + ItemUpgrades::growthLook($level) + $this->figureValues($sport, $v);
+    }
+
+    private function figureValues(string $sport, array $v): array
+    {
         return match ($sport) {
             'bike' => [
                 'helmet'   => $v['helmet']['value'],
@@ -135,7 +160,7 @@ class AvatarShop
      */
     public function buy(User $user, string $key, Points $points): ?string
     {
-        $item = AvatarCatalog::find($key);
+        $item = self::item($key);
         if (! $item || ! $item['price']) {
             return 'Das gibt es nicht zu kaufen.';
         }
@@ -165,12 +190,16 @@ class AvatarShop
     /** Anziehen: nur, was dem Athleten gehört. */
     public function wear(User $user, string $key): bool
     {
-        $item = AvatarCatalog::find($key);
+        $item = self::item($key);
         if (! $item || ! isset($this->owned($user)[$key])) {
             return false;
         }
         $look = $user->avatar_look ?? [];
-        $look[$item['sport']][$item['slot']] = $key;
+        match ($item['kind'] ?? 'avatar') {
+            'raum'  => $look['raum'][$item['sport']][$item['slot']] = $key,
+            'platz' => $look['platz'][$item['sport']] = $key,
+            default => $look[$item['sport']][$item['slot']] = $key,
+        };
         $user->forceFill(['avatar_look' => $look])->save();
 
         return true;
@@ -282,8 +311,12 @@ class AvatarShop
     }
 
     /** Die Figur mit einem anprobierten Teil. */
-    private function tryOn(array $figure, array $item): array
+    /** Die Figur mit einem anderen Teil zur Probe (Teil der Woche, Seite eines Teils). */
+    public function tryOn(array $figure, array $item): array
     {
+        if (isset($figure['tiers'][$item['slot']])) {
+            $figure['tiers'][$item['slot']] = 1;
+        }
         $raw = AvatarCatalog::find($item['key']);
         $prop = match ($item['slot']) {
             'wheels' => 'rims', default => $item['slot'],

@@ -24,6 +24,10 @@ const last = ref('');
 const busy = ref(false);
 const error = ref('');
 
+// P3: das eine verbesserbare Hauptteil je Sportart (ItemUpgrades::SLOTS).
+const UPGRADE_SLOT = { run: 'shoes', bike: 'wheels', swim: 'suit' };
+const upgradable = (slot) => UPGRADE_SLOT[current.value] === slot.key && !!slot.worn;
+
 const lastLabel = computed(() => last.value || `${data.value.label} · Stufe ${props.summary.level}`);
 
 const pick = (key) => {
@@ -75,7 +79,7 @@ const tap = async (slot, item) => {
 
 <template>
     <Head title="Avatar-Studio" />
-    <AuthenticatedLayout>
+    <AuthenticatedLayout dark>
         <div class="min-h-screen bg-[#0B0B12] text-white" data-avatar-studio>
             <div class="mx-auto flex max-w-xl flex-col gap-4 px-4 pb-10 pt-4 lg:pt-10">
                 <Link :href="route('more.points')" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
@@ -118,6 +122,11 @@ const tap = async (slot, item) => {
                         <div class="text-[13px] font-extrabold tracking-[.04em] text-[#A8A8B8]">{{ slot.label }}</div>
                         <div class="min-w-0 truncate text-right text-[15px] font-extrabold" :style="{ color: nowOf(slot).rarity_color }">{{ nowOf(slot).name }} · {{ nowOf(slot).rarity }}</div>
                     </div>
+                    <Link v-if="upgradable(slot)" :href="route('more.item', { item: slot.worn })"
+                        class="flex items-center justify-between gap-2 rounded-2xl bg-[#2A2A35] px-3 py-2.5 transition active:scale-[.98]" data-upgrade-link>
+                        <span class="min-w-0 truncate text-[15px] font-extrabold">Verbessern: Einsteiger bis Profi</span>
+                        <span class="shrink-0 text-[15px] font-black text-[#C6F432]">›</span>
+                    </Link>
                     <div class="grid grid-cols-4 gap-2">
                         <button v-for="item in slot.items" :key="item.key" type="button" :aria-label="item.name"
                             class="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-1 py-2 transition active:scale-95"
@@ -133,7 +142,7 @@ const tap = async (slot, item) => {
                     </div>
                 </div>
 
-                <Link :href="route('more.shop')" class="rounded-[22px] bg-[#FF7A1A] p-4 text-center text-[17px] font-black text-[#0B0B12] transition active:scale-[.98]">Zum Shop</Link>
+                <Link :href="route('more.room', { sport: current })" class="rounded-[22px] bg-[#FF7A1A] p-4 text-center text-[17px] font-black text-[#0B0B12] transition active:scale-[.98]" data-to-room>Zum Trainingsraum</Link>
             </div>
         </div>
     </AuthenticatedLayout>

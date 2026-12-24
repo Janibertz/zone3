@@ -21,7 +21,7 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
 
 <template>
     <Head title="So gibt es Punkte" />
-    <AuthenticatedLayout>
+    <AuthenticatedLayout dark>
         <div class="min-h-screen bg-[#0B0B12] text-white" data-points-page>
             <div class="mx-auto flex max-w-xl flex-col gap-3.5 px-4 pb-10 pt-4 lg:pt-10">
                 <Link :href="route('more')" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
@@ -84,6 +84,14 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
                     <Link :href="route('more.avatar')" class="rounded-[22px] bg-[#C6F432] px-4 py-3.5 text-[#0B0B12] transition active:scale-[.98]" data-points-studio>
                         <div class="text-[17px] font-black">Avatar-Studio</div>
                         <div class="text-[13px] font-semibold">Laufen, Rad, Schwimmen</div>
+                    </Link>
+                    <Link :href="route('more.room')" class="rounded-[22px] bg-[#1C1C26] px-4 py-3.5 text-white transition active:scale-[.98]" data-points-room>
+                        <div class="text-[17px] font-black">Trainingsraum</div>
+                        <div class="text-[13px] font-semibold text-[#A8A8B8]">Keller, Höhle, Beckenrand</div>
+                    </Link>
+                    <Link :href="route('more.place')" class="rounded-[22px] bg-[#1C1C26] px-4 py-3.5 text-white transition active:scale-[.98]" data-points-place>
+                        <div class="text-[17px] font-black">Trainingsplatz</div>
+                        <div class="text-[13px] font-semibold text-[#A8A8B8]">Hinter deinem Avatar</div>
                     </Link>
                 </div>
 
