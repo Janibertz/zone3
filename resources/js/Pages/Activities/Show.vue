@@ -55,6 +55,7 @@ const props = defineProps({
     // Verlaufskurve aus den Messpunkten der Uhr (ActivityChart) und dieselbe
     // Einheit beim letzten Mal.
     chart:         Object,
+    powerWindows:  { type: Array, default: () => [] },
     comparison:    Object,
     // Offene Einheiten rund um den Tag, mit denen sich die Aktivität von Hand
     // verbinden lässt (nur solange sie keiner geplanten Einheit gehört).
@@ -816,7 +817,7 @@ const BOLD_MAP_PADDING = { top: 28, bottom: 28, left: 28, right: 28 };
                                 <span class="text-[13px] text-ink-3">gestrichelt: {{ comparison.date }}</span>
                             </template>
                         </SectionHeader>
-                        <ActivityChart :chart="chart" :windows="execution?.windows" :comparison="comparison" />
+                        <ActivityChart :chart="chart" :windows="execution?.windows" :power-windows="powerWindows" :comparison="comparison" />
                     </section>
 
                     <!-- ── Kraft: geplant gegen gemacht ──────────── -->

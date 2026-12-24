@@ -276,4 +276,21 @@ class RideFtpTestTest extends TestCase
         $this->actingAs($this->user->fresh())->postJson(route('ride.finish', $session->id), $ride)->assertOk()
             ->assertJsonPath('execution.score', 100);
     }
+
+    public function test_the_activity_page_draws_watts_and_cadence_with_the_ramp_as_target(): void
+    {
+        $session = $this->start(FtpTest::RAMP);
+        $this->actingAs($this->user)->postJson(route('ride.finish', $session->id), $this->ride($session, fn ($seg, $ftp) => (int) round($seg['from'] * $ftp), stopAfter: 12))->assertOk();
+
+        $this->actingAs($this->user)->get(route('activities.show', Activity::sole()->id))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('chart.w')
+                ->has('chart.cad')
+                ->has('chart.hr')
+                ->missing('chart.pace')
+                ->where('chart.w', fn ($w) => max(collect($w)->filter()->all()) === 320)
+                // Einfahren, zwölf Stufen, Ausfahren.
+                ->has('powerWindows', 14)
+                ->where('powerWindows.1.range', [97, 103]));
+    }
 }

@@ -8,7 +8,8 @@ use App\Models\TrainingSession;
 
 /**
  * Die Verlaufskurve der Aktivitätsseite (Mockup „Zone3 Einheiten mit Profil
- * und Soll/Ist“, Etappe 4): Pace, Puls und Höhe über die Zeit, dazu das
+ * und Soll/Ist“, Etappe 4): Pace, Puls und Höhe über die Zeit — bei einer
+ * Fahrt mit Leistungsmesser auch Watt und Trittfrequenz (Jan, 24.12.2026) —, dazu das
  * Zielband aus dem Ablauf und gestrichelt dieselbe Einheit beim letzten Mal.
  *
  * Gespeichert sind Punkte alle 2 s; an die Seite gehen höchstens MAX_POINTS,
@@ -29,7 +30,7 @@ class ActivityChart
     private const RUN_TYPES = Activity::RUN_TYPES;
 
     /**
-     * @return array{t: list<int>, pace?: list<?int>, hr?: list<?int>, alt?: list<?float>, duration: int}|null
+     * @return array{t: list<int>, pace?: list<?int>, hr?: list<?int>, alt?: list<?float>, w?: list<?int>, cad?: list<?int>, duration: int}|null
      */
     public function series(?ActivityStream $stream, bool $run = true): ?array
     {
@@ -47,6 +48,8 @@ class ActivityChart
         $v   = $data['v'] ?? null;
         $hr  = $data['hr'] ?? null;
         $alt = $data['alt'] ?? null;
+        $w   = $data['w'] ?? null;
+        $cad = $data['cad'] ?? null;
 
         for ($i = 0; $i < $n; $i += $step) {
             $out['t'][] = (int) $t[$i];
@@ -64,15 +67,51 @@ class ActivityChart
             if ($alt) {
                 $out['alt'][] = $alt[$i] ?? null;
             }
+            // Watt und Tritt als Mittel des Schritts; 0 Watt (Rollen) zählt mit, fehlende Werte nicht.
+            if ($w) {
+                $slice = array_filter(array_slice($w, $i, $step), fn ($x) => $x !== null);
+                $out['w'][] = $slice ? (int) round(array_sum($slice) / count($slice)) : null;
+            }
+            if ($cad) {
+                $slice = array_filter(array_slice($cad, $i, $step), fn ($x) => $x);
+                $out['cad'][] = $slice ? (int) round(array_sum($slice) / count($slice)) : null;
+            }
         }
 
-        foreach (['pace', 'hr', 'alt'] as $k) {
+        foreach (['pace', 'hr', 'alt', 'w', 'cad'] as $k) {
             if (isset($out[$k]) && ! array_filter($out[$k], fn ($x) => $x !== null)) {
                 unset($out[$k]);
             }
         }
 
         return count($out) > 2 ? $out : null;
+    }
+
+    /**
+     * Zielbereiche einer Fahrt in Zone3 Ride für die Watt-Kurve: je Abschnitt
+     * von–bis (Sekunden der Fahrt) und der Leistungsbereich mit der FTP der
+     * Fahrt. Freie Abschnitte und der FTP-Test haben kein Ziel.
+     *
+     * @return list<array{from:int, to:int, range:array{0:int,1:int}, zone:int, kind:string}>
+     */
+    public function powerWindows(Activity $activity): array
+    {
+        $out = [];
+        foreach ($activity->laps ?? [] as $lap) {
+            $ride = $lap['ride'] ?? null;
+            if (! $ride || ! empty($ride['free']) || ($ride['test'] ?? null) === 'twenty' || empty($ride['high'])) {
+                continue;
+            }
+            $out[] = [
+                'from'  => (int) $ride['from'],
+                'to'    => (int) $ride['to'],
+                'range' => [(int) round($ride['low'] * 0.97), (int) round($ride['high'] * 1.03)],
+                'zone'  => (int) ($ride['zone'] ?? 2),
+                'kind'  => (string) ($ride['kind'] ?? 'work'),
+            ];
+        }
+
+        return $out;
     }
 
     /**

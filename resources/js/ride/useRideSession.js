@@ -35,6 +35,8 @@ const RAMP_FAIL_SECONDS = 10;
 const RAMP_FAIL_SHARE = 0.8;
 const RAMP_FAIL_CADENCE = 40;
 const RAMP_GRACE_SECONDS = 120;
+/** So lange ohne neuen Wert, dann zeigt die Fahrt keinen Puls mehr (Gurt weg oder verrutscht). */
+const HEART_RATE_STALE_MS = 10000;
 const BACKUP_EVERY = 15;
 const BACKUP_MAX_AGE = 2 * 24 * 3600;
 
@@ -88,6 +90,7 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
     let sentTarget = null;
     let idle = 0;
     let failing = 0;
+    let heartRateAt = 0;
     let bucket = []; // Leistungswerte der laufenden Sekunde
     let recent = []; // letzte drei Sekunden für die Anzeige
     let wakeLock = null;
@@ -105,7 +108,10 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
             live.power = data.power;
             bucket.push(data.power);
         }
-        if (data.heartRate !== undefined) live.heartRate = data.heartRate;
+        if (data.heartRate !== undefined && data.heartRate !== null) {
+            live.heartRate = data.heartRate;
+            heartRateAt = performance.now();
+        }
         if (data.cadence !== undefined && data.cadence !== null) live.cadence = Math.round(data.cadence);
         if (data.speed !== undefined && data.speed !== null) live.speed = data.speed;
     }
@@ -173,6 +179,9 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
         bucket = [];
         recent = [...recent.slice(-2), watts];
         live.shown = Math.round(recent.reduce((a, b) => a + b, 0) / recent.length);
+
+        // Ein Puls, der nicht mehr kommt, bleibt nicht als alte Zahl stehen.
+        if (live.heartRate !== null && performance.now() - heartRateAt > HEART_RATE_STALE_MS) live.heartRate = null;
 
         if (phase.value === 'paused') {
             // Wer wieder tritt, fährt weiter — nur nach einer Pause von selbst.

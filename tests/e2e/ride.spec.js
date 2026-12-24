@@ -64,6 +64,12 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     await expect(page.locator('[data-ride-watts]')).toBeVisible();
     await expect(page.locator('[data-ride-target]')).toHaveText(/\d+ W/);
 
+    // Töne lassen sich in der Fahrt aus- und einschalten.
+    await expect(page.locator('[data-ride-sound]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('[data-ride-sound]').click();
+    await expect(page.locator('[data-ride-sound]')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('[data-ride-sound]').click();
+
     // Pause von Hand und weiter.
     await page.locator('[data-ride-pause]').click();
     await expect(page.locator('[data-ride-paused]')).toBeVisible();
@@ -96,6 +102,11 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     await page.locator('[data-ride-finish]').click();
     await expect(page).toHaveURL(/\/activities\/\d+/);
     await expect(page.getByText('gefahren').filter({ visible: true }).first()).toBeVisible();
+    // Der Verlauf einer Fahrt zeigt Watt, Puls und Trittfrequenz.
+    for (const name of ['Watt', 'Puls', 'Tritt']) {
+        await expect(page.getByRole('tab', { name, exact: true }).filter({ visible: true }).first()).toBeVisible();
+    }
+    await page.screenshot({ path: 'test-results/ride-aktivitaet-' + test.info().project.name + '.png', fullPage: true });
 });
 
 // FTP-Test (24.12.2026): Ich → Rad → Rampentest. Der Simulator schafft höchstens
