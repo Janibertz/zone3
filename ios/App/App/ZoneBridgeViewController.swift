@@ -10,5 +10,6 @@ class ZoneBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ZoneWidgetPlugin())
         bridge?.registerPluginInstance(StoreReviewPlugin())
         bridge?.registerPluginInstance(WorkoutSoundsPlugin())
+        bridge?.registerPluginInstance(RideBluetoothPlugin())
     }
 }

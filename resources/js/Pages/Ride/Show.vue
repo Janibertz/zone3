@@ -4,7 +4,8 @@
  * eine Radeinheit aus dem Plan direkt in Zone3 fahren. Drei Bildschirme im
  * Vollbild ohne App-Hülle: Start (Geräte koppeln), Intervall-Bühne, Fertig.
  *
- * Der Trainer hängt per Web Bluetooth am Browser (Chrome und Edge) und hält
+ * Der Trainer hängt per Web Bluetooth am Browser (Chrome und Edge), in der
+ * iOS-App über das Plugin `RideBluetooth` (`nativeBluetooth.js`), und hält
  * im ERG-Modus die Leistung des Abschnitts. Zeitachse und Bewertung kommen
  * vom Server (`RidePlan`, `RideExecution`), die Seite zeichnet und steuert.
  */
@@ -17,7 +18,9 @@ import { clock, fmtIf } from '@/Composables/useFormat';
 import { floatingWindowAvailable, openFloatingWindow } from '@/ride/floatingWindow';
 import { createSimulatorDriver } from '@/ride/simulator';
 import { dropBackup, readBackup, useRideSession } from '@/ride/useRideSession';
+import { createNativeBluetoothDriver, nativeBluetooth } from '@/ride/nativeBluetooth';
 import { createWebBluetoothDriver, isCancelled, webBluetoothAvailable } from '@/ride/webBluetooth';
+import { isIosApp } from '@/Composables/useNativeApp';
 
 const props = defineProps({
     session:   { type: Object, required: true },
@@ -40,7 +43,10 @@ const simSpeed = props.simulator.allowed ? Math.min(240, Math.max(1, Number(quer
 const simOffset = props.simulator.allowed ? Number(query.get('offset')) || 0 : 0;
 const simMax = props.simulator.allowed ? Number(query.get('max')) || 0 : 0;
 
-const bluetooth = webBluetoothAvailable();
+// In der App das eigene Plugin (ein älterer Build hat es nicht), sonst der Browser.
+const native = nativeBluetooth();
+const bluetooth = !!native || webBluetoothAvailable();
+const oldApp = isIosApp() && !native;
 const devices = reactive({
     trainer:   { state: 'off', name: '', controllable: false },
     heartRate: { state: 'off', name: '' },
@@ -80,7 +86,9 @@ function useDriver(simulated) {
     if (driver && usingSimulator.value === simulated) return driver;
     driver?.disconnect();
     usingSimulator.value = simulated;
-    driver = simulated ? createSimulatorDriver(driverEvents, { offset: simOffset, speed: simSpeed, max: simMax }) : createWebBluetoothDriver(driverEvents);
+    driver = simulated ? createSimulatorDriver(driverEvents, { offset: simOffset, speed: simSpeed, max: simMax }) : native
+            ? createNativeBluetoothDriver(driverEvents, native)
+            : createWebBluetoothDriver(driverEvents);
 
     return driver;
 }
@@ -97,6 +105,12 @@ async function connect(part) {
             return;
         }
         devices[part].state = 'off';
+        // Bluetooth aus oder nicht erlaubt: das sagt die App selbst am besten.
+        if (['unauthorized', 'off', 'unsupported'].includes(e?.code)) {
+            connectError.value = e.message;
+
+            return;
+        }
         connectError.value = part === 'trainer'
             ? 'Der Trainer ließ sich nicht verbinden. Ist er an und mit keiner anderen App verbunden?'
             : 'Der Pulsgurt ließ sich nicht verbinden. Feuchte die Kontakte an und versuch es noch einmal.';
@@ -435,8 +449,14 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
             </section>
 
             <p v-if="!refusal && !bluetooth && !usingSimulator" class="mt-3 rounded-[16px] bg-[#17171D] p-4 text-[14px] leading-snug text-[#A1A1AA]" data-ride-no-bluetooth>
-                Dieser Browser kann keine Bluetooth-Geräte koppeln. Öffne Zone3 am Laptop in <strong class="text-white">Chrome</strong> oder
-                <strong class="text-white">Edge</strong>. Safari und die iPhone-App können es noch nicht.
+                <template v-if="oldApp">
+                    Diese Version der Zone3-App kann noch keine Bluetooth-Geräte koppeln. Aktualisiere die App, oder öffne Zone3 am
+                    Laptop in <strong class="text-white">Chrome</strong> oder <strong class="text-white">Edge</strong>.
+                </template>
+                <template v-else>
+                    Dieser Browser kann keine Bluetooth-Geräte koppeln. Öffne Zone3 in der <strong class="text-white">Zone3-App</strong>
+                    oder am Laptop in <strong class="text-white">Chrome</strong> oder <strong class="text-white">Edge</strong>.
+                </template>
             </p>
             <p v-if="connectError" class="mt-3 text-[14px] font-bold text-[#FF453A]" role="alert">{{ connectError }}</p>
             <p v-if="!refusal && test && !ftpKnown" class="mt-3 text-[13px] text-[#A1A1AA]" data-ride-no-ftp>

@@ -78,7 +78,7 @@ jobs:
 
       - name: Zone3 Ride prüfen
         # Bluetooth-Nachrichten des Trainers (FTMS) und die Zeitachse der Fahrt.
-        run: node scripts/check-ftms.mjs
+        run: node scripts/check-ftms.mjs && node scripts/check-native-bluetooth.mjs
 
       - name: Tests
         run: php artisan test

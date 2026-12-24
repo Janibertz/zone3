@@ -12,6 +12,8 @@
 	<string>Zone3 braucht die Kamera nur, wenn du selbst ein Foto aufnimmst, zum Beispiel für dein Profilbild oder ein Bild zum Teilen deines Laufs.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Zone3 öffnet deine Fotos nur, wenn du selbst eins auswählst, zum Beispiel für dein Profilbild oder ein Bild zum Teilen deines Laufs.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Zone3 verbindet sich per Bluetooth mit deinem Smart-Trainer und Pulsgurt, damit du in Zone3 Ride deine Radeinheit fahren kannst.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
