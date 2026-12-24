@@ -97,3 +97,49 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     await expect(page).toHaveURL(/\/activities\/\d+/);
     await expect(page.getByText('gefahren').filter({ visible: true }).first()).toBeVisible();
 });
+
+// FTP-Test (24.12.2026): Ich → Rad → Rampentest. Der Simulator schafft höchstens
+// 260 W, die Rampe endet deshalb von selbst; das Ergebnis ist ein Vorschlag.
+test('Zone3 Ride: der Rampentest endet von selbst und schlägt eine FTP vor', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/mehr/rad');
+    await page.waitForLoadState('networkidle');
+    await expect(async () => {
+        if (!/\/ride\/\d+/.test(page.url())) await page.locator('[data-ftp-test="ftp_ramp"]').click({ timeout: 2_000 });
+        await expect(page).toHaveURL(/\/ride\/\d+$/, { timeout: 4_000 });
+    }).toPass({ timeout: 20_000 });
+
+    await expect(page.locator('[data-ride-card]')).toContainText('FTP-Rampentest');
+    await expect(page.locator('[data-ride-test-text]')).toContainText('75 %');
+
+    await page.goto(`${new URL(page.url()).pathname}?sim=1&speed=60&max=260`);
+    await expect(page.locator('[data-ride-go]')).toBeEnabled();
+    await page.locator('[data-ride-go]').click();
+    await expect(page.locator('[data-ride]')).toHaveAttribute('data-phase', 'riding');
+
+    // In der Rampe: feste Watt, statt der Feinstellung der Knopf zum Aufhören.
+    await expect(page.locator('[data-ride-headline]')).toContainText('Stufe', { timeout: 20_000 });
+    await expect(page.locator('[data-ride-end-test]')).toBeVisible();
+    await expect(page.locator('[data-ride-less]')).toBeHidden();
+
+    await expect(page.locator('[data-ride-done]')).toBeVisible({ timeout: 60_000 });
+    const ftp = Number((await page.locator('[data-ride-ftp-new]').innerText()).replace(/\D/g, ''));
+    // Beste Minute knapp 260 W, davon 75 %.
+    expect(ftp).toBeGreaterThan(185);
+    expect(ftp).toBeLessThan(200);
+
+    await page.locator('[data-ride-ftp-accept]').click();
+    await expect(page.locator('[data-ride-ftp-accepted]')).toContainText(`${ftp} W`);
+});
+
+// Rad-Katalog (24.12.2026): die Vorlagen stehen im Wizard nach Kategorie.
+test('Workouts: der Rad-Katalog steht nach Kategorien im Wizard', async ({ page }) => {
+    await page.goto('/workouts/new');
+    await page.waitForLoadState('networkidle');
+    await expect(async () => {
+        await page.getByRole('button', { name: /Rad/ }).first().click({ timeout: 2_000 });
+        await expect(page.locator('[data-template-group]').first()).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(page.locator('[data-template-group]')).toHaveText(['Locker und Grundlage', 'Tempo', 'Sweet Spot', 'Schwelle', 'Over-Under', 'VO2max', 'Kurz und hart', 'Sprints', 'Gemischt']);
+    await expect(page.getByText('Schwellen-Treppe')).toBeVisible();
+});

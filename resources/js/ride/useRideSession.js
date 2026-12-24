@@ -12,7 +12,7 @@
  */
 import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import axios from 'axios';
-import { locate, targetAt, totalSeconds } from './timeline.js';
+import { locate, startOf, targetAt, totalSeconds } from './timeline.js';
 
 /** So lange ohne Leistung, dann pausiert die Fahrt von selbst. */
 const AUTO_PAUSE_SECONDS = 5;
@@ -22,6 +22,19 @@ const BIAS_MIN = 0.7;
 const BIAS_MAX = 1.3;
 /** Der Server nimmt eine Fahrt ab einer Minute an (`RidePlan::MIN_SECONDS`). */
 const MIN_SECONDS = 60;
+/** Freie Abschnitte (ERG aus): der Widerstand als Steigung, in Schritten von 0,5 %. */
+const GRADE_STEP = 0.5;
+const GRADE_MIN = -5;
+const GRADE_MAX = 12;
+/**
+ * Rampentest: so lange unter 80 % des Ziels oder unter 40 Umdrehungen, dann
+ * ist die Rampe vorbei. Erst nach zwei Stufen, vorher pausiert die Fahrt wie
+ * sonst auch.
+ */
+const RAMP_FAIL_SECONDS = 10;
+const RAMP_FAIL_SHARE = 0.8;
+const RAMP_FAIL_CADENCE = 40;
+const RAMP_GRACE_SECONDS = 120;
 const BACKUP_EVERY = 15;
 const BACKUP_MAX_AGE = 2 * 24 * 3600;
 
@@ -55,6 +68,7 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
     const wall = ref(0);
     const bias = ref(1);
     const erg = ref(true);
+    const grade = ref(0);
     const live = reactive({ power: 0, shown: 0, heartRate: null, cadence: null, speed: 0 });
     const result = ref(null);
     const error = ref('');
@@ -73,6 +87,7 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
     let lapIndex = 0;
     let sentTarget = null;
     let idle = 0;
+    let failing = 0;
     let bucket = []; // Leistungswerte der laufenden Sekunde
     let recent = []; // letzte drei Sekunden für die Anzeige
     let wakeLock = null;
@@ -81,6 +96,8 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
     const segment = computed(() => segments[position.value.index]);
     const next = computed(() => segments[position.value.index + 1] ?? null);
     const target = computed(() => targetAt(segments, elapsed.value, ftp, bias.value));
+    /** Hält der Trainer gerade die Leistung? Nicht in freien Abschnitten und nicht mit „ERG aus“. */
+    const steering = computed(() => erg.value && !segment.value?.free);
 
     /** Messwerte des Treibers. */
     function onData(data) {
@@ -94,11 +111,53 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
     }
 
     function sendTarget(force = false) {
-        if (!driver || !erg.value) return;
+        if (!driver) return;
+
+        if (!steering.value) {
+            // ERG aus: flache Strecke bzw. die eingestellte Steigung.
+            const key = `frei:${grade.value}`;
+            if (!force && key === sentTarget) return;
+            sentTarget = key;
+            driver.release(grade.value);
+
+            return;
+        }
+
         const watts = target.value;
         if (!force && watts === sentTarget) return;
         sentTarget = watts;
         driver.setTargetPower(watts);
+    }
+
+    /** Sekunden, die im laufenden Test schon gefahren sind. */
+    function intoTest(index) {
+        let first = index;
+        while (first > 0 && segments[first - 1].test === segments[index].test) first--;
+
+        return elapsed.value - startOf(segments, first);
+    }
+
+    /** Der Test ist vorbei (Rampe: es geht nicht mehr): weiter beim Ausfahren. */
+    function endTest() {
+        if (!['riding', 'paused'].includes(phase.value)) return;
+        const here = locate(segments, elapsed.value).index;
+        if (!segments[here]?.test) return;
+
+        let after = here;
+        while (after < segments.length && segments[after].test) after++;
+
+        failing = 0;
+        idle = 0;
+        closeLap(wall.value);
+        if (after >= segments.length) {
+            finish();
+
+            return;
+        }
+        elapsed.value = startOf(segments, after);
+        lapIndex = after;
+        if (phase.value === 'paused') resume();
+        else sendTarget(true);
     }
 
     function closeLap(to) {
@@ -122,8 +181,12 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
             return;
         }
 
+        const here = locate(segments, elapsed.value).index;
+        const ramp = segments[here]?.test === 'ramp' && intoTest(here) >= RAMP_GRACE_SECONDS;
+
         idle = watts > 0 ? 0 : idle + 1;
-        if (idle >= AUTO_PAUSE_SECONDS) {
+        // In der Rampe heißt „keine Leistung mehr“ nicht Pause, sondern Ende.
+        if (idle >= AUTO_PAUSE_SECONDS && !ramp) {
             pause('auto');
 
             return;
@@ -131,6 +194,18 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
 
         samples.push([wall.value - 1, watts, live.heartRate ?? 0, live.cadence ?? 0, Math.round(live.speed * 100) / 100]);
         elapsed.value += 1;
+
+        if (ramp) {
+            const slow = live.cadence !== null && live.cadence > 0 && live.cadence < RAMP_FAIL_CADENCE;
+            failing = watts < target.value * RAMP_FAIL_SHARE || slow ? failing + 1 : 0;
+            if (failing >= RAMP_FAIL_SECONDS) {
+                endTest();
+
+                return;
+            }
+        } else {
+            failing = 0;
+        }
 
         const now = locate(segments, elapsed.value);
         if (now.done) {
@@ -196,6 +271,8 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
         lapFrom = 0;
         lapIndex = 0;
         idle = 0;
+        failing = 0;
+        grade.value = 0;
         elapsed.value = 0;
         wall.value = 0;
         phase.value = 'riding';
@@ -221,24 +298,25 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
     }
 
     function nudge(direction) {
+        if (!steering.value) {
+            // Frei gefahren: schwerer oder leichter über die Steigung.
+            grade.value = Math.min(GRADE_MAX, Math.max(GRADE_MIN, Math.round((grade.value + direction * GRADE_STEP) * 10) / 10));
+            sendTarget();
+
+            return;
+        }
+        if (segment.value?.fixed) return;
         bias.value = Math.min(BIAS_MAX, Math.max(BIAS_MIN, Math.round((bias.value + direction * BIAS_STEP) * 100) / 100));
         sendTarget();
     }
 
     function toggleErg() {
         erg.value = !erg.value;
-        if (erg.value) sendTarget(true);
-        else {
-            sentTarget = null;
-            driver?.release();
-        }
+        sendTarget(true);
     }
 
     /** Nach einem Abriss hält der Trainer das Ziel nicht mehr: neu senden. */
-    function resend() {
-        if (erg.value) sendTarget(true);
-        else driver?.release();
-    }
+    const resend = () => sendTarget(true);
 
     async function upload(data) {
         phase.value = 'saving';
@@ -301,8 +379,8 @@ export function useRideSession({ sessionId, segments, ftp, finishUrl, speed = 1,
     });
 
     return {
-        phase, pausedBy, elapsed, wall, bias, erg, live, result, error, total,
+        phase, pausedBy, elapsed, wall, bias, erg, grade, steering, live, result, error, total,
         position, segment, next, target,
-        onData, start, pause, resume, nudge, toggleErg, resend, finish, retry, uploadBackup,
+        onData, start, pause, resume, nudge, toggleErg, resend, finish, endTest, retry, uploadBackup,
     };
 }

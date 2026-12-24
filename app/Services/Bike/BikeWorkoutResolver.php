@@ -133,6 +133,11 @@ class BikeWorkoutResolver
             $step['cadence'] = (int) $raw['cadence'];
         }
 
+        // ERG aus in Zone3 Ride: Sprints und Antritte fährt man frei.
+        if (! empty($raw['free'])) {
+            $step['free'] = true;
+        }
+
         return $step;
     }
 
@@ -277,6 +282,10 @@ class BikeWorkoutResolver
         $cadence = (int) ($raw['cadence'] ?? 0);
         if ($cadence > 0) {
             $item['cadence'] = max(self::CADENCE_MIN, min(self::CADENCE_MAX, $cadence));
+        }
+
+        if (! empty($raw['free'])) {
+            $item['free'] = true;
         }
 
         if (isset($raw['_id'])) {

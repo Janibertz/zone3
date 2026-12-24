@@ -4,13 +4,15 @@
  * wie `webBluetooth.js`.
  *
  * @param {object} on       Rückrufe wie beim Bluetooth-Treiber
- * @param {object} options  `offset`: so viel Watt neben dem Ziel (Test für „zu wenig“),
+ * @param {object} options  `max`: mehr Watt schafft der Fahrer nicht (so endet ein Rampentest),
+ *                          `offset`: so viel Watt neben dem Ziel (Test für „zu wenig“),
  *                          `speed`: Zeitraffer der Fahrt. Der Trainer zieht in Fahrzeit zum Ziel,
  *                          sonst wäre im Zeitraffer jede Pause „zu hart“.
  */
-export function createSimulatorDriver(on, { offset = 0, speed = 1 } = {}) {
+export function createSimulatorDriver(on, { offset = 0, speed = 1, max = 0 } = {}) {
     let target = 120;
     let erg = true;
+    let grade = 0;
     let power = 0;
     let heartRate = 95;
     let timer = null;
@@ -18,7 +20,10 @@ export function createSimulatorDriver(on, { offset = 0, speed = 1 } = {}) {
 
     const tick = () => {
         // Der Trainer zieht in zwei, drei Sekunden zum Ziel und schwankt leicht.
-        const want = erg ? target + offset : 150;
+        // Frei gefahren: 150 W in der Ebene, je Prozent Steigung 30 W mehr.
+        const free = Math.max(0, 150 + grade * 30);
+        const wish = erg ? target + offset : free;
+        const want = max > 0 ? Math.min(max, wish) : wish;
         power += (want - power) * (1 - Math.pow(0.55, Math.max(1, speed)));
         const noisy = Math.max(0, Math.round(power + Math.sin(Date.now() / 700) * 3));
 
@@ -53,7 +58,8 @@ export function createSimulatorDriver(on, { offset = 0, speed = 1 } = {}) {
             on.erg?.(true, 'ok');
         },
 
-        async release() {
+        async release(to = 0) {
+            grade = to;
             erg = false;
         },
 

@@ -38,82 +38,122 @@ class WorkoutTemplates
     }
 
     /**
-     * Rad-Vorlagen (Jan, 08.12.2026: „jA“ zur Auswahl im Mockup). Blöcke in
-     * % FTP, Zone oder eigener Bereich ({@see BikeWorkoutResolver}).
+     * Rad-Vorlagen: der Rad-Katalog (Jan, 24.12.2026, Liste „Zone3
+     * Rad-Bausteine“ abgenommen; die ersten sechs vom 08.12.2026). Eigene
+     * Namen und Abläufe, nichts aus einer fremden Bibliothek. Blöcke in % FTP,
+     * Zone oder eigener Bereich ({@see BikeWorkoutResolver}); `group` ordnet
+     * sie im Wizard. `free` an einem Block = ERG aus in Zone3 Ride (Sprints,
+     * Antritte).
      *
-     * @return list<array{key: string, name: string, type: string, blocks: array}>
+     * @return list<array{key: string, group: string, name: string, type: string, blocks: array}>
      */
     public static function cycling(): array
     {
         $type = Workout::TYPE_BIKE;
-        $overUnder = [];
-        foreach (range(1, 3) as $i) {
-            $overUnder[] = self::bikeBlock('work', 'Unter', 120, ['power_mode' => 'custom', 'power_low' => 88, 'power_high' => 92]);
-            $overUnder[] = self::bikeBlock('work', 'Über', 60, ['power_mode' => 'custom', 'power_low' => 105, 'power_high' => 108]);
+
+        $z    = fn (string $kind, string $label, int $sec, string $zone) => self::bikeBlock($kind, $label, $sec, ['power_mode' => 'zone', 'power_zone' => $zone]);
+        $pct  = fn (string $kind, string $label, int $sec, int $low, int $high, array $more = []) => self::bikeBlock($kind, $label, $sec, ['power_mode' => 'custom', 'power_low' => $low, 'power_high' => $high] + $more);
+        $rest = fn (int $sec, int $low = 50, int $high = 55) => $pct('rest', 'Pause', $sec, $low, $high);
+        // ERG aus in Zone3 Ride: Sprints und Antritte fährt man frei.
+        $free = ['free' => true];
+
+        $t = fn (string $key, string $group, string $name, array $blocks) => ['key' => $key, 'group' => $group, 'name' => $name, 'type' => $type, 'blocks' => $blocks];
+        $sets = function (int $sets, int $reps, array $on, array $off, int $between) use ($rest) {
+            $out = [];
+            for ($i = 1; $i <= $sets; $i++) {
+                $out[] = self::bikeRepeat($reps, [$on, $off]);
+                if ($i < $sets) {
+                    $out[] = $rest($between);
+                }
+            }
+
+            return $out;
+        };
+        $alternate = function (int $times, array $a, array $b, array $after) {
+            $out = [];
+            for ($i = 0; $i < $times; $i++) {
+                $out[] = $a;
+                $out[] = $b;
+            }
+            $out[] = $after;
+
+            return $out;
+        };
+
+        $pyramid = [];
+        foreach ([1, 2, 3, 4, 3, 2, 1] as $min) {
+            $pyramid[] = $pct('active', "{$min} min hart", $min * 60, 112, 118);
+            $pyramid[] = $rest($min * 60);
         }
-        $overUnder[] = self::bikeBlock('rest', 'Pause', 300, ['power_mode' => 'zone', 'power_zone' => 'z1']);
+
+        $bursts = [];
+        foreach (range(1, 4) as $i) {
+            $bursts[] = $pct('work', 'Tempo', 165, 80, 84);
+            $bursts[] = $pct('work', 'Stoß', 15, 120, 130);
+        }
+        $bursts[] = $rest(240);
 
         return [
-            [
-                'key' => 'rad_grundlage', 'name' => 'Grundlage 60 min', 'type' => $type,
-                'blocks' => [
-                    self::bikeWarmup(600),
-                    self::bikeBlock('active', 'Grundlage', 2700, ['power_mode' => 'zone', 'power_zone' => 'z2']),
-                    self::bikeCooldown(300),
-                ],
-            ],
-            [
-                'key' => 'rad_sweetspot_3x12', 'name' => 'Sweet Spot 3 × 12', 'type' => $type,
-                'blocks' => [
-                    self::bikeWarmup(600),
-                    self::bikeRepeat(3, [
-                        self::bikeBlock('work', 'Sweet Spot', 720, ['power_mode' => 'zone', 'power_zone' => 'sweetspot']),
-                        self::bikeBlock('rest', 'Pause', 240, ['power_mode' => 'zone', 'power_zone' => 'z1']),
-                    ]),
-                    self::bikeCooldown(480),
-                ],
-            ],
-            [
-                'key' => 'rad_schwelle_2x20', 'name' => 'Schwelle 2 × 20', 'type' => $type,
-                'blocks' => [
-                    self::bikeWarmup(900),
-                    self::bikeRepeat(2, [
-                        self::bikeBlock('work', 'Schwelle', 1200, ['power_mode' => 'custom', 'power_low' => 95, 'power_high' => 100]),
-                        self::bikeBlock('rest', 'Pause', 300, ['power_mode' => 'zone', 'power_zone' => 'z1']),
-                    ]),
-                    self::bikeCooldown(600),
-                ],
-            ],
-            [
-                'key' => 'rad_vo2_5x4', 'name' => 'VO2max 5 × 4', 'type' => $type,
-                'blocks' => [
-                    self::bikeWarmup(900),
-                    self::bikeRepeat(5, [
-                        self::bikeBlock('work', 'VO2max', 240, ['power_mode' => 'custom', 'power_low' => 110, 'power_high' => 120]),
-                        self::bikeBlock('rest', 'Pause', 240, ['power_mode' => 'zone', 'power_zone' => 'z1']),
-                    ]),
-                    self::bikeCooldown(600),
-                ],
-            ],
-            [
-                'key' => 'rad_over_under_3x9', 'name' => 'Over-Under 3 × 9', 'type' => $type,
-                'blocks' => [
-                    self::bikeWarmup(900),
-                    self::bikeRepeat(3, $overUnder),
-                    self::bikeCooldown(600),
-                ],
-            ],
-            [
-                'key' => 'rad_30_30', 'name' => '30/30 × 10', 'type' => $type,
-                'blocks' => [
-                    self::bikeWarmup(900),
-                    self::bikeRepeat(10, [
-                        self::bikeBlock('work', 'An', 30, ['power_mode' => 'custom', 'power_low' => 120, 'power_high' => 130]),
-                        self::bikeBlock('rest', 'Aus', 30, ['power_mode' => 'custom', 'power_low' => 50, 'power_high' => 50]),
-                    ]),
-                    self::bikeCooldown(600),
-                ],
-            ],
+            // Locker und Grundlage
+            $t('rad_erholung', 'Locker und Grundlage', 'Beine lockern', [self::bikeWarmup(300), $pct('active', 'Ganz ruhig', 2100, 50, 55), self::bikeCooldown(300)]),
+            $t('rad_grundlage', 'Locker und Grundlage', 'Grundlage 60', [self::bikeWarmup(600), $pct('active', 'Grundlage', 2700, 65, 72), self::bikeCooldown(300)]),
+            $t('rad_grundlage_90', 'Locker und Grundlage', 'Grundlage 90', [self::bikeWarmup(600), $pct('active', 'Grundlage', 4500, 65, 72), self::bikeCooldown(300)]),
+            $t('rad_grundlage_wellen', 'Locker und Grundlage', 'Grundlage in Wellen', [self::bikeWarmup(600), self::bikeRepeat(6, [$pct('work', 'Ruhig', 360, 62, 66), $pct('work', 'Zügiger', 240, 72, 76)]), self::bikeCooldown(300)]),
+            $t('rad_grundlage_kadenz', 'Locker und Grundlage', 'Grundlage mit Trittwechsel', [self::bikeWarmup(600), self::bikeRepeat(5, [$pct('work', 'Schnell treten', 240, 65, 70, ['cadence' => 100]), $pct('work', 'Langsam treten', 240, 65, 70, ['cadence' => 70])]), self::bikeCooldown(300)]),
+            $t('rad_antritte', 'Locker und Grundlage', 'Locker mit Antritten', [self::bikeWarmup(600), self::bikeRepeat(8, [$pct('work', 'Antritt', 10, 150, 170, $free), $pct('rest', 'Locker', 290, 62, 68)]), self::bikeCooldown(300)]),
+
+            // Tempo
+            $t('rad_tempo_3x15', 'Tempo', 'Tempo 3 × 15', [self::bikeWarmup(600), self::bikeRepeat(3, [$pct('work', 'Tempo', 900, 80, 85), $rest(240)]), self::bikeCooldown(300)]),
+            $t('rad_tempo_dauer', 'Tempo', 'Tempo am Stück', [self::bikeWarmup(600), $pct('active', 'Tempo', 2400, 78, 83), self::bikeCooldown(300)]),
+            $t('rad_tempo_stoesse', 'Tempo', 'Tempo mit Stößen', [self::bikeWarmup(600), self::bikeRepeat(3, $bursts), self::bikeCooldown(300)]),
+
+            // Sweet Spot
+            $t('rad_sweetspot_kurz', 'Sweet Spot', 'Sweet Spot kurz', [self::bikeWarmup(600), self::bikeRepeat(4, [$z('work', 'Sweet Spot', 360, 'sweetspot'), $rest(180)]), self::bikeCooldown(300)]),
+            $t('rad_sweetspot_3x12', 'Sweet Spot', 'Sweet Spot 3 × 12', [self::bikeWarmup(600), self::bikeRepeat(3, [$z('work', 'Sweet Spot', 720, 'sweetspot'), $z('rest', 'Pause', 240, 'z1')]), self::bikeCooldown(480)]),
+            $t('rad_sweetspot_2x20', 'Sweet Spot', 'Sweet Spot 2 × 20', [self::bikeWarmup(600), self::bikeRepeat(2, [$pct('work', 'Sweet Spot', 1200, 88, 92), $rest(300)]), self::bikeCooldown(300)]),
+            $t('rad_sweetspot_4x15', 'Sweet Spot', 'Sweet Spot lang', [self::bikeWarmup(600), self::bikeRepeat(4, [$pct('work', 'Sweet Spot', 900, 88, 92), $rest(240)]), self::bikeCooldown(300)]),
+            $t('rad_sweetspot_wechsel', 'Sweet Spot', 'Sweet Spot im Wechsel', [self::bikeWarmup(600), self::bikeRepeat(4, [$pct('work', 'Sweet Spot', 300, 90, 94), $pct('work', 'Tempo', 300, 78, 82)]), self::bikeCooldown(300)]),
+
+            // Schwelle
+            $t('rad_schwelle_4x8', 'Schwelle', 'Schwelle 4 × 8', [self::bikeWarmup(900), self::bikeRepeat(4, [$pct('work', 'Schwelle', 480, 98, 102), $rest(240)]), self::bikeCooldown(600)]),
+            $t('rad_schwelle_3x12', 'Schwelle', 'Schwelle 3 × 12', [self::bikeWarmup(900), self::bikeRepeat(3, [$pct('work', 'Schwelle', 720, 95, 100), $rest(300)]), self::bikeCooldown(600)]),
+            $t('rad_schwelle_2x20', 'Schwelle', 'Schwelle 2 × 20', [self::bikeWarmup(900), self::bikeRepeat(2, [$pct('work', 'Schwelle', 1200, 95, 100), $z('rest', 'Pause', 300, 'z1')]), self::bikeCooldown(600)]),
+            $t('rad_schwelle_sub', 'Schwelle', 'Knapp drunter 6 × 8', [self::bikeWarmup(900), self::bikeRepeat(6, [$pct('work', 'Knapp drunter', 480, 90, 94), $rest(120)]), self::bikeCooldown(600)]),
+            $t('rad_schwelle_treppe', 'Schwelle', 'Schwellen-Treppe', [self::bikeWarmup(900), self::bikeRepeat(3, [$pct('work', '90 %', 240, 89, 91), $pct('work', '95 %', 240, 94, 96), $pct('work', '100 %', 240, 99, 101), $rest(300)]), self::bikeCooldown(600)]),
+
+            // Over-Under
+            $t('rad_over_under_3x9', 'Over-Under', 'Over-Under 3 × 9', [self::bikeWarmup(900), self::bikeRepeat(3, $alternate(3, $pct('work', 'Unter', 120, 88, 92), $pct('work', 'Über', 60, 105, 108), $z('rest', 'Pause', 300, 'z1'))), self::bikeCooldown(600)]),
+            $t('rad_over_under_4x8', 'Over-Under', 'Over-Under 4 × 8', [self::bikeWarmup(900), self::bikeRepeat(4, $alternate(4, $pct('work', 'Unter', 60, 90, 94), $pct('work', 'Über', 60, 106, 110), $rest(240))), self::bikeCooldown(600)]),
+            $t('rad_over_under_lang', 'Over-Under', 'Over-Under lang', [self::bikeWarmup(900), self::bikeRepeat(2, $alternate(4, $pct('work', 'Unter', 180, 88, 92), $pct('work', 'Über', 120, 103, 106), $rest(360))), self::bikeCooldown(600)]),
+
+            // VO2max
+            $t('rad_vo2_6x2', 'VO2max', 'VO2max 6 × 2', [self::bikeWarmup(900), self::bikeRepeat(6, [$pct('work', 'VO2max', 120, 115, 120), $rest(120)]), self::bikeCooldown(600)]),
+            $t('rad_vo2_5x3', 'VO2max', 'VO2max 5 × 3', [self::bikeWarmup(900), self::bikeRepeat(5, [$pct('work', 'VO2max', 180, 112, 118), $rest(180)]), self::bikeCooldown(600)]),
+            $t('rad_vo2_5x4', 'VO2max', 'VO2max 5 × 4', [self::bikeWarmup(900), self::bikeRepeat(5, [$pct('work', 'VO2max', 240, 110, 120), $z('rest', 'Pause', 240, 'z1')]), self::bikeCooldown(600)]),
+            $t('rad_vo2_4x5', 'VO2max', 'VO2max 4 × 5', [self::bikeWarmup(900), self::bikeRepeat(4, [$pct('work', 'VO2max', 300, 108, 112), $rest(300)]), self::bikeCooldown(600)]),
+            $t('rad_vo2_pyramide', 'VO2max', 'VO2max-Pyramide', [self::bikeWarmup(900), ...$pyramid, self::bikeCooldown(600)]),
+
+            // Kurz und hart
+            $t('rad_30_30', 'Kurz und hart', '30/30 × 10', [self::bikeWarmup(900), self::bikeRepeat(10, [$pct('work', 'An', 30, 120, 130), $pct('rest', 'Aus', 30, 50, 50)]), self::bikeCooldown(600)]),
+            $t('rad_30_30_3saetze', 'Kurz und hart', '30/30 in drei Sätzen', [self::bikeWarmup(900), ...$sets(3, 8, $pct('work', 'An', 30, 120, 130), $pct('rest', 'Aus', 30, 50, 50), 300), self::bikeCooldown(600)]),
+            $t('rad_40_20', 'Kurz und hart', '40/20', [self::bikeWarmup(900), ...$sets(3, 8, $pct('work', 'An', 40, 118, 125), $pct('rest', 'Aus', 20, 45, 50), 300), self::bikeCooldown(600)]),
+            $t('rad_30_15', 'Kurz und hart', '30/15', [self::bikeWarmup(900), ...$sets(3, 10, $pct('work', 'An', 30, 120, 128), $pct('rest', 'Aus', 15, 45, 50), 300), self::bikeCooldown(600)]),
+            $t('rad_20_10', 'Kurz und hart', '20/10', [self::bikeWarmup(900), ...$sets(2, 8, $pct('work', 'An', 20, 150, 170), $pct('rest', 'Aus', 10, 40, 50), 480), self::bikeCooldown(600)]),
+            $t('rad_minuten', 'Kurz und hart', 'Minutenstöße', [self::bikeWarmup(900), self::bikeRepeat(10, [$pct('work', 'Hart', 60, 125, 135), $rest(120)]), self::bikeCooldown(600)]),
+
+            // Sprints
+            $t('rad_sprints_15', 'Sprints', 'Sprints 10 × 15 s', [self::bikeWarmup(900), self::bikeRepeat(10, [$pct('work', 'Sprint', 15, 170, 200, $free), $pct('rest', 'Locker', 165, 50, 60)]), self::bikeCooldown(600)]),
+            $t('rad_sprints_30', 'Sprints', 'Sprints 6 × 30 s', [self::bikeWarmup(900), self::bikeRepeat(6, [$pct('work', 'Sprint', 30, 150, 180, $free), $rest(270)]), self::bikeCooldown(600)]),
+
+            // Gemischt
+            $t('rad_renn_mix', 'Gemischt', 'Renn-Mix', [
+                self::bikeWarmup(900),
+                $pct('active', 'Sweet Spot', 600, 88, 92), $rest(240),
+                self::bikeRepeat(5, [$pct('work', 'Hart', 60, 120, 130), $rest(60)]),
+                $rest(180), $pct('active', 'Schwelle', 600, 95, 100), $rest(240),
+                self::bikeRepeat(5, [$pct('work', 'Sprint', 15, 170, 190, $free), $rest(105)]),
+                self::bikeCooldown(600),
+            ]),
         ];
     }
 

@@ -706,6 +706,8 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/training-sessions/{session}/zwift.zwo', [TrainingSessionController::class, 'zwo'])->name('training-sessions.zwo');
 
     // Zone3 Ride (23.12.2026): eine Radeinheit direkt in Zone3 fahren.
+    Route::post('/ride/ftp-test', [\App\Http\Controllers\RideController::class, 'startFtpTest'])->name('ride.ftp-test')->middleware('throttle:10,1');
+    Route::post('/ride/{session}/ftp', [\App\Http\Controllers\RideController::class, 'acceptFtp'])->name('ride.ftp.accept')->middleware('throttle:10,1');
     Route::get('/ride/{session}', [\App\Http\Controllers\RideController::class, 'show'])->name('ride.show');
     Route::post('/ride/{session}/finish', [\App\Http\Controllers\RideController::class, 'finish'])->name('ride.finish');
     Route::get('/training-sessions/{session}/apple.workout', [TrainingSessionController::class, 'appleWorkout'])->name('training-sessions.apple-workout');

@@ -9,6 +9,7 @@
  * vom Server (`RidePlan`, `RideExecution`), die Seite zeichnet und steuert.
  */
 import { Head, router } from '@inertiajs/vue3';
+import axios from 'axios';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
@@ -22,6 +23,8 @@ const props = defineProps({
     session:   { type: Object, required: true },
     segments:  { type: Array, required: true },
     ftp:       { type: Number, default: null },
+    ftpKnown:  { type: Boolean, default: true },
+    test:      { type: Object, default: null },
     refusal:   { type: String, default: null },
     coach:     { type: Object, default: null },
     simulator: { type: Object, default: () => ({ allowed: false, saves: false }) },
@@ -35,6 +38,7 @@ const KIND_WORD = { warmup: 'Einfahren', work: 'Belastung', rest: 'Pause', coold
 const query = new URLSearchParams(window.location.search);
 const simSpeed = props.simulator.allowed ? Math.min(240, Math.max(1, Number(query.get('speed')) || 1)) : 1;
 const simOffset = props.simulator.allowed ? Number(query.get('offset')) || 0 : 0;
+const simMax = props.simulator.allowed ? Number(query.get('max')) || 0 : 0;
 
 const bluetooth = webBluetoothAvailable();
 const devices = reactive({
@@ -52,7 +56,7 @@ const ride = useRideSession({
     speed: simSpeed,
     dryRun: () => usingSimulator.value && !props.simulator.saves,
 });
-const { phase, pausedBy, elapsed, bias, erg, live, result, error, total, position, segment, next, target } = ride;
+const { phase, pausedBy, elapsed, bias, erg, grade, steering, live, result, error, total, position, segment, next, target } = ride;
 
 const driverEvents = {
     data: ride.onData,
@@ -76,7 +80,7 @@ function useDriver(simulated) {
     if (driver && usingSimulator.value === simulated) return driver;
     driver?.disconnect();
     usingSimulator.value = simulated;
-    driver = simulated ? createSimulatorDriver(driverEvents, { offset: simOffset, speed: simSpeed }) : createWebBluetoothDriver(driverEvents);
+    driver = simulated ? createSimulatorDriver(driverEvents, { offset: simOffset, speed: simSpeed, max: simMax }) : createWebBluetoothDriver(driverEvents);
 
     return driver;
 }
@@ -141,6 +145,11 @@ const headline = computed(() => {
 
 const percent = computed(() => (props.ftp ? Math.round((target.value / props.ftp) * 100) : 0));
 
+/** Frei gefahren (ERG aus im Abschnitt): kein Ziel, der Fahrer bestimmt. */
+const free = computed(() => !!segment.value?.free);
+const inRamp = computed(() => segment.value?.test === 'ramp');
+const gradeLabel = computed(() => `${grade.value > 0 ? '+' : ''}${grade.value.toLocaleString('de-DE', { minimumFractionDigits: 1 })} %`);
+
 /** Der Bereich, in dem die Leistung als getroffen gilt: der des Abschnitts, mindestens ±3 %. */
 const band = computed(() => {
     const s = segment.value;
@@ -200,6 +209,24 @@ const verdict = computed(() => {
 const blockPeak = computed(() => Math.max(1, ...(execution.value?.blocks ?? []).flatMap((b) => [b.target_watts, b.actual_watts])));
 const column = (watts) => `${Math.max(8, Math.round((watts / blockPeak.value) * 100))}%`;
 
+/* ---------- FTP-Test ---------- */
+
+const ftpTest = computed(() => result.value?.ftp_test ?? null);
+const ftpAccept = reactive({ state: 'idle', error: '' }); // idle · saving · done
+
+async function acceptFtp() {
+    if (!ftpTest.value?.ftp || ftpAccept.state === 'saving') return;
+    ftpAccept.state = 'saving';
+    ftpAccept.error = '';
+    try {
+        await axios.post(ftpTest.value.accept);
+        ftpAccept.state = 'done';
+    } catch (e) {
+        ftpAccept.error = e.response?.data?.message ?? 'Die FTP ließ sich nicht speichern.';
+        ftpAccept.state = 'idle';
+    }
+}
+
 function leave() {
     router.visit(result.value?.url ?? props.urls.back);
 }
@@ -239,7 +266,7 @@ function onKey(e) {
     }
 
     const direction = KEY_NUDGE[e.code] ?? ({ '+': 1, '-': -1 })[e.key];
-    if (!direction || phase.value !== 'riding' || !erg.value) return;
+    if (!direction || phase.value !== 'riding') return;
     e.preventDefault();
     ride.nudge(direction);
 }
@@ -324,11 +351,11 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
 
             <!-- Die Einheit -->
             <section class="mt-5 rounded-[26px] bg-[#FF9F0A] p-[18px] text-[#1A1200]" data-ride-card>
-                <p class="text-[13px] font-extrabold uppercase tracking-wide">{{ session.today ? 'Heute im Plan' : 'Aus deinem Plan' }} · Rad</p>
+                <p class="text-[13px] font-extrabold uppercase tracking-wide">{{ test ? 'FTP-Test' : session.today ? 'Heute im Plan' : 'Aus deinem Plan' }} · Rad</p>
                 <h2 class="mt-1 text-[26px] font-black leading-tight tracking-[-0.02em] hyphens-auto" lang="de">{{ session.title }}</h2>
                 <div class="mt-3 flex gap-6">
                     <div>
-                        <p class="text-[12px] font-bold opacity-70">Dauer</p>
+                        <p class="text-[12px] font-bold opacity-70">{{ test?.kind === 'ramp' ? 'Höchstens' : 'Dauer' }}</p>
                         <p class="text-[24px] font-black tabular-nums">{{ clock(session.seconds) }}</p>
                     </div>
                     <div v-if="session.if">
@@ -340,6 +367,7 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                         <p class="text-[24px] font-black tabular-nums">{{ Math.round(session.tss) }}</p>
                     </div>
                 </div>
+                <p v-if="test" class="mt-3 text-[14px] font-semibold leading-snug" data-ride-test-text>{{ test.text }}</p>
                 <div class="mt-3 flex h-[46px] items-end gap-[3px]" aria-hidden="true">
                     <div v-for="s in segments" :key="s.i" class="rounded-[4px] bg-[#1A1200]"
                         :style="{ flex: s.seconds, height: barHeight(s), opacity: s.kind === 'work' ? 0.9 : 0.45 }"></div>
@@ -411,7 +439,10 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                 <strong class="text-white">Edge</strong>. Safari und die iPhone-App können es noch nicht.
             </p>
             <p v-if="connectError" class="mt-3 text-[14px] font-bold text-[#FF453A]" role="alert">{{ connectError }}</p>
-            <p v-if="!refusal && ftp" class="mt-3 text-[13px] text-[#A1A1AA]">
+            <p v-if="!refusal && test && !ftpKnown" class="mt-3 text-[13px] text-[#A1A1AA]" data-ride-no-ftp>
+                {{ test.kind === 'ramp' ? 'Du brauchst noch keine FTP: der Test fährt feste Watt.' : 'Ohne FTP fährst du den ganzen Test frei und nach Gefühl. Einfacher ist der Rampentest.' }}
+            </p>
+            <p v-if="!refusal && ftp && ftpKnown" class="mt-3 text-[13px] text-[#A1A1AA]">
                 Gerechnet mit deiner FTP von {{ ftp }} W.
                 <a :href="urls.ftp" class="font-bold text-white underline-offset-2 hover:underline">Ändern</a>
             </p>
@@ -476,14 +507,19 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                 <p class="font-black leading-[0.95] tracking-[-0.06em] tabular-nums" style="font-size: clamp(104px, min(34vw, 27vh), 230px)" data-ride-watts>
                     {{ live.shown }}<span class="ml-2 text-[28px] font-extrabold tracking-normal text-[#A1A1AA]">W</span>
                 </p>
-                <p class="mt-1 text-[16px] font-semibold text-[#A1A1AA]">
-                    Ziel <span class="text-white" data-ride-target>{{ target }} W</span> · {{ percent }} % FTP ·
+                <p v-if="free" class="mt-1 text-[16px] font-semibold text-[#A1A1AA]" data-ride-free>
+                    <span class="font-bold text-white">Frei fahren</span> ·
+                    {{ segment?.test === 'twenty' ? 'so hart, wie du es 20 Minuten hältst' : 'du bestimmst die Leistung' }}
+                    <template v-if="ftpKnown && segment?.kind === 'work'"> · Richtwert {{ target }} W</template>
+                </p>
+                <p v-else class="mt-1 text-[16px] font-semibold text-[#A1A1AA]">
+                    Ziel <span class="text-white" data-ride-target>{{ target }} W</span><template v-if="ftpKnown && !segment?.fixed"> · {{ percent }} % FTP</template> ·
                     <span class="font-bold" :style="{ color: hit.color }" data-ride-hit>{{ hit.word }}</span>
                 </p>
             </div>
 
             <!-- Zielbalken -->
-            <div class="relative mt-4 h-[14px] rounded-full bg-[#17171D]" aria-hidden="true">
+            <div class="relative mt-4 h-[14px] rounded-full bg-[#17171D]" :class="free ? 'invisible' : ''" aria-hidden="true">
                 <div class="absolute inset-y-0 left-[40%] w-[20%] rounded-full opacity-[0.55] transition-colors duration-500" :style="{ background: accent }"></div>
                 <div class="absolute top-1/2 h-[24px] w-[6px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white transition-[left] duration-300 ease-out-strong"
                     :style="{ left: `${marker}%` }"></div>
@@ -532,19 +568,28 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
             </div>
 
             <!-- Steuerung -->
-            <div class="relative mt-auto flex gap-2 pb-5 pt-6">
-                <button type="button" class="min-h-[52px] flex-1 rounded-[16px] bg-[#17171D] text-[16px] font-extrabold active:scale-[0.97] disabled:opacity-40"
-                    :disabled="!erg" data-ride-less @click="ride.nudge(-1)">
-                    − 5 %
+            <div v-if="inRamp" class="relative mt-auto pb-5 pt-6">
+                <button type="button" class="min-h-[52px] w-full rounded-[16px] bg-[#17171D] text-[16px] font-extrabold active:scale-[0.98]" data-ride-end-test @click="ride.endTest()">
+                    Ich kann nicht mehr
                 </button>
-                <button type="button" class="min-h-[52px] flex-[1.4] rounded-[16px] text-[16px] font-black transition-colors duration-300 active:scale-[0.97] disabled:opacity-40"
+                <p class="mt-2 text-center text-[12px] text-[#A1A1AA]">Hörst du auf zu treten, endet die Rampe von selbst.</p>
+            </div>
+            <div v-else class="relative mt-auto flex gap-2 pb-5 pt-6">
+                <button type="button" class="min-h-[52px] flex-1 rounded-[16px] bg-[#17171D] text-[16px] font-extrabold active:scale-[0.97] disabled:opacity-40"
+                    :disabled="steering && segment?.fixed" data-ride-less @click="ride.nudge(-1)">
+                    {{ steering ? '− 5 %' : 'Leichter' }}
+                </button>
+                <button v-if="free" type="button" disabled class="min-h-[52px] flex-[1.4] rounded-[16px] bg-[#17171D] text-[15px] font-black text-white" data-ride-grade>
+                    Frei · Steigung {{ gradeLabel }}
+                </button>
+                <button v-else type="button" class="min-h-[52px] flex-[1.4] rounded-[16px] text-[16px] font-black transition-colors duration-300 active:scale-[0.97] disabled:opacity-40"
                     :class="erg ? 'text-[#1A1200]' : 'bg-[#17171D] text-white'" :style="erg ? { background: accent } : {}"
                     :disabled="!devices.trainer.controllable" data-ride-erg @click="ride.toggleErg()">
-                    {{ erg ? 'ERG an' : 'ERG aus' }}<template v-if="erg && bias !== 1"> · {{ Math.round(bias * 100) }} %</template>
+                    {{ erg ? 'ERG an' : `ERG aus · ${gradeLabel}` }}<template v-if="erg && bias !== 1 && !segment?.fixed"> · {{ Math.round(bias * 100) }} %</template>
                 </button>
                 <button type="button" class="min-h-[52px] flex-1 rounded-[16px] bg-[#17171D] text-[16px] font-extrabold active:scale-[0.97] disabled:opacity-40"
-                    :disabled="!erg" data-ride-more @click="ride.nudge(1)">
-                    + 5 %
+                    :disabled="steering && segment?.fixed" data-ride-more @click="ride.nudge(1)">
+                    {{ steering ? '+ 5 %' : 'Schwerer' }}
                 </button>
             </div>
 
@@ -594,6 +639,31 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
                 <p class="pt-10 text-[13px] font-extrabold uppercase tracking-wide text-[#30D158]">Erledigt · {{ clock(summary?.seconds ?? elapsed) }}</p>
                 <h1 class="mt-1 text-[54px] font-black leading-none tracking-[-0.03em]">{{ verdict[0] }}<br v-if="verdict[1]">{{ verdict[1] }}</h1>
             </header>
+
+            <section v-if="ftpTest" class="relative mt-5 rounded-[26px] bg-[#FF9F0A] p-[18px] text-[#1A1200]" data-ride-ftp-result>
+                <template v-if="ftpTest.ftp">
+                    <p class="text-[13px] font-extrabold uppercase tracking-wide">Deine FTP aus dem Test</p>
+                    <p class="mt-1 text-[84px] font-black leading-[0.95] tracking-[-0.05em] tabular-nums" data-ride-ftp-new>
+                        {{ ftpTest.ftp }}<span class="ml-2 text-[24px] font-extrabold tracking-normal">W</span>
+                    </p>
+                    <p class="mt-1 text-[14px] font-bold">
+                        <template v-if="ftpKnown && ftpTest.old">Bisher {{ ftpTest.old }} W · </template>{{ ftpTest.kind === 'ramp' ? '75 % deiner besten Minute' : '95 % deiner 20 Minuten' }}
+                    </p>
+                    <button v-if="ftpAccept.state !== 'done'" type="button" :disabled="ftpAccept.state === 'saving'"
+                        class="mt-4 min-h-[52px] w-full rounded-[16px] bg-[#1A1200] text-[16px] font-black text-white active:scale-[0.98] disabled:opacity-60"
+                        data-ride-ftp-accept @click="acceptFtp">
+                        {{ ftpAccept.state === 'saving' ? 'Speichert …' : 'Übernehmen' }}
+                    </button>
+                    <p v-else class="mt-4 text-[15px] font-extrabold" data-ride-ftp-accepted>Übernommen. Deine Radeinheiten rechnen jetzt mit {{ ftpTest.ftp }} W.</p>
+                    <p v-if="ftpAccept.error" class="mt-2 text-[13px] font-bold" role="alert">{{ ftpAccept.error }}</p>
+                </template>
+                <template v-else>
+                    <p class="text-[13px] font-extrabold uppercase tracking-wide">Kein Ergebnis</p>
+                    <p class="mt-1 text-[17px] font-bold leading-snug">
+                        {{ ftpTest.kind === 'ramp' ? 'Die Rampe war zu kurz für eine FTP. Fahr mindestens drei Stufen.' : 'Für eine FTP braucht es die vollen 20 Minuten.' }}
+                    </p>
+                </template>
+            </section>
 
             <template v-if="execution">
                 <div class="relative mt-5 flex items-end gap-3">

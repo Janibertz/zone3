@@ -171,7 +171,7 @@ class CreateTestDevUser extends Command
         $profile = $user->runnerProfile()->first();
         $picks = [
             collect(\App\Services\Workouts\WorkoutTemplates::running())->firstWhere('key', 'schwelle_3x10'),
-            collect($templates->cyclingFor($profile))->first(fn ($t) => str_contains($t['name'], 'Sweet Spot')),
+            collect($templates->cyclingFor($profile))->firstWhere('key', 'rad_sweetspot_3x12'),
             collect($templates->strengthFor($profile))->first(),
             collect($templates->swimmingFor($user))->first(fn ($t) => str_contains($t['name'], 'Schwelle')),
         ];

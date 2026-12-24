@@ -9,7 +9,7 @@ import {
     parseControlResponse, parseCyclingPower, parseHeartRate, parseIndoorBikeData, parsePowerRange,
     requestControl, setSimulation, setTargetPower, start, stop,
 } from '../resources/js/ride/ftms.js';
-import { locate, targetAt, totalSeconds } from '../resources/js/ride/timeline.js';
+import { locate, startOf, targetAt, totalSeconds } from '../resources/js/ride/timeline.js';
 
 const bytes = (...b) => new DataView(Uint8Array.from(b).buffer);
 
@@ -105,5 +105,16 @@ assert.equal(targetAt(segments, 200, 250), 225);
 assert.equal(targetAt(segments, 200, 250, 1.05), 236);
 // Ausfahren fällt.
 assert.equal(targetAt(segments, 330, 250), 131);
+
+// Feste Watt (Rampentest): die Feinstellung greift nicht.
+const ramp = [
+    { seconds: 300, from: 0.4, to: 0.4 },
+    { seconds: 60, from: 0.5, to: 0.5, fixed: true },
+    { seconds: 60, from: 0.6, to: 0.6, fixed: true },
+];
+assert.equal(targetAt(ramp, 310, 200, 1.1), 100);
+assert.equal(targetAt(ramp, 10, 200, 1.1), 88);
+assert.equal(startOf(ramp, 2), 360);
+assert.equal(startOf(ramp, 0), 0);
 
 console.log('check-ftms: ok');

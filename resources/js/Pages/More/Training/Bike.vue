@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import SportHero from '@/Components/Training/SportHero.vue';
 import ChoiceChips from '@/Components/Training/ChoiceChips.vue';
@@ -19,6 +19,20 @@ const props = defineProps({
 });
 
 useFieldFocus();
+
+// FTP-Test in Zone3 Ride (geschlossene Beta): nur mit dem Ride-Schalter.
+const canRide = computed(() => !!usePage().props.auth?.ride);
+const FTP_TESTS = [
+    { kind: 'ftp_ramp', name: 'Rampentest', text: 'Jede Minute 20 Watt mehr, bis nichts mehr geht. Rund 25 Minuten, geht auch ohne FTP.' },
+    { kind: 'ftp_ramp_lite', name: 'Rampentest sanft', text: 'Start bei 60 Watt, jede Minute 10 mehr. Für den Einstieg.' },
+    { kind: 'ftp_test', name: '20-Minuten-Test', text: '20 Minuten so hart wie möglich, ohne ERG. Rund 55 Minuten.' },
+];
+const startingTest = ref(null);
+function startFtpTest(kind) {
+    if (startingTest.value) return;
+    startingTest.value = kind;
+    router.post(route('ride.ftp-test'), { kind }, { onFinish: () => { startingTest.value = null; } });
+}
 
 const state = ref({ ...props.bike, bike_preferred_days: [...(props.bike.bike_preferred_days ?? [])] });
 const { toast, undo } = useAutosave('onboarding.bike', state, {
@@ -98,6 +112,22 @@ const goesTo = computed(() => props.indoor.length ? props.indoor.join(' und ') :
                     <p v-else class="mt-1 text-[13px] text-ink-3">
                         Freiwillig. Die Einheiten stehen in % FTP, mit FTP zeigt Zone3 auch Watt.
                     </p>
+                </div>
+
+                <div v-if="canRide" data-feld="ftp-test" class="rounded-card bg-surface p-4">
+                    <p class="text-[13px] font-semibold uppercase tracking-wide text-ink-3">FTP-Test fahren</p>
+                    <p class="mt-1 text-[15px] text-ink-2">Zone3 Ride fährt den Test mit dir am Trainer und schlägt dir danach deine FTP vor.</p>
+                    <div class="mt-3 space-y-2">
+                        <button v-for="t in FTP_TESTS" :key="t.kind" type="button" :disabled="!!startingTest" :data-ftp-test="t.kind"
+                            class="flex min-h-[56px] w-full items-center gap-3 rounded-[16px] bg-sport-bike-soft px-4 py-3 text-left transition active:scale-[0.98] disabled:opacity-60"
+                            @click="startFtpTest(t.kind)">
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-[16px] font-extrabold text-ink">{{ t.name }}</span>
+                                <span class="block text-[13px] leading-snug text-ink-2">{{ t.text }}</span>
+                            </span>
+                            <span class="shrink-0 text-[20px] font-black text-ink" aria-hidden="true">›</span>
+                        </button>
+                    </div>
                 </div>
 
                 <p v-if="!state.bike_enabled" class="mx-1 text-[15px] text-ink-3">

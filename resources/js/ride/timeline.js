@@ -41,5 +41,13 @@ export function shareAt(segments, seconds) {
 
 /** Zielleistung in Watt, mit der Feinstellung des Fahrers (`bias`, 1 = wie geplant). */
 export function targetAt(segments, seconds, ftp, bias = 1) {
-    return Math.round(shareAt(segments, seconds) * ftp * bias);
+    // Feste Watt (Rampentest) kennen keine Feinstellung.
+    const fixed = segments[locate(segments, seconds).index]?.fixed;
+
+    return Math.round(shareAt(segments, seconds) * ftp * (fixed ? 1 : bias));
+}
+
+/** Gefahrene Sekunden, bei denen ein Abschnitt beginnt. */
+export function startOf(segments, index) {
+    return segments.slice(0, index).reduce((sum, s) => sum + s.seconds, 0);
 }

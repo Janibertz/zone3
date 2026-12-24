@@ -225,7 +225,9 @@ class BikeWorkoutTest extends TestCase
             $this->assertNotEmpty($r['steps'], $t['key']);
             $this->assertGreaterThan(0, $r['tss'], $t['key']);
         }
-        $this->assertCount(6, WorkoutTemplates::cycling());
+        $this->assertCount(36, WorkoutTemplates::cycling());
+        $this->assertCount(36, array_unique(array_column(WorkoutTemplates::cycling(), 'key')));
+        $this->assertCount(36, array_unique(array_column(WorkoutTemplates::cycling(), 'name')));
     }
 
     public function test_the_builder_offers_bike_templates_and_the_ftp(): void
@@ -233,7 +235,7 @@ class BikeWorkoutTest extends TestCase
         $this->actingAs($this->user)->get(route('workouts.create'))
             ->assertInertia(fn ($page) => $page
                 ->component('Workouts/Builder')
-                ->has('bikeTemplates', 6)
+                ->has('bikeTemplates', 36)
                 ->has('bikeBlank', 2)
                 ->where('ftp', 250)
                 ->has('powerZones.sweetspot'));

@@ -169,8 +169,8 @@ export function createWebBluetoothDriver(on) {
         },
 
         /** ERG aus: flache Strecke, die Leistung kommt aus Gang und Trittfrequenz. */
-        release() {
-            last = setSimulation();
+        release(grade = 0) {
+            last = setSimulation({ grade });
 
             return write(last);
         },

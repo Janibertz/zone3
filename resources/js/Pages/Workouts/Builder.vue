@@ -99,6 +99,19 @@ function startBlank() {
     wizard.value = null;
 }
 
+/** Vorlagen nach Gruppe (Rad-Katalog); ohne Gruppen eine Liste ohne Überschrift. */
+const templateGroups = computed(() => {
+    const groups = [];
+    for (const t of startTemplates.value) {
+        const name = t.group ?? '';
+        let g = groups.find((x) => x.name === name);
+        if (!g) groups.push((g = { name, items: [] }));
+        g.items.push(t);
+    }
+
+    return groups;
+});
+
 function startFrom(t) {
     blocks.value = withIds(t.blocks);
     name.value = t.name;
@@ -455,8 +468,10 @@ async function save() {
 
                     <template v-if="startTemplates.length">
                         <p class="mx-1 mb-1.5 mt-6 text-[13px] text-ink-3">Aus dem Zone3-Katalog, zum Anpassen</p>
+                        <template v-for="g in templateGroups" :key="g.name">
+                        <p v-if="g.name" class="mx-1 mb-1.5 mt-5 text-[15px] font-extrabold text-ink" data-template-group>{{ g.name }}</p>
                         <div class="divide-y divide-line overflow-hidden rounded-card bg-surface">
-                            <button v-for="t in startTemplates" :key="t.key" type="button" class="block w-full px-4 py-3 text-left active:bg-surface-2" @click="startFrom(t)">
+                            <button v-for="t in g.items" :key="t.key" type="button" class="block w-full px-4 py-3 text-left active:bg-surface-2" @click="startFrom(t)">
                                 <span class="flex items-baseline justify-between gap-3">
                                     <span class="truncate text-[17px] text-ink">{{ t.name }}</span>
                                     <span class="shrink-0 text-[15px] text-ink-3"><template v-if="t.distance_m">{{ fmtNum(t.distance_m, 0) }} m · </template>{{ ['strength', 'swim'].includes(sport) ? '~' : '' }}{{ fmtNum(t.duration_min, 0) }} min</span>
@@ -467,6 +482,7 @@ async function save() {
                                 </span>
                             </button>
                         </div>
+                        </template>
                         <p class="mx-1 mt-3 text-[13px] leading-5 text-ink-3">Eine Vorlage ist eine Kopie: was du änderst, ändert nur dein Workout. {{ { bike: 'Die Leistung steht in % deiner FTP.', strength: 'Fehlt dir eine Hantel oder Kettlebell, steht eine passende Übung ohne da.', swim: 'Die Tempi rechnen sich aus deinem Schwellentempo je 100 m.' }[sport] ?? 'Die Tempi rechnen sich aus deiner Form.' }}</p>
                     </template>
                 </div>

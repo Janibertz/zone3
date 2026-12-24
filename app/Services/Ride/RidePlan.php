@@ -35,7 +35,7 @@ class RidePlan
             $session->user_id !== $user->id       => 'Diese Einheit gehört nicht zu deinem Konto.',
             ! $session->hasBikeSteps()            => 'Diese Einheit hat keinen Ablauf in Watt.',
             ! $session->isOpen()                  => 'Diese Einheit ist schon erledigt.',
-            ! self::ftp($user)                    => 'Trag zuerst deine FTP ein, damit Zone3 die Watt ausrechnen kann.',
+            ! self::reference($user, $session)    => 'Trag zuerst deine FTP ein, damit Zone3 die Watt ausrechnen kann.',
             default                               => null,
         };
     }
@@ -48,16 +48,49 @@ class RidePlan
     }
 
     /**
-     * Die Zeitachse der Einheit.
-     *
-     * @return list<array{i:int, kind:string, label:string, seconds:int, from:float, to:float, low:float, high:float, zone:int, cadence:?int, block:?int, blocks:?int}>
+     * Womit die Fahrt rechnet: die FTP des Profils. Ein FTP-Test geht auch
+     * ohne — der Rampentest fährt feste Watt, der 20-Minuten-Test dann ganz
+     * nach Gefühl ({@see FtpTest::REFERENCE_FTP} ist nur der Maßstab).
      */
-    public static function segments(TrainingSession $session): array
+    public static function reference(User $user, TrainingSession $session): ?int
     {
-        $out   = [];
+        return self::ftp($user) ?? (FtpTest::is($session) ? FtpTest::REFERENCE_FTP : null);
+    }
+
+    /**
+     * Die Zeitachse der Einheit. `free` = ERG aus (der Fahrer bestimmt die
+     * Leistung), `fixed` = feste Watt ohne Feinstellung, `test` = dieser
+     * Abschnitt ist der FTP-Test (`ramp` oder `twenty`).
+     *
+     * `$reference` braucht nur der Rampentest (feste Watt als Anteil davon);
+     * `$known` sagt, ob im Profil eine FTP steht — ohne sie ist der ganze
+     * 20-Minuten-Test frei.
+     *
+     * @return list<array{i:int, kind:string, label:string, seconds:int, from:float, to:float, low:float, high:float, zone:int, cadence:?int, block:?int, blocks:?int, free:bool, fixed:bool, test:?string}>
+     */
+    public static function segments(TrainingSession $session, ?int $reference = null, bool $known = true): array
+    {
+        if (FtpTest::isRamp($session->workout_variant)) {
+            return FtpTest::rampSegments($session->workout_variant, $reference ?: FtpTest::REFERENCE_FTP);
+        }
+
+        $twenty = $session->workout_variant === FtpTest::TWENTY;
+        // Der Testblock ist der längste Belastungsabschnitt.
+        $testAt = null;
+        $out    = [];
         $steps = WorkoutExecution::unfold(array_values($session->steps ?? []));
         $work  = count(array_filter($steps, fn ($s) => ($s['type'] ?? 'work') === 'work'));
         $n     = 0;
+
+        if ($twenty) {
+            $longest = 0;
+            foreach ($steps as $i => $step) {
+                if (($step['type'] ?? 'work') === 'work' && (float) ($step['duration_min'] ?? 0) > $longest) {
+                    $longest = (float) $step['duration_min'];
+                    $testAt  = $i;
+                }
+            }
+        }
 
         foreach ($steps as $i => $step) {
             $kind = $step['type'] ?? 'work';
@@ -85,6 +118,9 @@ class RidePlan
                 'cadence' => ! empty($step['cadence']) ? (int) $step['cadence'] : null,
                 'block'   => $kind === 'work' ? $n : null,
                 'blocks'  => $kind === 'work' ? $work : null,
+                'free'    => ! empty($step['free']) || $i === $testAt || ($twenty && ! $known),
+                'fixed'   => false,
+                'test'    => $i === $testAt ? 'twenty' : null,
             ];
         }
 

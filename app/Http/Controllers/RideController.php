@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\TrainingSession;
 use App\Services\Bike\BikeWorkoutResolver;
+use App\Services\Ride\FtpTest;
 use App\Services\Ride\RideExecution;
 use App\Services\Ride\RidePlan;
 use App\Services\Ride\RideRecorder;
@@ -33,9 +34,12 @@ class RideController extends Controller
             return redirect()->route('activities.show', $session->activity_id);
         }
 
-        $ftp      = RidePlan::ftp($user);
-        $segments = RidePlan::segments($session);
-        $load     = BikeWorkoutResolver::load($session->steps ?? []);
+        $known    = RidePlan::ftp($user);
+        $ftp      = RidePlan::reference($user, $session);
+        $segments = RidePlan::segments($session, $ftp, $known !== null);
+        $test     = FtpTest::is($session);
+        // Beim Test sagt die gerechnete Belastung nichts: gefahren wird, was geht.
+        $load     = $test ? ['if' => null, 'tss' => null] : BikeWorkoutResolver::load($session->steps ?? []);
 
         return Inertia::render('Ride/Show', [
             'session' => [
@@ -49,6 +53,12 @@ class RideController extends Controller
             ],
             'segments' => $segments,
             'ftp'      => $ftp,
+            // Steht im Profil eine FTP? Ohne sie rechnet ein Test mit einem Maßstab.
+            'ftpKnown' => $known !== null,
+            'test'     => $test ? [
+                'kind' => FtpTest::isRamp($session->workout_variant) ? 'ramp' : 'twenty',
+                'text' => $session->description,
+            ] : null,
             'refusal'  => RidePlan::refusal($user, $session),
             'coach'    => $user->coach?->only(['name', 'slug']),
             // Der Simulator fährt die Einheit ohne Trainer ab: zum Ansehen
@@ -91,7 +101,7 @@ class RideController extends Controller
             'samples.min' => 'Die Fahrt war zu kurz zum Speichern.',
         ]);
 
-        if (! RidePlan::ftp($user)) {
+        if (! RidePlan::reference($user, $session)) {
             return response()->json(['message' => 'Trag zuerst deine FTP ein.'], 422);
         }
 
@@ -111,6 +121,12 @@ class RideController extends Controller
             'activity_id' => $activity->id,
             'url'         => route('activities.show', $activity->id),
             'execution'   => $execution->compare($activity),
+            'ftp_test'    => FtpTest::is($session) ? [
+                'ftp'    => $activity->ride_test_ftp ? (int) $activity->ride_test_ftp : null,
+                'old'    => $ftp,
+                'kind'   => FtpTest::isRamp($session->workout_variant) ? 'ramp' : 'twenty',
+                'accept' => route('ride.ftp.accept', $session->id),
+            ] : null,
             'summary'     => [
                 'seconds'   => (int) $activity->moving_time,
                 'heartrate' => $activity->average_heartrate ? (int) round($activity->average_heartrate) : null,
@@ -119,5 +135,45 @@ class RideController extends Controller
                 'tss'       => $if ? (int) round($activity->moving_time / 3600 * $if ** 2 * 100) : null,
             ],
         ]);
+    }
+
+    /**
+     * „FTP-Test fahren“ unter Ich → Rad: der Test steht ab jetzt für heute im
+     * Kalender, und die Fahrseite öffnet sich.
+     */
+    public function startFtpTest(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->hasRide(), 404);
+
+        $data = $request->validate(['kind' => ['required', \Illuminate\Validation\Rule::in(FtpTest::KINDS)]]);
+
+        return redirect()->route('ride.show', FtpTest::schedule($user, $data['kind'])->id);
+    }
+
+    /**
+     * Das Ergebnis eines FTP-Tests übernehmen. Der Wert kommt von der Fahrt,
+     * nicht aus der Anfrage.
+     */
+    public function acceptFtp(Request $request, TrainingSession $session)
+    {
+        $user = $request->user();
+        abort_if($session->user_id !== $user->id, 403);
+        abort_unless($user->hasRide(), 404);
+        abort_unless(FtpTest::is($session), 404);
+
+        $ftp = (int) ($session->activity?->ride_test_ftp ?? 0);
+        if ($ftp < FtpTest::FTP_MIN || $ftp > FtpTest::FTP_MAX) {
+            return response()->json(['message' => 'Zu dieser Fahrt gibt es kein Testergebnis.'], 422);
+        }
+
+        $profile = $user->runnerProfile ?? new \App\Models\RunnerProfile(['user_id' => $user->id]);
+        $profile->user_id = $user->id;
+        $profile->ftp     = $ftp;
+        $profile->save();
+
+        BikeWorkoutResolver::refreshWatts($user, $ftp);
+
+        return response()->json(['ftp' => $ftp]);
     }
 }

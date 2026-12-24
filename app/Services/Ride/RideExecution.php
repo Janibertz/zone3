@@ -54,6 +54,14 @@ class RideExecution
             return null;
         }
 
+        // Ein FTP-Test hat kein Soll: gefahren wird, was geht.
+        if (array_filter($laps, fn ($l) => ! empty($l['ride']['test']))) {
+            return null;
+        }
+
+        // Freie Abschnitte (ERG aus: Sprints, Antritte) werden nicht bewertet.
+        $laps = array_values(array_filter($laps, fn ($l) => empty($l['ride']['free']))) ?: $laps;
+
         $rows = array_map(fn ($lap) => $this->row($lap), $laps);
         $work = array_values(array_filter($rows, fn ($r) => $r['kind'] === 'work'));
         $easy = array_values(array_filter($rows, fn ($r) => $r['kind'] !== 'work'));

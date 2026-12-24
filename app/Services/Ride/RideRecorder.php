@@ -37,10 +37,10 @@ class RideRecorder
      */
     public function save(User $user, TrainingSession $session, array $ride): Activity
     {
-        $ftp      = RidePlan::ftp($user);
+        $ftp      = RidePlan::reference($user, $session);
         $start    = Carbon::createFromTimestamp((int) $ride['started_at'], config('app.timezone'));
         $samples  = $this->samples($ride['samples']);
-        $segments = RidePlan::segments($session);
+        $segments = RidePlan::segments($session, $ftp, RidePlan::ftp($user) !== null);
 
         $watts = array_column($samples, 'w');
         $hr    = array_values(array_filter(array_column($samples, 'hr')));
@@ -68,10 +68,18 @@ class RideRecorder
             ActivityStreamStore::KEY => $this->stream($samples, $start->getTimestamp()),
         ];
 
+        // FTP-Test: das Ergebnis steht an der Fahrt, übernommen wird es erst
+        // mit „Übernehmen“ ({@see \App\Http\Controllers\RideController::acceptFtp()}).
+        $test = FtpTest::is($session) ? FtpTest::evaluate($segments, $ride['laps'], $samples) : null;
+
         $activity = $this->import->store($user->id, Activity::SOURCE_RIDE, $start->getTimestamp(), $attributes);
 
         // Genau diese Einheit wurde gefahren — nicht die, die der Abgleich
         // nach Sportart am Tag fände.
+        if ($test && (int) $activity->ride_test_ftp !== $test['ftp']) {
+            $activity->forceFill(['ride_test_ftp' => $test['ftp']])->saveQuietly();
+        }
+
         $session->refresh();
         if ($session->isOpen() && $session->activity_id === null) {
             $this->import->linkToSession($activity, $session);
@@ -191,6 +199,8 @@ class RideRecorder
                     'target'  => (int) round(($seg['from'] + $seg['to']) / 2 * $ftp),
                     'from'    => $from,
                     'to'      => $to,
+                    'test'    => $seg['test'] ?? null,
+                    'free'    => (bool) ($seg['free'] ?? false),
                 ],
             ];
         }
