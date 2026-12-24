@@ -399,16 +399,18 @@ async function submitTriTime() {
     }
 }
 
-/** Ziel und Zeit eines Triathlons stehen dunkel, wie im Mockup. */
-const darkStep = computed(() => (stepKey.value === 'goal' && sport.value === 'triathlon')
-    || (stepKey.value === 'availability' && triPlan.value));
-
 // Mutiges Design (Paket 6, Boards „Onboarding“, 24.12.2026): nur in der
-// Vorschau und am Telefon. Die Triathlon-Schritte haben ihr eigenes dunkles
-// Design und bleiben, wie sie sind.
+// Vorschau und am Telefon. Seit 24.12.2026 auch die Triathlon-Schritte (Jan:
+// „jetzt im Triathlon Thread nachziehen“): dort Papier bzw. Nacht nach Gerät
+// und Sportfarben aus den Tokens statt des festen dunklen Mockups T1.
 const preview = usePreview();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value && !darkStep.value);
+const bold = computed(() => preview.value && belowLg.value);
+
+/** Ohne Vorschau stehen Ziel und Zeit eines Triathlons dunkel, wie im Mockup T1. */
+const triStep = computed(() => (stepKey.value === 'goal' && sport.value === 'triathlon')
+    || (stepKey.value === 'availability' && triPlan.value));
+const darkStep = computed(() => triStep.value && !bold.value);
 
 /** Coach-Farbe aus `avatar_color` (CoachVoice): Fläche und Kante. */
 const COACH_TONES = {
@@ -731,7 +733,22 @@ const bar = computed(() => {
 
                 <!-- ══ 1 · Ziel ══ -->
                 <!-- ══ 1 · Ziel, Triathlon (geschlossene Beta) ══ -->
-                <template v-if="stepKey === 'goal' && sport === 'triathlon'">
+                <template v-if="stepKey === 'goal' && sport === 'triathlon' && bold">
+                    <h1 class="text-[38px] font-black leading-[0.98] tracking-[-0.045em] text-ink max-[359px]:text-[32px]">Was willst du finishen?</h1>
+                    <div class="flex items-center gap-3">
+                        <ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" />
+                        <p class="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink-2">Schwimmen, Rad, Laufen: wähl deine Distanz, den Rest bauen wir drumherum.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Sportart">
+                        <button type="button" role="radio" aria-checked="false" class="h-9 rounded-full bg-surface px-3.5 text-[14px] font-extrabold text-ink-2 active:scale-[0.97]" @click="sport = 'run'">Laufen</button>
+                        <button type="button" role="radio" aria-checked="true" class="h-9 rounded-full bg-ink px-3.5 text-[14px] font-extrabold text-canvas">Triathlon <span class="text-[11px] opacity-60">Beta</span></button>
+                        <span class="flex h-9 items-center whitespace-nowrap rounded-full border-2 border-dashed border-ink/20 px-3 text-[14px] font-extrabold text-ink-3">Hyrox · bald</span>
+                    </div>
+                    <TriGoalPicker v-model="triGoal" sticker bold :min-date="minDate" />
+                    <p v-for="msg in goalErrorList" :key="msg" data-error role="alert" class="mx-1 text-[15px] font-bold leading-snug text-danger">{{ msg }}</p>
+                </template>
+
+                <template v-else-if="stepKey === 'goal' && sport === 'triathlon'">
                     <h1 class="text-[38px] font-black leading-[0.95] tracking-[-0.045em]">Was willst<br>du finishen?</h1>
                     <div class="flex gap-1.5" role="radiogroup" aria-label="Sportart">
                         <button type="button" role="radio" aria-checked="false" class="tri-k rounded-full bg-[#1C1C26] px-3 py-2 text-[#A1A1AA] active:scale-[0.97]" @click="sport = 'run'">Laufen</button>
@@ -935,6 +952,16 @@ const bar = computed(() => {
 
                 <!-- ══ 2 · Zeit ══ -->
                 <!-- ══ 2 · Zeit, Triathlon ══ -->
+                <template v-else-if="stepKey === 'availability' && triPlan && bold">
+                    <h1 class="text-[38px] font-black leading-[0.98] tracking-[-0.045em] text-ink max-[359px]:text-[32px]">Wann hast du Zeit?</h1>
+                    <div class="flex items-center gap-3">
+                        <ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" />
+                        <p class="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink-2">Tipp die Tage an. Ein zweiter Tipp macht daraus einen Beckentag, ein dritter Rad draußen.</p>
+                    </div>
+                    <TriTimeStep v-model="triTime" bold :distance="sport === 'triathlon' ? triGoal.race_distance : (prefill?.goal?.race_distance ?? 'tri_sprint')" />
+                    <p v-for="msg in availabilityErrors" :key="msg" data-error role="alert" class="mx-1 text-[15px] font-bold leading-snug text-danger">{{ msg }}</p>
+                </template>
+
                 <template v-else-if="stepKey === 'availability' && triPlan">
                     <h1 class="text-[38px] font-black leading-[0.95] tracking-[-0.045em]">Wann hast<br>du Zeit?</h1>
                     <TriTimeStep v-model="triTime" :distance="sport === 'triathlon' ? triGoal.race_distance : (prefill?.goal?.race_distance ?? 'tri_sprint')" />

@@ -16,6 +16,8 @@ defineProps({
     /** Den Sticker „Dein erstes?“ zeigen (nur im Onboarding). */
     sticker: { type: Boolean, default: false },
     minDate: { type: String, default: '' },
+    /** Mutiges Design (Vorschau, Telefon): Papier bzw. Nacht nach Gerät statt fest dunkel. */
+    bold: { type: Boolean, default: false },
 });
 
 const chosen = computed(() => model.value.race_distance);
@@ -55,11 +57,11 @@ const LEGS = [
         <template v-for="d in TRI_DISTANCES" :key="d.value">
             <!-- Gewählt: orange, leicht gekippt. -->
             <div v-if="chosen === d.value" role="radio" aria-checked="true"
-                class="mx-0.5 my-1 flex -rotate-[1.5deg] flex-col gap-2 rounded-[22px] px-4 py-3.5 text-[#0B0B12]"
+                class="mx-0.5 my-1 flex -rotate-[1.5deg] motion-reduce:rotate-0 flex-col gap-2 rounded-[22px] px-4 py-3.5 text-[#0B0B12]"
                 :style="{ background: TRI.orange }">
                 <div class="flex items-center justify-between gap-2.5">
                     <span class="text-[24px] font-black tracking-[-0.03em]">{{ d.label }}</span>
-                    <span class="tri-k">{{ d.free ? 'du wählst' : 'gewählt' }}</span>
+                    <span class="tri-k" :class="bold ? ['whitespace-nowrap', sticker && d.free ? 'max-[359px]:hidden' : ''] : ''">{{ d.free ? 'du wählst' : 'gewählt' }}</span>
                 </div>
                 <div v-if="d.free" class="flex gap-1.5">
                     <label v-for="leg in LEGS" :key="leg.key" class="min-w-0 flex-1 rounded-[14px] bg-[#0B0B12] px-2.5 py-2" :style="{ color: leg.color }">
@@ -80,11 +82,14 @@ const LEGS = [
             </div>
 
             <button v-else type="button" role="radio" aria-checked="false"
-                class="flex flex-col gap-2 rounded-[22px] bg-[#1C1C26] px-4 py-3.5 text-left text-white transition active:scale-[0.98]"
+                class="flex flex-col gap-2 rounded-[22px] px-4 py-3.5 text-left transition active:scale-[0.98]"
+                :class="bold ? 'bg-surface text-ink' : 'bg-[#1C1C26] text-white'"
                 @click="pick(d.value)">
                 <span class="flex w-full items-center justify-between gap-2.5">
-                    <span class="text-[20px] font-extrabold">{{ d.short }}</span>
-                    <span class="text-[13px] text-[#A1A1AA]">{{ d.free ? 'eigene Strecken' : legsLabel(d) }}</span>
+                    <span class="text-[20px] font-extrabold" :class="bold ? 'min-w-0 max-[359px]:text-[18px]' : ''">{{ d.short }}</span>
+                    <!-- Mutig: der Sticker liegt über der Ecke der ersten Karte, dort steht dann nichts. -->
+                    <span v-if="!(bold && sticker && d.free)" class="text-[13px]"
+                        :class="bold ? 'whitespace-nowrap font-bold text-ink-3 max-[359px]:text-[11px]' : 'text-[#A1A1AA]'">{{ d.free ? 'eigene Strecken' : legsLabel(d) }}</span>
                 </span>
                 <span class="flex h-2 w-full gap-[3px] overflow-hidden rounded" aria-hidden="true">
                     <i class="block flex-[2]" :style="{ background: TRI.swim }" />
@@ -94,19 +99,26 @@ const LEGS = [
             </button>
         </template>
 
-        <div class="flex items-center justify-between gap-2.5 rounded-[22px] border-[1.5px] border-dashed border-[#3F3F4A] px-4 py-3">
-            <span class="font-extrabold text-[#8B8B96]">Mittel- und Langdistanz</span>
-            <span class="tri-k text-[#8B8B96]">später</span>
+        <div class="flex items-center justify-between gap-2.5 rounded-[22px] border-dashed px-4 py-3"
+            :class="bold ? 'border-2 border-ink/20 text-ink-3' : 'border-[1.5px] border-[#3F3F4A] text-[#8B8B96]'">
+            <span class="font-extrabold">Mittel- und Langdistanz</span>
+            <span class="tri-k">später</span>
         </div>
 
-        <label class="relative flex min-h-[44px] items-center justify-between gap-2.5 px-1">
+        <label v-if="bold" class="relative flex min-h-[60px] items-center justify-between gap-3 rounded-[20px] bg-surface px-4">
+            <span class="text-[15px] font-extrabold text-ink">Renntag</span>
+            <span class="whitespace-nowrap text-[17px] font-black max-[359px]:text-[15px]" :class="dateLabel ? 'text-ink' : 'text-accent'">{{ dateLabel || 'Wählen' }}</span>
+            <input v-model="model.race_date" type="date" :min="minDate" aria-label="Datum des Rennens"
+                class="absolute inset-0 h-full w-full cursor-pointer text-[17px] opacity-0" @click="openPicker" />
+        </label>
+        <label v-else class="relative flex min-h-[44px] items-center justify-between gap-2.5 px-1">
             <span class="text-[#A1A1AA]">Renntag</span>
             <span class="font-extrabold" :style="{ color: dateLabel ? '#fff' : TRI.orange }">{{ dateLabel || 'Wählen' }}</span>
             <input v-model="model.race_date" type="date" :min="minDate" aria-label="Datum des Rennens"
                 class="absolute inset-0 h-full w-full cursor-pointer opacity-0" @click="openPicker" />
         </label>
 
-        <span v-if="sticker" class="tri-sticker pointer-events-none absolute right-1 top-[-10px] rounded-full bg-white px-3 py-[7px] text-[13px] font-black text-[#0B0B12]" aria-hidden="true">
+        <span v-if="sticker" class="tri-sticker pointer-events-none absolute right-1 top-[-10px] rounded-full px-3 py-[7px] text-[13px] font-black text-[#0B0B12]" :class="bold ? 'bg-sport-long' : 'bg-white'" aria-hidden="true">
             Dein erstes? 🙌
         </span>
     </div>

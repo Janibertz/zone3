@@ -443,4 +443,45 @@ test.describe('Vorschau: Onboarding', () => {
         await expect(page.getByTestId('bold-coach-active')).toBeVisible();
         await expect(page.locator('[data-bold-next]')).toHaveText(/Plan erstellen/);
     });
+    // Triathlon (geschlossene Beta) im mutigen Design, seit 24.12.2026. Der
+    // Test dreht `auth.triathlon` in der Antwort um und bleibt im Ziel-Schritt:
+    // speichern würde der Server ohne den Schalter am Konto ablehnen.
+    test('Vorschau: das Triathlon-Ziel steht am Telefon im mutigen Design', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Am Desktop bleibt das Onboarding beim alten Stand.');
+        await page.route(/\/onboarding(\?.*)?$/, async (route) => {
+            const response = await route.fetch();
+            const body = (await response.text())
+                .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true').replace('"preview":false', '"preview":true')
+                .replace('&quot;triathlon&quot;:false', '&quot;triathlon&quot;:true').replace('"triathlon":false', '"triathlon":true');
+            await route.fulfill({ response, body });
+        });
+
+        await page.goto('/login');
+        await page.waitForLoadState('networkidle');
+        await expect(async () => {
+            if (!(await page.locator('#password').isVisible())) {
+                await page.getByRole('button', { name: 'Anmelden', exact: true }).click({ timeout: 2_000 });
+            }
+            await expect(page.locator('#password')).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 20_000 });
+        await page.locator('#email').fill('testneu@zone3.test');
+        await page.locator('#password').fill('testneu-passwort');
+        await page.locator('#password').press('Enter');
+        await page.waitForURL(/onboarding/);
+        await page.goto('/onboarding');
+        await page.getByRole('button', { name: 'Los geht’s' }).click();
+
+        await page.getByRole('radio', { name: /Triathlon/ }).click();
+        await expect(page.getByRole('heading', { name: 'Was willst du finishen?' })).toBeVisible();
+        await expect(page.locator('[data-bold-onboarding="goal"]')).toBeVisible();
+        await expect(page.locator('[data-bold-stepbar]')).toBeVisible();
+        await expect(page.locator('[data-bold-next]')).toBeVisible();
+        // Papier bzw. Nacht aus den Tokens, nicht mehr das feste Dunkel aus T1.
+        const card = page.getByRole('radio', { name: /Olympisch/ });
+        await expect(card).toHaveClass(/bg-surface/);
+        await card.click();
+        await expect(page.getByRole('radio', { name: /Olympisch/ })).toHaveAttribute('aria-checked', 'true');
+        await page.getByRole('radio', { name: 'Laufen' }).click();
+        await expect(page.getByRole('heading', { name: 'Worauf trainierst du?' })).toBeVisible();
+    });
 });

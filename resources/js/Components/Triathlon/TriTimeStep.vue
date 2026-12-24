@@ -16,6 +16,8 @@ const model = defineModel({ type: Object, required: true });
 const props = defineProps({
     /** Die gewählte Distanz, für den Satz unten. */
     distance: { type: String, default: 'tri_sprint' },
+    /** Mutiges Design (Vorschau, Telefon): Papier bzw. Nacht nach Gerät statt fest dunkel. */
+    bold: { type: Boolean, default: false },
 });
 
 const DAYS = [
@@ -86,6 +88,13 @@ const reply = computed(() => {
     return head + fit + pool;
 });
 
+/** Dasselbe im mutigen Design, aus den Tokens. */
+function circleClass(state) {
+    if (state === 'train')   return 'bg-ink text-canvas';
+    if (state === 'pool')    return 'bg-sport-swim text-[#0B0B12]';
+    if (state === 'outdoor') return 'bg-sport-bike text-[#0B0B12]';
+    return 'border-2 border-ink/20 text-ink-3';
+}
 function circleStyle(state) {
     if (state === 'train')   return { background: '#fff', color: TRI.bg };
     if (state === 'pool')    return { background: TRI.swim, color: TRI.bg };
@@ -95,7 +104,69 @@ function circleStyle(state) {
 </script>
 
 <template>
-    <div class="flex flex-col gap-3.5 text-white">
+    <div v-if="bold" class="flex flex-col gap-3.5 text-ink" data-tri-bold="time">
+        <div class="flex justify-between gap-1" role="group" aria-label="Tage">
+            <button v-for="d in DAYS" :key="d.key" type="button"
+                :aria-label="`${d.full}: ${STATE_LABEL[model.days[d.key] ?? 'off']}`"
+                class="flex aspect-square w-11 min-w-0 shrink items-center justify-center rounded-[16px] text-[15px] font-black transition active:scale-[0.92]"
+                :class="circleClass(model.days[d.key] ?? 'off')" @click="cycle(d.key)">{{ d.label }}</button>
+        </div>
+        <div class="mx-1 flex flex-wrap gap-x-3.5 gap-y-1 text-[12px] font-bold text-ink-2">
+            <span class="whitespace-nowrap"><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-ink" />trainieren</span>
+            <span class="whitespace-nowrap"><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-sport-swim" />Becken</span>
+            <span class="whitespace-nowrap"><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-sport-bike" />Rad draußen</span>
+        </div>
+
+        <div class="flex gap-2.5">
+            <button type="button" class="flex min-w-0 flex-1 flex-col gap-2 rounded-[20px] bg-surface px-4 py-3.5 text-left transition active:scale-[0.98]"
+                :aria-label="`Meist ${model.perDay} Minuten, tippen zum Ändern`" @click="nextPerDay">
+                <span class="tri-k text-ink-3">Meist</span>
+                <span class="whitespace-nowrap text-[32px] font-black leading-none tracking-[-0.03em]">{{ model.perDay }}<span class="text-[14px] text-ink-3"> min</span></span>
+            </button>
+            <div class="relative flex min-w-0 flex-1 -rotate-[1.5deg] flex-col gap-2 rounded-[20px] bg-sport-long px-4 py-3.5 text-[#0B0B12] motion-reduce:rotate-0">
+                <label class="tri-k relative truncate">
+                    {{ longDayFull }} ▾
+                    <select v-model="model.longDay" aria-label="Langer Tag" class="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+                        <option v-for="d in open" :key="d.key" :value="d.key">{{ d.full }}</option>
+                    </select>
+                </label>
+                <button type="button" class="whitespace-nowrap text-left text-[32px] font-black leading-none tracking-[-0.03em] transition active:scale-[0.96]"
+                    :aria-label="`Am langen Tag ${model.longMin} Minuten, tippen zum Ändern`" @click="nextLong">
+                    {{ longLabel.n }}<span class="text-[14px]"> {{ longLabel.unit }}</span>
+                </button>
+            </div>
+        </div>
+
+        <button type="button" role="switch" :aria-checked="model.doubles"
+            class="flex items-center justify-between gap-2.5 rounded-[20px] bg-surface px-4 py-3.5 text-left"
+            @click="model.doubles = !model.doubles">
+            <span class="min-w-0">
+                <span class="block text-[17px] font-black tracking-[-0.02em]">Zwei am Tag?</span>
+                <span class="block text-[13px] font-bold text-ink-3">morgens Bahnen, abends laufen</span>
+            </span>
+            <span class="relative h-8 w-14 shrink-0 rounded-full transition-colors" :class="model.doubles ? 'bg-sport-easy' : 'bg-ink/20'">
+                <span class="absolute top-[3px] h-[26px] w-[26px] rounded-full bg-white transition-[left]" :style="{ left: model.doubles ? '27px' : '3px' }" />
+            </span>
+        </button>
+
+        <div class="flex gap-2.5">
+            <button type="button" class="flex min-w-0 flex-1 flex-col gap-1.5 rounded-[20px] bg-sport-swim px-4 py-3 text-left text-[#0B0B12] transition active:scale-[0.98]"
+                :aria-label="`Bahn im Becken ${model.pool_length} Meter, tippen zum Ändern`"
+                @click="model.pool_length = model.pool_length === 50 ? 25 : 50">
+                <span class="tri-k">Bahn</span>
+                <span class="whitespace-nowrap text-[22px] font-black leading-none">{{ model.pool_length }} m</span>
+            </button>
+            <button type="button" class="flex min-w-0 flex-1 flex-col gap-1.5 rounded-[20px] bg-sport-bike px-4 py-3 text-left text-[#0B0B12] transition active:scale-[0.98]"
+                :aria-label="`Rolle unter der Woche: ${toolLabel}, tippen zum Ändern`" @click="nextTool">
+                <span class="tri-k">Rolle</span>
+                <span class="truncate text-[22px] font-black leading-none">{{ toolLabel }}</span>
+            </button>
+        </div>
+
+        <p class="rounded-[20px] bg-sport-easy px-4 py-3.5 text-[15px] font-extrabold leading-snug text-[#0B0B12]" aria-live="polite">{{ reply }}</p>
+    </div>
+
+    <div v-else class="flex flex-col gap-3.5 text-white">
         <div class="flex flex-col gap-3 rounded-[22px] bg-[#1C1C26] px-4 py-3.5">
             <div class="tri-k text-[#A1A1AA]">Deine Woche</div>
             <div class="flex justify-between gap-1" role="group" aria-label="Tage">
