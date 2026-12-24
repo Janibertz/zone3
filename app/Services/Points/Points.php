@@ -70,6 +70,9 @@ class Points
         'best'      => ['title' => 'Bestzeit oder Rennen', 'detail' => 'je Lauf einmal', 'points' => 100, 'color' => '#FF4D6D'],
     ];
 
+    /** Von einem Admin vergeben (Jan, 24.12.2026): kein Abgleich nimmt sie weg. */
+    public const ADMIN = 'admin';
+
     public function __construct(
         private readonly Crews $crews,
         private readonly Meetups $meetups,
@@ -117,6 +120,8 @@ class Points
                 ->whereDate('occurred_on', '>=', $from->toDateString())
                 ->whereDate('occurred_on', '<=', $today->toDateString())
                 ->whereNotIn('key', array_keys($wanted))
+                // Was ein Admin vergeben hat, steht in keinen Daten und bleibt.
+                ->where('kind', '!=', self::ADMIN)
                 ->delete();
 
             $existing = PointEntry::where('user_id', $user->id)->whereIn('key', array_keys($wanted))->get()->keyBy('key');
@@ -369,6 +374,60 @@ class Points
         ];
     }
 
+    /**
+     * Punkte von einem Admin (Jan, 24.12.2026): eine eigene Zeile im
+     * Punktebuch, die kein Abgleich anfasst. Sie zählt zu den Lebenspunkten,
+     * hebt also auch die Stufe, und steht im Verlauf als „Von Zone3“.
+     */
+    public function grant(User $user, int $points, ?string $reason, User $admin): PointEntry
+    {
+        return PointEntry::create([
+            'user_id'     => $user->id,
+            'key'         => self::ADMIN.':'.\Illuminate\Support\Str::uuid(),
+            'kind'        => self::ADMIN,
+            'points'      => $points,
+            'occurred_on' => CarbonImmutable::today()->toDateString(),
+            'meta'        => array_filter(['reason' => $reason, 'by' => $admin->id]),
+            'seen_at'     => now(),
+        ]);
+    }
+
+    /**
+     * Für die Athletenseite im Admin: Stand, Punkte je Woche (zwölf Wochen)
+     * und die letzten Gutschriften mit Datum.
+     */
+    public function forAdmin(User $user): array
+    {
+        $monday = CarbonImmutable::today()->startOfWeek();
+        $first  = $monday->subWeeks(11);
+        $byDay  = PointEntry::where('user_id', $user->id)
+            ->whereDate('occurred_on', '>=', $first->toDateString())
+            ->get(['occurred_on', 'points']);
+        $weeks = [];
+        for ($i = 0; $i < 12; $i++) {
+            $from    = $first->addWeeks($i);
+            $weeks[] = [
+                'from'   => $from->toDateString(),
+                'points' => (int) $byDay->filter(fn ($e) => $e->occurred_on->between($from, $from->addDays(6)))->sum('points'),
+            ];
+        }
+        $entries = PointEntry::where('user_id', $user->id)
+            ->orderByDesc('occurred_on')->orderByDesc('id')->limit(40)->get();
+
+        $summary = $this->summary($user);
+
+        return [
+            'enabled' => $this->enabledFor($user),
+            'summary' => $summary + ['level_name' => self::levelName($summary['level'])],
+            'weeks'   => $weeks,
+            'entries' => $entries->map(fn (PointEntry $e) => $this->line($e) + [
+                'id'    => $e->id,
+                'date'  => $e->occurred_on->toDateString(),
+                'admin' => $e->kind === self::ADMIN,
+            ])->all(),
+        ];
+    }
+
     /** Die letzten Gutschriften für die Seite, je Zeile Text und Punkte. */
     public function recent(User $user, int $limit = 12): array
     {
@@ -398,6 +457,7 @@ class Points
             'crew'      => ['Crew-Ziel erreicht', $meta['crew'] ?? null],
             'cheer'     => ['Freund angefeuert', null],
             'wellbeing' => ['Tagesform eingetragen', null],
+            self::ADMIN => ['Von Zone3', $meta['reason'] ?? null],
             default     => [$rule['title'], null],
         };
 
