@@ -629,6 +629,15 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
             'phaseSegments' => $activePlan?->event
                 ? app(\App\Services\PeriodizationService::class)->segments($activePlan->event)
                 : [],
+            // Mutiges Design (Vorschau, entscheidet der Browser): die Phasen ab
+            // Planstart mit ihrem Stand, damit der Monat auch zeigt, was schon
+            // geschafft ist. Billig, darum nicht hinter `seesPreview()`.
+            'phaseTrack' => $activePlan?->event
+                ? [
+                    'from'     => app(\App\Services\PeriodizationService::class)->trackStart($activePlan->event)->toDateString(),
+                    'segments' => app(\App\Services\PeriodizationService::class)->track($activePlan->event),
+                ]
+                : null,
         ]);
     })->name('calendar');
 

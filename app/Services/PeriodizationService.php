@@ -177,14 +177,8 @@ class PeriodizationService
      */
     public function track(Event $event, ?CarbonImmutable $day = null): array
     {
-        $day   = ($day ?? CarbonImmutable::today())->startOfDay();
-        $began = $this->planBegan($event);
-        if ($event->isOpen()) {
-            $block = $event->openBlockStart();
-            $began = (int) $event->block_number <= 1 ? $block->max($began) : $block;
-        }
-        // Vor einem späteren Planstart ist noch nichts geschafft.
-        $began   = $began->startOfDay()->min($day);
+        $day     = ($day ?? CarbonImmutable::today())->startOfDay();
+        $began   = $this->trackStart($event, $day);
         $elapsed = (int) round($began->diffInDays($day, false));
 
         $out  = [];
@@ -196,6 +190,24 @@ class PeriodizationService
         }
 
         return $out;
+    }
+
+    /**
+     * Der erste Tag von {@see track()}: der Planstart, im Plan ohne Rennen der
+     * Beginn des laufenden Blocks. Der Monat im Plan-Tab legt die Phasen damit
+     * auf Kalendertage.
+     */
+    public function trackStart(Event $event, ?CarbonImmutable $day = null): CarbonImmutable
+    {
+        $day   = ($day ?? CarbonImmutable::today())->startOfDay();
+        $began = $this->planBegan($event);
+        if ($event->isOpen()) {
+            $block = $event->openBlockStart();
+            $began = (int) $event->block_number <= 1 ? $block->max($began) : $block;
+        }
+
+        // Vor einem späteren Planstart ist noch nichts geschafft.
+        return $began->startOfDay()->min($day);
     }
 
     /**

@@ -175,3 +175,26 @@ test('Vorschau: die Unterseiten Kraft, Rad und Schwimmen tragen am Telefon die S
         else await expect(hero).toHaveCount(0);
     }
 });
+
+test('Vorschau: der Monat zeigt am Telefon Farbfelder je Tag, am Desktop den alten Stand', async ({ page, isMobile }) => {
+    await page.goto('/calendar');
+
+    const month = page.getByTestId('bold-month');
+
+    if (!isMobile) {
+        await expect(month).toBeHidden();
+        return;
+    }
+
+    await expect(page.getByTestId('bold-plan-header').getByRole('heading', { name: 'Plan' })).toBeVisible();
+    await expect(month).toBeVisible();
+    // Heute steht eine Einheit an: das Feld ist ganz in ihrer Farbe.
+    await expect(month.locator('button[aria-pressed="true"]')).toHaveAttribute('data-state', 'done');
+    await expect(page.getByTestId('bold-month-day').first()).toBeVisible();
+
+    // Ein anderer Tag lässt sich antippen, die Karte darunter wechselt.
+    const open = month.locator('button[data-state="open"]').first();
+    await open.click();
+    await expect(open).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('bold-month-day').first()).toBeVisible();
+});

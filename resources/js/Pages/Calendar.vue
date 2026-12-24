@@ -15,6 +15,10 @@ import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { useDragToDay } from '@/Composables/useDragToDay';
 import { activityHref, completedActivityHref } from '@/Composables/useActivityLink';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
+import MonthGrid from '@/Components/Plan/Bold/MonthGrid.vue';
+import MonthDayCard from '@/Components/Plan/Bold/MonthDayCard.vue';
 
 /**
  * Kalender im Story-Look (Redesign 28.10.2026).
@@ -32,7 +36,17 @@ const props = defineProps({
     phaseSegments:    { type: Array, default: () => [] },
     /** Die Trainingspause mit ihren Tagen (`TrainingWeek::pause()`), oder null. */
     pause:            { type: Object, default: null },
+    /** Nur in der Vorschau: Phasen ab Planstart mit ihrem Stand (`{ from, segments }`). */
+    phaseTrack:       { type: Object, default: null },
 });
+
+/**
+ * Mutiges Design, Paket 6 (Board „Monat“, Jan 24.12.2026): nur in der
+ * Vorschau und nur am Telefon. Der alte Stand steht im anderen Zweig.
+ */
+const preview = usePreview();
+const belowLg = useBelowLg();
+const bold = computed(() => preview.value && belowLg.value);
 
 /**
  * Das Ziel des aktiven Plans für den Kopf des Plan-Tabs: der Kalender ist
@@ -161,6 +175,7 @@ const cells = computed(() => {
             isToday: key === todayKey,
             pause: pauseDays.value.has(key),
             dot,
+            drop: inMonth && key >= todayKey ? key : null,
             dotState: done || event ? 'done' : main?.status === 'skipped' ? 'skipped' : 'open',
         };
     });
@@ -170,6 +185,11 @@ const selected = computed(() => cells.value.find((c) => c.key === selectedKey.va
 
 const selectedTitle = computed(() => {
     if (!selected.value) return '';
+    // Mutig: kurz wie im Board („Do 24. Dezember“).
+    if (bold.value) {
+        const d = new Date(selected.value.key + 'T00:00:00');
+        return `${d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')} ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`;
+    }
     return new Date(selected.value.key + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 });
 
@@ -306,7 +326,24 @@ const LEGEND = [
             </PlanTabHeader>
 
             <!-- Monat und Blättern stehen unter dem Schalter: der Titel der Seite ist „Plan“. -->
-            <div class="flex items-center justify-between gap-3 px-5 pt-3 lg:px-9">
+            <div v-if="bold" class="flex flex-col gap-4 px-4 pt-4">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="min-w-0 truncate text-[24px] font-black capitalize tracking-[-0.03em] text-ink">{{ monthName }}<span v-if="calYear !== today.getFullYear()" class="font-extrabold text-ink-3"> {{ calYear }}</span></h2>
+                    <div class="flex shrink-0 items-center gap-1.5">
+                        <button v-if="!isCurrentMonth" type="button" class="flex h-11 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97]" @click="shiftMonth((today.getFullYear() - calYear) * 12 + today.getMonth() - calMonth)">Heute</button>
+                        <button type="button" aria-label="Vorheriger Monat" class="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-ink transition-transform duration-150 ease-out-strong active:scale-[0.94]" @click="shiftMonth(-1)">
+                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                        </button>
+                        <button type="button" aria-label="Nächster Monat" class="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-ink transition-transform duration-150 ease-out-strong active:scale-[0.94]" @click="shiftMonth(1)">
+                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                        </button>
+                    </div>
+                </div>
+                <MonthGrid :cells="cells" :selected-key="selectedKey" :over-date="drag.overDate" :today-key="todayKey"
+                    :phase-track="phaseTrack" :phase-labels="PHASE_LABELS" @select="selectedKey = $event" />
+            </div>
+
+            <div v-else class="flex items-center justify-between gap-3 px-5 pt-3 lg:px-9">
                 <h2 class="min-w-0 truncate text-[22px] font-extrabold capitalize tracking-[-0.02em] text-ink">{{ monthName }} <span class="font-semibold text-ink-3">{{ calYear }}</span></h2>
                 <div class="-mr-2 flex shrink-0 items-center">
                     <button v-if="!isCurrentMonth" type="button" class="mr-1 px-2 text-[17px] text-accent active:opacity-60" @click="shiftMonth((today.getFullYear() - calYear) * 12 + today.getMonth() - calMonth)">Heute</button>
@@ -321,7 +358,7 @@ const LEGEND = [
 
             <div class="flex flex-col gap-6 px-4 pb-8 pt-1 lg:flex-row lg:items-start lg:px-8">
                 <!-- ── Raster ───────────────────────────────────── -->
-                <section class="rounded-card bg-surface px-2 pb-3 pt-3.5 lg:flex-1">
+                <section v-if="!bold" class="rounded-card bg-surface px-2 pb-3 pt-3.5 lg:flex-1">
                     <div class="mb-1.5 grid grid-cols-7 text-center text-[13px] font-semibold text-ink-3">
                         <span v-for="d in ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']" :key="d">{{ d }}</span>
                     </div>
@@ -369,8 +406,8 @@ const LEGEND = [
                 <!-- ── Gewählter Tag ────────────────────────────── -->
                 <section v-if="selected" class="min-w-0 lg:w-[360px] lg:shrink-0">
                     <div class="mb-2.5 flex items-baseline justify-between gap-3">
-                        <h2 class="text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink">{{ selectedTitle }}</h2>
-                        <span v-if="selected.isToday" class="shrink-0 text-[13px] font-semibold text-accent">Heute</span>
+                        <h2 :class="bold ? 'text-[20px] font-black tracking-[-0.03em] text-ink' : 'text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink'">{{ selectedTitle }}</h2>
+                        <span v-if="selected.isToday" class="shrink-0 text-[13px]" :class="bold ? 'font-extrabold text-ink-3' : 'font-semibold text-accent'">Heute</span>
                     </div>
 
                     <p v-if="actionError" class="mb-3 rounded-field bg-danger-soft px-3 py-2 text-[13px] text-danger-ink">{{ actionError }}</p>
@@ -426,7 +463,8 @@ const LEGEND = [
                                 @mousedown="canMove(s) && startDrag($event, s, s.planned_date, s.title)"
                                 @contextmenu="canMove(s) && $event.preventDefault()"
                                 @click="openSession(s)">
-                                <SessionCard :session="s"
+                                <MonthDayCard v-if="bold" :session="s" :today="selected.isToday" :pause="selected.pause" />
+                                <SessionCard v-else :session="s"
                                     :badge="s.status === 'completed' ? 'Erledigt' : s.status === 'skipped' ? (selected.pause ? 'Pause' : 'Ausgelassen') : isMissed(s) ? 'Verpasst' : s.status === 'appointment' ? 'Fester Termin' : null"
                                     :badge-tone="s.status === 'completed' ? 'success' : 'neutral'" />
                                 <button v-if="finePointer && canChange(s)" type="button"
@@ -459,7 +497,7 @@ const LEGEND = [
                         <p v-if="dayIsEmpty" class="rounded-card bg-surface px-4 py-6 text-center text-[15px] text-ink-3">Nichts geplant, nichts aufgezeichnet.</p>
                     </div>
 
-                    <div class="mt-5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px] text-ink-3">
+                    <div v-if="!bold" class="mt-5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px] text-ink-3">
                         <span v-for="l in LEGEND" :key="l.type" class="flex items-center gap-1.5">
                             <span class="h-2 w-2 rounded-full" :class="sessionType(l.type).dot" />{{ l.label }}
                         </span>
