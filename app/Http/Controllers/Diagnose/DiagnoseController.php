@@ -156,6 +156,8 @@ class DiagnoseController extends Controller
                 'needs_plan_update_at'   => $plan->needs_plan_update_at?->toIso8601String(),
                 'updating'               => \App\Jobs\RegeneratePlanJob::isUpdating($user->id),
                 'generating_at'          => $plan->plan_generating_at ?? null,
+                // Die gespeicherte Wochenvorschau (erster Stand, aktueller Stand, Sonntag).
+                'week_preview'           => $plan->event?->week_preview,
             ] : null,
             'sessions'        => $sessions,
             'widget_items'    => $widget->itemsOn($user, $day),
