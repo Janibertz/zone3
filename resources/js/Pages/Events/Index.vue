@@ -10,6 +10,10 @@ import ListRow from '@/Components/UI/ListRow.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import OpenGoalFields from '@/Components/Goal/OpenGoalFields.vue';
 import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
+import RaceHero from '@/Components/Events/Bold/RaceHero.vue';
+import RaceRow from '@/Components/Events/Bold/RaceRow.vue';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
 import { fmtNum, clock } from '@/Composables/useFormat';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/vue3';
 import { ref, computed, watch, onMounted } from 'vue';
@@ -261,6 +265,58 @@ function planHref(e) {
         : route('plan-interview.show', { event: e.id });
 }
 
+// ── Mutiges Design, Paket 6 (nur Vorschau, nur am Telefon) ─────────────────
+const preview = usePreview();
+const belowLg = useBelowLg();
+const bold = computed(() => preview.value && belowLg.value);
+
+const shortDate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }).replace('.,', '');
+
+const boldEyebrow = computed(() => {
+    const e = featured.value;
+    if (!e) return '';
+    if (isOpen(e)) return foot(e);
+    const lead = e.id === props.active_plan_event_id ? 'Dein Zielrennen' : PRIORITY_LABEL[e.priority];
+    return `${lead} · ${shortDate(e.event_date)}`;
+});
+const boldCount = computed(() => {
+    const e = featured.value;
+    if (!e) return { value: '', unit: '' };
+    const c = countdown(e.days_until);
+    if (!c.unit) return c;
+    return { value: c.value, unit: isOpen(e) ? (e.open_test ? 'Tage bis zum Test' : 'Tage im Block') : (e.days_until === 1 ? 'Tag' : 'Tage') };
+});
+const boldStats = computed(() => {
+    const e = featured.value;
+    if (!e) return [];
+    return [
+        e.target_seconds ? { label: 'Ziel', value: clock(e.target_seconds) } : null,
+        e.predicted_seconds ? { label: 'Prognose', value: clock(e.predicted_seconds) } : null,
+        e.target_pace ? { label: 'Zielpace', value: e.target_pace } : null,
+    ].filter(Boolean);
+});
+const boldLine = computed(() => {
+    const p = featured.value?.progress;
+    if (!p) return '';
+    return p.starts_in > 0
+        ? `Plan startet in ${p.starts_in} ${p.starts_in === 1 ? 'Tag' : 'Tagen'} · ${p.weeks} Wochen`
+        : `Woche ${p.week} von ${p.weeks} · ${p.phase}`;
+});
+/** „3:39 schneller“ als Sticker, langsamer sachlich, ohne Ziel nur die Zeit. */
+function resultRight(e) {
+    if (!e.result_seconds) return null;
+    if (!e.target_seconds) return { text: clock(e.result_seconds), tone: 'plain' };
+    const d = e.result_seconds - e.target_seconds;
+    if (d === 0) return { text: 'Ziel getroffen', tone: 'faster' };
+    return { text: `${clock(Math.abs(d))} ${d < 0 ? 'schneller' : 'langsamer'}`, tone: d < 0 ? 'faster' : 'slower' };
+}
+/** In der Vorschau steht die gelaufene Zeit vorn: „3:26:21 · Ziel 3:30:00“. */
+function pastFoot(e) {
+    if (!e.result_seconds) return foot(e);
+    return [clock(e.result_seconds), e.target_seconds ? `Ziel ${clock(e.target_seconds)}` : distance(e)].join(' · ');
+}
+const daysRight = (e) => ({ text: e.days_until === 0 ? 'Heute' : e.days_until === 1 ? 'Morgen' : `${fmtNum(e.days_until, 0)} Tage`, tone: 'plain' });
+
 // ── Details als Sheet: hier stehen Plan, Bearbeiten und Löschen ─────────────
 const detail = ref(null);
 const openDetail = (e) => { detail.value = e; };
@@ -282,8 +338,42 @@ watch(() => form.race_distance, (val) => {
 <template>
     <Head title="Rennen" />
 
-    <AuthenticatedLayout>
-        <div class="min-h-screen bg-canvas">
+    <AuthenticatedLayout :immersive="bold">
+        <!-- ══ Mutiges Design, Paket 6: nur in der Vorschau und am Telefon ══ -->
+        <div v-if="bold" class="min-h-screen bg-canvas pb-8">
+            <RaceHero :event="featured" :eyebrow="boldEyebrow" :count="boldCount" :stats="boldStats" :line="boldLine"
+                :back-href="route('plan.home')" @create="openCreate()" @open="openDetail(featured)" />
+
+            <div class="flex flex-col gap-3 px-[18px] pt-[18px]">
+                <div v-if="status === 'event-created' || status === 'event-updated'"
+                    class="rounded-[18px] bg-success-soft px-4 py-3 text-[15px] font-bold text-success-ink">
+                    Rennen {{ status === 'event-created' ? 'eingetragen' : 'gespeichert' }}.
+                </div>
+
+                <div v-if="events.length === 0" class="rounded-[22px] bg-surface p-5">
+                    <p class="text-[22px] font-black tracking-[-0.03em] text-ink">Noch kein Ziel</p>
+                    <p class="mt-1.5 text-[15px] font-semibold text-ink-2">Trag dein nächstes Rennen ein, daraus entsteht dein Trainingsplan. Ohne Rennen trainierst du in Blöcken zu zwölf Wochen.</p>
+                    <div class="mt-4 flex flex-col gap-2">
+                        <AppButton block @click="openCreate()">Rennen eintragen</AppButton>
+                        <AppButton variant="secondary" block @click="openCreate('open')">Ohne Rennen trainieren</AppButton>
+                    </div>
+                </div>
+
+                <template v-if="later.length">
+                    <h2 class="text-[22px] font-black tracking-[-0.03em] text-ink">Danach</h2>
+                    <RaceRow v-for="e in later" :key="e.id" :day="dayNum(e.event_date)" :month="monthShort(e.event_date)"
+                        :name="e.name" :foot="foot(e)" :right="daysRight(e)" @click="openDetail(e)" />
+                </template>
+
+                <template v-if="pastEvents.length">
+                    <h2 class="mt-1 text-[22px] font-black tracking-[-0.03em] text-ink">Gelaufen</h2>
+                    <RaceRow v-for="e in pastEvents" :key="e.id" past :day="dayNum(e.event_date)" :month="monthShort(e.event_date)"
+                        :name="e.name" :foot="pastFoot(e)" :right="resultRight(e)" @click="openDetail(e)" />
+                </template>
+            </div>
+        </div>
+
+        <div v-else class="min-h-screen bg-canvas">
             <PageHeader width="max-w-3xl" title="Rennen" :eyebrow="upcomingEvents.length ? `${upcomingEvents.length} geplant` : null">
                 <template #action>
                     <button type="button" aria-label="Rennen hinzufügen"

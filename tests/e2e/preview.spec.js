@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
 
     // Erste Seite (HTML mit eingebetteten Props) und Inertia-Antworten (JSON).
-    await page.route(/\/(dashboard|plan|calendar|events\/\d+\/plan|activities(\/\d+)?|mehr(\/(kraft|rad|schwimmen))?)(\?.*)?$/, async (route) => {
+    await page.route(/\/(dashboard|plan|calendar|events|statistics|workouts|freunde(\/crew\/\d+)?|events\/\d+\/plan|activities(\/\d+)?|mehr(\/(kraft|rad|schwimmen))?)(\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const body = (await response.text())
             .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
@@ -197,4 +197,26 @@ test('Vorschau: der Monat zeigt am Telefon Farbfelder je Tag, am Desktop den alt
     await open.click();
     await expect(open).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('bold-month-day').first()).toBeVisible();
+});
+
+test('Vorschau: Rennen zeigt am Telefon die blaue Fläche mit Countdown, am Desktop den alten Stand', async ({ page, isMobile }) => {
+    await page.goto('/events');
+
+    const hero = page.getByTestId('bold-race-hero');
+
+    if (!isMobile) {
+        await expect(hero).toBeHidden();
+        await expect(page.getByRole('heading', { name: 'Rennen' }).filter({ visible: true }).first()).toBeVisible();
+        return;
+    }
+
+    await expect(hero).toBeVisible();
+    await expect(hero.getByText('Testdev-Halbmarathon')).toBeVisible();
+    await expect(hero.getByText(/Dein Zielrennen/)).toBeVisible();
+    await expect(hero.getByText('Ziel', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Rennen eintragen' })).toBeVisible();
+
+    // Ein Tipp auf die Fläche öffnet die Details mit dem Weg zum Plan.
+    await hero.getByText('Testdev-Halbmarathon').click();
+    await expect(page.getByText('Zum Plan').filter({ visible: true }).first()).toBeVisible();
 });

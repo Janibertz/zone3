@@ -193,6 +193,8 @@ class EventController extends Controller
             'predicted_seconds'      => $prediction['total_sec'] ?? null,
             'result_seconds'         => $resultMin ? $resultMin * 60 : null,
             'progress'               => $plan && $e->days_until >= 0 ? app(PeriodizationService::class)->progress($e) : null,
+            // Phasen ab Planstart für den Streifen im mutigen Kopf (Paket 6).
+            'phase_track'            => $plan && $e->days_until >= 0 ? app(PeriodizationService::class)->track($e) : [],
         ];
     }
 }
