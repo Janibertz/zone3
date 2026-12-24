@@ -34,6 +34,11 @@ struct TrainingActivityAttributes: ActivityAttributes {
         /// accent), seit 18.11.2026. Optional: ältere Pushs haben sie nicht.
         var readiness: Int?
         var readinessTone: String?
+        /// „Zone3 mutig“ (24.12.2026): Farbe der Karte am Sperrbildschirm
+        /// und der Schrift darauf, als „#RRGGBB“. Optional: ohne sie bleibt
+        /// die dunkle Karte.
+        var fill: String?
+        var ink: String?
     }
 
     struct Metric: Codable, Hashable {

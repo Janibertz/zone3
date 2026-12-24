@@ -14,6 +14,10 @@ struct WidgetFeed: Codable {
     let week: Week
     /// Zone3s Readiness (seit 18.11.2026). Optional: ältere Antworten haben sie nicht.
     let readiness: Readiness?
+    /// „Zone3 mutig“ (24.12.2026): der Server schickt die Farben der
+    /// Einheiten mit, das Widget zeichnet dann den neuen Look. Fehlt das
+    /// Feld, bleibt alles wie bisher.
+    let bold: Bool?
 
     struct Day: Codable {
         let date: String
@@ -45,6 +49,9 @@ struct WidgetFeed: Codable {
         let lead: Bool?
         /// Trainingspause als Ruhetag; der Titel sagt, bis wann.
         let pause: Bool?
+        /// Farbe der Fläche und der Schrift darauf (`WidgetPayload::tone()`), als „#RRGGBB“.
+        let fill: String?
+        let ink: String?
 
         var isRest: Bool { type == "rest" }
         var isPlanned: Bool { status == "planned" }
@@ -73,6 +80,15 @@ struct WidgetFeed: Codable {
         let open: Bool
         let week: Int?
         let weeks: Int?
+        /// Phasenstreifen wie auf der Planseite, nur im neuen Look.
+        let track: [Phase]?
+    }
+
+    struct Phase: Codable {
+        /// Tage der Phase.
+        let d: Int
+        /// done, current oder next.
+        let s: String
     }
 
     struct Readiness: Codable {
@@ -162,8 +178,11 @@ struct DayView {
     let week: WidgetFeed.Week?
     let readiness: WidgetFeed.Readiness?
     let base: String
+    /// Der neue Look („Zone3 mutig“): nur, wenn der Server ihn mitschickt.
+    let bold: Bool
 
     init(feed: WidgetFeed, now: Date) {
+        self.bold = feed.bold == true
         let today = Fmt.dayString(now)
         let todays = feed.days.first(where: { $0.date == today })?.items ?? []
 

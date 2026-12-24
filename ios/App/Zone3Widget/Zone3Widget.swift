@@ -46,16 +46,22 @@ struct FeedProvider: TimelineProvider {
 struct TodayEntryView: View {
     let entry: FeedEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
         if let feed = entry.feed {
             let day = DayView(feed: feed, now: entry.date)
+            // Der neue Look nur in voller Farbe; getönt (iOS 18) bleibt der alte Stand.
+            let bold = day.bold && mode == .fullColor
             switch family {
-            case .systemMedium: TodayMedium(day: day)
-            case .systemLarge: TodayLarge(day: day)
+            case .systemMedium:
+                if bold { BoldMedium(day: day) } else { TodayMedium(day: day) }
+            case .systemLarge:
+                if bold { BoldLarge(day: day) } else { TodayLarge(day: day) }
             case .accessoryRectangular: TodayRectangular(day: day)
             case .accessoryInline: TodayInline(day: day)
-            default: TodaySmall(day: day)
+            default:
+                if bold { BoldSmall(day: day) } else { TodaySmall(day: day) }
             }
         } else {
             NotConnected(connected: entry.connected)
@@ -80,13 +86,15 @@ struct TodayWidget: Widget {
 struct RaceEntryView: View {
     let entry: FeedEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
         if let feed = entry.feed {
             let day = DayView(feed: feed, now: entry.date)
             switch family {
             case .accessoryCircular: RaceCircular(day: day)
-            default: RaceSmall(day: day)
+            default:
+                if day.bold && mode == .fullColor { BoldRaceSmall(day: day) } else { RaceSmall(day: day) }
             }
         } else {
             NotConnected(connected: entry.connected)

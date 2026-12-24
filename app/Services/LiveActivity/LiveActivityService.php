@@ -136,7 +136,13 @@ class LiveActivityService
         // (`lead` aus TrainingToday): offen vor erledigt, Lauf vor Rad vor Kraft.
         $lead = collect($items)->firstWhere('lead', true) ?? $items[0];
         if (! $planned) {
-            return $this->doneState($lead, $base);
+            $state = $this->doneState($lead, $base) + $this->bold($lead);
+            // Im neuen Look steht Soll/Ist in der Fußzeile, wenn es eins gibt.
+            if (isset($state['fill']) && ($score = $this->executionScore($lead['id'] ?? null, $user)) !== null) {
+                $state['foot'] = "Soll/Ist {$score} · Tippen für die Auswertung";
+            }
+
+            return $state;
         }
         if (! in_array($lead['status'], ['planned', 'suggested'], true)) {
             $lead = $planned[0];
@@ -163,7 +169,46 @@ class LiveActivityService
             'band'    => $lead['band'],
             'foot'    => $foot,
             'url'     => $url,
-        ] + $this->readiness($user, $day);
+        ] + $this->bold($lead) + $this->readiness($user, $day);
+    }
+
+    /**
+     * Soll/Ist der erledigten Einheit wie auf der Aktivitätsseite, null ohne
+     * Vergleich. Der Abgleich läuft jede Minute, darum gemerkt je Einheit
+     * und Aktivität.
+     */
+    private function executionScore(?int $sessionId, User $user): ?int
+    {
+        $session = $sessionId ? TrainingSession::with('activity.stream')->find($sessionId) : null;
+        $act     = $session?->activity;
+        if (! $act || $session->was_unplanned || $session->sport_type === TrainingSession::SPORT_BRICK) {
+            return null;
+        }
+
+        $score = \Illuminate\Support\Facades\Cache::remember("live-activity:score:{$session->id}:{$act->id}", now()->addHours(6), function () use ($session, $act, $user) {
+            $result = app(\App\Services\Ride\RideExecution::class)->compare($act)
+                ?? (empty($session->steps) ? null : app(\App\Services\Run\WorkoutExecution::class)
+                    ->compare($session->steps, $act, $user->runnerProfile?->pace_zones, $act->stream?->data));
+
+            // -1 = kein Vergleich; null ließe sich nicht merken.
+            return isset($result['score']) ? (int) round($result['score']) : -1;
+        });
+
+        return $score >= 0 ? $score : null;
+    }
+
+    /**
+     * „Zone3 mutig“ (24.12.2026): Farbe der Karte am Sperrbildschirm und der
+     * Schrift darauf. Die Felder trägt der Eintrag nur für Konten mit
+     * Vorschau ({@see \App\Services\Widget\WidgetPayload::tone()}); ohne
+     * sie zeichnet die App die dunkle Karte wie bisher.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array{fill?: string, ink?: string}
+     */
+    private function bold(array $item): array
+    {
+        return isset($item['fill'], $item['ink']) ? ['fill' => $item['fill'], 'ink' => $item['ink']] : [];
     }
 
     /**

@@ -353,3 +353,321 @@ struct TodayLarge: View {
         .widgetURL(day.heroURL)
     }
 }
+
+// MARK: - „Zone3 mutig“ (24.12.2026, Mockup „Widgets (Vorschlag)“)
+
+extension DayView {
+    /// Die Fläche trägt die Farbe der Einheit; ohne Einheit die Karte.
+    var fill: Color { (hero?.fill).map { Color(hex: $0) } ?? Z.card }
+    var ink: Color { (hero?.ink).map { Color(hex: $0) } ?? .white }
+
+    func kindLine(long: Bool = false) -> String {
+        switch kind {
+        case .planned: return hero?.chip(long: long) ?? ""
+        case .done: return "Erledigt"
+        case .rest: return hero?.label ?? "Ruhetag"
+        case .suggestion: return "\(hero?.label ?? "") · Vorschlag"
+        case .planStart: return "Plan"
+        case .free, .noPlan: return "Heute"
+        }
+    }
+
+    var boldTitle: String {
+        switch kind {
+        case .planned, .done, .suggestion: return hero?.title ?? ""
+        case .rest: return hero?.pause == true ? (hero?.title ?? "Pause") : "Heute Ruhe"
+        case .free: return "Heute frei"
+        case .planStart: return "Plan startet in \(planStartDays ?? 0) Tagen"
+        case .noPlan: return "Noch kein Plan"
+        }
+    }
+
+    func boldMetrics(max count: Int) -> [(String, String)] {
+        switch kind {
+        case .planned, .suggestion: return hero?.metrics(max: count) ?? []
+        case .done: return hero?.actualMetrics() ?? []
+        default: return []
+        }
+    }
+
+    /// Wo keine Zahlen stehen: was als Nächstes kommt.
+    var boldLine: String? {
+        switch kind {
+        case .rest, .free: return following.map { "\($0.day) · \($0.item.title)" }
+        case .planStart: return planStartLabel.map { "Erste Einheit am \($0)" }
+        case .noPlan: return "In Zone3 ein Ziel eintragen"
+        default: return nil
+        }
+    }
+
+    /// Das Höhenprofil der offenen Einheit. Ohne Abschnitte ein Balken in
+    /// der Höhe ihrer Zone; Kraft hat keins.
+    var profile: [WidgetFeed.Segment] {
+        guard kind == .planned || kind == .suggestion, let h = hero else { return [] }
+        if !h.band.isEmpty { return h.band }
+        guard h.run || h.isCross else { return [] }
+        let zone = h.zone.flatMap { $0.first }.flatMap { Int(String($0)) } ?? 2
+        return [WidgetFeed.Segment(f: 1, z: zone, w: true)]
+    }
+}
+
+/// Typ, Titel, Zahlen und Profil auf der Farbfläche.
+struct BoldBody: View {
+    let day: DayView
+    var titleSize: CGFloat = 19
+    var numberSize: CGFloat = 24
+    var count = 2
+    var profileHeight: CGFloat = 18
+    var wordmark = false
+
+    var body: some View {
+        let ink = day.ink
+        let numbers = day.boldMetrics(max: count)
+        let profile = day.profile
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                KindLine(text: day.kindLine(), ink: ink)
+                Spacer(minLength: 4)
+                if wordmark { BoldWordmark(ink: ink) }
+            }
+            Spacer(minLength: 4)
+            Text(day.boldTitle)
+                .font(Z.font(titleSize))
+                .tracking(-0.03 * titleSize)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(ink)
+            if !numbers.isEmpty {
+                BoldMetrics(list: numbers, size: numberSize, ink: ink).padding(.top, 6)
+            } else if let line = day.boldLine {
+                Text(line)
+                    .font(Z.font(12, .bold))
+                    .foregroundStyle(ink.opacity(0.75))
+                    .lineLimit(2)
+                    .padding(.top, 4)
+            }
+            if !profile.isEmpty {
+                Spacer(minLength: 6)
+                StepProfile(segments: profile, height: profileHeight, color: ink)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Klein: die ganze Fläche in der Farbe der Einheit, ohne Foto.
+struct BoldSmall: View {
+    let day: DayView
+
+    var body: some View {
+        BoldBody(day: day)
+            .padding(14)
+            .containerBackground(for: .widget) { day.fill }
+            .widgetURL(day.heroURL)
+    }
+}
+
+/// Mittel: links das Foto, rechts die schräg angeschnittene Farbfläche.
+struct BoldMedium: View {
+    let day: DayView
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                Image(HeroContent.photo(for: day))
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: w * 0.48, height: h)
+                    .clipped()
+                SlantLeft(inset: w * 0.11)
+                    .fill(day.fill)
+                    .frame(width: w * 0.67, height: h)
+                    .offset(x: w * 0.33)
+                if let r = day.readiness {
+                    Chip(text: "Bereit \(r.score)", color: Z.accent(r.tone))
+                        .padding(.leading, 10)
+                        .padding(.top, 12)
+                }
+                BoldBody(day: day, titleSize: 19, numberSize: 22, count: 3, profileHeight: 20, wordmark: true)
+                    .padding(EdgeInsets(top: 14, leading: 0, bottom: 14, trailing: 14))
+                    .frame(width: w * 0.53, height: h, alignment: .topLeading)
+                    .offset(x: w * 0.47)
+            }
+            .frame(width: w, height: h, alignment: .topLeading)
+        }
+        .containerBackground(for: .widget) { day.fill }
+        .widgetURL(day.heroURL)
+    }
+}
+
+/// Eine Zeile in „Als Nächstes“ mit Farbkante.
+struct BoldRow: View {
+    let day: String
+    let item: WidgetFeed.Item
+
+    var body: some View {
+        let color = item.fill.map { Color(hex: $0) } ?? Z.accent(item.accent)
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(color)
+                .frame(width: 6, height: 26)
+            Text(day)
+                .font(Z.font(12))
+                .foregroundStyle(.white.opacity(0.6))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 34, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(item.title).font(Z.font(14)).foregroundStyle(.white).lineLimit(1)
+                Text(item.label).font(Z.font(11, .bold)).foregroundStyle(color).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(item.rowValue)
+                .font(Z.font(14))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .frame(height: 34)
+    }
+}
+
+/// Groß: Foto oben, schräge Farbfläche, darunter „Als Nächstes“ und das Rennen.
+struct BoldLarge: View {
+    let day: DayView
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let head = h * 0.58
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    Image(HeroContent.photo(for: day))
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: w, height: h * 0.32, alignment: .top)
+                        .clipped()
+                    SlantTop(rise: h * 0.07)
+                        .fill(day.fill)
+                        .frame(width: w, height: head - h * 0.22)
+                        .offset(y: h * 0.22)
+                    if let r = day.readiness {
+                        Chip(text: "Bereit \(r.score)", color: Z.accent(r.tone))
+                            .padding(.leading, 12)
+                            .padding(.top, 12)
+                    }
+                    top
+                        .padding(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
+                        .frame(width: w, height: head - h * 0.30, alignment: .topLeading)
+                        .offset(y: h * 0.30)
+                }
+                .frame(width: w, height: head, alignment: .topLeading)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    if day.next.isEmpty {
+                        Text(day.kind == .planStart ? "Erste Einheit am \(day.planStartLabel ?? "")" : "Nichts geplant")
+                            .font(Z.font(14, .bold))
+                            .foregroundStyle(.white.opacity(0.7))
+                    } else {
+                        ForEach(Array(day.next.prefix(h > 340 ? 3 : 2).enumerated()), id: \.offset) { _, n in
+                            Link(destination: day.url(n.item) ?? URL(string: "https://zone3.run/dashboard")!) {
+                                BoldRow(day: n.short, item: n.item)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if let race = day.race, let d = day.raceDays {
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Z.race).frame(width: 10, height: 10)
+                            Text(race.name).font(Z.font(12)).foregroundStyle(.white).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(race.open ? "Block endet in \(d) Tagen" : "\(d) Tage")
+                                .font(Z.font(12))
+                                .foregroundStyle(.white.opacity(0.6))
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .containerBackground(for: .widget) { Z.night }
+        .widgetURL(day.heroURL)
+    }
+
+    /// Typ und Marke, darunter Titel links und Zahlen rechts, dann das Profil.
+    private var top: some View {
+        let ink = day.ink
+        let numbers = day.boldMetrics(max: 2)
+        let profile = day.profile
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                KindLine(text: day.kindLine(long: true), ink: ink)
+                Spacer(minLength: 4)
+                BoldWordmark(ink: ink)
+            }
+            Spacer(minLength: 4)
+            HStack(alignment: .bottom, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(day.boldTitle)
+                        .font(Z.font(21))
+                        .tracking(-0.63)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if numbers.isEmpty, let line = day.boldLine {
+                        Text(line).font(Z.font(12, .bold)).opacity(0.75).lineLimit(1)
+                    }
+                }
+                .foregroundStyle(ink)
+                Spacer(minLength: 4)
+                if !numbers.isEmpty { BoldMetrics(list: numbers, size: 22, ink: ink) }
+            }
+            if !profile.isEmpty {
+                Spacer(minLength: 6)
+                StepProfile(segments: profile, height: 18, color: ink)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Rennen klein: blaue Fläche, Countdown, Phasenstreifen.
+struct BoldRaceSmall: View {
+    let day: DayView
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let race = day.race {
+                KindLine(text: race.open ? "Ziel" : "Rennen", ink: .white)
+                Spacer(minLength: 4)
+                if race.open, let w = race.week, let n = race.weeks {
+                    Text("\(w)").font(Z.font(50)).tracking(-2.5).monospacedDigit()
+                    Text("von \(n) Wochen · \(race.name)").font(Z.font(13)).lineLimit(2).minimumScaleFactor(0.8)
+                } else {
+                    Text("\(day.raceDays ?? 0)").font(Z.font(50)).tracking(-2.5).monospacedDigit().minimumScaleFactor(0.6)
+                    Text("Tage bis \(race.name)").font(Z.font(13)).lineLimit(2).minimumScaleFactor(0.8)
+                }
+                if let track = race.track, !track.isEmpty {
+                    Spacer(minLength: 6)
+                    PhaseStrip(track: track)
+                }
+            } else {
+                KindLine(text: "Rennen", ink: .white)
+                Spacer(minLength: 4)
+                Text("Kein Rennen").font(Z.font(19)).tracking(-0.6)
+                Text("In Zone3 ein Rennen eintragen").font(Z.font(12, .bold)).opacity(0.8).lineLimit(2).padding(.top, 4)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .containerBackground(for: .widget) { Z.race }
+        .widgetURL(URL(string: day.base + "/events"))
+    }
+}
