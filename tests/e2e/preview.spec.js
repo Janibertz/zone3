@@ -372,6 +372,34 @@ test('Vorschau: Der Coach-Chat zeigt am Telefon runde Blasen und den Vorschlag a
 
 // Das Onboarding läuft mit dem leeren Konto, also ohne die gespeicherte
 // Anmeldung. Der Test schließt nicht ab: nach ihm läuft der alte Weg weiter.
+// Teilen (Jan, 24.12.2026: „Guck dir die teilen Funktion auch an“): die
+// Story-Bilder tragen in der Vorschau die neuen Farben. Geprüft am Bild
+// selbst: die Marke über der Überschrift ist die orange Fläche.
+test('Vorschau: die Woche als Story trägt die orange Marke', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Die mutige Wochenkarte gibt es nur am Telefon.');
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+    const open = page.getByRole('button', { name: 'Woche teilen' }).filter({ visible: true }).first();
+    await expect(async () => {
+        await open.click();
+        await expect(page.getByTestId('week-share').getByRole('img')).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    const img = page.getByTestId('week-share').getByRole('img');
+    await expect.poll(async () => await img.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true);
+    const orange = await img.evaluate((el) => {
+        const c = document.createElement('canvas');
+        c.width = el.naturalWidth; c.height = el.naturalHeight;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(el, 0, 0);
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 16) if (d[i] === 255 && d[i + 1] === 122 && d[i + 2] === 26) n++;
+        return n;
+    });
+    expect(orange).toBeGreaterThan(500);
+    expect(problems).toEqual([]);
+});
+
 test.describe('Vorschau: Onboarding', () => {
     test.use({ storageState: { cookies: [], origins: [] } });
 

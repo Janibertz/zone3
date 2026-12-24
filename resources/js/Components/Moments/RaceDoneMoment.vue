@@ -4,6 +4,10 @@ import { Link } from '@inertiajs/vue3';
 import MomentScreen from './MomentScreen.vue';
 import { clock } from '@/Composables/useFormat';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
+import { usePreview } from '@/Composables/usePreview';
+
+// Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
+const storyBold = usePreview();
 
 /**
  * „Rennen gelaufen“ (seit 09.11.2026, Mockup 3 im Canvas „Zone3 Momente mit
@@ -37,6 +41,7 @@ async function share() {
         if (r.target_seconds) stats.push({ value: clock(r.target_seconds), label: 'Ziel' });
         if (diff.value !== null && diff.value >= 0) stats.push({ value: `−${Math.abs(diff.value) >= 60 ? clock(Math.abs(diff.value)) : diff.value + ' s'}`, label: 'unter Ziel', color: '#30d158' });
         const blob = await drawStory({
+            bold: storyBold.value,
             photo: PHOTO, eyebrow: 'Finisher', label: `${r.name} · ${r.distance}`,
             value: clock(r.seconds), stats,
         });

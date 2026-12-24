@@ -18,11 +18,15 @@ import Toggle from '@/Components/UI/Toggle.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import ShareMiniCard from '@/Components/Share/ShareMiniCard.vue';
-import { STYLES, drawPlannedStory, drawPlanVsActual, drawSessionBanner, downloadBlob } from '@/Composables/useSessionStory';
+import { STYLES, drawPlannedStory, drawPlanVsActual, drawSessionBanner, downloadBlob, typeColor } from '@/Composables/useSessionStory';
 import { shareStory } from '@/Composables/useStoryImage';
+import { usePreview } from '@/Composables/usePreview';
 import { shareLink } from '@/Composables/useShareCard';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import { clock, pace as fmtPace } from '@/Composables/useFormat';
+
+// Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
+const storyBold = usePreview();
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -189,6 +193,8 @@ async function render() {
                 actual_parts: null,
                 score: r.score ?? null,
                 verdict: r.score == null ? null : (r.score >= 80 ? 'wie geplant' : 'teilweise'),
+                color: typeColor(card.value),
+                bold: storyBold.value,
                 stats: [
                     r.distance_km ? { value: `${String(r.distance_km).replace('.', ',')} km` } : null,
                     r.moving_time ? { value: clock(r.moving_time) } : null,
@@ -201,6 +207,7 @@ async function render() {
                 photo: ownPhoto.value,
                 showPace: storyPace.value,
                 countdown: storyCountdown.value ? data.value.countdown : null,
+                bold: storyBold.value,
             });
         }
         if (mine !== run) return;

@@ -14,9 +14,13 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import { DEFAULT_PHOTO, TEMPLATES, drawRunStory } from '@/Composables/useRunStory';
 import { shareStory } from '@/Composables/useStoryImage';
+import { usePreview } from '@/Composables/usePreview';
 import { drawPlanVsActual, downloadBlob } from '@/Composables/useSessionStory';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
+
+// Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
+const storyBold = usePreview();
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -59,6 +63,8 @@ function drawPlan() {
         actual_parts: e.actual,
         score: e.score ?? null,
         verdict: verdict(e.score),
+        color: props.data.color ?? null,
+        bold: storyBold.value,
         stats: [props.data.big.unit ? { value: `${props.data.big.value} ${props.data.big.unit}` } : { value: props.data.big.value },
             ...props.data.stats.map(st => ({ value: st.unit ? `${st.value} ${st.unit}` : st.value }))].slice(0, 3),
     });
@@ -73,7 +79,7 @@ async function render() {
     try {
         const b = template.value === 'plan'
             ? await drawPlan()
-            : await drawRunStory(template.value, props.data, ownPhoto.value);
+            : await drawRunStory(template.value, { ...props.data, bold: storyBold.value }, ownPhoto.value);
         if (mine !== run) return;
         if (preview.value) URL.revokeObjectURL(preview.value);
         blob.value = b;

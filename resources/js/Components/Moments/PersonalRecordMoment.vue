@@ -3,6 +3,10 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { clock } from '@/Composables/useFormat';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
+import { usePreview } from '@/Composables/usePreview';
+
+// Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
+const storyBold = usePreview();
 
 /**
  * „Neue Bestzeit“ als Vollbild (seit 09.11.2026, Mockup von Jan
@@ -40,6 +44,7 @@ async function share() {
         if (r.race && r.race.days > 0) stats.push({ value: String(r.race.days), label: 'Tage bis zum Rennen' });
 
         const blob = await drawStory({
+            bold: storyBold.value,
             photo: PHOTO, focusX: 0.35,
             eyebrow: 'Neue Bestzeit', label: r.distance, value: clock(r.seconds), stats,
         });

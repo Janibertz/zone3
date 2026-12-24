@@ -4,6 +4,10 @@ import MomentScreen from './MomentScreen.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
+import { usePreview } from '@/Composables/usePreview';
+
+// Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
+const storyBold = usePreview();
 
 /**
  * „Woche geschafft“ (seit 09.11.2026, Mockup 4 im Canvas „Zone3 Momente mit
@@ -41,6 +45,7 @@ async function share() {
         const stats = [{ value: fmtNum(w.km, 1), label: 'km gelaufen' }];
         if (w.streak > 1) stats.push({ value: String(w.streak), label: 'Wochen am Stück' });
         const blob = await drawStory({
+            bold: storyBold.value,
             photo: PHOTO, eyebrow: 'Woche geschafft', label: range.value,
             value: `${w.done}/${w.total}`, stats,
         });

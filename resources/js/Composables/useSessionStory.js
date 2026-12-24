@@ -10,7 +10,7 @@
  *   drawCrewStory      das Wochenziel der Crew (Idee C)
  *   drawSessionBanner  der Kopf der Einheit-Details als Bild (Jan, 22.12.2026)
  */
-import { W, H, ACCENT, FONT, loadImage, cover, text } from '@/Composables/useStoryImage';
+import { W, H, ACCENT, FONT, loadImage, cover, text, BOLD, chip } from '@/Composables/useStoryImage';
 import { sessionType, stepProfile } from '@/Composables/useSessionTypes';
 import { heroPhoto } from '@/Composables/useMomentPhotos';
 import { fmtNum } from '@/Composables/useFormat';
@@ -24,6 +24,7 @@ export const STYLES = [
 
 const ZONE_COLORS = { 1: '#8E8E93', 2: '#34C759', 3: '#0A84FF', 4: '#FF9F0A', 5: '#FF3B30' };
 const ACCENT_HEX  = { success: '#30D158', warn: '#FF9F0A', danger: '#FF453A', info: '#0A84FF', accent: '#2997ff', neutral: '#98989D' };
+const NEUTRAL_HEX = sessionType('rest').hex;
 const DAYS = ['SONNTAG', 'MONTAG', 'DIENSTAG', 'MITTWOCH', 'DONNERSTAG', 'FREITAG', 'SAMSTAG'];
 
 async function fonts() {
@@ -145,14 +146,14 @@ function hardPace(card) {
  * @param {object} card   aus `SessionShares::card()` (mit Tempi, falls `showPace`)
  * @param {{style?: string, photo?: string|null, showPace?: boolean, countdown?: string|null}} o
  */
-export async function drawPlannedStory(card, { style = 'photo', photo = null, showPace = true, countdown = null } = {}) {
+export async function drawPlannedStory(card, { style = 'photo', photo = null, showPace = true, countdown = null, bold = false } = {}) {
     await fonts();
     const [c, ctx] = canvas();
     const light = style === 'light';
-    const ink = light ? '#000' : '#fff';
+    const ink = light ? (bold ? BOLD.ink : '#000') : '#fff';
     const sub = light ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.8)';
 
-    ctx.fillStyle = light ? '#F2F2F7' : '#0B0B0F';
+    ctx.fillStyle = bold ? (light ? BOLD.paper : BOLD.night) : (light ? '#F2F2F7' : '#0B0B0F');
     ctx.fillRect(0, 0, W, H);
     if (style === 'photo') {
         // heroPhoto() liefert { src, pos } — nicht die Adresse selbst (14.12.2026:
@@ -199,7 +200,13 @@ export async function drawPlannedStory(card, { style = 'photo', photo = null, sh
     }
 
     const eyebrow = [dayWord(card.planned_date), (card.type_label ?? sessionType(card.type).label).toUpperCase()].filter(Boolean).join(' · ');
-    text(ctx, eyebrow, left, y + 10, { size: 44, weight: 700, color: typeColor(card), tracking: 0.08 });
+    if (bold) {
+        // Auf Papier wäre Gelbgrün als Schrift nicht lesbar: die Typfarbe ist die Fläche.
+        const fill = typeColor(card);
+        chip(ctx, eyebrow, left, y + 4, { size: 38, fill, color: fill === NEUTRAL_HEX ? '#fff' : BOLD.ink, tilt: -3 });
+    } else {
+        text(ctx, eyebrow, left, y + 10, { size: 44, weight: 700, color: typeColor(card), tracking: 0.08 });
+    }
 
     return toBlob(c);
 }
@@ -213,7 +220,7 @@ export async function drawPlannedStory(card, { style = 'photo', photo = null, sh
 export async function drawPlanVsActual(d) {
     await fonts();
     const [c, ctx] = canvas();
-    ctx.fillStyle = '#0B0B0F';
+    ctx.fillStyle = d.bold ? BOLD.night : '#0B0B0F';
     ctx.fillRect(0, 0, W, H);
     wordmark(ctx, 76, 150, 72);
 
@@ -225,7 +232,24 @@ export async function drawPlanVsActual(d) {
     y -= 110;
 
     if (d.score != null) {
-        const w = text(ctx, String(d.score), left, y, { size: 230, tracking: -0.05 });
+        let w;
+        if (d.bold) {
+            // Der Wert als schräger Sticker, Farbe nach Wert wie auf der Aktivitätsseite.
+            const fill = d.score >= 80 ? BOLD.lime : (d.score >= 60 ? BOLD.yellow : BOLD.red);
+            ctx.font = `800 230px ${FONT}`;
+            const tw = ctx.measureText(String(d.score)).width - 230 * 0.05 * String(d.score).length;
+            w = tw + 72;
+            ctx.save();
+            ctx.translate(left, y);
+            ctx.rotate(-3 * Math.PI / 180);
+            ctx.fillStyle = fill;
+            roundRect(ctx, 0, -206, w, 250, 36);
+            text(ctx, String(d.score), 36, 0, { size: 230, tracking: -0.05, color: BOLD.ink });
+            ctx.restore();
+            w += 16;
+        } else {
+            w = text(ctx, String(d.score), left, y, { size: 230, tracking: -0.05 });
+        }
         text(ctx, `von 100${d.verdict ? ` · ${d.verdict}` : ''}`, left + w + 24, y, { size: 44, weight: 600, color: 'rgba(255,255,255,0.8)' });
         y -= 270;
     }
@@ -244,7 +268,8 @@ export async function drawPlanVsActual(d) {
         text(ctx, lines[i], left, y, { size: 104, tracking: -0.035 });
         y -= 112;
     }
-    text(ctx, 'GEPLANT UND GELAUFEN', left, y + 10, { size: 44, weight: 700, color: '#30D158', tracking: 0.08 });
+    if (d.bold) chip(ctx, 'GEPLANT UND GELAUFEN', left, y + 4, { size: 38, fill: d.color ?? BOLD.lime, tilt: -3 });
+    else text(ctx, 'GEPLANT UND GELAUFEN', left, y + 10, { size: 44, weight: 700, color: '#30D158', tracking: 0.08 });
 
     return toBlob(c);
 }
@@ -259,7 +284,7 @@ export async function drawPlanVsActual(d) {
 export async function drawWeekStory(d) {
     await fonts();
     const [c, ctx] = canvas();
-    ctx.fillStyle = '#0B0B0F';
+    ctx.fillStyle = d.bold ? BOLD.night : '#0B0B0F';
     ctx.fillRect(0, 0, W, H);
     wordmark(ctx, 76, 150, 72);
 
@@ -286,7 +311,8 @@ export async function drawWeekStory(d) {
             if (day.pause) {
                 ctx.fillStyle = 'rgba(255,255,255,0.25)';
             } else {
-                ctx.fillStyle = ZONE_COLORS[day.zone] ?? ZONE_COLORS[2];
+                // Mutig: die Farbe der Laufart wie in der Wochenkarte, sonst die Zone.
+                ctx.fillStyle = (d.bold && day.color) || ZONE_COLORS[day.zone] || ZONE_COLORS[2];
             }
             roundRect(ctx, x, y - 60 - h, colW, h, 12);
             ctx.globalAlpha = 1;
@@ -302,7 +328,8 @@ export async function drawWeekStory(d) {
         text(ctx, lines[i], left, y, { size: 108, tracking: -0.035 });
         y -= 116;
     }
-    text(ctx, d.eyebrow.toUpperCase(), left, y + 10, { size: 44, weight: 700, color: '#0A84FF', tracking: 0.08 });
+    if (d.bold) chip(ctx, d.eyebrow.toUpperCase(), left, y + 4, { size: 38, tilt: -3 });
+    else text(ctx, d.eyebrow.toUpperCase(), left, y + 10, { size: 44, weight: 700, color: '#0A84FF', tracking: 0.08 });
 
     return toBlob(c);
 }
@@ -315,7 +342,9 @@ export async function drawWeekStory(d) {
 export async function drawCrewStory(d) {
     await fonts();
     const [c, ctx] = canvas();
-    ctx.fillStyle = '#0B0B0F';
+    // Mutig: die Crew ist lila wie ihre Karte in der App, geschafft gelbgrün.
+    const tone = d.bold ? (d.reached ? BOLD.lime : BOLD.crew) : (d.reached ? '#30D158' : '#0A84FF');
+    ctx.fillStyle = d.bold ? BOLD.night : '#0B0B0F';
     ctx.fillRect(0, 0, W, H);
     wordmark(ctx, 76, 150, 72);
 
@@ -328,7 +357,7 @@ export async function drawCrewStory(d) {
     // Balken mit Zielmarke.
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
     roundRect(ctx, left, y - 44, maxW, 44, 22);
-    ctx.fillStyle = d.reached ? '#30D158' : '#0A84FF';
+    ctx.fillStyle = tone;
     roundRect(ctx, left, y - 44, Math.max(44, maxW * Math.min(100, d.pct) / 100), 44, 22);
     ctx.fillStyle = '#fff';
     ctx.fillRect(left + maxW * d.target / 100 - 3, y - 64, 6, 84);
@@ -342,7 +371,8 @@ export async function drawCrewStory(d) {
     text(ctx, headline, left, y, { size: 104, tracking: -0.035 });
     y -= 130;
     const name = wrap(ctx, `CREW ${d.name.toUpperCase()}`, maxW, 44, 700, 1)[0];
-    text(ctx, name, left, y, { size: 44, weight: 700, color: d.reached ? '#30D158' : '#0A84FF', tracking: 0.08 });
+    if (d.bold) chip(ctx, name, left, y - 6, { size: 38, fill: tone, color: d.reached ? BOLD.ink : '#fff', tilt: -3 });
+    else text(ctx, name, left, y, { size: 44, weight: 700, color: tone, tracking: 0.08 });
 
     return toBlob(c);
 }

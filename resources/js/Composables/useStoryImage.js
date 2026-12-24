@@ -17,6 +17,41 @@ export const H = 1920;
 export const ACCENT = '#2997ff';
 export const FONT = "'Inter Variable', Inter, system-ui, sans-serif";
 
+/**
+ * Die Farben des mutigen Designs für Bilder aus dem Canvas (dort gibt es
+ * kein `app.css`). Dieselben Werte wie `--z-*` und `sport.*`. Jede
+ * Zeichenfunktion nimmt `bold`; ohne zeichnet sie den Stand von vorher
+ * (Vorschau je Konto, Jan 23.12.2026).
+ */
+export const BOLD = {
+    night: '#0B0B12', card: '#1C1C26', paper: '#F5F1EA', ink: '#0B0B12',
+    orange: '#FF7A1A', lime: '#C6F432', yellow: '#FFC21A', red: '#FF4D6D', crew: '#7B5CFF',
+};
+
+/**
+ * Eine gefüllte Marke mit dunkler Schrift, auf Wunsch leicht gedreht
+ * (Sticker). `y` ist die Grundlinie der Schrift; gibt die Breite zurück.
+ */
+export function chip(ctx, value, x, y, { size = 40, fill = BOLD.orange, color = BOLD.ink, tilt = 0, weight = 800, tracking = 0.04 } = {}) {
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${tracking * size}px`;
+    const tw = ctx.measureText(value).width;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    const padX = size * 0.5;
+    const h = size * 1.7;
+    const w = tw + padX * 2;
+    ctx.save();
+    ctx.translate(x, y - size * 0.35);
+    ctx.rotate(tilt * Math.PI / 180);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(0, -h / 2, w, h, h / 2) : ctx.rect(0, -h / 2, w, h);
+    ctx.fill();
+    text(ctx, value, padX, size * 0.35, { size, weight, color, tracking });
+    ctx.restore();
+    return w;
+}
+
 export function loadImage(src) {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -48,7 +83,7 @@ export function text(ctx, value, x, y, { size, weight = 800, color = '#fff', tra
 
 /**
  * @param {{ photo: string, eyebrow: string, label: string, value: string,
- *           stats: Array<{ value: string, label: string, color?: string }>, focusX?: number }} story
+ *           stats: Array<{ value: string, label: string, color?: string }>, focusX?: number, bold?: boolean }} story
  * @returns {Promise<Blob>}
  */
 export async function drawStory(story) {
@@ -100,7 +135,11 @@ export async function drawStory(story) {
     const valueY = statsTop - 120;
     text(ctx, story.value, 64, valueY, { size, tracking: -0.055 });
     text(ctx, story.label, 72, valueY - size * 0.86, { size: 60, weight: 700, color: 'rgba(255,255,255,0.85)' });
-    text(ctx, story.eyebrow.toUpperCase(), 72, valueY - size * 0.86 - 84, { size: 40, weight: 700, color: ACCENT, tracking: 0.02 });
+    if (story.bold) {
+        chip(ctx, story.eyebrow.toUpperCase(), 72, valueY - size * 0.86 - 92, { size: 36, tilt: -3 });
+    } else {
+        text(ctx, story.eyebrow.toUpperCase(), 72, valueY - size * 0.86 - 84, { size: 40, weight: 700, color: ACCENT, tracking: 0.02 });
+    }
 
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }

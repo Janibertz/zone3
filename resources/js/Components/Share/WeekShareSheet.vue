@@ -4,8 +4,13 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import { shareStory } from '@/Composables/useStoryImage';
+import { sessionType } from '@/Composables/useSessionTypes';
+import { usePreview } from '@/Composables/usePreview';
 import { drawWeekStory, downloadBlob } from '@/Composables/useSessionStory';
 import { isNativeApp } from '@/Composables/useNativeApp';
+
+// Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
+const storyBold = usePreview();
 
 /**
  * Die Woche als Story-Bild (Ideen A und B, Mockup 9 „Zone3 Einheiten
@@ -54,6 +59,7 @@ const days = computed(() => (props.week?.days ?? []).map((d, i) => {
         minutes,
         done: d.state === 'done' || list.some((it) => it.status === 'completed'),
         zone: main ? (ZONE_OF[main.type] ?? 2) : 2,
+        color: main ? sessionType(main.type, main.sport_type).hex : null,
         pause: d.state === 'pause',
     };
 }));
@@ -92,6 +98,7 @@ async function render() {
             days: days.value,
             stats: stats.value,
             footer: footer.value,
+            bold: storyBold.value,
         });
         if (preview.value) URL.revokeObjectURL(preview.value);
         blob.value = b;

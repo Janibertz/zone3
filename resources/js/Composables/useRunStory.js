@@ -13,7 +13,7 @@
  * Bei der Route fallen die ersten und letzten 200 m weg, damit niemand
  * an der Strecke die Haustür abliest.
  */
-import { W, H, ACCENT, FONT, loadImage, cover, text } from '@/Composables/useStoryImage';
+import { W, H, ACCENT, FONT, BOLD, chip, loadImage, cover, text } from '@/Composables/useStoryImage';
 
 export const TEMPLATES = [
     { key: 'photo',   label: 'Foto' },
@@ -151,24 +151,27 @@ async function drawPhoto(d, photo) {
     const size = fitSize(ctx, d.big.value, d.big.unit, W - 144, 300);
     const y = H - 400;
     bigValue(ctx, d.big.value, d.big.unit, 64, y, size, { unitColor: 'rgba(255,255,255,0.75)' });
-    text(ctx, d.eyebrow.toUpperCase(), 72, y - size * 0.86, { size: 40, weight: 700, color: ACCENT, tracking: 0.02 });
+    if (d.bold) chip(ctx, d.eyebrow.toUpperCase(), 72, y - size * 0.86 - 8, { size: 36, fill: d.color || BOLD.orange, tilt: -3 });
+    else text(ctx, d.eyebrow.toUpperCase(), 72, y - size * 0.86, { size: 40, weight: 700, color: ACCENT, tracking: 0.02 });
     return toBlob(c);
 }
 
 async function drawRoute(d) {
     const [c, ctx] = canvas();
-    ctx.fillStyle = '#0B0E12';
+    ctx.fillStyle = d.bold ? BOLD.night : '#0B0E12';
     ctx.fillRect(0, 0, W, H);
     roads(ctx, 'rgba(255,255,255,0.05)');
 
     const route = trimRoute(d.coords);
     if (route.length > 1) {
         const pts = project(route, { x: 140, y: 330, w: W - 280, h: 1000 });
-        ctx.strokeStyle = ACCENT;
+        // Mutig: die Route in der Farbe der Einheit, wie unter „Zuletzt“.
+        const line = d.bold ? (d.color || BOLD.orange) : ACCENT;
+        ctx.strokeStyle = line;
         ctx.lineWidth = 18;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
-        ctx.shadowColor = 'rgba(41,151,255,0.55)';
+        ctx.shadowColor = d.bold ? `${line}8C` : 'rgba(41,151,255,0.55)';
         ctx.shadowBlur = 30;
         ctx.beginPath();
         pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -191,11 +194,13 @@ async function drawRoute(d) {
 
 async function drawNumbers(d) {
     const [c, ctx] = canvas();
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = d.bold ? BOLD.paper : '#fff';
     ctx.fillRect(0, 0, W, H);
 
     wordmark(ctx, 88, 170, 60, '#000');
-    text(ctx, d.title, 88, 520, { size: 52, weight: 700, color: d.color || ACCENT });
+    // Auf Papier ist die Typfarbe die Fläche, nicht die Schrift (Gelbgrün wäre nicht lesbar).
+    if (d.bold) chip(ctx, d.title, 88, 512, { size: 44, fill: d.color || BOLD.orange, tilt: -3, tracking: 0 });
+    else text(ctx, d.title, 88, 520, { size: 52, weight: 700, color: d.color || ACCENT });
     const size = fitSize(ctx, d.big.value, d.big.unit, W - 176, 330);
     bigValue(ctx, d.big.value, d.big.unit, 80, 520 + size * 0.95, size, { color: '#000', unitColor: '#8E8E93' });
 
@@ -263,7 +268,7 @@ async function drawSticker(d) {
  *           big: { value: string, unit?: string },
  *           stats: Array<{ value: string, unit?: string, label: string }>,
  *           extra?: Array<{ value: string, label: string }>,
- *           zones?: Array<{ pct: number }>, coords?: Array<[number, number]> }} data
+ *           zones?: Array<{ pct: number }>, coords?: Array<[number, number]>, bold?: boolean }} data
  * @param {string|null} photo  eigenes Foto als Object-URL (sonst `data.photo`, die Vorlage der Sportart)
  * @returns {Promise<Blob>}
  */

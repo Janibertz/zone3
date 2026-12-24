@@ -255,6 +255,7 @@ async function sharePlan() {
 
         const blob = await drawStory({
             photo: '/images/moments/rennen.jpg', focusX: 0.4,
+            bold: preview.value,
             eyebrow: isOpenGoal.value ? `Block ${props.event.block_number ?? 1}` : 'Mein Weg zum Rennen',
             label: e.name,
             value: target || `${e.days_until} Tage`,
