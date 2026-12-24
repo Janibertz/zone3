@@ -12,6 +12,9 @@ import StepProfile from '@/Components/UI/StepProfile.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtIf, fmtNum } from '@/Composables/useFormat';
 import { shareLink } from '@/Composables/useShareCard';
+import WorkoutCard from '@/Components/Workouts/Bold/WorkoutCard.vue';
+import { usePreview } from '@/Composables/usePreview';
+import { useBelowLg } from '@/Composables/useBelowLg';
 
 const props = defineProps({
     workouts:  Array,
@@ -36,6 +39,22 @@ const FILTERS = [
     { value: 'public',    label: 'Geteilt' },
 ];
 
+// Mutiges Design (Paket 6): in der Vorschau am Telefon Farbkarten und fünf Filter.
+const preview = usePreview();
+const belowLg = useBelowLg();
+const bold = computed(() => preview.value && belowLg.value);
+const BOLD_FILTERS = [
+    { value: 'all',      label: 'Alle' },
+    { value: 'run',      label: 'Laufen' },
+    { value: 'bike',     label: 'Rad' },
+    { value: 'strength', label: 'Kraft' },
+    { value: 'swim',     label: 'Schwimmen' },
+    { value: 'public',   label: 'Geteilt' },
+];
+const boldFilters = computed(() => BOLD_FILTERS.filter(f => f.value !== 'public' || workouts.value.some(w => w.is_public)));
+/** Die Suche steht dort erst, wenn die Liste länger wird. */
+const SEARCH_FROM = 7;
+
 const STRENGTH_TYPES = ['strength', 'core', 'mobility'];
 const isStrengthType = (t) => STRENGTH_TYPES.includes(t);
 
@@ -46,6 +65,7 @@ const filteredWorkouts = computed(() => {
     if (filterType.value === 'public') list = list.filter(w => w.is_public);
     // „Kraft“ umfasst Kraft, Rumpf und Mobilität.
     else if (filterType.value === 'strength') list = list.filter(w => STRENGTH_TYPES.includes(w.type));
+    else if (filterType.value === 'run') list = list.filter(w => !['bike', 'swim', ...STRENGTH_TYPES].includes(w.type));
     else if (filterType.value !== 'all') list = list.filter(w => w.type === filterType.value);
     if (searchQuery.value.trim()) {
         const q = searchQuery.value.toLowerCase();
@@ -270,6 +290,43 @@ async function submitSchedule() {
     <Head title="Workouts" />
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
+            <!-- Mutiges Design, Paket 6 (nur Vorschau, nur Telefon) -->
+            <div v-if="bold" class="flex flex-col gap-4 px-4 pb-8 pt-2" data-testid="bold-workouts">
+                <Link :href="route('more')" aria-label="Zurück" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink transition-transform active:scale-90">
+                    <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                </Link>
+                <div class="flex items-end justify-between gap-3">
+                    <h1 class="text-[38px] font-black leading-none tracking-[-0.045em] text-ink">Workouts</h1>
+                    <Link :href="route('workouts.create')"
+                        class="flex h-11 shrink-0 items-center rounded-full bg-accent px-4 text-[14px] font-extrabold text-on-accent transition-transform duration-150 ease-out-strong active:scale-[0.97]">
+                        Neu
+                    </Link>
+                </div>
+                <div class="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="tablist" aria-label="Sportart">
+                    <button v-for="f in boldFilters" :key="f.value" type="button" role="tab" :aria-selected="filterType === f.value"
+                        class="flex h-11 shrink-0 items-center rounded-full px-4 text-[14px] font-extrabold transition duration-150 ease-out-strong active:scale-[0.97]"
+                        :class="filterType === f.value ? 'bg-ink text-canvas' : 'bg-surface text-ink'"
+                        @click="filterType = f.value">{{ f.label }}</button>
+                </div>
+                <div v-if="workouts.length >= SEARCH_FROM" class="relative">
+                    <svg class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+                    <label for="workout-search-bold" class="sr-only">Workout suchen</label>
+                    <input id="workout-search-bold" v-model="searchQuery" type="search" enterkeyhint="search" placeholder="Workout suchen"
+                        class="h-11 w-full rounded-full border-0 bg-surface pl-11 pr-4 text-[16px] font-bold text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-accent" />
+                </div>
+
+                <div v-if="filteredWorkouts.length === 0" class="rounded-[26px] bg-surface px-5 py-10 text-center">
+                    <p class="text-[22px] font-black tracking-[-0.035em] text-ink">{{ workouts.length ? 'Nichts gefunden' : 'Noch keine Workouts' }}</p>
+                    <p class="mt-1.5 text-[15px] font-semibold text-ink-3">{{ workouts.length ? 'Mit diesem Filter gibt es nichts.' : 'Bau dir dein erstes Workout, du kannst es einplanen und teilen.' }}</p>
+                    <Link v-if="!workouts.length" :href="route('workouts.create')"
+                        class="mt-5 inline-flex h-11 items-center rounded-full bg-accent px-5 text-[15px] font-extrabold text-on-accent transition-transform duration-150 ease-out-strong active:scale-[0.97]">Workout bauen</Link>
+                </div>
+                <div v-else class="flex flex-col gap-3.5">
+                    <WorkoutCard v-for="(w, i) in filteredWorkouts" :key="w.id" :workout="w" :index="i" @open="actions = $event" />
+                </div>
+            </div>
+
+            <template v-else>
             <PageHeader width="max-w-3xl" title="Workouts" :eyebrow="workouts.length ? `${workouts.length} gespeichert` : null">
                 <template #action>
                     <Link :href="route('workouts.create')" aria-label="Neues Workout"
@@ -329,6 +386,7 @@ async function submitSchedule() {
                     </button>
                 </div>
             </div>
+            </template>
         </div>
 
         <!-- Aktionen -->

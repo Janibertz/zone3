@@ -22,10 +22,19 @@ class WorkoutController extends Controller
 
     public function index()
     {
+        // Wie oft ein Workout ab heute offen im Kalender steht (Marke auf der Karte).
+        $scheduled = \App\Models\TrainingSession::where('user_id', Auth::id())
+            ->whereNotNull('workout_id')
+            ->where('status', 'planned')
+            ->whereDate('planned_date', '>=', today())
+            ->selectRaw('workout_id, count(*) as n')
+            ->groupBy('workout_id')
+            ->pluck('n', 'workout_id');
+
         $workouts = Workout::where('user_id', Auth::id())
             ->orderByDesc('updated_at')
             ->get()
-            ->map(fn ($w) => $this->formatWorkout($w));
+            ->map(fn ($w) => $this->formatWorkout($w) + ['scheduled_count' => (int) ($scheduled[$w->id] ?? 0)]);
 
         $paceZones = Auth::user()->runnerProfile?->calculatePaceZones() ?? [];
 

@@ -152,12 +152,58 @@ class CreateTestDevUser extends Command
 
         $this->friend($user);
         $this->ride($user);
+        $this->workouts($user);
         $this->newAccount();
         $this->pointsAccount();
 
         $this->info('Testkonto bereit: '.self::EMAIL.' · neues Konto: '.self::NEW_EMAIL);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Eigene Workouts, je Sportart eins aus den Vorlagen des Builders: die
+     * Liste unter Workouts zeigt so alle vier Kartenarten.
+     */
+    private function workouts(User $user): void
+    {
+        $templates = app(\App\Services\Workouts\WorkoutTemplates::class);
+        $profile = $user->runnerProfile()->first();
+        $picks = [
+            collect(\App\Services\Workouts\WorkoutTemplates::running())->firstWhere('key', 'schwelle_3x10'),
+            collect($templates->cyclingFor($profile))->first(fn ($t) => str_contains($t['name'], 'Sweet Spot')),
+            collect($templates->strengthFor($profile))->first(),
+            collect($templates->swimmingFor($user))->first(fn ($t) => str_contains($t['name'], 'Schwelle')),
+        ];
+
+        \App\Models\Workout::where('user_id', $user->id)->delete();
+        foreach (array_filter($picks) as $t) {
+            $type = $t['type'];
+            $pool = (int) ($t['pool_length_m'] ?? 25);
+            $blocks = match (true) {
+                $type === \App\Models\Workout::TYPE_BIKE => \App\Services\Bike\BikeWorkoutResolver::normalizeBlocks($t['blocks']),
+                $type === \App\Models\Workout::TYPE_SWIM => \App\Services\Swim\SwimWorkoutResolver::normalizeBlocks($t['blocks'], $pool),
+                in_array($type, \App\Models\Workout::STRENGTH_TYPES, true) => app(\App\Services\Strength\StrengthWorkoutResolver::class)->normalizeBlocks($t['blocks'], $type),
+                default => \App\Services\WorkoutPaceResolver::normalizeBlocks($t['blocks']),
+            };
+            $seconds = match (true) {
+                $type === \App\Models\Workout::TYPE_SWIM => app(\App\Services\Swim\SwimWorkoutResolver::class)->estimate($blocks, $pool, $user)[1],
+                in_array($type, \App\Models\Workout::STRENGTH_TYPES, true) => \App\Services\Strength\StrengthWorkoutResolver::durationSec($blocks),
+                default => \App\Models\Workout::computeDurationSec($blocks),
+            };
+            $metres = in_array($type, [\App\Models\Workout::TYPE_SWIM, ...\App\Models\Workout::STRENGTH_TYPES], true) ? 0 : \App\Models\Workout::computeDistanceM($blocks);
+
+            \App\Models\Workout::create([
+                'user_id'                => $user->id,
+                'name'                   => $t['name'],
+                'type'                   => $type,
+                'pool_length_m'          => $type === \App\Models\Workout::TYPE_SWIM ? $pool : null,
+                'blocks'                 => $blocks,
+                'tags'                   => [],
+                'estimated_distance_km'  => $metres > 0 ? round($metres / 1000, 2) : null,
+                'estimated_duration_min' => $seconds > 0 ? (int) ceil($seconds / 60) : null,
+            ]);
+        }
     }
 
     /**

@@ -256,3 +256,38 @@ test('Vorschau: Statistik zeigt am Telefon die Farbfläche mit dem Umfang und di
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test('Vorschau: Workouts stehen am Telefon als Farbkarten je Sportart', async ({ page, isMobile }) => {
+    await page.goto('/workouts');
+
+    const bold = page.getByTestId('bold-workouts');
+
+    if (!isMobile) {
+        await expect(bold).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'Workouts' }).filter({ visible: true }).first()).toBeVisible();
+        return;
+    }
+
+    await expect(bold).toBeVisible();
+    await expect(bold.getByRole('link', { name: 'Neu' })).toBeVisible();
+    const cards = bold.getByTestId('bold-workout');
+    await expect(cards).toHaveCount(4);
+    await expect(bold.getByText('Schwelle 3 × 10 min')).toBeVisible();
+
+    // Der Filter zeigt nur eine Sportart.
+    await bold.getByRole('tab', { name: 'Rad' }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText('Sweet Spot');
+    await expect(cards.first()).toContainText('TSS');
+
+    await bold.getByRole('tab', { name: 'Kraft' }).click();
+    await expect(cards.first()).toContainText('Übungen');
+
+    // Ein Tipp auf die Karte öffnet die Aktionen wie bisher.
+    await bold.getByRole('tab', { name: 'Alle' }).click();
+    await cards.first().click();
+    await expect(page.getByRole('dialog').filter({ visible: true }).first()).toBeVisible();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+});
