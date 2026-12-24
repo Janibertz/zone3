@@ -89,6 +89,32 @@ class WeekPreviewTest extends TestCase
         $this->assertSame(0, TrainingSession::where('user_id', $user->id)->count());
     }
 
+    public function test_a_ride_next_to_a_run_keeps_its_own_purpose_and_minutes(): void
+    {
+        // Jans Samstag am 24.12.2026: Locker 62 min, dazu Rad 55 min. Die Zeile
+        // zeigte nur den Zweck des Laufs und die Summe, das Rad hieß „Locker laufen …“.
+        $item = fn (array $o) => $o + ['km' => null, 'run' => false, 'hard' => false, 'long' => false, 'note' => '', 'sport' => null];
+        $preview = ['week' => self::MONDAY, 'until' => '2027-01-03', 'phase' => 'Grundlage', 'recovery' => false, 'plan_week' => null,
+            'totals' => ['runs' => 1, 'run_km' => 11, 'hours' => '2:00', 'minutes' => 117, 'long_km' => null, 'long_weekday' => null, 'hard' => []],
+            'days' => [['date' => '2027-01-02', 'weekday' => 'Sa', 'items' => [
+                $item(['type' => 'easy_run', 'title' => 'Locker', 'minutes' => 62, 'km' => 10.9, 'run' => true]),
+                $item(['type' => 'cross_training', 'sport' => 'VirtualRide', 'title' => 'Rad', 'minutes' => 55]),
+            ]]]];
+
+        $row = WeekPreview::present($preview)['rows'][0];
+
+        $this->assertSame('Locker', $row['title']);
+        $this->assertSame('ca. 60 min', $row['amount']);
+        $this->assertSame(62, $row['minutes']);
+        $this->assertSame(117, $row['day_minutes']);
+        $this->assertSame('+ Rad · ca. 55 min', $row['note']);
+        $this->assertSame('', $row['main_note']);
+        $this->assertCount(1, $row['extras']);
+        $this->assertSame('ca. 55 min', $row['extras'][0]['amount']);
+        $this->assertStringContainsString('Rad', $row['extras'][0]['purpose']);
+        $this->assertStringNotContainsString('laufen', $row['extras'][0]['purpose']);
+    }
+
     public function test_without_the_preview_switch_there_is_no_preview(): void
     {
         [$user] = $this->athlete(preview: false);
