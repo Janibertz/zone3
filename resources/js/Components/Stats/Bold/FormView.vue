@@ -114,6 +114,9 @@ const history = computed(() => {
             </template>
         </section>
 
+        <!-- „Locker und hart“ steht wie am Desktop zwischen Form und Schwelle. -->
+        <slot name="intensity" />
+
         <section class="rounded-[26px] bg-surface p-4">
             <div class="flex items-center justify-between gap-3">
                 <h2 class="text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">Schwelle</h2>

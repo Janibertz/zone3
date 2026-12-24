@@ -221,6 +221,73 @@ test('Vorschau: Rennen zeigt am Telefon die blaue Fläche mit Countdown, am Desk
     await expect(page.getByText('Zum Plan').filter({ visible: true }).first()).toBeVisible();
 });
 
+// Das Testkonto hat keine Uhr, also keinen Reiter „Erholung“: der Test legt
+// den Reiter und 30 Tage Werte in die Antwort des Servers.
+test('Vorschau: Statistik zeigt „Locker und hart“ und die Erholung im neuen Look', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Ab lg bleibt der alte Stand.');
+
+    const series = Array.from({ length: 30 }, (_, i) => {
+        const k = (i * 7) % 11;
+
+        return {
+            date: new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10),
+            hrv: 52 + k, resting_hr: 47 + (k % 5), sleep_hours: 6.6 + (k % 4) * 0.4, sleep_score: 68 + k * 2,
+            body_battery_low: 12 + k, body_battery_high: 70 + k * 2, recovery_score: null,
+            stress_avg: 28 + k, steps: 7000 + k * 500, vo2max: null,
+        };
+    });
+    const tab = { value: 'erholung', label: 'Erholung' };
+
+    await page.route(/\/statistics\?tab=(form|erholung)$/, async (route) => {
+        const response = await route.fetch();
+        const text = (await response.text())
+            .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
+            .replace('"preview":false', '"preview":true');
+
+        if (!(response.headers()['content-type'] ?? '').includes('json')) {
+            // Erste Seite: die Props stehen als Attribut im HTML.
+            const body = text.replace(
+                '{&quot;value&quot;:&quot;form&quot;,&quot;label&quot;:&quot;Form&quot;}]',
+                '{&quot;value&quot;:&quot;form&quot;,&quot;label&quot;:&quot;Form&quot;},{&quot;value&quot;:&quot;erholung&quot;,&quot;label&quot;:&quot;Erholung&quot;}]',
+            );
+
+            return route.fulfill({ response, body });
+        }
+
+        const data = JSON.parse(text);
+        data.props.tabs = [...data.props.tabs.filter((t) => t.value !== tab.value), tab];
+        if (route.request().url().endsWith('erholung')) {
+            data.props.tab = tab.value;
+            data.props.recovery = { metrics: { latest: series.at(-1), series, source: 'Garmin' }, activities: [] };
+        }
+
+        await route.fulfill({ response, body: JSON.stringify(data) });
+    });
+
+    await page.goto('/statistics?tab=form');
+
+    const intensity = page.getByTestId('bold-stats-intensity');
+    await expect(intensity).toBeVisible();
+    await expect(intensity.getByRole('heading', { name: 'Locker und hart' })).toBeVisible();
+    await expect(intensity.getByText('Locker', { exact: true })).toBeVisible();
+    await expect(intensity.getByText('Hart', { exact: true })).toBeVisible();
+
+    await page.getByTestId('bold-stats-head').getByRole('tab', { name: 'Erholung' }).click();
+
+    const recovery = page.getByTestId('bold-stats-recovery');
+    await expect(recovery).toBeVisible();
+    await expect(recovery.getByText('Deine Erholung')).toBeVisible();
+    await expect(recovery.getByRole('heading', { name: 'HRV' })).toBeVisible();
+    await expect(recovery.getByRole('heading', { name: 'Ruhepuls' })).toBeVisible();
+    await expect(recovery.getByRole('heading', { name: 'Body Battery' })).toBeVisible();
+
+    // Der Zeitraum wechselt über die Pillen, die Rohdaten klappen auf.
+    await recovery.getByRole('button', { name: '14 Tage' }).click();
+    await expect(recovery.getByRole('button', { name: '14 Tage' })).toHaveAttribute('aria-pressed', 'true');
+    await recovery.getByRole('button', { name: /Rohdaten/ }).click();
+    await expect(recovery.getByRole('columnheader', { name: 'Schlafwert' })).toBeVisible();
+});
+
 test('Vorschau: Statistik zeigt am Telefon die Farbfläche mit dem Umfang und die Form als Rechnung', async ({ page, isMobile }) => {
     await page.goto('/statistics');
 
