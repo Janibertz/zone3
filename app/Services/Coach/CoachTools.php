@@ -55,6 +55,7 @@ class CoachTools
             'type'         => ['type' => 'string', 'enum' => array_values(array_diff(\App\Services\TrainingPlanValidator::RUN_TYPES, ['race_prep'])), 'description' => 'Lauftyp (nur sport run)'],
             'workout_id'   => ['type' => 'integer', 'description' => 'Ein gespeichertes Workout aus get_workouts einplanen (set mit session_id = statt dieser Einheit, add = zusätzlich). Bringt Ablauf, Titel und Zahlen mit — dann kein workout, blocks oder sport.'],
             'workout'      => ['type' => 'string', 'enum' => SessionWriter::workoutEnum(), 'description' => 'Baustein für den Ablauf eines Laufs (' . SessionWriter::workoutHint() . '). Abschnitte, Paces und Distanz baut das System.'],
+            'bike_template' => ['type' => 'string', 'description' => 'Rad: Schlüssel einer Vorlage aus dem Rad-Katalog (bike_templates in get_workouts mit sport bike), z. B. wenn der Athlet eine bestimmte Radeinheit wie Sweet Spot oder Over-Under will. Bringt Ablauf und Dauer mit; dann kein bike_workout und keine duration_min.'],
             'bike_workout' => ['type' => 'string', 'enum' => ['easy', 'vo2', 'threshold'], 'description' => 'Rad: easy = locker, vo2 = 4-min-Intervalle, threshold = 10-min-Blöcke. Ohne: aus dem Lauf abgeleitet bzw. locker.'],
             'duration_min' => ['type' => 'integer'],
             'distance_km'  => ['type' => 'number', 'description' => 'Nur Laufen'],
@@ -77,7 +78,7 @@ class CoachTools
             $fn('get_activities', 'Aufgezeichnete Aktivitäten im Zeitraum (höchstens 30). sport: run, bike, swim, strength oder all.', ['from' => $date, 'to' => $date, 'sport' => ['type' => 'string', 'enum' => ['all', 'run', 'bike', 'swim', 'strength']]], ['from', 'to']),
             $fn('get_health', 'Werte der Uhr (HRV, Ruhepuls, Schlaf …) und Tagesform der letzten Tage gegen die eigene Grundlinie.', ['days' => ['type' => 'integer', 'description' => '1 bis 14']]),
             $fn('get_races', 'Rennen und offene Ziele mit ID, Datum, Zielzeit und Priorität.', []),
-            $fn('get_workouts', 'Gespeicherte Workouts, die du einplanen kannst: die eigenen des Athleten (own) und geteilte anderer, die für den Coach freigegeben sind. Mit ID, Sport, Ablauf und Dauer. Einplanen mit plan_change und workout_id.', [
+            $fn('get_workouts', 'Gespeicherte Workouts, die du einplanen kannst: die eigenen des Athleten (own) und geteilte anderer, die für den Coach freigegeben sind. Mit ID, Sport, Ablauf und Dauer. Einplanen mit plan_change und workout_id. Mit sport bike oder all dazu bike_templates: der Rad-Katalog (Schlüssel, Name, Gruppe, Dauer, IF), einplanen mit plan_change, sport bike und bike_template.', [
                 'sport' => ['type' => 'string', 'enum' => ['all', 'run', 'bike', 'swim', 'strength']],
             ]),
             $fn('plan_change', 'Die EINZIGE Art, den Plan zu ändern: ein Paket von Schritten. mode=apply, wenn der Athlet die Änderung verlangt hat; mode=propose für deine eigene Idee zu einer Einheit (der Athlet entscheidet per Knopf); mode=dry_run zum Ausprobieren ohne Wirkung. Ein Paket je Nachricht — alles in einen Aufruf. Die Antwort sagt, was danach steht, oder warum abgelehnt wurde (dann ist nichts geändert).', [
@@ -581,7 +582,15 @@ class CoachTools
                 ], fn ($v) => $v !== null && $v !== '');
             })->values()->all();
 
-        return ['workouts' => $rows, 'note' => $rows ? null : 'Keine gespeicherten Workouts. Der Athlet legt sie unter Ich → Workouts an, oder du speicherst eine Einheit mit save_workout, wenn er das will.'];
+        $templates = null;
+        if (in_array($sport, ['all', '', 'bike'], true)) {
+            $templates = array_map(fn (array $t) => [
+                'key' => $t['key'], 'name' => $t['name'], 'group' => $t['group'],
+                'duration_min' => $t['duration_min'], 'if' => $t['if'],
+            ], app(\App\Services\Workouts\WorkoutTemplates::class)->cyclingFor($user->runnerProfile));
+        }
+
+        return array_filter(['workouts' => $rows, 'bike_templates' => $templates, 'note' => $rows ? null : 'Keine gespeicherten Workouts. Der Athlet legt sie unter Ich → Workouts an, oder du speicherst eine Einheit mit save_workout, wenn er das will.'], fn ($v) => $v !== null);
     }
 
     private function saveWorkout(User $user, array $args, \Closure $json): array

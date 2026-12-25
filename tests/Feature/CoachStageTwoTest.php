@@ -150,6 +150,40 @@ class CoachStageTwoTest extends TestCase
         $this->actingAs($user)->postJson(route('coach.changes.undo', $result['change_id']))->assertStatus(422);
     }
 
+    public function test_the_coach_plans_a_ride_from_the_bike_catalogue(): void
+    {
+        [$user, , , $easy, $tempo] = $this->sunday();
+        $user->runnerProfile->update(['ftp' => 250]);
+
+        // Der Katalog steht in get_workouts, mit Schlüssel und Dauer.
+        $listed = json_decode(app(\App\Services\Coach\CoachTools::class)->execute($user->fresh(), 'get_workouts', ['sport' => 'bike'])['message'], true);
+        $this->assertContains('rad_sweetspot_3x12', array_column($listed['bike_templates'], 'key'));
+
+        $result = app(PlanChange::class)->run($user->fresh(), [
+            ['op' => 'add', 'date' => '2026-11-25', 'sport' => 'bike', 'bike_template' => 'rad_sweetspot_3x12', 'duration_min' => 30],
+        ], 'apply');
+        $this->assertTrue($result['ok'], json_encode($result));
+
+        $ride = TrainingSession::whereDate('planned_date', '2026-11-25')->firstOrFail();
+        $this->assertSame('cross_training', $ride->type);
+        $this->assertSame('VirtualRide', $ride->sport_type);
+        $this->assertNotNull($ride->pinned_at);
+        $this->assertTrue($ride->hasBikeSteps());
+        $this->assertGreaterThan(30, (int) $ride->duration_min); // die Vorlage bestimmt die Dauer
+        $this->assertNotEmpty(collect($ride->steps)->firstWhere('repetitions', 3)['watts'] ?? null);
+
+        // Unbekannt wird abgelehnt, ein Tempolauf bleibt ein Lauf, ein lockerer Lauf darf wechseln.
+        $this->assertFalse(app(PlanChange::class)->run($user->fresh(), [['op' => 'add', 'date' => '2026-11-26', 'sport' => 'bike', 'bike_template' => 'gibt_es_nicht']], 'apply')['ok']);
+        $this->assertFalse(app(PlanChange::class)->run($user->fresh(), [['op' => 'set', 'session_id' => $tempo->id, 'sport' => 'bike', 'bike_template' => 'rad_grundlage']], 'apply')['ok']);
+        $this->assertSame('tempo_run', $tempo->fresh()->type);
+
+        $swap = app(PlanChange::class)->run($user->fresh(), [['op' => 'set', 'session_id' => $easy->id, 'sport' => 'bike', 'bike_template' => 'rad_grundlage']], 'apply');
+        $this->assertTrue($swap['ok'], json_encode($swap));
+        $this->assertSame('Grundlage 60', $easy->fresh()->title);
+        $this->assertTrue(CoachChange::find($swap['change_id'])->undo());
+        $this->assertSame('easy_run', $easy->fresh()->type);
+    }
+
     public function test_undo_restores_a_changed_session_and_removes_what_was_added(): void
     {
         [$user, , , $easy] = $this->sunday();

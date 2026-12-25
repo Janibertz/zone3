@@ -154,7 +154,7 @@ class PlanChange
         }
         // part gilt nur für Läufe; bike_workout nur fürs Rad.
         if (($out['sport'] ?? null) !== 'run') unset($out['part']);
-        if (($out['sport'] ?? null) !== 'bike') unset($out['bike_workout']);
+        if (($out['sport'] ?? null) !== 'bike') unset($out['bike_workout'], $out['bike_template']);
         // Mit einem eigenen Ablauf sagen die Blöcke alles. Das Modell schickt
         // trotzdem einen Baustein und die alten Zahlen mit (16.12.2026, Evals
         // 43–46: workout „locker“ neben den Blöcken, duration_min 55) — die
@@ -166,7 +166,7 @@ class PlanChange
 
         // Ein gespeichertes Workout bringt Ablauf, Titel und Zahlen mit.
         if (! empty($out['workout_id'])) {
-            unset($out['workout'], $out['blocks'], $out['bike_workout'], $out['duration_min'], $out['distance_km'],
+            unset($out['workout'], $out['blocks'], $out['bike_workout'], $out['bike_template'], $out['duration_min'], $out['distance_km'],
                 $out['distance_m'], $out['easy_pace'], $out['hard_pace'], $out['open_warmup'], $out['open_cooldown'],
                 $out['exercises'], $out['title'], $out['description'], $out['type']);
         }
@@ -440,6 +440,23 @@ class PlanChange
             $this->workouts->fill($session, $workout, $user)->save();
             $workout->increment('times_used');
             $workout->forceFill(['last_used_at' => now()])->saveQuietly();
+        } elseif ($sport === 'bike' && ! empty($step['bike_template'])) {
+            // Eine Vorlage aus dem Rad-Katalog (25.12.2026): fester Ablauf in % FTP,
+            // dieselben Schritte wie ein eigenes Rad-Workout aus dieser Vorlage.
+            $template = collect(\App\Services\Workouts\WorkoutTemplates::cycling())->firstWhere('key', (string) $step['bike_template']);
+            if (! $template) {
+                return "Die Rad-Vorlage „{$step['bike_template']}“ gibt es nicht. get_workouts mit sport bike listet sie unter bike_templates.";
+            }
+            if ($wasRun && ! in_array($session->type, ['easy_run', 'progressive_run', 'interval'], true)) {
+                return "„{$session->title}“ ({$session->type}) bleibt ein Lauf: aufs Rad wandern nur lockere Läufe und Intervalle (Jans Regel). Langer Lauf, Schwelle und Rennen trainieren das Laufen selbst.";
+            }
+            $filled = app(\App\Services\Bike\BikeWorkoutResolver::class)
+                ->fill($session, new \App\Models\Workout(['type' => $template['type'], 'blocks' => $template['blocks']]), $user);
+            $session->fill($filled + [
+                'title'       => trim((string) ($step['title'] ?? '')) ?: $template['name'],
+                'description' => trim((string) ($step['description'] ?? '')) ?: "{$template['group']} auf dem Rad. Die Leistung steht je Abschnitt in Prozent deiner FTP.",
+                'pinned_at'   => now(),
+            ])->save();
         } elseif ($sport === 'bike') {
             $kind = in_array($step['bike_workout'] ?? null, [BikeWorkouts::EASY, BikeWorkouts::VO2, BikeWorkouts::THRESHOLD], true) ? $step['bike_workout'] : null;
             if ($wasRun && ! $kind) {
