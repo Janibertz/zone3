@@ -30,6 +30,10 @@ class RideFitFile
     /** FIT: „development“ — Zone3 hat keine Herstellernummer von Garmin. */
     private const MANUFACTURER = 255;
 
+    /** ANT+-Gerätearten: Fitnessgerät (Rollentrainer) und Pulsgurt. */
+    private const DEVICE_TRAINER = 17;
+    private const DEVICE_HEART_RATE = 120;
+
     private const EVENT_TIMER = 0;
     private const EVENT_LAP = 9;
     private const EVENT_SESSION = 8;
@@ -71,6 +75,23 @@ class RideFitFile
             [3, FitWriter::UINT32Z, $activity->id],
             [4, FitWriter::UINT32, FitWriter::time($t0)],
         ]);
+
+        // Wer aufgezeichnet hat: Zone3 als Ersteller, der Trainer und, mit
+        // Puls, der Gurt. ROUVYs Datei nennt ihre Geräte genauso; ob Garmin
+        // Connect davon die Trainingsbelastung abhängig macht, ist offen.
+        $devices = [[0, null]];
+        $devices[] = [1, self::DEVICE_TRAINER];
+        if (array_filter($data['hr'] ?? [])) {
+            $devices[] = [2, self::DEVICE_HEART_RATE];
+        }
+        foreach ($devices as [$index, $type]) {
+            $w->message(6, 23, [
+                [253, FitWriter::UINT32, FitWriter::time($t0)],
+                [0, FitWriter::UINT8, $index],
+                [1, FitWriter::UINT8, $type],
+                [2, FitWriter::UINT16, $index === 0 ? self::MANUFACTURER : null],
+            ]);
+        }
 
         $w->message(1, 21, [
             [253, FitWriter::UINT32, FitWriter::time($t0)],
@@ -140,6 +161,9 @@ class RideFitFile
             [21, FitWriter::UINT16, $maxWatts ?: null],
             [34, FitWriter::UINT16, $activity->weighted_average_watts],
             [48, FitWriter::UINT32, $work > 0 ? (int) round($work) : null], // Arbeit in Joule
+            // Auf dem Rad entspricht ein Kilojoule Arbeit rund einer Kilokalorie.
+            [11, FitWriter::UINT16, $work > 0 ? (int) round($work / 1000) : null],
+            [59, FitWriter::UINT32, (int) $activity->moving_time * 1000],
             [25, FitWriter::UINT16, 0],
             [26, FitWriter::UINT16, count($laps)],
             [28, FitWriter::ENUM, 0], // activity_end
