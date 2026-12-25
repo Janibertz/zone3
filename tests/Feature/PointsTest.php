@@ -246,4 +246,91 @@ class PointsTest extends TestCase
 
         $this->assertNull(PointEntry::where('user_id', $tim->id)->first()->seen_at);
     }
+
+    // ── Fahrpunkte aus Zone3 Ride (25.12.2026) ─────────────────────────────
+
+    /** Einfahren 10 min, 3 × (10 min bei 90 % + 2 min locker), Ausfahren 5 min; gefahren mit $workWatts im Block. */
+    private function ridden(User $user, int $workWatts = 225): TrainingSession
+    {
+        $user->update(['ride_enabled' => true]);
+        $user->runnerProfile->update(['ftp' => 250]);
+        $session = $this->plannedSession($user, self::TODAY, 'planned', [
+            'type' => 'cross_training', 'sport_type' => 'VirtualRide', 'title' => 'Sweet Spot 3 × 10',
+            'distance_km' => null, 'pace_target' => null, 'duration_min' => 51,
+            'steps' => [
+                ['type' => 'warmup', 'label' => 'Einfahren', 'duration_min' => 10, 'power_low' => 0.5, 'power_high' => 0.7, 'repetitions' => null],
+                ['type' => 'work', 'label' => 'Sweet Spot', 'duration_min' => 10, 'power_low' => 0.88, 'power_high' => 0.92, 'repetitions' => 3],
+                ['type' => 'rest', 'label' => 'Locker', 'duration_min' => 2, 'power_low' => 0.55, 'power_high' => 0.55, 'repetitions' => 3],
+                ['type' => 'cooldown', 'label' => 'Ausfahren', 'duration_min' => 5, 'power_low' => 0.6, 'power_high' => 0.45, 'repetitions' => null],
+            ],
+        ]);
+
+        $samples = $laps = [];
+        $t = 0;
+        foreach (\App\Services\Ride\RidePlan::segments($session) as $seg) {
+            $power = $seg['kind'] === 'work' ? $workWatts : (int) round(($seg['from'] + $seg['to']) / 2 * 250);
+            $from  = $t;
+            for ($n = 0; $n < $seg['seconds']; $n++, $t++) {
+                $samples[] = [$t, $power, 140, 90, 8.5];
+            }
+            $laps[] = ['i' => $seg['i'], 'from' => $from, 'to' => $t];
+        }
+        app(\App\Services\Ride\RideRecorder::class)->save($user->fresh(), $session, [
+            'started_at' => Carbon::parse(self::TODAY . ' 07:00:00')->getTimestamp(),
+            'device' => 'DIRETO XR 1234', 'samples' => $samples, 'laps' => $laps,
+        ]);
+
+        return $session->fresh();
+    }
+
+    public function test_a_planned_ride_in_the_target_range_earns_ride_points_up_to_thirty(): void
+    {
+        $jan = $this->athlete();
+        $session = $this->ridden($jan);
+        $this->assertSame('completed', $session->status);
+
+        $this->points()->sync($jan->fresh());
+
+        $entry = PointEntry::where('user_id', $jan->id)->where('kind', 'ride')->firstOrFail();
+        $this->assertSame("ride:{$session->activity_id}", $entry->key);
+        $this->assertSame(30, $entry->points); // 30 min Belastung doppelt allein wären schon 30
+        $this->assertGreaterThanOrEqual(45, $entry->meta['minutes']);
+        $this->assertSame(20 + 10 + 30, $this->total($jan));
+
+        // Die Karte nach der Einheit: Einheit, Ablauf, Fahrpunkte.
+        $rows = $this->points()->card($jan->fresh(), $session->id)['rows'];
+        $this->assertSame(['session', 'execution', 'ride'], array_column($rows, 'kind'));
+        $this->assertSame('Im Zielbereich gefahren', $rows[2]['title']);
+        $this->assertSame('#7B5CFF', $rows[2]['color']);
+
+        // Zweimal abgleichen ändert nichts.
+        $this->points()->sync($jan->fresh());
+        $this->assertSame(60, $this->total($jan));
+    }
+
+    public function test_riding_beside_the_target_earns_only_the_easy_parts(): void
+    {
+        $jan = $this->athlete();
+        $this->ridden($jan, workWatts: 150); // weit unter 220–230 W
+
+        $this->points()->sync($jan->fresh());
+
+        // Einfahren 10 + Pausen 6 + Ausfahren 5 = 21 min einfach: 10 Punkte, keine für den Ablauf.
+        $this->assertSame(10, PointEntry::where('user_id', $jan->id)->where('kind', 'ride')->value('points'));
+        $this->assertSame(0, PointEntry::where('user_id', $jan->id)->where('kind', 'execution')->count());
+    }
+
+    public function test_ride_points_stay_behind_the_preview_and_the_rule_shows_only_with_ride(): void
+    {
+        $tim = $this->athlete(preview: false);
+        $this->ridden($tim);
+        $this->points()->sync($tim->fresh());
+        $this->assertSame(0, PointEntry::where('user_id', $tim->id)->count());
+
+        $jan = $this->athlete();
+        $titles = fn () => collect($this->actingAs($jan->fresh())->get(route('more.points'))->viewData('page')['props']['rules'])->pluck('title');
+        $this->assertNotContains('Im Zielbereich gefahren', $titles());
+        $jan->update(['ride_enabled' => true]);
+        $this->assertContains('Im Zielbereich gefahren', $titles());
+    }
 }

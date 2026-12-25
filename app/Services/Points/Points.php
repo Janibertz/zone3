@@ -60,6 +60,8 @@ class Points
     public const RULES = [
         'session'   => ['title' => 'Einheit aus deinem Plan', 'detail' => 'Lauf, Rad, Schwimmen, Kraft', 'points' => 20, 'color' => '#2BD67B'],
         'execution' => ['title' => 'Ablauf getroffen', 'detail' => 'Soll und Ist ab 80', 'points' => 10, 'color' => '#FFC21A'],
+        // Zone3 Ride (25.12.2026): je 2 min im Zielbereich ein Punkt, Belastung doppelt; die Rechnung steht in RidePoints.
+        'ride'      => ['title' => 'Im Zielbereich gefahren', 'detail' => 'Zone3 Ride: 1 je 2 min, Belastung doppelt, höchstens 30', 'points' => 30, 'color' => '#7B5CFF'],
         'week'      => ['title' => 'Woche geschafft', 'detail' => 'jede geplante Einheit erledigt', 'points' => 50, 'color' => '#FF7A1A'],
         'crew'      => ['title' => 'Crew-Ziel erreicht', 'detail' => 'einmal je Crew und Woche', 'points' => 30, 'color' => '#7B5CFF'],
         'together'  => ['title' => 'Zusammen gelaufen', 'detail' => 'Treffpunkt, beide waren da', 'points' => 25, 'color' => '#00B4D8'],
@@ -143,10 +145,10 @@ class Points
     private function wanted(User $user, CarbonImmutable $from, CarbonImmutable $until): array
     {
         $out  = [];
-        $put  = function (string $key, string $kind, string $day, ?int $sessionId = null, ?array $meta = null) use (&$out) {
+        $put  = function (string $key, string $kind, string $day, ?int $sessionId = null, ?array $meta = null, ?int $points = null) use (&$out) {
             $out[$key] = [
                 'kind'                => $kind,
-                'points'              => self::RULES[$kind === 'race' ? 'best' : $kind]['points'],
+                'points'              => $points ?? self::RULES[$kind === 'race' ? 'best' : $kind]['points'],
                 'occurred_on'         => $day,
                 'training_session_id' => $sessionId,
                 'meta'                => $meta,
@@ -184,6 +186,11 @@ class Points
                 $score = $this->executionScore($session, $paceZones);
                 if ($score !== null && $score >= self::EXECUTION_MIN) {
                     $put("execution:{$session->id}", 'execution', $day, $session->id, ['score' => $score]);
+                }
+                // Fahrpunkte: nur die geplante Einheit, gefahren in Zone3 Ride.
+                $ride = $session->activity ? app(\App\Services\Ride\RidePoints::class)->forActivity($session->activity) : null;
+                if ($ride) {
+                    $put("ride:{$session->activity_id}", 'ride', $day, $session->id, ['minutes' => $ride['minutes']], $ride['points']);
                 }
                 if ($session->type === 'race_prep' && $session->activity_id) {
                     $put("race:{$session->id}", 'race', $day, $session->id, ['title' => $session->title]);
@@ -449,6 +456,7 @@ class Points
             'session'   => ['Einheit aus deinem Plan', $meta['title'] ?? null],
             'unplanned' => ['Einheit ohne Plan', $meta['title'] ?? null],
             'execution' => ['Ablauf getroffen', isset($meta['score']) ? "Soll und Ist {$meta['score']} von 100" : null],
+            'ride'      => ['Im Zielbereich gefahren', isset($meta['minutes']) ? "{$meta['minutes']} min in Zone3 Ride" : null],
             'race'      => ['Rennen gelaufen', $meta['title'] ?? null],
             'best'      => ['Neue Bestzeit', $meta['distance'] ?? null],
             'cheered'   => [$names ? self::nameList($names).' '.(count($names) > 1 ? 'haben' : 'hat').' dich angefeuert' : 'Angefeuert und gelaufen', 'und du bist gelaufen'],
@@ -504,7 +512,7 @@ class Points
             return null;
         }
         $entries = PointEntry::where('user_id', $user->id)->where('training_session_id', $sessionId)
-            ->orderByRaw("CASE kind WHEN 'session' THEN 0 WHEN 'unplanned' THEN 0 WHEN 'execution' THEN 1 WHEN 'race' THEN 2 WHEN 'best' THEN 2 WHEN 'together' THEN 3 ELSE 4 END")
+            ->orderByRaw("CASE kind WHEN 'session' THEN 0 WHEN 'unplanned' THEN 0 WHEN 'execution' THEN 1 WHEN 'ride' THEN 2 WHEN 'race' THEN 3 WHEN 'best' THEN 3 WHEN 'together' THEN 4 ELSE 5 END")
             ->orderBy('id')->get();
         if ($entries->isEmpty()) {
             return null;

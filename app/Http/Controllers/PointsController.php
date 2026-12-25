@@ -26,7 +26,8 @@ class PointsController extends Controller
 
         return Inertia::render('More/Points', [
             'summary' => $this->points->summary($user),
-            'rules'   => collect(Points::RULES)->map(fn ($r) => [
+            // Fahrpunkte nennt die Seite nur, wer Zone3 Ride hat (geschlossene Beta).
+            'rules'   => collect(Points::RULES)->reject(fn ($r, $kind) => $kind === 'ride' && ! $user->hasRide())->map(fn ($r) => [
                 'title'  => $r['title'],
                 'detail' => $r['detail'],
                 'points' => $r['points'],
