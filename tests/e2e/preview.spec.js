@@ -207,8 +207,10 @@ test('Vorschau: der Monat zeigt am Telefon Farbfelder je Tag, am Desktop in voll
 
     await expect(page.getByTestId('bold-plan-header').getByRole('heading', { name: 'Plan' })).toBeVisible();
     await expect(month).toBeVisible();
-    // Heute steht eine Einheit an: das Feld ist ganz in ihrer Farbe.
-    await expect(month.locator('button[aria-pressed="true"]')).toHaveAttribute('data-state', 'done');
+    // Heute ist gewählt. Steht heute eine Einheit an, ist das Feld ganz in ihrer Farbe; am Ruhetag
+    // des Testplans (freitags, 25.12.2026 rot in der CI) ist es leer. Farbfelder gibt es im Monat immer.
+    await expect(month.locator('button[aria-pressed="true"]')).toHaveAttribute('data-state', /^(done|empty)$/);
+    await expect(month.locator('button[data-state="done"]').first()).toBeVisible();
     await expect(page.getByTestId('bold-month-day').first()).toBeVisible();
 
     // Ein anderer Tag lässt sich antippen, die Karte darunter wechselt.
