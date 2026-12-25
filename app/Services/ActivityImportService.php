@@ -124,7 +124,8 @@ class ActivityImportService
             return $existing;
         }
 
-        $twin = $this->matcher->findTwin($userId, $source, $attributes, $otherId);
+        $twin = $this->matcher->findOwnRide($userId, $source, $attributes)
+            ?? $this->matcher->findTwin($userId, $source, $attributes, $otherId);
 
         if ($twin) {
             $twin->{$column} = $externalId;

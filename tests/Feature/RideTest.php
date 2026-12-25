@@ -392,6 +392,37 @@ class RideTest extends TestCase
         $this->assertSame((int) $activity->weighted_average_watts, (int) $session['normalized_power']);
     }
 
+    public function test_a_ride_coming_back_from_garmin_twice_stays_one_activity(): void
+    {
+        $response = $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+        $ride     = Activity::findOrFail($response->json('activity_id'));
+
+        $back = fn () => [
+            'name'        => 'Virtuelles Radfahren',
+            'type'        => 'VirtualRide',
+            'start_date'  => \Carbon\Carbon::createFromTimestampUTC((int) $ride->ride_start),
+            'distance'    => $ride->distance,
+            'moving_time' => $ride->moving_time - 12, // Garmin zählt die Bewegung selbst
+            'elapsed_time' => $ride->elapsed_time,
+        ];
+        $import = app(\App\Services\ActivityImportService::class);
+
+        // Erster Import der FIT-Datei in Garmin Connect.
+        $first = $import->store($this->user->id, Activity::SOURCE_GARMIN, 9001, $back());
+        $this->assertSame($ride->id, $first->id);
+
+        // In Garmin gelöscht und neu importiert: neue Garmin-ID, dieselbe Fahrt.
+        $second = $import->store($this->user->id, Activity::SOURCE_GARMIN, 9002, $back());
+        $this->assertSame($ride->id, $second->id);
+        $this->assertFalse($second->wasRecentlyCreated);
+
+        $this->assertSame(1, Activity::count());
+        $this->assertSame(9002, (int) $ride->fresh()->garmin_activity_id);
+        // Name und Zahlen der Fahrt bleiben.
+        $this->assertSame($ride->name, $ride->fresh()->name);
+        $this->assertSame(Activity::SOURCE_RIDE, $ride->fresh()->source);
+    }
+
     public function test_the_fit_file_belongs_to_the_rider_and_only_to_rides(): void
     {
         $response = $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();

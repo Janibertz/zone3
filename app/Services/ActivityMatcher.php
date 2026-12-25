@@ -79,6 +79,32 @@ class ActivityMatcher
         return null;
     }
 
+    /**
+     * Die eigene Fahrt aus Zone3 Ride, die als FIT-Datei bei einem anderen
+     * Dienst lag und von dort zurückkommt. Die Datei trägt den Start der
+     * Fahrt auf die Sekunde, also braucht es keine Schätzung.
+     *
+     * Anders als bei findTwin() darf die Zeile schon eine ID dieser Quelle
+     * tragen: wer die Fahrt drüben löscht und die Datei neu importiert,
+     * bekommt dort eine neue ID, und ein Löschen meldet Garmin nicht. Am
+     * 25.12.2026 stand Jans Rampentest so zweimal in Zone3.
+     */
+    public function findOwnRide(int $userId, string $source, array $attributes): ?Activity
+    {
+        if ($source === Activity::SOURCE_RIDE || empty($attributes['start_date'])) {
+            return null;
+        }
+
+        $start  = Carbon::parse($attributes['start_date'])->getTimestamp();
+        $family = Activity::sportFamily($attributes['type'] ?? null);
+
+        return Activity::where('user_id', $userId)
+            ->where('source', Activity::SOURCE_RIDE)
+            ->whereBetween('ride_start', [$start - 2, $start + 2])
+            ->get()
+            ->first(fn (Activity $ride) => Activity::sportFamily($ride->type) === $family);
+    }
+
     /** Gleiche Strecke, ohne GPS (Laufband, Kraft) gleiche Dauer. */
     private function sameAmount(Activity $candidate, array $attributes): bool
     {
