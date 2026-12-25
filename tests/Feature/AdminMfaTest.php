@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 /**
  * Zweiter Faktor für den Admin-Bereich (22.12.2026, Jan): Code aus einer
- * Authenticator-App am Eingang zu /admin, 12 Stunden je Gerät, Notfall-Codes,
+ * Authenticator-App am Eingang zu /admin, 30 Tage je Gerät, Notfall-Codes,
  * Admin-Rechte vergeben nur mit Code.
  */
 class AdminMfaTest extends TestCase
@@ -148,15 +148,15 @@ class AdminMfaTest extends TestCase
             ->assertSessionHasErrors('code');
     }
 
-    public function test_the_device_is_trusted_for_twelve_hours_only(): void
+    public function test_the_device_is_trusted_for_thirty_days_only(): void
     {
         [$admin, $secret] = $this->securedAdmin();
         $cookie = $this->trustCookie($this->actingAs($admin)->post(route('admin.mfa.verify'), ['code' => $this->now($secret)]));
 
-        $this->travel(11)->hours();
+        $this->travel(29)->days();
         $this->actingAs($admin->fresh())->withCookie(AdminMfa::COOKIE, $cookie)->get('/admin/dashboard')->assertOk();
 
-        $this->travel(2)->hours();
+        $this->travel(2)->days();
         $this->actingAs($admin->fresh())->withCookie(AdminMfa::COOKIE, $cookie)->get('/admin/dashboard')
             ->assertRedirect(route('admin.mfa.challenge'));
     }
