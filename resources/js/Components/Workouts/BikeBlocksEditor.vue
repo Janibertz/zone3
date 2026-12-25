@@ -7,6 +7,7 @@
  * einmal; die Rechnung für Profil, IF und TSS ist dieselbe wie dort.
  */
 import { computed, ref } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import AppButton from '@/Components/UI/AppButton.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
@@ -19,6 +20,10 @@ const props = defineProps({
     powerZones: { type: Object, default: () => ({}) },
     ftpHref:    { type: String, default: null },
 });
+
+// „Ohne ERG“ gibt es nur mit Zone3 Ride (geschlossene Beta): dort fährt man
+// den Abschnitt frei, Zwift und ROUVY kennen den Schalter nicht.
+const ride = computed(() => !!usePage().props.auth?.ride);
 
 const ZONE_BG = { 1: 'bg-ink-3/70', 2: 'bg-success', 3: 'bg-brand', 4: 'bg-warn', 5: 'bg-danger' };
 
@@ -207,6 +212,10 @@ function setCadence(item, e) {
     if (v > 0) item.cadence = Math.max(40, Math.min(140, v));
     else delete item.cadence;
 }
+function setFree(item, on) {
+    if (on) item.free = true;
+    else delete item.free;
+}
 </script>
 
 <template>
@@ -333,6 +342,14 @@ function setCadence(item, e) {
                                         <input :value="item.cadence ?? ''" type="number" min="40" max="140" inputmode="numeric" placeholder="–" class="z-input !h-9 !w-20 !py-0 text-right text-[15px]" @change="setCadence(item, $event)" />
                                         <span class="text-[13px] text-ink-3">U/min</span>
                                     </span>
+                                </label>
+
+                                <label v-if="ride && block.type !== 'warmup' && block.type !== 'cooldown'" class="flex items-center justify-between gap-3" data-bike-free>
+                                    <span class="min-w-0 text-[15px] text-ink-2">
+                                        Ohne ERG fahren
+                                        <span class="block text-[13px] text-ink-3">In Zone3 Ride gibst du hier selbst Gas, zum Beispiel im Sprint.</span>
+                                    </span>
+                                    <input type="checkbox" class="h-5 w-5 shrink-0 rounded-md border-line-strong text-accent focus:ring-accent/40" :checked="!!item.free" @change="setFree(item, $event.target.checked)" />
                                 </label>
                             </div>
                         </template>

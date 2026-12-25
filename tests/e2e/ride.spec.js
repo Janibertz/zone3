@@ -188,3 +188,23 @@ test('Workouts: der Rad-Katalog steht nach Kategorien im Wizard', async ({ page 
     await expect(page.locator('[data-template-group]')).toHaveText(['Locker und Grundlage', 'Tempo', 'Sweet Spot', 'Schwelle', 'Over-Under', 'VO2max', 'Kurz und hart', 'Sprints', 'Gemischt']);
     await expect(page.getByText('Schwellen-Treppe')).toBeVisible();
 });
+
+// Schalter „Ohne ERG fahren“ im Builder (25.12.2026): nur mit Zone3 Ride und nur an Belastung und Pause.
+test('Workouts: ein Radabschnitt lässt sich im Builder auf „Ohne ERG“ stellen', async ({ page }) => {
+    await page.goto('/workouts');
+    await page.waitForLoadState('networkidle');
+    const id = await page.evaluate(() => {
+        const props = JSON.parse(document.getElementById('app').dataset.page).props;
+        return (props.workouts.data ?? props.workouts).find((w) => w.type === 'bike')?.id;
+    });
+    expect(id).toBeTruthy();
+    await page.goto(`/workouts/${id}/edit`);
+    await page.waitForLoadState('networkidle');
+    await expect(async () => {
+        await page.getByText('Intervalle', { exact: false }).filter({ visible: true }).first().click({ timeout: 2_000 });
+        await expect(page.locator('[data-bike-free]').first()).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    const box = page.locator('[data-bike-free] input').first();
+    await box.check();
+    await expect(box).toBeChecked();
+});

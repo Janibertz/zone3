@@ -104,6 +104,24 @@ class BikeWorkoutTest extends TestCase
         $this->assertSame(66, (int) $w->estimated_duration_min);
     }
 
+    public function test_a_block_marked_free_stays_free_through_saving_and_resolving(): void
+    {
+        $blocks = $this->blocks();
+        $blocks[1]['steps'][0]['free'] = true;
+
+        $this->actingAs($this->user)->postJson(route('workouts.store'), [
+            'name' => 'Sprints', 'type' => 'bike', 'blocks' => $blocks,
+        ])->assertSuccessful();
+
+        $w = Workout::where('user_id', $this->user->id)->firstOrFail();
+        $this->assertTrue($w->blocks[1]['steps'][0]['free']);
+        $this->assertArrayNotHasKey('free', $w->blocks[1]['steps'][1]);
+
+        $steps = app(BikeWorkoutResolver::class)->resolve($w, 250)['steps'];
+        $this->assertTrue($steps[1]['free']);
+        $this->assertArrayNotHasKey('free', $steps[2]);
+    }
+
     public function test_a_bike_workout_without_valid_blocks_is_rejected(): void
     {
         $this->actingAs($this->user)->postJson(route('workouts.store'), [
