@@ -56,8 +56,11 @@ test('Heute zeigt die Einheit des Tages', async ({ page }) => {
 test('Details der Einheit zeigen den Ablauf', async ({ page }) => {
     await page.goto('/dashboard');
     // Montags und freitags ist im Testplan Ruhetag, dann hat „Heute“ keinen
-    // Details-Knopf — dann die erste Kachel unter „Als Nächstes“.
-    await tapUntil(page, () => page.getByRole('link', { name: 'Details' })
+    // Details-Knopf zur Planseite — dann die erste Kachel unter „Als Nächstes“.
+    // Nur „Details“, die zur Planseite führen: nach der Fahrt in ride.spec steht an
+    // einem Ruhetag die erledigte Fahrt vorn, und ihr „Details“ führt zur Aktivität
+    // (25.12.2026, freitags rot).
+    await tapUntil(page, () => page.locator('a[href*="/plan"]').filter({ hasText: 'Details' })
             .or(page.getByRole('list', { name: 'Nächste Einheiten' }).getByRole('listitem'))
             .filter({ visible: true }).first(),
         async () => /\/events\/\d+\/plan/.test(page.url()));
@@ -523,7 +526,7 @@ test('Heute zeigt die Crew mit ihrem Wochenziel', async ({ page }, testInfo) => 
 test('Das Teilen-Symbol in den Details öffnet das Teilen-Blatt', async ({ page }, testInfo) => {
     await page.goto('/dashboard');
     await page.waitForLoadState('networkidle');
-    await tapUntil(page, () => page.getByRole('link', { name: 'Details' })
+    await tapUntil(page, () => page.locator('a[href*="/plan"]').filter({ hasText: 'Details' })
             .or(page.getByRole('list', { name: 'Nächste Einheiten' }).getByRole('listitem'))
             .filter({ visible: true }).first(),
         async () => /\/events\/\d+\/plan/.test(page.url()));
