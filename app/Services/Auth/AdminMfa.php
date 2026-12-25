@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  * Zweiter Faktor für den Admin-Bereich (22.12.2026, Jan).
  *
  * Nur Admins, nur am Eingang zu /admin: die App bleibt für alle wie sie ist.
- * Nach einem gültigen Code gilt das Gerät `TRUST_HOURS` Stunden — gemerkt in
+ * Nach einem gültigen Code gilt das Gerät `TRUST_DAYS` Tage — gemerkt in
  * einem verschlüsselten Cookie (Laravel verschlüsselt jedes Cookie), nicht in
  * der Session, die nach zwei Stunden endet. Das Cookie trägt einen
  * Fingerabdruck des Geheimnisses: wird der zweite Faktor zurückgesetzt, gilt
@@ -25,7 +25,8 @@ use Illuminate\Support\Str;
 class AdminMfa
 {
     public const COOKIE = 'zone3_admin_mfa';
-    public const TRUST_HOURS = 12;
+    /** Seit 25.12.2026 30 Tage (Jan: zwölf Stunden fragten viel zu oft). */
+    public const TRUST_DAYS = 30;
     public const RECOVERY_CODES = 8;
 
     /** Das Geheimnis, solange die Einrichtung noch nicht bestätigt ist. */
@@ -43,7 +44,7 @@ class AdminMfa
         return $user->admin_mfa_confirmed_at !== null && filled($user->admin_mfa_secret);
     }
 
-    /** Hat dieses Gerät in den letzten zwölf Stunden einen Code eingegeben? */
+    /** Hat dieses Gerät in den letzten 30 Tagen einen Code eingegeben? */
     public static function trusted(Request $request, User $user): bool
     {
         if (! self::isSetUp($user)) {
@@ -61,17 +62,17 @@ class AdminMfa
             && hash_equals(self::fingerprint($user), (string) ($data['f'] ?? ''));
     }
 
-    /** Merkt das Gerät für zwölf Stunden. */
+    /** Merkt das Gerät für 30 Tage. */
     public static function trust(User $user): void
     {
         $value = json_encode([
             'u'     => $user->id,
-            'until' => now()->addHours(self::TRUST_HOURS)->getTimestamp(),
+            'until' => now()->addDays(self::TRUST_DAYS)->getTimestamp(),
             'f'     => self::fingerprint($user),
         ]);
 
         Cookie::queue(Cookie::make(
-            self::COOKIE, $value, self::TRUST_HOURS * 60,
+            self::COOKIE, $value, self::TRUST_DAYS * 24 * 60,
             path: '/', secure: null, httpOnly: true, sameSite: 'lax',
         ));
     }

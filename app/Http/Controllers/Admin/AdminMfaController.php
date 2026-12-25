@@ -89,7 +89,7 @@ class AdminMfaController extends Controller
 
         return Inertia::render('Admin/Mfa/Challenge', [
             'recoveryLeft' => AdminMfa::remainingRecoveryCodes($user),
-            'hours'        => AdminMfa::TRUST_HOURS,
+            'days'         => AdminMfa::TRUST_DAYS,
         ]);
     }
 

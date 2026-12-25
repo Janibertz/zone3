@@ -6,14 +6,14 @@ import MfaCodeForm from '@/Components/Admin/MfaCodeForm.vue';
 
 defineProps({
     recoveryLeft: Number,
-    hours:        Number,
+    days:         Number,
 });
 
 const recovery = ref(false);
 </script>
 
 <template>
-    <MfaFrame title="Admin-Code" :lead="`Danach gilt der Admin auf diesem Gerät ${hours} Stunden.`">
+    <MfaFrame title="Admin-Code" :lead="`Danach gilt der Admin auf diesem Gerät ${days} Tage.`">
         <Head title="Admin-Code" />
 
         <MfaCodeForm
