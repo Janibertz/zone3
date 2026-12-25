@@ -79,19 +79,18 @@ class RideFitFile
         ]);
 
         $maxWatts = 0;
-        foreach ($data['t'] as $i => $t) {
-            $watts    = $data['w'][$i] ?? null;
-            $maxWatts = max($maxWatts, (int) $watts);
-            $speed    = $data['v'][$i] ?? null;
-            $distance = $data['d'][$i] ?? null;
+        $work     = 0.0;
+        foreach (self::everySecond($data) as $row) {
+            $maxWatts = max($maxWatts, (int) $row['w']);
+            $work    += (float) $row['w'];
 
             $w->message(2, 20, [
-                [253, FitWriter::UINT32, FitWriter::time($t0 + (int) $t)],
-                [3, FitWriter::UINT8, $data['hr'][$i] ?? null],
-                [4, FitWriter::UINT8, $data['cad'][$i] ?? null],
-                [5, FitWriter::UINT32, $distance !== null ? $distance * 100 : null],
-                [6, FitWriter::UINT16, $speed !== null ? $speed * 1000 : null],
-                [7, FitWriter::UINT16, $watts],
+                [253, FitWriter::UINT32, FitWriter::time($t0 + $row['t'])],
+                [3, FitWriter::UINT8, $row['hr']],
+                [4, FitWriter::UINT8, $row['cad']],
+                [5, FitWriter::UINT32, $row['d'] !== null ? $row['d'] * 100 : null],
+                [6, FitWriter::UINT16, $row['v'] !== null ? $row['v'] * 1000 : null],
+                [7, FitWriter::UINT16, $row['w']],
             ]);
         }
 
@@ -140,6 +139,7 @@ class RideFitFile
             [20, FitWriter::UINT16, $activity->average_watts],
             [21, FitWriter::UINT16, $maxWatts ?: null],
             [34, FitWriter::UINT16, $activity->weighted_average_watts],
+            [48, FitWriter::UINT32, $work > 0 ? (int) round($work) : null], // Arbeit in Joule
             [25, FitWriter::UINT16, 0],
             [26, FitWriter::UINT16, count($laps)],
             [28, FitWriter::ENUM, 0], // activity_end
@@ -156,6 +156,49 @@ class RideFitFile
         ]);
 
         return $w->bytes();
+    }
+
+    /**
+     * Die Messpunkte im Sekundentakt. Gespeichert ist alle zwei Sekunden ein
+     * Punkt; Garmin Connect rechnet aber jeden Punkt als eine Sekunde (Jans
+     * Import vom 25.12.2026: 143 W im Schnitt, aber nur 91 kJ Arbeit und 73 W
+     * über 20 min — genau die Hälfte). Zwischen zwei Punkten im Abstand von
+     * zwei Sekunden steht darum ihr Mittel. Größere Lücken sind Pausen und
+     * bleiben Lücken.
+     *
+     * @return list<array{t:int, w:?int, hr:?int, cad:?int, v:?float, d:?float}>
+     */
+    private static function everySecond(array $data): array
+    {
+        $at = fn (int $i) => [
+            't'   => (int) $data['t'][$i],
+            'w'   => isset($data['w'][$i]) ? (int) $data['w'][$i] : null,
+            'hr'  => isset($data['hr'][$i]) ? (int) $data['hr'][$i] : null,
+            'cad' => isset($data['cad'][$i]) ? (int) $data['cad'][$i] : null,
+            'v'   => isset($data['v'][$i]) ? (float) $data['v'][$i] : null,
+            'd'   => isset($data['d'][$i]) ? (float) $data['d'][$i] : null,
+        ];
+        $mid = fn ($a, $b) => $a === null || $b === null ? ($a ?? $b) : ($a + $b) / 2;
+
+        $rows  = [];
+        $count = count($data['t']);
+        for ($i = 0; $i < $count; $i++) {
+            $row = $at($i);
+            if ($rows && $row['t'] - end($rows)['t'] === 2) {
+                $prev   = end($rows);
+                $rows[] = [
+                    't'   => $prev['t'] + 1,
+                    'w'   => ($m = $mid($prev['w'], $row['w'])) === null ? null : (int) round($m),
+                    'hr'  => ($m = $mid($prev['hr'], $row['hr'])) === null ? null : (int) round($m),
+                    'cad' => ($m = $mid($prev['cad'], $row['cad'])) === null ? null : (int) round($m),
+                    'v'   => $mid($prev['v'], $row['v']),
+                    'd'   => $mid($prev['d'], $row['d']),
+                ];
+            }
+            $rows[] = $row;
+        }
+
+        return $rows;
     }
 
     /**

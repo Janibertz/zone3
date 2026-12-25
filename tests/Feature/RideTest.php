@@ -373,7 +373,10 @@ class RideTest extends TestCase
         $stream  = $activity->stream->data;
         $session = $fit['session'];
 
-        $this->assertCount(count($stream['t']), $fit['records']);
+        // Jede Sekunde ein Punkt: Garmin Connect rechnet jeden Punkt als eine
+        // Sekunde, mit einem Punkt alle zwei war die Arbeit halbiert.
+        $this->assertCount(count($stream['t']) * 2 - 1, $fit['records']);
+        $this->assertSame(1, (int) ($fit['records'][1]['timestamp'] - $fit['records'][0]['timestamp']));
         $this->assertSame((int) $activity->ride_start, (int) $fit['records'][0]['timestamp']);
         $this->assertSame((int) $stream['w'][0], (int) $fit['records'][0]['power']);
         $this->assertSame(140, (int) $fit['records'][0]['heart_rate']);
