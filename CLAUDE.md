@@ -1201,6 +1201,17 @@ Gemeldet: Sören bat um „3×8 min Schwelle bei 4:12–4:17, 2 min Pause“; ge
 - **Titel nur mit passenden Zahlen**: nennt ein Titel „3×8“ und der Ablauf sagt etwas anderes, setzt `PlanChange` die Zusammenfassung des Ablaufs („2 × 12 min Schwelle“). **Bestätigt wird nur der eingetragene Ablauf**: `stepsLine()` nennt jetzt auch das Tempo je Abschnitt, die Anweisung verbietet Zusagen zu Pausen und Tempo, die nicht im Ergebnis stehen.
 - Nur im neuen Coach (v2); die alten Werkzeuge (Notausgang v1) kennen keine Blöcke. Tests: `CoachFreeBlocksTest` (feste Gegenwart), Evals 43–46.
 
+### Der neue Coach: Vorschlag als Karte auch für neue Einheiten (seit 25.12.2026, nur in der Vorschau)
+
+Jan am Ruhetag: „Könntest du mir heute einen Vorschlag machen …, wenn ich 60 Min Zeit hätte?“ → der Coach schrieb „locker Rad fahren. Soll ich das eintragen?“ ohne Karte. Ein Vorschlag (`mode propose`) war nur ein `set` auf eine vorhandene Lauf- oder Krafteinheit ohne Sportwechsel; alles andere lehnte `PlanChange::propose()` ab („im Text fragen“). Jans Antworten vom 25.12.2026: Karte auch für Rad und Schwimmen, am Ruhetag oder leeren Tag und für „zusätzlich“; Verschieben und Streichen bleibt eine Frage im Text.
+
+- **Offener Vorschlag** (`PlanChange::isOpenProposal()` / `proposeOpen()`, nur mit `seesPreview()`): genau ein Schritt, `set` mit Datum (Ruhetag, leerer Tag), `add` (zusätzlich) oder `set` mit `session_id` und anderem Sport. Der Schritt läuft **einmal zur Probe in einer Transaktion, die zurückgerollt wird** (dieselben Regeln wie beim Anwenden, also kein zweiter Lauf am Tag, nichts in der Pause); daraus kommt die Einheit für die Karte. Ohne Vorschau bleibt die alte Ablehnung.
+- **Er hängt am Datum, nicht an einer Einheit:** `session_recommendations.training_session_id` ist null, `planned_date` gesetzt, `after.plan_steps` trägt den Schritt, `after.extra` sagt „zusätzlich“ (`SessionRecommendation::isOpenProposal()`, `day()`). Die Vorschläge alter Art sind unverändert.
+- **Annehmen wendet den Schritt an** (`acceptSteps()` → `PlanChange::run(…, 'apply')`): gepinnt, mit `coach_changes` wie jede Änderung des Coaches (`after.change_id`). Passt er nicht mehr (Tag vorbei, inzwischen ein Lauf am Tag), verfällt der Vorschlag. `expireStale()` lässt ihn nach seinem Tag verfallen. Ein neuer offener Vorschlag für denselben Tag ersetzt den alten.
+- **Wo:** Karte im Coach-Chat (`CoachSlideOver.vue`, Sportfarbe über `after.sport_type`, „· zusätzlich“ aus `extra`) und in Telegram mit Knöpfen (`SessionRecommendationObserver::send()`, ohne „Geplant“, wenn vorher nichts stand). **Nicht auf Heute**: die Karte dort fragt weiter nur Vorschläge zu einer Einheit von heute ab.
+- Die Anweisung des Coaches (v2) nennt die neue Form nur für Konten mit Vorschau und verbietet dort die Zusatzfrage „Soll ich das eintragen?“.
+- Tests: `CoachOpenProposalTest` (feste Gegenwart), Eval 53.
+
 ### Abläufe wiederverwenden: als Workout speichern, Coach plant Workouts ein (seit 16.12.2026)
 
 Jan nach dem eigenen Ablauf: „Können wir solche Varianten nicht mit aufnehmen? Damit die KI das nicht immer wieder bauen muss.“ Antworten: beides (Workout speichern und mehr feste Bausteine, Letzteres erst nach seiner Liste), **nur auf Wunsch speichern**, geteilte Workouts anderer **nur nach Freigabe im Admin**.

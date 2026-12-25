@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Log;
 class SessionRecommendation extends Model
 {
     protected $fillable = [
-        'user_id', 'training_session_id', 'wellbeing_entry_id',
+        'user_id', 'training_session_id', 'planned_date', 'wellbeing_entry_id',
         'source', 'reason', 'before', 'after', 'status', 'responded_at',
     ];
 
@@ -31,6 +31,7 @@ class SessionRecommendation extends Model
     protected $casts = [
         'before'       => 'array',
         'after'        => 'array',
+        'planned_date' => 'date',
         'responded_at' => 'datetime',
     ];
 
@@ -85,6 +86,10 @@ class SessionRecommendation extends Model
             return true;
         }
 
+        if ($this->isOpenProposal()) {
+            return $this->acceptSteps();
+        }
+
         $session = $this->session;
 
         // Ein alter Telegram-Knopf schrieb sonst eine vergangene oder schon
@@ -105,6 +110,53 @@ class SessionRecommendation extends Model
             'session_id'     => $session->id,
             'recommendation' => $this->id,
         ]);
+
+        return true;
+    }
+
+    /**
+     * Ein Vorschlag ohne vorhandene Einheit (seit 25.12.2026, Vorschau): eine
+     * neue Einheit am Ruhetag oder leeren Tag, zusätzlich zum Lauf, oder ein
+     * Sportwechsel. Er trägt den Schritt des Coaches und hängt am Datum.
+     */
+    public function isOpenProposal(): bool
+    {
+        return ! empty($this->after['plan_steps']);
+    }
+
+    /** Der Tag, für den der Vorschlag gilt. */
+    public function day(): ?\Carbon\CarbonInterface
+    {
+        return $this->planned_date ?? $this->session?->planned_date;
+    }
+
+    /**
+     * Annehmen = den gemerkten Schritt jetzt anwenden, mit denselben Regeln
+     * und demselben Rückgängig wie jede Änderung des Coaches
+     * ({@see \App\Services\Coach\PlanChange}). Passt er nicht mehr (Tag
+     * vorbei, inzwischen ein Lauf am Tag), verfällt der Vorschlag.
+     */
+    private function acceptSteps(): bool
+    {
+        $user   = $this->user;
+        $result = $user && $this->planned_date && $this->planned_date->toDateString() >= now()->toDateString()
+            ? app(\App\Services\Coach\PlanChange::class)->run($user, (array) $this->after['plan_steps'], 'apply')
+            : ['ok' => false];
+
+        if (empty($result['ok'])) {
+            $this->update(['status' => self::STATUS_EXPIRED, 'responded_at' => now()]);
+            Log::info('Empfehlung überholt', ['user_id' => $this->user_id, 'recommendation' => $this->id, 'rejected' => $result['rejected'] ?? null]);
+
+            return false;
+        }
+
+        $this->update([
+            'status'       => self::STATUS_ACCEPTED,
+            'responded_at' => now(),
+            'after'        => $this->after + ['change_id' => $result['change_id'] ?? null],
+        ]);
+
+        Log::info('Empfehlung angenommen', ['user_id' => $this->user_id, 'recommendation' => $this->id, 'change_id' => $result['change_id'] ?? null]);
 
         return true;
     }
@@ -191,7 +243,10 @@ class SessionRecommendation extends Model
         return self::query()
             ->where('status', self::STATUS_PENDING)
             ->where(fn ($q) => $q
-                ->whereDoesntHave('session')
+                // Ein Vorschlag ohne Einheit hängt an seinem Datum.
+                ->where(fn ($open) => $open->whereNull('training_session_id')
+                    ->where(fn ($d) => $d->whereNull('planned_date')->orWhereDate('planned_date', '<', now()->toDateString())))
+                ->orWhere(fn ($gone) => $gone->whereNotNull('training_session_id')->whereDoesntHave('session'))
                 ->orWhereHas('session', fn ($s) => $s
                     ->whereDate('planned_date', '<', now()->toDateString())
                     ->orWhere('status', '!=', 'planned')))

@@ -618,11 +618,102 @@ class PlanChange
         return null;
     }
 
+    /**
+     * Passt der Vorschlag nicht in die alte Form (eine vorhandene Lauf- oder
+     * Krafteinheit ohne Sportwechsel)? Dann ist er ein „offener“ Vorschlag:
+     * der Schritt selbst wird gemerkt und beim Annehmen angewendet.
+     */
+    private function isOpenProposal(User $user, array $steps): bool
+    {
+        $step = $steps[0];
+        if (count($steps) !== 1 || ! in_array($step['op'] ?? null, ['set', 'add'], true) || ($step['sport'] ?? null) === 'rest') {
+            return false;
+        }
+        if (($step['op'] ?? null) === 'add' || empty($step['session_id'])) {
+            return true;
+        }
+        $session = $this->find($user, $step['session_id']);
+        if (is_string($session)) {
+            return false;
+        }
+        $sport = $step['sport'] ?? $this->sportOf($session);
+
+        return $sport !== $this->sportOf($session) || ! in_array($sport, ['run', 'strength', 'core', 'mobility', 'rest'], true);
+    }
+
+    /**
+     * Ein offener Vorschlag: der Schritt läuft einmal zur Probe (dieselben
+     * Regeln wie beim Anwenden, nichts bleibt stehen), daraus kommt die
+     * Einheit, wie sie nach dem Annehmen dasteht. Angewendet wird erst in
+     * {@see \App\Models\SessionRecommendation::accept()}.
+     */
+    private function proposeOpen(User $user, array $steps): array
+    {
+        $step  = $steps[0];
+        $maxId = (int) TrainingSession::max('id');
+
+        $before = null;
+        if (! empty($step['session_id']) && ($old = $this->find($user, $step['session_id'])) instanceof TrainingSession) {
+            $before = $old;
+        }
+
+        $errors = [];
+        $after  = null;
+        DB::beginTransaction();
+        try {
+            TrainingSession::withoutEvents(function () use ($user, $step, &$errors) {
+                if ($error = $this->step($user, $step)) {
+                    $errors[] = $error;
+                }
+            });
+            if (! $errors) {
+                $errors = $this->check($user);
+            }
+            if (! $errors) {
+                $session = TrainingSession::where('user_id', $user->id)->where('id', '>', $maxId)->latest('id')->first()
+                    ?? ($before ? TrainingSession::find($before->id) : null);
+                if ($session) {
+                    $after = $session->only([...\App\Models\SessionRecommendation::FIELDS, 'sport_type'])
+                        + ['steps' => is_array($session->steps) ? array_values($session->steps) : null];
+                    $date = $session->planned_date->toDateString();
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('plan_change: Vorschlag fehlgeschlagen', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            $errors[] = 'Technischer Fehler — kein Vorschlag angelegt.';
+        } finally {
+            DB::rollBack();
+        }
+
+        if ($errors || ! $after) {
+            return $this->reject('propose', $errors ?: ['Daraus ließ sich kein Vorschlag bauen.']);
+        }
+
+        // Was am Tag ersetzt würde: die genannte Einheit, sonst ein Ruhetag dort.
+        $before ??= $this->sessionsOn($user, $date)->first(fn ($s) => $s->type === 'rest' && $s->status === 'planned' && ($step['op'] ?? null) === 'set');
+
+        return ['ok' => true, 'mode' => 'propose', 'proposal' => [
+            'open'   => true,
+            'steps'  => [array_diff_key($step, ['reason' => 1])],
+            'date'   => $date,
+            'extra'  => ($step['op'] ?? null) === 'add',
+            'before' => $before ? $before->only([...\App\Models\SessionRecommendation::FIELDS, 'sport_type']) : null,
+            'after'  => $after,
+            'reason' => (string) ($step['reason'] ?? ''),
+        ]];
+    }
+
     private function propose(User $user, array $steps): array
     {
         $step = $steps[0];
         if (! empty($step['workout_id'])) {
             return $this->reject('propose', ['Ein gespeichertes Workout trägt der Coach nur ein, wenn der Athlet es will — im Text fragen und nach dem Ja mit apply.']);
+        }
+        // Vorschau (Jan, 25.12.2026): ein Vorschlag darf auch eine neue
+        // Einheit sein — am Ruhetag, am leeren Tag, zusätzlich zum Lauf —
+        // und ein Sportwechsel (Rad, Schwimmen).
+        if ($user->seesPreview() && $this->isOpenProposal($user, $steps)) {
+            return $this->proposeOpen($user, $steps);
         }
         if (count($steps) !== 1 || ($step['op'] ?? null) !== 'set' || empty($step['session_id'])) {
             return $this->reject('propose', ['Ein Vorschlag ist genau ein set-Schritt mit session_id. Verschieben oder Streichen aus eigener Idee: im Text nachfragen.']);

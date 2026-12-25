@@ -440,7 +440,7 @@ async function decideProposal(action, decision) {
 }
 
 function decisionText(p) {
-    if (p.status === 'accepted') return { lead: 'Du hast den Vorschlag angenommen', bold: `${p.when ?? 'Einheit'} angepasst` };
+    if (p.status === 'accepted') return { lead: 'Du hast den Vorschlag angenommen', bold: `${p.when ?? 'Einheit'} ${p.after?.extra !== undefined ? 'eingetragen' : 'angepasst'}` };
     if (p.status === 'rejected') return { lead: 'Du hast den Vorschlag abgelehnt', bold: 'alles bleibt wie geplant' };
     return { lead: 'Vorschlag nicht mehr offen', bold: null };
 }
@@ -721,7 +721,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             <!-- Vorschlag als Blase -->
                             <article v-else-if="r.kind === 'proposal' && bold" data-testid="bold-proposal"
                                 class="my-1 w-[86%] self-start rounded-[24px] px-4 py-3.5" :class="[proposalTone(r.p).fill, proposalTone(r.p).on]">
-                                <p class="text-[11px] font-black uppercase tracking-[0.08em] opacity-80">Vorschlag · {{ r.p.when }}</p>
+                                <p class="text-[11px] font-black uppercase tracking-[0.08em] opacity-80">Vorschlag · {{ r.p.when }}<template v-if="r.p.extra"> · zusätzlich</template></p>
                                 <p v-if="r.p.before?.title" class="mt-2 flex items-center gap-2 text-[14px] font-extrabold"><span class="min-w-0 truncate line-through opacity-60">{{ r.p.before.title }}</span><span aria-hidden="true">→</span></p>
                                 <p class="mt-0.5 text-[22px] font-black leading-[1.05] tracking-[-0.035em]" lang="de" style="hyphens: auto">{{ r.p.after?.title }}</p>
                                 <div v-if="proposalFacts(r.p).length" class="mt-2 flex gap-4">
@@ -742,7 +742,7 @@ const isEmpty = computed(() => hasLoaded.value && messages.value.length === 0 &&
                             </article>
                             <article v-else-if="r.kind === 'proposal'"
                                 class="them ml-1 mt-0.5 w-[min(82%,300px)] self-start rounded-[19px] px-3.5 py-3">
-                                <p class="text-[12px] font-semibold text-accent-ink">Vorschlag · {{ r.p.when }}</p>
+                                <p class="text-[12px] font-semibold text-accent-ink">Vorschlag · {{ r.p.when }}<template v-if="r.p.extra"> · zusätzlich</template></p>
                                 <p v-if="r.p.before?.title" class="mt-1 text-[14px] text-ink-3 line-through">{{ r.p.before.title }}</p>
                                 <p class="text-[17px] font-semibold leading-[22px] text-ink sm:text-[16px]">{{ r.p.after?.title }}</p>
                                 <div v-if="proposalRows(r.p).length" class="mt-2 space-y-[3px] text-[14px] sm:text-[13px]">

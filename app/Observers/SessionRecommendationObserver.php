@@ -35,16 +35,20 @@ class SessionRecommendationObserver
             return;
         }
 
-        $date = $recommendation->session?->planned_date;
+        $date = $recommendation->day();
         $when = ! $date || $date->isToday()
             ? 'heute'
             : $date->locale('de')->isoFormat('dddd, D.M.');
 
         $lines = [
             "**Vorschlag für {$when}**",
-            'Geplant: ' . self::describe($recommendation->before ?? []),
-            'Vorschlag: ' . self::describe($recommendation->after ?? []),
         ];
+        // Eine neue Einheit (seit 25.12.2026) hat nichts, was vorher geplant war.
+        if (! empty($recommendation->before)) {
+            $lines[] = 'Geplant: ' . self::describe($recommendation->before);
+        }
+        $lines[] = (! empty($recommendation->after['extra']) ? 'Zusätzlich: ' : 'Vorschlag: ') . self::describe($recommendation->after ?? []);
+
 
         if ($recommendation->reason) {
             $lines[] = '';

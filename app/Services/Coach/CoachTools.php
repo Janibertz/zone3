@@ -238,6 +238,10 @@ class CoachTools
     /** Wie {@see \App\Services\AI\CoachChatService::proposeSessionChange()}, über die ID. */
     private function createProposal(User $user, array $proposal, \Closure $json): array
     {
+        if (! empty($proposal['open'])) {
+            return $this->createOpenProposal($user, $proposal, $json);
+        }
+
         /** @var TrainingSession $session */
         $session = $proposal['session'];
         $args    = $proposal['args'];
@@ -299,6 +303,51 @@ class CoachTools
                 'when'              => $when,
                 'before'            => $before,
                 'after'             => $after,
+                'reason'            => $reason,
+            ],
+        ];
+    }
+
+    /**
+     * Ein Vorschlag für eine neue Einheit oder einen Sportwechsel (Vorschau,
+     * Jan am 25.12.2026): er hängt an keinem Trainingstag-Eintrag, sondern am
+     * Datum, und trägt den Schritt, den das Annehmen anwendet.
+     */
+    private function createOpenProposal(User $user, array $proposal, \Closure $json): array
+    {
+        $date = $proposal['date'];
+
+        SessionRecommendation::where('user_id', $user->id)
+            ->whereNull('training_session_id')
+            ->whereDate('planned_date', $date)
+            ->where('status', SessionRecommendation::STATUS_PENDING)
+            ->update(['status' => SessionRecommendation::STATUS_EXPIRED, 'responded_at' => now()]);
+
+        $reason = trim($proposal['reason']) ?: null;
+        $after  = $proposal['after'] + ['extra' => (bool) $proposal['extra'], 'plan_steps' => $proposal['steps']];
+        $rec = SessionRecommendation::create([
+            'user_id'      => $user->id,
+            'planned_date' => $date,
+            'source'       => SessionRecommendation::SOURCE_COACH,
+            'reason'       => $reason,
+            'before'       => $proposal['before'] ?? [],
+            'after'        => $after,
+        ]);
+
+        $when = $this->writer->dayLabel($date);
+
+        return [
+            'message' => $json(['ok' => true, 'mode' => 'propose', 'recommendation_id' => $rec->id, 'note' => 'Vorschlag angelegt, der Athlet sieht ihn als Karte mit Annehmen und Ablehnen. Der Plan bleibt unverändert, bis er annimmt. Sag ihm kurz, dass es ein Vorschlag ist, und frag NICHT zusätzlich „Soll ich das eintragen?“.']),
+            'action'  => [
+                'type'              => 'proposal',
+                'label'             => "Vorschlag ({$when}): {$after['title']}",
+                'recommendation_id' => $rec->id,
+                'date'              => $date,
+                'when'              => $when,
+                'before'            => $proposal['before'],
+                // Der Schritt selbst gehört nicht in den Chat.
+                'after'             => array_diff_key($after, ['plan_steps' => 1, 'steps' => 1]),
+                'extra'             => (bool) $proposal['extra'],
                 'reason'            => $reason,
             ],
         ];

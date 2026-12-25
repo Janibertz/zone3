@@ -31,7 +31,7 @@ class SessionRecommendationController extends Controller
             return $this->done($request, $recommendation, 'Der Vorschlag ist überholt — die Einheit ist vorbei oder gibt es nicht mehr.', 'error');
         }
 
-        return $this->done($request, $recommendation, 'Die Einheit wurde angepasst.');
+        return $this->done($request, $recommendation, $recommendation->isOpenProposal() ? 'Die Einheit ist eingetragen.' : 'Die Einheit wurde angepasst.');
     }
 
     /** Den Vorschlag ablehnen — der Plan bleibt, wie er ist. */
