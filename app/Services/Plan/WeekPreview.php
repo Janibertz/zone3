@@ -2,7 +2,9 @@
 
 namespace App\Services\Plan;
 
+use App\Models\CoachChange;
 use App\Models\Event;
+use App\Models\SessionMove;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -66,6 +68,9 @@ class WeekPreview
     ];
 
     /** Der Name im Satz („Intervalle auf Mittwoch, der lockere Lauf auf Freitag“). */
+    /** Fassung des gespeicherten Vergleichs; eine ältere wird neu gerechnet. */
+    private const SETTLED_VERSION = 2;
+
     private const PHRASES = [
         'easy_run'        => 'der lockere Lauf',
         'tempo_run'       => 'der Tempolauf',
@@ -368,7 +373,9 @@ class WeekPreview
         if (! $monday || ($stored['week'] ?? null) !== $monday->toDateString() || empty($stored['first'])) {
             return null;
         }
-        if (! empty($stored['settled'])) {
+        // Fassung 2 (27.12.2026): der Grund „mit dem Coach“ hängt nur noch an
+        // der Einheit, die besprochen wurde; ältere Texte rechnet sie neu.
+        if (! empty($stored['settled']) && ($stored['settled']['v'] ?? 1) >= self::SETTLED_VERSION) {
             return $stored['settled'];
         }
         if (! $this->written($user, $event, $monday)) {
@@ -383,6 +390,7 @@ class WeekPreview
         }
 
         $settled = [
+            'v'       => self::SETTLED_VERSION,
             'at'      => CarbonImmutable::now()->toIso8601String(),
             'totals'  => $this->totals($written),
             'changes' => $this->changes($user, $event, $first, $written, $monday),
@@ -679,36 +687,85 @@ class WeekPreview
         $reason = $this->reason($user, $event, $first, $monday);
         $out    = [];
 
-        $parts = [];
-        $dates = [];
+        // Einheiten, die der Athlet selbst (meist über den Coach) gesetzt hat:
+        // nur sie tragen diesen Grund, der Rest folgt daraus (27.12.2026, Jan:
+        // „Samstag fällt weg, weil du es mit dem Coach besprochen hast“ stand
+        // da, obwohl er nur die Kraft verschoben hatte).
+        $own      = $reason['own'] ?? [];
+        $ownDates = array_values(array_unique(array_column($own, 'date')));
+        $ownParts = [];
+        $parts    = [];
+        $effects  = [];
+        $dates    = [];
+        $day      = fn (string $d) => self::WEEKDAYS[CarbonImmutable::parse($d)->isoWeekday()];
+
         foreach ($came as $kind => $days) {
             foreach ($days as $date) {
+                $dates[] = $date;
+                $mine = collect($own)->first(fn ($o) => $o['date'] === $date && $o['kind'] === $kind);
+                if ($mine) {
+                    $how = match (true) {
+                        $mine['coach'] && $mine['moved'] => 'hast du mit dem Coach verschoben',
+                        $mine['coach']                   => 'hast du mit dem Coach besprochen',
+                        $mine['moved']                   => 'hast du verschoben',
+                        default                          => 'hast du selbst festgelegt',
+                    };
+                    $ownParts[] = self::PHRASES[$kind] . ' am ' . $day($date) . ' ' . $how;
+                    continue;
+                }
                 // Nur wenn dieselbe Art an einem anderen Tag wegfiel, ist es ein
                 // Umzug; sonst kam sie neu dazu (27.12.2026: Kraft dazu, nichts
                 // weg, array_shift auf null warf einen 500 auf der Planseite).
-                $from = empty($gone[$kind]) ? null : array_shift($gone[$kind]);
-                $dates[] = $date;
+                // Ein Tag, den eine selbst gesetzte Einheit belegt, gibt nichts
+                // ab: was dort wegfiel, wurde verdrängt, nicht verschoben.
+                $from = null;
+                foreach ($gone[$kind] ?? [] as $i => $candidate) {
+                    if (! in_array($candidate, $ownDates, true)) {
+                        $from = $candidate;
+                        unset($gone[$kind][$i]);
+                        break;
+                    }
+                }
                 if ($from) {
-                    $dates[] = $from;
-                    $parts[] = self::PHRASES[$kind] . ' auf ' . self::WEEKDAYS[CarbonImmutable::parse($date)->isoWeekday()];
+                    $dates[]   = $from;
+                    $parts[]   = self::PHRASES[$kind] . ' auf ' . $day($date);
+                    $effects[] = 'rückt ' . self::PHRASES[$kind] . ' vom ' . $day($from) . ' auf ' . $day($date);
                 } else {
-                    $parts[] = self::PHRASES[$kind] . ' am ' . self::WEEKDAYS[CarbonImmutable::parse($date)->isoWeekday()] . ' dazu';
+                    $parts[]   = self::PHRASES[$kind] . ' am ' . $day($date) . ' dazu';
+                    $effects[] = 'kommt ' . self::PHRASES[$kind] . ' am ' . $day($date) . ' dazu';
                 }
             }
         }
+        $displaced = [];
         foreach ($gone as $kind => $days) {
             foreach ($days as $date) {
                 $dates[] = $date;
-                $parts[] = self::PHRASES[$kind] . ' am ' . self::WEEKDAYS[CarbonImmutable::parse($date)->isoWeekday()] . ' fällt weg';
+                $parts[] = self::PHRASES[$kind] . ' am ' . $day($date) . ' fällt weg';
+                $clause  = 'fällt ' . self::PHRASES[$kind] . ' am ' . $day($date) . ' weg';
+                in_array($date, $ownDates, true) ? $displaced[] = $clause : $effects[] = $clause;
             }
         }
-        if ($parts) {
+        $effects = array_merge($displaced, $effects);
+
+        if ($parts || $ownParts) {
             $dates = array_values(array_unique($dates));
             sort($dates);
-            $text = self::upper(implode(', ', $parts));
-            $text .= $reason['because'] ? ', ' . $reason['because'] . '.' : '.';
-            if ($reason['sentence']) {
-                $text .= ' ' . $reason['sentence'];
+            if ($ownParts) {
+                $text = self::upper(self::listing($ownParts)) . '.';
+                if ($effects) {
+                    $text .= ' Dadurch ' . self::listing($effects) . '.';
+                }
+            } else {
+                // Selbst gesetzte Einheiten, die keine der Änderungen sind,
+                // erklären sie nicht.
+                $because = $own ? null : $reason['because'];
+                $text = self::upper(implode(', ', $parts));
+                $text .= $because ? ', ' . $because . '.' : '.';
+                if ($reason['sentence']) {
+                    $text .= ' ' . $reason['sentence'];
+                } elseif ($own) {
+                    $text .= ' Zone3 hat mit deinem Stand von Sonntag gerechnet.';
+                }
             }
             $out[] = [
                 'label' => implode(' · ', array_map(fn ($d) => self::SHORT[CarbonImmutable::parse($d)->isoWeekday()], $dates)),
@@ -820,16 +877,40 @@ class WeekPreview
             return ['because' => 'weil die Woche zur Entlastung wird', 'sentence' => "Deine Werte der Uhr waren diese Woche {$times} auffällig."];
         }
 
+        $since  = CarbonImmutable::parse($first['computed_at'] ?? $monday->subDays(4));
         $pinned = TrainingSession::currentFor($user)
             ->whereDate('planned_date', '>=', $monday->toDateString())
             ->whereDate('planned_date', '<=', $monday->addDays(6)->toDateString())
-            ->where('pinned_at', '>=', $first['computed_at'] ?? $monday->subDays(4))
-            ->exists();
-        if ($pinned) {
-            return ['because' => 'weil du es so mit dem Coach besprochen hast', 'sentence' => null];
+            ->where('pinned_at', '>=', $since)
+            ->get(['id', 'planned_date', 'type', 'sport_type']);
+        if ($pinned->isNotEmpty()) {
+            $coachIds = [];
+            foreach (CoachChange::where('user_id', $user->id)->whereNull('undone_at')->where('created_at', '>=', $since)->get() as $change) {
+                $coachIds = array_merge($coachIds, array_column($change->before ?? [], 'id'), $change->created_ids ?? []);
+            }
+            $moved = SessionMove::where('user_id', $user->id)
+                ->whereIn('training_session_id', $pinned->pluck('id'))
+                ->where('created_at', '>=', $since)
+                ->pluck('training_session_id')
+                ->all();
+
+            return ['because' => 'weil du es so mit dem Coach besprochen hast', 'sentence' => null, 'own' => $pinned->map(fn ($s) => [
+                'date'  => $s->planned_date->toDateString(),
+                'kind'  => self::kind(['type' => $s->type, 'sport' => $s->sport_type]),
+                'coach' => in_array($s->id, $coachIds),
+                'moved' => in_array($s->id, $moved),
+            ])->values()->all()];
         }
 
         return ['because' => null, 'sentence' => 'Zone3 hat mit deinem Stand von Sonntag gerechnet.'];
+    }
+
+    /** „a, b und c“ */
+    private static function listing(array $parts): string
+    {
+        $last = array_pop($parts);
+
+        return $parts ? implode(', ', $parts) . ' und ' . $last : $last;
     }
 
     private function lastDay(Event $event, CarbonImmutable $monday): CarbonImmutable

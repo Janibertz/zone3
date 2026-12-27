@@ -235,6 +235,60 @@ class WeekPreviewTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('weekPreview.state', 'settled'));
     }
 
+    public function test_the_coach_reason_belongs_only_to_the_session_the_athlete_moved(): void
+    {
+        // 27.12.2026, Jan: „Kraft bitte auf morgen schieben“ – die Kraft belegte
+        // den Montag, der Lauf rückte vom Samstag auf Mittwoch. Da stand, der
+        // Samstag falle weg, „weil du es so mit dem Coach besprochen hast“.
+        [$user, $event, $plan] = $this->athlete();
+        $first = app(WeekPreview::class)->current($user);
+        $easy  = collect($first['days'])->filter(fn ($d) => collect($d['items'])->pluck('type')->all() === ['easy_run'])->pluck('date')->values();
+        $free  = collect($first['days'])->first(fn ($d) => collect($d['items'])->every(fn ($i) => $i['type'] === 'rest'))['date'] ?? null;
+        $this->assertGreaterThanOrEqual(2, $easy->count());
+        $this->assertNotNull($free);
+        [$coachDay, $movedFrom] = [$easy[0], $easy[1]];
+
+        $this->at('2026-12-27 12:32');
+        $strength = TrainingSession::create([
+            'user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $event->id,
+            'planned_date' => '2026-12-27', 'type' => 'strength', 'title' => 'Kraft', 'intensity' => 'low',
+            'status' => 'planned', 'duration_min' => 30,
+        ]);
+        \App\Models\SessionMove::as('coach', fn () => $strength->update(['planned_date' => $coachDay, 'pinned_at' => now()]));
+        \App\Models\CoachChange::create([
+            'user_id' => $user->id, 'steps' => [], 'lines' => [], 'created_ids' => [],
+            'before' => [['id' => $strength->id, 'planned_date' => '2026-12-27']],
+        ]);
+
+        $this->at('2026-12-27 19:05');
+        foreach ($first['days'] as $d) {
+            $items = match ($d['date']) {
+                $coachDay  => [],
+                $movedFrom => [['type' => 'rest', 'sport' => null, 'minutes' => null, 'km' => null]],
+                $free                 => [['type' => 'easy_run', 'sport' => null, 'minutes' => 30, 'km' => 5]],
+                default               => $d['items'],
+            };
+            foreach ($items as $n => $item) {
+                TrainingSession::create([
+                    'user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $event->id,
+                    'planned_date' => $d['date'], 'type' => $item['type'], 'sport_type' => $item['sport'],
+                    'title' => 'Einheit', 'intensity' => 'low', 'status' => 'planned', 'sort_order' => $n,
+                    'duration_min' => $item['minutes'] ?: null, 'distance_km' => $item['km'],
+                ]);
+            }
+        }
+
+        $text = app(WeekPreview::class)->settle($user, $event->fresh())['changes'][0]['text'];
+        $day  = fn ($d) => ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][\Carbon\CarbonImmutable::parse($d)->isoWeekday()];
+
+        $this->assertSame(
+            'Die Kraft am ' . $day($coachDay) . ' hast du mit dem Coach verschoben. Dadurch fällt der lockere Lauf am '
+            . $day($coachDay) . ' weg und rückt der lockere Lauf vom ' . $day($movedFrom) . ' auf ' . $day($free) . '.',
+            $text
+        );
+        $this->assertStringNotContainsString('weil du', $text);
+    }
+
     public function test_an_unchanged_week_has_no_push_line(): void
     {
         $this->assertNull(WeekPreview::pushLine(['changes' => []]));
