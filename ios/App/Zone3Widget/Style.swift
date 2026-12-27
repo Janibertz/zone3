@@ -299,7 +299,11 @@ struct BoldWordmark: View {
     }
 }
 
-/// Zahlen groß, die Einheit darunter.
+/// Zahlen groß, die Einheit darunter. Die Reihe passt immer in ihre Breite:
+/// reicht der Platz nicht (eine Pace-Spanne wie „5:17–6:00“ im mittleren
+/// Widget), wird sie erst kleiner, dann fällt die letzte Zahl weg. Vorher
+/// stand sie mit `fixedSize` in voller Größe da und schob die ganze Spalte
+/// samt Marke und Profil aus dem Widget (Jan, 27.12.2026).
 struct BoldMetrics: View {
     let list: [(String, String)]
     var size: CGFloat = 24
@@ -307,17 +311,30 @@ struct BoldMetrics: View {
     var spacing: CGFloat = 12
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: spacing) {
-            ForEach(Array(list.enumerated()), id: \.offset) { _, m in
+        let short = list.count > 2 ? Array(list.dropLast()) : list
+        ViewThatFits(in: .horizontal) {
+            row(list, 1)
+            row(list, 0.86)
+            row(list, 0.74)
+            row(short, 0.86)
+            row(short, 0.74)
+            row(Array(short.prefix(1)), 0.74)
+        }
+        .foregroundStyle(ink)
+    }
+
+    private func row(_ items: [(String, String)], _ scale: CGFloat) -> some View {
+        let s = size * scale
+        return HStack(alignment: .bottom, spacing: spacing * scale) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, m in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(m.0).font(Z.font(size)).tracking(-0.03 * size).monospacedDigit()
-                    Text(m.1).font(Z.font(max(10, size * 0.42)))
+                    Text(m.0).font(Z.font(s)).tracking(-0.03 * s).monospacedDigit()
+                    Text(m.1).font(Z.font(max(10, s * 0.42)))
                 }
                 .lineLimit(1)
                 .fixedSize()
             }
         }
-        .foregroundStyle(ink)
     }
 }
 

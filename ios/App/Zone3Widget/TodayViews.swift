@@ -494,6 +494,7 @@ struct BoldMedium: View {
                 BoldBody(day: day, titleSize: 19, numberSize: 22, count: 3, profileHeight: 20, wordmark: true)
                     .padding(EdgeInsets(top: 14, leading: 0, bottom: 14, trailing: 14))
                     .frame(width: w * 0.53, height: h, alignment: .topLeading)
+                    .clipped()
                     .offset(x: w * 0.47)
             }
             .frame(width: w, height: h, alignment: .topLeading)
