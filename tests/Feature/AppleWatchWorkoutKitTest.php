@@ -65,6 +65,9 @@ class AppleWatchWorkoutKitTest extends TestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $w['id']);
         $this->assertSame('2026-11-10', $w['date']);
         $this->assertSame('running', $w['activity']);
+        // Der Alarm misst den Schnitt des Abschnitts, nicht das Augenblickstempo
+        // (Michael, 27.12.2026: sonst Ansagen bei jedem GPS-Wackler).
+        $this->assertSame('average', $w['pace_alert']);
 
         // Ein- und Auslaufen nach Zeit, mit Pace-Alarm wie jeder Abschnitt
         // (Jan, 05.12.2026) — ±5 % um 5:40 bzw. 5:50.
@@ -176,5 +179,14 @@ class AppleWatchWorkoutKitTest extends TestCase
         $this->actingAs(User::factory()->onboarded()->create())
             ->getJson(route('apple-watch.workout', $session))
             ->assertForbidden();
+    }
+
+    public function test_the_swift_plugin_reads_the_pace_alert_metric(): void
+    {
+        $swift = file_get_contents(base_path('ios/App/App/WatchWorkoutsPlugin.swift'));
+
+        $this->assertStringContainsString('let pace_alert: String?', $swift);
+        $this->assertStringContainsString('SpeedRangeAlert(target: range, metric: metric)', $swift);
+        $this->assertStringNotContainsString('metric: .current))', $swift);
     }
 }

@@ -75,6 +75,11 @@ class WorkoutKitPayload
             'name'     => mb_substr($session->titleWithDayPart(), 0, 60),
             'activity' => 'running',
             'location' => 'outdoor',
+            // Der Pace-Alarm vergleicht den Schnitt des Abschnitts, nicht das
+            // Tempo im Augenblick (Michael, 27.12.2026: mit `current` sagte
+            // die Uhr bei jedem GPS-Wackler „zu schnell“ oder „zu langsam“).
+            // Ältere App-Builds lesen das Feld nicht und bleiben bei `current`.
+            'pace_alert' => self::PACE_ALERT,
             // Ein- und Auslaufen mit Pace-Alarm wie jeder Abschnitt (Jan,
             // 05.12.2026), nur Trabpausen bleiben ohne.
             'warmup'   => $warmup ? $this->step($warmup, withPace: true) : null,
@@ -131,6 +136,9 @@ class WorkoutKitPayload
     }
 
     /** Eine UUID (Version 5) aus Einheit und Inhalt — gleich, solange beides gleich bleibt. */
+    /** Wie der Pace-Alarm misst: `average` (Schnitt des Abschnitts) oder `current`. */
+    public const PACE_ALERT = 'average';
+
     public static function uuid(int $sessionId, array $body): string
     {
         $hash = sha1('zone3-watch|' . $sessionId . '|' . json_encode($body));

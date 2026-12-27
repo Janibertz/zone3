@@ -250,6 +250,7 @@ private struct WatchWorkout: Decodable {
     let name: String
     let activity: String      // running
     let location: String      // outdoor | indoor
+    let pace_alert: String?   // average | current (fehlt bei älteren Antworten)
     let warmup: WatchStep?
     let blocks: [WatchBlock]
     let cooldown: WatchStep?
@@ -267,15 +268,22 @@ private struct WatchWorkout: Decodable {
     }
 
     #if canImport(WorkoutKit)
+    /// Schnitt des Abschnitts statt Augenblickstempo: sonst meldet die Uhr bei
+    /// jedem GPS-Wackler „zu schnell“ / „zu langsam“ (Michael, 27.12.2026).
+    @available(iOS 17.0, *)
+    var metric: WorkoutAlertMetric {
+        pace_alert == "current" ? .current : .average
+    }
+
     @available(iOS 17.0, *)
     func plan() throws -> WorkoutPlan {
         let custom = CustomWorkout(
             activity: activity == "running" ? .running : .other,
             location: location == "indoor" ? .indoor : .outdoor,
             displayName: name,
-            warmup: warmup?.workoutStep(),
-            blocks: blocks.map { $0.intervalBlock() },
-            cooldown: cooldown?.workoutStep()
+            warmup: warmup?.workoutStep(metric: metric),
+            blocks: blocks.map { $0.intervalBlock(metric: metric) },
+            cooldown: cooldown?.workoutStep(metric: metric)
         )
         return WorkoutPlan(.custom(custom), id: id)
     }
@@ -288,9 +296,9 @@ private struct WatchBlock: Decodable {
 
     #if canImport(WorkoutKit)
     @available(iOS 17.0, *)
-    func intervalBlock() -> IntervalBlock {
+    func intervalBlock(metric: WorkoutAlertMetric) -> IntervalBlock {
         IntervalBlock(
-            steps: steps.map { IntervalStep($0.purpose == "recovery" ? .recovery : .work, step: $0.workoutStep()) },
+            steps: steps.map { IntervalStep($0.purpose == "recovery" ? .recovery : .work, step: $0.workoutStep(metric: metric)) },
             iterations: max(1, iterations)
         )
     }
@@ -305,7 +313,7 @@ private struct WatchStep: Decodable {
 
     #if canImport(WorkoutKit)
     @available(iOS 17.0, *)
-    func workoutStep() -> WorkoutStep {
+    func workoutStep(metric: WorkoutAlertMetric) -> WorkoutStep {
         let goal: WorkoutGoal
         if let m = distance_m, m > 0 {
             goal = .distance(m, .meters)
@@ -320,7 +328,7 @@ private struct WatchStep: Decodable {
         }
 
         let range = Measurement(value: speed[0], unit: UnitSpeed.metersPerSecond)...Measurement(value: speed[1], unit: UnitSpeed.metersPerSecond)
-        return WorkoutStep(goal: goal, alert: SpeedRangeAlert(target: range, metric: .current))
+        return WorkoutStep(goal: goal, alert: SpeedRangeAlert(target: range, metric: metric))
     }
     #endif
 }
