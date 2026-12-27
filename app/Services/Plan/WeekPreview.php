@@ -683,7 +683,10 @@ class WeekPreview
         $dates = [];
         foreach ($came as $kind => $days) {
             foreach ($days as $date) {
-                $from = array_shift($gone[$kind]) ?? null;
+                // Nur wenn dieselbe Art an einem anderen Tag wegfiel, ist es ein
+                // Umzug; sonst kam sie neu dazu (27.12.2026: Kraft dazu, nichts
+                // weg, array_shift auf null warf einen 500 auf der Planseite).
+                $from = empty($gone[$kind]) ? null : array_shift($gone[$kind]);
                 $dates[] = $date;
                 if ($from) {
                     $dates[] = $from;

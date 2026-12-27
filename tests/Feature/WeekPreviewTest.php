@@ -197,6 +197,44 @@ class WeekPreviewTest extends TestCase
                 ->where('weekPreview.dates', $change['dates']));
     }
 
+    public function test_a_session_that_only_comes_along_does_not_break_the_plan_page(): void
+    {
+        // 27.12.2026: Kraft kam am Sonntag dazu, ohne dass an einem anderen
+        // Tag Kraft wegfiel. array_shift() auf null warf einen 500 auf der
+        // Planseite, und die Mitteilung „Deine Woche steht“ kam ohne Satz.
+        [$user, $event, $plan] = $this->athlete();
+        $first = app(WeekPreview::class)->current($user);
+        $this->assertNotNull($first);
+        $day = collect($first['days'])->first(fn ($d) => ! collect($d['items'])->contains('type', 'strength'));
+
+        $this->at('2026-12-27 19:05');
+        foreach ($first['days'] as $d) {
+            $items = $d['items'];
+            if ($d['date'] === $day['date']) {
+                $items = array_values(array_filter($items, fn ($i) => $i['type'] !== 'rest'));
+                $items[] = ['type' => 'strength', 'sport' => null, 'minutes' => 30, 'km' => null];
+            }
+            foreach ($items as $n => $item) {
+                TrainingSession::create([
+                    'user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $event->id,
+                    'planned_date' => $d['date'], 'type' => $item['type'], 'sport_type' => $item['sport'],
+                    'title' => 'Einheit', 'intensity' => 'low', 'status' => 'planned', 'sort_order' => $n,
+                    'duration_min' => $item['minutes'] ?: null, 'distance_km' => $item['km'],
+                ]);
+            }
+        }
+
+        $settled = app(WeekPreview::class)->settle($user, $event->fresh());
+
+        $this->assertNotNull($settled);
+        $this->assertStringContainsString('Die Kraft am', $settled['changes'][0]['text']);
+        $this->assertStringContainsString('dazu', $settled['changes'][0]['text']);
+
+        $this->actingAs($user)->get(route('events.plan.show', $event))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('weekPreview.state', 'settled'));
+    }
+
     public function test_an_unchanged_week_has_no_push_line(): void
     {
         $this->assertNull(WeekPreview::pushLine(['changes' => []]));
