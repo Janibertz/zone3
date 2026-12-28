@@ -22,6 +22,14 @@ const budgetForm = useForm({
 function saveBudget() {
     budgetForm.patch(route('admin.settings.budget'), { preserveScroll: true });
 }
+function sendTestPush() {
+    sendingPush.value = true;
+    router.post(route('admin.settings.test-push'), {}, {
+        preserveScroll: true,
+        onFinish: () => { sendingPush.value = false; },
+    });
+}
+
 const modelLabels = {
     'gpt-6-astra':         { label: 'GPT-6 Astra',   sub: 'Für die härtesten Aufgaben — 10 $ / 50 $ je 1M Token' },
     'gpt-5.6-sol':         { label: 'GPT-5.6 Sol',   sub: 'Event-Plan — 4 $ / 20 $ je 1M Token (Aktionspreis)' },
