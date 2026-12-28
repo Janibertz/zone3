@@ -118,7 +118,11 @@ Route::get('/coaches/{coach}',   [AdminCoachController::class, 'show'])   ->name
 Route::get('/settings',                    [AdminSettingsController::class, 'index'])          ->name('settings.index');
 Route::post('/settings/test-push',         [AdminSettingsController::class, 'sendTestPush'])   ->name('settings.test-push');
 Route::patch('/settings/budget',            [AdminSettingsController::class, 'updateBudget'])   ->name('settings.budget');
-Route::post('/settings/maintenance',       [AdminSettingsController::class, 'toggleMaintenance'])->name('settings.maintenance');
+// Wartung (28.12.2026): ankündigen, jetzt starten, beenden.
+Route::get('/wartung',            [\App\Http\Controllers\Admin\AdminMaintenanceController::class, 'show'])  ->name('maintenance');
+Route::put('/wartung',            [\App\Http\Controllers\Admin\AdminMaintenanceController::class, 'update'])->name('maintenance.update');
+Route::post('/wartung/start',     [\App\Http\Controllers\Admin\AdminMaintenanceController::class, 'start']) ->name('maintenance.start');
+Route::post('/wartung/ende',      [\App\Http\Controllers\Admin\AdminMaintenanceController::class, 'end'])   ->name('maintenance.end');
 
 // Kontaktformular aus dem Impressum
 Route::get('/contact',                        [AdminContactMessageController::class, 'index'])  ->name('contact.index');

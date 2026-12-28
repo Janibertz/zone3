@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import axios from 'axios';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
+import { useOffline } from '@/Composables/useOffline';
 
 const props = defineProps({
     show: Boolean,
@@ -83,11 +84,32 @@ const formatDate = (date) => date.toLocaleDateString('de-DE', {
     month:   'long',
 });
 
+const offline = useOffline();
+const queued  = ref(false);
+const localDay = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 async function submitWellbeing() {
+    if (queued.value) {
+        emit('saved', { queued: true });
+        emit('close');
+        return;
+    }
     submitting.value = true;
     saveError.value  = '';
     try {
-        const res = await axios.post('/api/wellbeing', form.value);
+        // Ohne Netz bleibt sie auf dem Gerät und geht später raus (28.12.2026).
+        const day = localDay();
+        const res = await offline.submit({
+            kind: 'wellbeing', method: 'post', url: '/api/wellbeing',
+            data: { ...form.value, date: day }, label: 'Tagesform', dedupe: `wellbeing:${day}`,
+        });
+        if (res.queued) {
+            queued.value = true;
+            return;
+        }
         emit('saved', res.data);
         emit('close');
     } catch (error) {
@@ -102,6 +124,7 @@ async function submitWellbeing() {
 watch(() => props.show, async (open) => {
     if (!open) return;
 
+    queued.value = false;
     loadError.value = '';
     saveError.value = '';
     try {
@@ -121,7 +144,7 @@ watch(() => props.show, async (open) => {
             form.value = blank();
         }
     } catch {
-        loadError.value = 'Der heutige Eintrag konnte nicht geladen werden — du startest bei den Standardwerten.';
+        loadError.value = offline.offline.value ? '' : 'Der heutige Eintrag konnte nicht geladen werden — du startest bei den Standardwerten.';
         form.value = blank();
     }
 });
@@ -203,8 +226,16 @@ watch(() => props.show, async (open) => {
 
         <template #footer>
             <p v-if="saveError" class="mb-3 text-[13px] text-danger">{{ saveError }}</p>
+            <!-- Ohne Netz gespeichert (Mockup „Wartung und Offline“, Board E) -->
+            <div v-if="queued" class="mb-4 -rotate-1 rounded-[20px] bg-[#0B0B12] px-4 py-3.5 text-[#F5F1EA]" role="status" data-wellbeing-queued>
+                <div class="flex items-center gap-2.5 text-[15px] font-black">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="#2BD67B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+                    Auf dem Handy gespeichert
+                </div>
+                <p class="mt-1 text-[14px] leading-snug text-[#B9B6C6]">Sobald du wieder Netz hast, schicken wir sie ab. Der Coach prüft dann deine Einheit.</p>
+            </div>
             <AppButton block :loading="submitting" :disabled="!complete" @click="submitWellbeing">
-                {{ submitting ? 'Speichert…' : complete ? 'Speichern' : `Noch ${scales.length - answered} von ${scales.length}` }}
+                {{ queued ? 'Fertig' : submitting ? 'Speichert…' : complete ? 'Speichern' : `Noch ${scales.length - answered} von ${scales.length}` }}
             </AppButton>
         </template>
     </AppSheet>

@@ -65,6 +65,10 @@ Route::get('/sitemap.xml', [\App\Http\Controllers\ArticleController::class, 'sit
 // Impressum mit Kontaktformular — öffentlich wie /privacy.
 Route::get('/impressum', [ContactController::class, 'show'])->name('impressum');
 
+// Wartung (28.12.2026): der Wartungsbildschirm fragt hier, ob es weitergeht.
+Route::get('/wartung/status', fn (\App\Services\Maintenance\Maintenance $m) => response()->json(['active' => $m->isActive()])
+    ->header('Cache-Control', 'no-store'))->name('maintenance.status');
+
 // Freunde, Paket B: der offene Lauf. Die Seite hinter dem Link sieht jeder,
 // zusagen kann jedes Zone3-Konto (auch ohne freigeschaltete Freunde).
 Route::get('/lauf/{token}',           [\App\Http\Controllers\MeetupController::class, 'openRun'])->name('open-run.show');
@@ -697,6 +701,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::patch('/training-sessions/{session}/complete', [TrainingSessionController::class, 'complete'])->name('training-sessions.complete');
     // Kraft: Übung tauschen (Leichter/Schwerer) und das geführte Training abschließen.
     Route::post('/training-sessions/{session}/exercises/swap', [TrainingSessionController::class, 'swapExercise'])->name('training-sessions.exercises.swap');
+    Route::post('/training-sessions/offline-keep', [TrainingSessionController::class, 'offlineKeep'])->name('training-sessions.offline-keep');
     Route::post('/training-sessions/{session}/strength-log', [TrainingSessionController::class, 'strengthLog'])->name('training-sessions.strength-log');
     Route::patch('/training-sessions/{session}/skip', [TrainingSessionController::class, 'skip'])->name('training-sessions.skip');
     Route::patch('/training-sessions/{session}/move', [TrainingSessionController::class, 'move'])->name('training-sessions.move');

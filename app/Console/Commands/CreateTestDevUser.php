@@ -55,6 +55,10 @@ class CreateTestDevUser extends Command
     protected $description = 'Testkonto „Testdev“ für die Browser-Tests anlegen (nicht in der Produktion)';
 
     /** Je Browser-Projekt eine Radeinheit: die Fahrt erledigt sie, und iPhone und Desktop laufen gegen dieselbe Datenbank. */
+    /** Ohne Netz (28.12.2026): eigenes Konto, die Tagesform von heute stört sonst die anderen Tests. */
+    public const OFFLINE_EMAIL    = 'testoffline@zone3.test';
+    public const OFFLINE_PASSWORD = 'testoffline-passwort';
+
     public const RIDE_TITLES = ['Sweet Spot 2 × 3', 'Sweet Spot am Abend'];
 
     public function handle(): int
@@ -155,6 +159,7 @@ class CreateTestDevUser extends Command
         $this->workouts($user);
         $this->newAccount();
         $this->pointsAccount();
+        $this->offlineAccount();
 
         $this->info('Testkonto bereit: '.self::EMAIL.' · neues Konto: '.self::NEW_EMAIL);
 
@@ -400,6 +405,24 @@ class CreateTestDevUser extends Command
      * ohne, darum ein eigenes Konto mit Vorschau und zwei erledigten
      * Planeinheiten (heute und gestern): je Browser-Projekt eine Punkte-Karte.
      */
+    private function offlineAccount(): void
+    {
+        $exists = User::where('email', self::OFFLINE_EMAIL)->exists();
+        if (Artisan::call('demo:create', ['email' => self::OFFLINE_EMAIL, '--password' => self::OFFLINE_PASSWORD, '--reset' => $exists]) !== self::SUCCESS) {
+            $this->error(trim(Artisan::output()));
+
+            return;
+        }
+        $user = User::where('email', self::OFFLINE_EMAIL)->firstOrFail();
+        $user->forceFill([
+            'name'                => 'Olli Offline',
+            'ai_coach_consent_at' => now(),
+            'moment_wrapped_seen' => now()->month === 1 ? now()->year - 1 : now()->year,
+            'wrapped_opened'      => now()->month === 1 ? now()->year - 1 : now()->year,
+        ])->save();
+        \App\Models\WellbeingEntry::where('user_id', $user->id)->delete();
+    }
+
     private function pointsAccount(): void
     {
         $exists = User::where('email', self::POINTS_EMAIL)->exists();

@@ -1,0 +1,236 @@
+import { computed, ref } from 'vue';
+import axios from 'axios';
+import { router } from '@inertiajs/vue3';
+import * as store from '@/offline/store';
+
+/**
+ * Ohne Netz weiter (Jan, 28.12.2026, Mockup „Zone3 Wartung und Offline“).
+ *
+ * - Ansehen: der Service Worker (`public/sw.js`) gibt Seiten zum Ansehen aus
+ *   dem gespeicherten Stand zurück und sagt der Seite, von wann er ist.
+ * - Eintragen: Tagesform, Kraft abhaken, „Wie lief’s?“ gehen über
+ *   `submit()`. Kommt keine Antwort (kein Netz) oder läuft eine Wartung,
+ *   landet der Eintrag in der Warteschlange (IndexedDB) und geht von selbst
+ *   raus, sobald wieder Netz da ist. Alles mit Rückfragen oder KI (Coach,
+ *   Plan ändern) braucht Internet und geht nicht über diesen Weg.
+ * - Der Server prüft jeden Eintrag gegen den heutigen Stand: 409 = schon
+ *   woanders eingetragen (Wahl), 404/422 = geht nicht mehr (Wahl).
+ *
+ * Einträge älter als sieben Tage schickt die Seite nicht mehr ab.
+ */
+
+const MAX_AGE_DAYS = 7;
+export const QUEUED_HEADER = 'X-Zone3-Queued';
+
+const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine);
+const savedAt = ref(null);       // Stand der gerade gezeigten Seite, wenn sie aus dem Speicher kommt
+const savedReason = ref(null);   // 'offline' | 'maintenance'
+const liveAt = ref(new Date().toISOString());
+const entries = ref([]);
+const toast = ref(null);
+const sheetOpen = ref(false);
+let userId = null;
+let started = false;
+let flushing = false;
+
+const offline = computed(() => !online.value || savedAt.value !== null);
+const mine = computed(() => entries.value.filter((e) => e.userId === userId));
+const waiting = computed(() => mine.value.filter((e) => e.state === 'waiting'));
+const open = computed(() => mine.value.filter((e) => e.state !== 'waiting'));
+
+function newId() {
+    return (crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+}
+
+async function load() {
+    try { entries.value = await store.all(); } catch { entries.value = []; }
+    const limit = Date.now() - MAX_AGE_DAYS * 864e5;
+    for (const e of entries.value) {
+        if (e.state === 'waiting' && Date.parse(e.at) < limit) {
+            await update(e, { state: 'failed', reason: 'Älter als sieben Tage, wir schicken ihn nicht mehr ab.' });
+        }
+    }
+}
+
+async function update(entry, patch) {
+    Object.assign(entry, patch);
+    try { await store.put(entry); } catch { /* bleibt nur im Speicher */ }
+    entries.value = [...entries.value];
+}
+
+async function drop(entry) {
+    entries.value = entries.value.filter((e) => e.id !== entry.id);
+    try { await store.remove(entry.id); } catch { /* egal */ }
+}
+
+/** Keine Antwort oder Wartung: das ist „später nochmal“, kein Fehler. */
+export function isUnreachable(error) {
+    if (!error?.response) return true;
+    return error.response.status === 503 || Boolean(error.response.headers?.['x-zone3-maintenance']);
+}
+
+/**
+ * Schickt einen Eintrag ab oder legt ihn in die Warteschlange.
+ * Gibt `{ data }` zurück, oder `{ queued: true }`. Andere Fehler wirft es.
+ *
+ * @param {{kind:string, method:string, url:string, data?:object, label:string, sub?:string, dedupe?:string, keep?:object}} job
+ */
+async function submit(job) {
+    const at = new Date().toISOString();
+    const data = { ...(job.data ?? {}), recorded_at: at };
+    if (online.value || typeof navigator === 'undefined') {
+        try {
+            const res = await axios({ method: job.method, url: job.url, data });
+            return { data: res.data };
+        } catch (error) {
+            if (!isUnreachable(error)) throw error;
+        }
+    }
+    const old = job.dedupe ? mine.value.find((e) => e.dedupe === job.dedupe) : null;
+    if (old) await drop(old);
+    const entry = {
+        id: newId(), userId, at, state: 'waiting',
+        kind: job.kind, method: job.method, url: job.url, data,
+        label: job.label, sub: job.sub ?? null, dedupe: job.dedupe ?? null, keep: job.keep ?? null,
+    };
+    entries.value = [...entries.value, entry];
+    try { await store.put(entry); } catch { /* ohne IndexedDB bleibt er bis zum Neuladen */ }
+    online.value = typeof navigator === 'undefined' ? online.value : navigator.onLine;
+
+    return { queued: true };
+}
+
+async function send(entry, extra = {}) {
+    const res = await axios({ method: entry.method, url: entry.url, data: { ...entry.data, ...extra }, headers: { [QUEUED_HEADER]: '1' } });
+
+    return res.data;
+}
+
+/** Alles Wartende abschicken. Gibt die Zahl der übertragenen zurück. */
+async function flush() {
+    if (flushing || !userId || !waiting.value.length) return 0;
+    flushing = true;
+    let sent = 0;
+    try {
+        for (const entry of [...waiting.value]) {
+            try {
+                await send(entry);
+                await drop(entry);
+                sent++;
+            } catch (error) {
+                if (isUnreachable(error)) break;
+                const status = error.response.status;
+                if (status === 409) {
+                    await update(entry, { state: 'conflict', conflict: error.response.data?.conflict ?? null });
+                } else if (status === 419) {
+                    break; // Sitzung abgelaufen: nach dem Neuladen weiter
+                } else {
+                    await update(entry, {
+                        state: 'failed',
+                        reason: status === 404
+                            ? 'Die Einheit gibt es nicht mehr: dein Plan wurde inzwischen neu berechnet.'
+                            : (error.response.data?.message || 'Das ging nicht mehr.'),
+                    });
+                }
+            }
+        }
+    } finally {
+        flushing = false;
+    }
+    if (sent) {
+        toast.value = { title: 'Wieder online', sub: sent === 1 ? '1 Eintrag übertragen' : `${sent} Einträge übertragen` };
+        setTimeout(() => { toast.value = null; }, 4000);
+        router.reload();
+    }
+
+    return sent;
+}
+
+/** Wahl bei „schon woanders eingetragen“: mine = vom Handy, theirs = der andere. */
+async function resolveConflict(entry, keepMine) {
+    if (!keepMine) return drop(entry);
+    try {
+        await send(entry, { force: true });
+        await drop(entry);
+        router.reload();
+    } catch (error) {
+        await update(entry, { state: isUnreachable(error) ? 'waiting' : 'failed', reason: error.response?.data?.message ?? null });
+    }
+}
+
+/** „Als eigene Einheit behalten“ für eine Krafteinheit, die es nicht mehr gibt. */
+async function keepAsOwn(entry) {
+    try {
+        await axios.post(route('training-sessions.offline-keep'), { ...entry.keep, recorded_at: entry.at });
+        await drop(entry);
+        router.reload();
+    } catch (error) {
+        await update(entry, { reason: error.response?.data?.message ?? 'Das ging leider nicht.' });
+    }
+}
+
+/** Ein kurzer Hinweis oben, z. B. „Der Coach braucht Internet“. */
+function say(title, sub) {
+    toast.value = { title, sub, info: true };
+    setTimeout(() => { if (toast.value?.title === title) toast.value = null; }, 3500);
+}
+
+function wentOnline() {
+    online.value = true;
+    savedAt.value = null;
+    savedReason.value = null;
+    flush();
+}
+
+/** Einmal aus dem Layout: Zustand lesen, auf Netz und Service Worker hören. */
+function start(id) {
+    userId = id;
+    if (started || typeof window === 'undefined') return;
+    started = true;
+
+    const meta = document.querySelector('meta[name="zone3-saved"]');
+    if (meta) {
+        savedAt.value = meta.getAttribute('content') || new Date().toISOString();
+        savedReason.value = meta.dataset.reason || 'offline';
+    }
+
+    window.addEventListener('online', wentOnline);
+    window.addEventListener('offline', () => { online.value = false; });
+    navigator.serviceWorker?.addEventListener('message', (event) => {
+        const msg = event.data || {};
+        if (msg.type === 'zone3-saved') {
+            savedAt.value = msg.at || savedAt.value || liveAt.value;
+            savedReason.value = msg.reason;
+        }
+        if (msg.type === 'zone3-live') {
+            savedAt.value = null;
+            savedReason.value = null;
+            liveAt.value = new Date().toISOString();
+            if (waiting.value.length) flush();
+        }
+    });
+    if (!meta) {
+        navigator.serviceWorker?.ready?.then((reg) => reg.active?.postMessage({ type: 'zone3-user', id })).catch(() => {});
+    }
+
+    load().then(() => { if (online.value && !meta) flush(); });
+
+    // Ohne Ereignis weiter versuchen: Wartung vorbei, Funkloch vorbei.
+    setInterval(() => {
+        if (waiting.value.length) flush();
+        if (savedAt.value && navigator.onLine) {
+            fetch('/wartung/status', { cache: 'no-store', headers: { Accept: 'application/json' } })
+                .then((r) => r.json())
+                .then((s) => { if (!s.active) router.reload(); })
+                .catch(() => {});
+        }
+    }, 60000);
+}
+
+export function useOffline() {
+    return {
+        online, offline, savedAt, savedReason, liveAt, entries: mine, waiting, open, toast, sheetOpen,
+        start, submit, flush, resolveConflict, keepAsOwn, drop, say,
+        stand: computed(() => savedAt.value ?? liveAt.value),
+    };
+}

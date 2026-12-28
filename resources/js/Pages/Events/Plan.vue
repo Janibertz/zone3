@@ -44,6 +44,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { clock, fmtNum, pace as paceOf } from '@/Composables/useFormat';
 
 import axios from 'axios';
+import { useOffline } from '@/Composables/useOffline';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import FuelingCard from '@/Components/Nutrition/FuelingCard.vue';
 import CoachThinking from '@/Components/Loader/CoachThinking.vue';
@@ -351,14 +352,30 @@ function pollGenerateStatus() {
 }
 
 // ── Complete session ──────────────────────────────────────────────────────────
+const offline = useOffline();
+// Ohne Netz abhaken (28.12.2026): Kraft lässt sich später als eigene Einheit behalten.
+function completeJob(s) {
+    const strength = ['strength', 'core', 'mobility'].includes(s.type) && (s.exercises?.length ?? 0) > 0;
+    return {
+        kind: 'complete', method: 'patch', url: route('training-sessions.complete', s.id),
+        label: strength ? 'Kraft abgehakt' : 'Einheit abgehakt', sub: s.title, dedupe: `complete:${s.id}`,
+        keep: strength ? {
+            type: s.type, title: s.title, date: String(s.planned_date ?? '').slice(0, 10),
+            exercises: s.exercises.map((e) => ({ key: e.key, name: e.name, sets: [] })),
+        } : null,
+    };
+}
+
 const completingId = ref(null);
 async function completeSession(session) {
     completingId.value = session.id;
     try {
-        const res = await axios.patch(route('training-sessions.complete', session.id));
-        updateSessionInList(res.data.session);
+        const res = await offline.submit(completeJob(session));
+        const updated = res.queued ? { ...session, status: 'completed' } : res.data.session;
+        if (res.queued) offline.say('Abgehakt', 'Wird übertragen, sobald du Netz hast.');
+        updateSessionInList(updated);
         // Reflect in the open detail modal (manual completion from there)
-        if (detailSession.value?.id === session.id) detailSession.value = res.data.session;
+        if (detailSession.value?.id === session.id) detailSession.value = updated;
     } catch (e) {
         errorMsg.value = 'Fehler beim Speichern.';
     } finally {
@@ -1057,13 +1074,20 @@ async function saveRating() {
     ratingSaving.value = true;
     ratingSaved.value  = false;
     try {
-        const { data } = await axios.patch(route('training-sessions.rate', detailSession.value.id), {
-            rating:           ratingValue.value  || null,
-            effort_perceived: effortValue.value  || null,
-            feeling_notes:    feelingNotes.value || null,
+        const res = await offline.submit({
+            kind: 'rate', method: 'patch', url: route('training-sessions.rate', detailSession.value.id),
+            label: '„Wie lief’s?“', sub: detailSession.value.title, dedupe: `rate:${detailSession.value.id}`,
+            data: {
+                rating:           ratingValue.value  || null,
+                effort_perceived: effortValue.value  || null,
+                feeling_notes:    feelingNotes.value || null,
+            },
         });
-        updateSessionInList(data.session);
-        detailSession.value = data.session;
+        const updated = res.queued
+            ? { ...detailSession.value, rating: ratingValue.value || null, effort_perceived: effortValue.value || null, feeling_notes: feelingNotes.value || null }
+            : res.data.session;
+        updateSessionInList(updated);
+        detailSession.value = updated;
         ratingSaved.value = true;
         setTimeout(() => ratingSaved.value = false, 2500);
     } finally {

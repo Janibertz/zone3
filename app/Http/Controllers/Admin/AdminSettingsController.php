@@ -33,16 +33,6 @@ class AdminSettingsController extends Controller
         return back()->with('error', 'Kein aktives Push-Abo für deinen Account gefunden.');
     }
 
-    public function toggleMaintenance(Request $request)
-    {
-        $current = AppSetting::get('maintenance_mode', '0');
-        $new     = $current === '1' ? '0' : '1';
-        AppSetting::set('maintenance_mode', $new);
-
-        $msg = $new === '1' ? 'Wartungsmodus aktiviert.' : 'Wartungsmodus deaktiviert.';
-        return back()->with('success', $msg);
-    }
-
     /**
      * Die beiden Euro-Bremsen (Jan, 22.11.2026: „lass mich das unter den
      * Einstellungen selber ändern"). Gespeichert in `app_settings`, gelten
@@ -99,7 +89,7 @@ class AdminSettingsController extends Controller
             'mail_mailer'         => config('mail.default', 'log'),
             'mail_host'           => config('mail.mailers.smtp.host', '–'),
             'mail_from'           => config('mail.from.address', '–'),
-            'maintenance_mode'    => AppSetting::get('maintenance_mode', '0') === '1',
+            'maintenance_mode'    => app(\App\Services\Maintenance\Maintenance::class)->isActive(),
             'app_env'             => app()->environment(),
             'app_url'             => config('app.url'),
             'php_version'         => PHP_VERSION,

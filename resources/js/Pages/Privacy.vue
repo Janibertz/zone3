@@ -10,7 +10,7 @@ import { LEGAL } from '@/legal';
  * personenbezogene Daten bekommt, trägt ihn in `empfaenger` ein. Die Seite
  * ist eine Zusage an Fremde, keine Beschreibung von Absichten.
  */
-const STAND = '14. Dezember 2026';
+const STAND = '28. Dezember 2026';
 const MAIL = LEGAL.email;
 
 const empfaenger = [
@@ -453,7 +453,11 @@ const empfaenger = [
                 <p>
                     Zone3 setzt nur technisch notwendige Cookies: ein Sitzungs-Cookie, damit du angemeldet bleibst,
                     und ein Sicherheits-Cookie gegen gefälschte Anfragen. Im Browser werden außerdem Einstellungen
-                    wie das Farbschema oder die Töne im geführten Krafttraining gespeichert. Dafür ist keine Einwilligung nötig (§ 25 Abs. 2 TDDDG).
+                    wie das Farbschema oder die Töne im geführten Krafttraining gespeichert. Damit Zone3 auch ohne Netz geht,
+                    speichert dein Browser bzw. die App außerdem die zuletzt geladenen Seiten zum Ansehen (Heute, Plan,
+                    Aktivitäten, Ich) und, was du ohne Netz einträgst (Tagesform, abgehakte Einheiten, Bewertungen),
+                    bis es übertragen ist, höchstens sieben Tage. Das bleibt auf deinem Gerät; beim Abmelden löschen wir
+                    die gespeicherten Seiten. Dafür ist keine Einwilligung nötig (§ 25 Abs. 2 TDDDG).
                 </p>
             </section>
 

@@ -16,6 +16,7 @@
 import { computed, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import axios from 'axios';
+import { useOffline } from '@/Composables/useOffline';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
@@ -251,10 +252,24 @@ function pickTile(key) {
 }
 
 const completing = ref(false);
+const offline = useOffline();
+// Ohne Netz abhaken (28.12.2026): Kraft lässt sich später als eigene Einheit behalten.
+function completeJob(s) {
+    const strength = ['strength', 'core', 'mobility'].includes(s.type) && (s.exercises?.length ?? 0) > 0;
+    return {
+        kind: 'complete', method: 'patch', url: route('training-sessions.complete', s.id),
+        label: strength ? 'Kraft abgehakt' : 'Einheit abgehakt', sub: s.title, dedupe: `complete:${s.id}`,
+        keep: strength ? {
+            type: s.type, title: s.title, date: String(s.planned_date ?? '').slice(0, 10),
+            exercises: s.exercises.map((e) => ({ key: e.key, name: e.name, sets: [] })),
+        } : null,
+    };
+}
 async function complete() {
     completing.value = true;
     try {
-        await axios.patch(route('training-sessions.complete', session.value.id));
+        const res = await offline.submit(completeJob(session.value));
+        if (res.queued) offline.say('Abgehakt', 'Wird übertragen, sobald du Netz hast.');
         done();
     } catch {
         actionError.value = 'Speichern hat nicht geklappt.';

@@ -14,6 +14,7 @@ Schedule::command('push:wellbeing-reminders')->everyMinute();
 // Zur selben Minute: das Morgen-Briefing fuer alle mit Telegram. Es ersetzt
 // dort die Erinnerung — push:wellbeing-reminders laesst diese Athleten aus.
 Schedule::command('telegram:briefing')->everyMinute();
+Schedule::command('maintenance:announce')->everyMinute();
 
 // Live Activity „Heute steht an“: starten (6 h vor der üblichen Laufzeit),
 // auf Erledigt stellen, beenden. Pusht nur, wenn sich etwas geändert hat.

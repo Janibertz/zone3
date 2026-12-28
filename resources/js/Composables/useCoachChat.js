@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { useOffline } from '@/Composables/useOffline';
 
 // Module-level singleton — shared across all components
 const isOpen = ref(false);
@@ -18,6 +19,12 @@ export function useCoachChat() {
         isOpen,
         pendingMessage,
         open: (message = null) => {
+            // Ohne Netz kein Coach (28.12.2026): ein Hinweis statt eines Chats, der nicht antwortet.
+            const off = useOffline();
+            if (off.offline.value) {
+                off.say('Der Coach braucht Internet', 'Sobald du wieder Netz hast, ist er da.');
+                return;
+            }
             // Nur Text ist eine Frage. `@click="open"` reicht sonst das
             // Klick-Ereignis durch, und der Chat versucht es zu senden.
             if (typeof message === 'string' && message.trim()) pendingMessage.value = message;

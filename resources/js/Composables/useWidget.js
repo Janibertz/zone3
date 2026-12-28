@@ -67,4 +67,6 @@ export function reloadWidget() {
 export function clearWidget() {
     try { localStorage.removeItem(URL_KEY); } catch { /* privat */ }
     widgetPlugin()?.clear?.().catch(() => {});
+    // Der gespeicherte Stand für „ohne Netz“ gehört diesem Konto (28.12.2026).
+    try { navigator.serviceWorker?.controller?.postMessage({ type: 'zone3-clear' }); } catch { /* ohne SW */ }
 }

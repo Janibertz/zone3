@@ -5,20 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Zone3</title>
 <style>
+    * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-           font-family: -apple-system, system-ui, sans-serif; background: #000; color: #fff; text-align: center; padding: 24px; box-sizing: border-box; }
-    p { font-size: 17px; line-height: 1.4; margin: 0 0 24px; }
-    a { display: inline-block; background: #0071e3; color: #fff; text-decoration: none; font-weight: 600;
-        padding: 14px 28px; border-radius: 14px; font-size: 17px; }
+           font-family: -apple-system, system-ui, sans-serif; background: #0b0b12; color: #f5f1ea; text-align: center;
+           padding: calc(env(safe-area-inset-top) + 24px) 28px calc(env(safe-area-inset-bottom) + 24px); }
+    .track { position: relative; width: 160px; height: 96px; border-radius: 48px; border: 5px solid #2a2a36; margin-bottom: 30px; }
+    .track b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 900; }
+    .track i { position: absolute; top: -9px; left: 72px; width: 13px; height: 13px; border-radius: 7px; background: #9a97a8; }
+    small.k { font-size: 13px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: #9a97a8; }
+    h1 { font-size: 34px; font-weight: 900; letter-spacing: -.035em; line-height: 1.05; margin: 8px 0 12px; }
+    p { font-size: 16px; line-height: 1.4; margin: 0 0 26px; color: #b9b6c6; max-width: 320px; }
+    a { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 320px; height: 52px; border-radius: 26px;
+        background: #ff7a1a; color: #0b0b12; text-decoration: none; font-weight: 900; font-size: 16px; }
 </style>
 </head>
 <body>
-    <!-- Lädt die App zone3.run nicht, zeigt Capacitor diese Seite (server.errorPath).
-         Ohne sie stand auf Android die Fehlerseite der WebView mit schwarzer
-         Schrift auf dem schwarzen App-Hintergrund: nur ein Symbol oben links. -->
-    <p>Zone3 lässt sich gerade nicht laden.<br>Prüfe die Internetverbindung.</p>
+    <!-- Lädt die App zone3.run nicht und hat dieses Gerät noch keinen gespeicherten
+         Stand, zeigt Capacitor diese Seite (server.errorPath). Mit gespeichertem
+         Stand startet die App ohne Netz direkt mit Heute (Service Worker, 28.12.2026). -->
+    <div class="track" aria-hidden="true"><i></i><b>3</b></div>
+    <small class="k">Offline</small>
+    <h1>Kein Netz.</h1>
+    <p>Zone3 braucht beim ersten Start einmal Internet. Danach geht Heute auch ohne.</p>
     <a href="https://zone3.run/dashboard">Erneut versuchen</a>
-    <small id="code" style="margin-top:28px;color:#8e8e93;font-size:13px;word-break:break-all"></small>
+    <small id="code" style="margin-top:28px;color:#6b6878;font-size:12px;word-break:break-all"></small>
     <script>
         if (location.hash.length > 1) {
             document.getElementById('code').textContent = decodeURIComponent(location.hash.slice(1));

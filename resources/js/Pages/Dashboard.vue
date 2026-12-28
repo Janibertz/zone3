@@ -17,6 +17,7 @@ import BoldNextTiles from '@/Components/Today/Bold/NextTiles.vue';
 import BoldLastCard from '@/Components/Today/Bold/LastCard.vue';
 import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
+import { useOffline } from '@/Composables/useOffline';
 import { isIosApp, nativePlugin } from '@/Composables/useNativeApp';
 import { reloadWidget } from '@/Composables/useWidget';
 import UpcomingSessions from '@/Components/Plan/UpcomingSessions.vue';
@@ -41,6 +42,7 @@ import WeekShareSheet from '@/Components/Share/WeekShareSheet.vue';
 import RaceDoneMoment from '@/Components/Moments/RaceDoneMoment.vue';
 import WrappedTeaser from '@/Components/Wrapped/WrappedTeaser.vue';
 import WrappedTile from '@/Components/Wrapped/WrappedTile.vue';
+import MaintenanceBanner from '@/Components/Offline/MaintenanceBanner.vue';
 import { activityHref } from '@/Composables/useActivityLink';
 import AppCard from '@/Components/UI/AppCard.vue';
 import EmptyState from '@/Components/UI/EmptyState.vue';
@@ -464,14 +466,20 @@ function openRating(session) {
 async function submitRating(sessionId) {
     ratingSavingId.value = sessionId;
     try {
-        await axios.patch(route('training-sessions.rate', sessionId), {
-            rating:           ratingStars.value  || null,
-            effort_perceived: ratingEffort.value || null,
-            feeling_notes:    ratingNotes.value  || null,
+        // Ohne Netz bleibt die Bewertung auf dem Gerät (28.12.2026).
+        const res = await useOffline().submit({
+            kind: 'rate', method: 'patch', url: route('training-sessions.rate', sessionId),
+            label: '„Wie lief’s?“', sub: props.unratedSessions.find((s) => s.id === sessionId)?.title ?? null, dedupe: `rate:${sessionId}`,
+            data: {
+                rating:           ratingStars.value  || null,
+                effort_perceived: ratingEffort.value || null,
+                feeling_notes:    ratingNotes.value  || null,
+            },
         });
         ratedIds.value = new Set([...ratedIds.value, sessionId]);
         ratingOpenId.value = null;
-        router.reload({ only: ['unratedSessions'] });
+        if (res.queued) useOffline().say('Bewertung gespeichert', 'Wird übertragen, sobald du Netz hast.');
+        else router.reload({ only: ['unratedSessions'] });
     } finally {
         ratingSavingId.value = null;
     }
@@ -523,6 +531,8 @@ onBeforeUnmount(() => clearTimeout(wellbeingCheckTimer));
 function onWellbeingSaved(data) {
     showWellbeingModal.value = false;
     wellbeingEnteredToday.value = true;
+    // Ohne Netz: liegt auf dem Gerät, der Rest kommt beim Übertragen (28.12.2026).
+    if (data?.queued) return;
     // Kacheln und Readiness zeigen die neuen Werte; ein Vorschlag zu den
     // alten Werten ist beim Speichern verfallen.
     router.reload({ only: ['body', 'coachRecommendation'] });
@@ -1183,6 +1193,9 @@ function weekSaved() {
                     </SnapSlider>
                     <RaceCard v-if="props.raceCard" :race="props.raceCard" :bold="desk" :class="desk ? 'flex-1' : 'max-lg:hidden'" />
                 </div>
+
+                <!-- Wartung angekündigt (28.12.2026); ab lg steht sie als Band über der Seite. -->
+                <MaintenanceBanner class="lg:hidden" />
 
                 <!-- Zone3 Ride: am Laptop läuft eine Fahrt, das iPhone wird zur Fernbedienung. -->
                 <RideLiveCard v-if="$page.props.auth.ride" />

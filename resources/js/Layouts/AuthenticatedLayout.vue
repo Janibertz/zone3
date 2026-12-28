@@ -47,6 +47,9 @@ import { isAndroidApp, isIosApp, isNativeApp, nativePlugin } from '@/Composables
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AppLoader from '@/Components/Loader/AppLoader.vue';
 import { usePreview } from '@/Composables/usePreview';
+import MaintenanceBanner from '@/Components/Offline/MaintenanceBanner.vue';
+import OfflineLayer from '@/Components/Offline/OfflineLayer.vue';
+import { useOffline } from '@/Composables/useOffline';
 
 /** Vorschau (nur Jan): ab `lg` die Seitenleiste und Breite der Desktop-Boards. */
 const preview = usePreview();
@@ -93,6 +96,9 @@ const activePlan = computed(() => page.props.activePlan);
 const coach      = computed(() => page.props.coach);
 const { theme, setTheme } = useDarkMode();
 const { open: openChat } = useCoachChat();
+// Ohne Netz ist der Coach-Knopf grau (Mockup „Wartung und Offline“, Board D).
+const { offline: isOffline } = useOffline();
+const coachOff = computed(() => (isOffline.value ? 'filter: grayscale(1); opacity: .45' : ''));
 
 const themeOptions = [
     { value: 'system', label: 'System' },
@@ -306,7 +312,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                     Admin-Bereich
                 </Link>
             </nav>
-            <button v-if="coach" type="button" @click="openChat()"
+            <button v-if="coach" type="button" @click="openChat()" :style="coachOff"
                 class="flex h-14 shrink-0 items-center justify-center gap-2.5 rounded-full bg-accent px-4 text-[16px] font-black text-on-accent transition duration-150 ease-out-strong active:scale-[0.98]">
                 <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 8.7 8.7 0 0 1-3.6-.8L3 20.5l1.6-4.6A8.1 8.1 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" /></svg>
                 <span class="truncate">Frag {{ coach.name }}</span>
@@ -357,7 +363,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             <!-- Coach Chat Button -->
             <div v-if="coach" class="shrink-0 px-3 pb-3">
                 <button
-                    @click="openChat()"
+                    @click="openChat()" :style="coachOff"
                     class="flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-[15px] font-medium text-accent transition duration-150 ease-out-strong hover:bg-accent-soft active:scale-[0.98]"
                 >
                     <CoachAvatar :coach="coach" class="h-7 w-7 text-[10px]" />
@@ -416,6 +422,9 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
              MAIN CONTENT
              ══════════════════════════════════════ -->
         <div class="flex min-h-screen flex-col" :class="preview ? 'xl:pl-[216px]' : 'lg:pl-64'">
+            <!-- Wartung angekündigt: am Desktop als Band über Heute (Mockup, Board 4). -->
+            <MaintenanceBanner v-if="route().current('dashboard')" band class="max-lg:!hidden" />
+
             <!-- Desktop page header slot -->
             <header v-if="$slots.header" class="hidden border-b border-line bg-surface lg:block">
                 <div class="px-6 py-4">
@@ -438,6 +447,9 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                 <slot />
             </main>
         </div>
+
+        <!-- Ohne Netz: Chip, Warteschlange, „Wieder online“ -->
+        <OfflineLayer />
 
         <!-- Coach Chat Slide-Over -->
         <CoachSlideOver />
@@ -473,7 +485,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             <button
                 v-if="coach"
                 type="button"
-                @click="openChat()"
+                @click="openChat()" :style="coachOff"
                 :aria-label="`Chat mit ${coach.name}`"
                 class="pointer-events-auto flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_8px_24px_rgb(var(--z-accent)/0.35)] transition-transform duration-150 ease-out-strong active:scale-[0.94]"
             >

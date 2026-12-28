@@ -81,6 +81,9 @@ class HandleInertiaRequests extends Middleware
                 ? app(\App\Services\Admin\AdminInsights::class)->nav()
                 : null,
 
+            // Wartung (28.12.2026): Ankündigung auf Heute, für Admins auch „läuft“.
+            'maintenance' => fn () => app(\App\Services\Maintenance\Maintenance::class)->forClient(),
+
             'auth' => [
                 'user'           => $this->userProps($request->user()),
                 'isAdmin'        => (bool) $request->user()?->is_admin,

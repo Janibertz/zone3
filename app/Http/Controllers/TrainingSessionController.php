@@ -56,9 +56,13 @@ class TrainingSessionController extends Controller
     /**
      * Mark a session as completed and let the coach adapt the remaining plan.
      */
-    public function complete(TrainingSession $session)
+    public function complete(Request $request, TrainingSession $session)
     {
         abort_if($session->user_id !== Auth::id(), 403);
+        // Ohne Netz abgehakt und inzwischen schon erledigt (Uhr, anderes Gerät): passt.
+        if ($request->hasHeader('X-Zone3-Queued') && $session->status === 'completed') {
+            return response()->json(['session' => $this->formatSession($session)]);
+        }
         // Auch eine verpasste: wer ohne Uhr gelaufen ist, hakt sie nachträglich ab.
         abort_if(! $session->isOpen(), 422);
 
@@ -96,13 +100,69 @@ class TrainingSessionController extends Controller
      * erledigt (Jan, 01.12.2026). Eine Aktivität der Uhr vom selben Tag hängt
      * sich später an ({@see ActivityImportService::sessionFor()}).
      */
+    /**
+     * „Als eigene Einheit behalten“ (Mockup „Wartung und Offline“, Board I):
+     * ohne Netz abgehakte Kraft, deren Einheit der Plan inzwischen gestrichen
+     * hat, wird eine erledigte Einheit ohne Plan mit demselben Protokoll.
+     */
+    public function offlineKeep(Request $request)
+    {
+        $data = $request->validate([
+            'type'                       => 'required|in:strength,core,mobility',
+            'title'                      => 'required|string|max:120',
+            'date'                       => 'required|date_format:Y-m-d|after_or_equal:'.now()->subDays(7)->toDateString().'|before_or_equal:'.now()->toDateString(),
+            'exercises'                  => 'present|array|max:'.StrengthCatalog::MAX_EXERCISES,
+            'exercises.*.key'            => 'required|string|max:60',
+            'exercises.*.name'           => 'nullable|string|max:120',
+            'exercises.*.sets'           => 'present|array|max:10',
+            'exercises.*.sets.*.reps'    => 'nullable|integer|min:0|max:500',
+            'exercises.*.sets.*.seconds' => 'nullable|integer|min:0|max:3600',
+            'minutes'                    => 'nullable|integer|min:1|max:300',
+            'recorded_at'                => 'nullable|date',
+        ]);
+
+        $log = array_map(fn ($ex) => [
+            'key'  => $ex['key'],
+            'name' => $ex['name'] ?? $ex['key'],
+            'sets' => array_values(array_map(fn ($set) => array_filter([
+                'reps'    => $set['reps'] ?? null,
+                'seconds' => $set['seconds'] ?? null,
+            ], fn ($v) => $v !== null), $ex['sets'])),
+        ], $data['exercises']);
+
+        $session = TrainingSession::create([
+            'user_id'      => Auth::id(),
+            'planned_date' => $data['date'],
+            'type'         => $data['type'],
+            'title'        => $data['title'],
+            'intensity'    => 'low',
+            'status'       => 'completed',
+            'duration_min' => $data['minutes'] ?? null,
+            'exercises'    => array_map(fn ($ex) => ['key' => $ex['key'], 'name' => $ex['name'], 'sets' => count($ex['sets']), 'reps' => null], $log),
+            'strength_log' => [
+                'finished_at' => isset($data['recorded_at']) ? \Carbon\Carbon::parse($data['recorded_at'])->toIso8601String() : now()->toIso8601String(),
+                'minutes'     => $data['minutes'] ?? null,
+                'exercises'   => $log,
+            ],
+            'pinned_at'    => now(),
+        ]);
+        $this->afterCompletion($session);
+
+        return response()->json(['session' => $this->formatSession($session->fresh())], 201);
+    }
+
     public function strengthLog(Request $request, TrainingSession $session, StrengthCatalog $catalog)
     {
         abort_if($session->user_id !== Auth::id(), 403);
-        abort_unless(StrengthCatalog::canSwap($session), 422, 'Diese Einheit ist schon erledigt.');
+        if ($request->hasHeader('X-Zone3-Queued') && $session->status === 'completed') {
+            return response()->json(['session' => $this->formatSession($session)]);
+        }
+        abort_unless(StrengthCatalog::canSwap($session) || ($request->hasHeader('X-Zone3-Queued') && $session->isOpen()), 422, 'Diese Einheit ist schon erledigt.');
 
         $data = $request->validate([
             'started_at'               => 'nullable|date',
+            // Ohne Netz gespeichert (28.12.2026): wann das Training fertig war.
+            'recorded_at'              => 'nullable|date|after:-8 days|before_or_equal:now',
             'exercises'                => 'required|array|min:1|max:'.StrengthCatalog::MAX_EXERCISES,
             'exercises.*.key'          => 'required|string|max:60',
             'exercises.*.sets'         => 'present|array|max:10',
@@ -126,11 +186,12 @@ class TrainingSessionController extends Controller
             ];
         }
 
+        $finished = $request->hasHeader('X-Zone3-Queued') && isset($data['recorded_at']) ? \Carbon\Carbon::parse($data['recorded_at']) : now();
         $started = isset($data['started_at']) ? \Carbon\Carbon::parse($data['started_at']) : null;
-        $minutes = $started && $started->lt(now()) ? (int) round($started->diffInSeconds(now()) / 60) : null;
+        $minutes = $started && $started->lt($finished) ? (int) round($started->diffInSeconds($finished) / 60) : null;
 
         $session->update([
-            'strength_log' => ['finished_at' => now()->toIso8601String(), 'minutes' => $minutes, 'exercises' => $log],
+            'strength_log' => ['finished_at' => $finished->toIso8601String(), 'minutes' => $minutes, 'exercises' => $log],
             'status'       => 'completed',
         ]);
         $this->afterCompletion($session);

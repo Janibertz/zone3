@@ -22,25 +22,6 @@ const budgetForm = useForm({
 function saveBudget() {
     budgetForm.patch(route('admin.settings.budget'), { preserveScroll: true });
 }
-const togglingMaintenance = ref(false);
-
-function sendTestPush() {
-    sendingPush.value = true;
-    router.post(route('admin.settings.test-push'), {}, {
-        preserveScroll: true,
-        onFinish: () => { sendingPush.value = false; },
-    });
-}
-
-function toggleMaintenance() {
-    togglingMaintenance.value = true;
-    router.post(route('admin.settings.maintenance'), {}, {
-        preserveScroll: true,
-        onFinish: () => { togglingMaintenance.value = false; },
-    });
-}
-
-
 const modelLabels = {
     'gpt-6-astra':         { label: 'GPT-6 Astra',   sub: 'Für die härtesten Aufgaben — 10 $ / 50 $ je 1M Token' },
     'gpt-5.6-sol':         { label: 'GPT-5.6 Sol',   sub: 'Event-Plan — 4 $ / 20 $ je 1M Token (Aktionspreis)' },
@@ -285,26 +266,11 @@ function modelInfo(id) {
                 <span class="text-sm text-accent">Push senden ›</span>
             </Link>
 
-            <!-- ── Wartungsmodus ────────────────────────────────── -->
-            <div class="bg-surface rounded-card divide-y divide-line shadow-card">
-                <div class="px-6 py-4">
-                    <h2 class="text-sm font-semibold text-ink-2">Wartungsmodus</h2>
-                    <p class="text-xs text-ink-3 mt-0.5">Normale Nutzer sehen eine Wartungsseite. Admins haben weiterhin Zugriff.</p>
-                </div>
-                <div class="px-6 py-4 flex items-center justify-between">
-                    <div>
-                        <p class="text-sm font-medium text-ink">Status</p>
-                        <p class="text-xs mt-0.5" :class="config.maintenance_mode ? 'text-warn' : 'text-ink-3'">
-                            {{ config.maintenance_mode ? '⚠ Wartungsmodus aktiv' : 'App läuft normal' }}
-                        </p>
-                    </div>
-                    <button @click="toggleMaintenance" :disabled="togglingMaintenance"
-                        class="px-4 py-2 rounded-field text-sm font-semibold text-white transition-colors disabled:opacity-50"
-                        :class="config.maintenance_mode ? 'bg-success hover:opacity-90' : 'bg-warn hover:opacity-90'">
-                        {{ togglingMaintenance ? '…' : config.maintenance_mode ? 'Deaktivieren' : 'Aktivieren' }}
-                    </button>
-                </div>
-            </div>
+            <!-- ── Wartung (eigene Seite seit 28.12.2026) ─────────── -->
+            <Link :href="route('admin.maintenance')" class="flex items-center justify-between bg-surface rounded-card shadow-card px-6 py-4">
+                <span class="text-sm font-semibold text-ink-2">Wartung</span>
+                <span class="text-xs" :class="config.maintenance_mode ? 'text-warn' : 'text-ink-3'">{{ config.maintenance_mode ? 'läuft' : 'ankündigen oder starten' }} ›</span>
+            </Link>
 
             <!-- ── System-Info ───────────────────────────────────── -->
             <div class="bg-surface rounded-card divide-y divide-line shadow-card">

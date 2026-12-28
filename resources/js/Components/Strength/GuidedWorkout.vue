@@ -16,6 +16,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import axios from 'axios';
+import { useOffline } from '@/Composables/useOffline';
 import ExerciseImage from '@/Components/Strength/ExerciseImage.vue';
 import { useWorkoutSounds } from '@/Composables/useWorkoutSounds.js';
 
@@ -23,6 +24,7 @@ const props = defineProps({
     session: { type: Object, required: true },
 });
 const emit = defineEmits(['close', 'finished']);
+const offline = useOffline();
 
 const sounds = useWorkoutSounds();
 
@@ -205,14 +207,23 @@ async function save() {
     saving.value = true;
     error.value = '';
     try {
-        const res = await axios.post(route('training-sessions.strength-log', props.session.id), {
-            started_at: startedAt.toISOString(),
-            exercises: plan.map((e) => ({
-                key: e.key,
-                sets: e.sets.filter((s) => s.done).map((s) => (e.timed ? { seconds: s.value } : { reps: s.value })),
-            })),
+        const exercises = plan.map((e) => ({
+            key: e.key,
+            name: e.name,
+            sets: e.sets.filter((s) => s.done).map((s) => (e.timed ? { seconds: s.value } : { reps: s.value })),
+        }));
+        const minutes = Math.max(1, Math.round((Date.now() - startedAt.getTime()) / 60000));
+        // Ohne Netz bleibt das Protokoll auf dem Gerät und geht später raus (28.12.2026).
+        const res = await offline.submit({
+            kind: 'strength', method: 'post', url: route('training-sessions.strength-log', props.session.id),
+            data: { started_at: startedAt.toISOString(), exercises },
+            label: 'Kraft abgehakt', sub: `${props.session.title} · ${minutes} min`, dedupe: `strength:${props.session.id}`,
+            keep: {
+                type: props.session.type, title: props.session.title, minutes, exercises,
+                date: String(props.session.planned_date ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+            },
         });
-        emit('finished', res.data.session);
+        emit('finished', res.queued ? { ...props.session, status: 'completed', queued: true } : res.data.session);
     } catch (e) {
         error.value = e?.response?.data?.message || 'Speichern hat nicht geklappt. Bitte noch einmal.';
     } finally {

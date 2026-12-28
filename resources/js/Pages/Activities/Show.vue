@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { useFitFile } from '@/ride/fitFile';
 import { Link, Head, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
+import { useOffline } from '@/Composables/useOffline';
 import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
@@ -293,10 +294,14 @@ async function saveRating() {
     ratingSaving.value = true;
     ratingError.value  = '';
     try {
-        await axios.patch(route('training-sessions.rate', props.linkedSession.id), {
-            rating:           ratingValue.value  || null,
-            effort_perceived: effortValue.value  || null,
-            feeling_notes:    feelingNotes.value || null,
+        await useOffline().submit({
+            kind: 'rate', method: 'patch', url: route('training-sessions.rate', props.linkedSession.id),
+            label: '„Wie lief’s?“', sub: props.linkedSession.title ?? null, dedupe: `rate:${props.linkedSession.id}`,
+            data: {
+                rating:           ratingValue.value  || null,
+                effort_perceived: effortValue.value  || null,
+                feeling_notes:    feelingNotes.value || null,
+            },
         });
         ratingSaved.value = true;
         setTimeout(() => { ratingSaved.value = false; }, 2500);

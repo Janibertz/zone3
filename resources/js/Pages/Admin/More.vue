@@ -29,7 +29,8 @@ const groups = [
     { title: 'Daten und Technik', rows: [
         { label: 'KI-Kosten', route: 'admin.ai-costs', value: 'aiCosts' },
         { label: 'Aktivitäten aller Athleten', route: 'admin.activities.index', value: 'activities' },
-        { label: 'Wartung und Einstellungen', route: 'admin.settings.index', value: 'settings' },
+        { label: 'Wartung', route: 'admin.maintenance', value: 'maintenance' },
+        { label: 'Einstellungen', route: 'admin.settings.index', value: 'settings' },
         { label: 'COROS-Rohdaten', route: 'admin.coros-probe.index', value: 'probe' },
     ] },
 ];
