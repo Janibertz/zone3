@@ -98,10 +98,14 @@ class Points
 
         $today = CarbonImmutable::today();
         $start = CarbonImmutable::parse(self::START);
-        if ($from === null) {
-            $from = PointEntry::where('user_id', $user->id)->exists()
-                ? $today->subDays(self::WINDOW_DAYS)
-                : $start;
+        // Beim ersten Abgleich eines Kontos immer ab dem Starttag, egal wer
+        // ruft (Heute fragt nur 7 Tage): so bekommt beim großen Update jeder
+        // dieselben Punkte seit dem 01.12. Vergebene Zeilen zählen dabei nicht.
+        $first = ! PointEntry::where('user_id', $user->id)->where('kind', '!=', self::ADMIN)->exists();
+        if ($first) {
+            $from = $start;
+        } elseif ($from === null) {
+            $from = $today->subDays(self::WINDOW_DAYS);
         }
         $from = $from->max($start)->startOfDay();
         if ($from->gt($today)) {
@@ -188,7 +192,9 @@ class Points
                     $put("execution:{$session->id}", 'execution', $day, $session->id, ['score' => $score]);
                 }
                 // Fahrpunkte: nur die geplante Einheit, gefahren in Zone3 Ride.
-                $ride = $session->activity ? app(\App\Services\Ride\RidePoints::class)->forActivity($session->activity) : null;
+                // Bleibt hinter der Vorschau, auch wenn Punkte für alle offen sind (Jan).
+                $ride = $session->activity && $user->seesPreview()
+                    ? app(\App\Services\Ride\RidePoints::class)->forActivity($session->activity) : null;
                 if ($ride) {
                     $put("ride:{$session->activity_id}", 'ride', $day, $session->id, ['minutes' => $ride['minutes']], $ride['points']);
                 }

@@ -16,13 +16,16 @@ class SyncPoints extends Command
 {
     protected $signature = 'points:sync {--user= : nur dieses Konto} {--all : ab dem Starttag statt der letzten 14 Tage}';
 
-    protected $description = 'Punktebuch für Konten mit Vorschau abgleichen';
+    protected $description = 'Punktebuch für alle Konten mit Punkten abgleichen';
 
     public function handle(Points $points): int
     {
-        $users = User::where('preview_enabled', true)
+        // Wer Punkte bekommt, sagt nur `Points::enabledFor()`: wird die
+        // Vorschau für alle freigeschaltet, zieht dieser Lauf von selbst mit.
+        $users = User::query()
             ->when($this->option('user'), fn ($q, $id) => $q->whereKey($id))
-            ->get();
+            ->get()
+            ->filter(fn (User $user) => $points->enabledFor($user));
         $from = $this->option('all') ? CarbonImmutable::parse(Points::START) : null;
 
         foreach ($users as $user) {
