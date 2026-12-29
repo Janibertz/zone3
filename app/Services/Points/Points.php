@@ -19,6 +19,7 @@ use App\Services\Ride\RideExecution;
 use App\Services\Run\WorkoutExecution;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -100,8 +101,9 @@ class Points
         $start = CarbonImmutable::parse(self::START);
         // Beim ersten Abgleich eines Kontos immer ab dem Starttag, egal wer
         // ruft (Heute fragt nur 7 Tage): so bekommt beim großen Update jeder
-        // dieselben Punkte seit dem 01.12. Vergebene Zeilen zählen dabei nicht.
-        $first = ! PointEntry::where('user_id', $user->id)->where('kind', '!=', self::ADMIN)->exists();
+        // dieselben Punkte seit dem 01.12. Gemerkt in `points_synced_at`,
+        // sonst rechnete ein Konto ohne Punkte bei jedem Aufruf ab dem 01.12.
+        $first = $user->points_synced_at === null;
         if ($first) {
             $from = $start;
         } elseif ($from === null) {
@@ -112,6 +114,23 @@ class Points
             return;
         }
 
+        // Ein Abgleich je Konto zur Zeit: Heute, points:sync und Kaufen können
+        // gleichzeitig kommen und legten sonst denselben Schlüssel zweimal an.
+        $lock = Cache::lock("points-sync:{$user->id}", 120);
+        if (! $lock->get()) {
+            return;
+        }
+        try {
+            $this->syncLocked($user, $from, $today, $first);
+        } catch (\Throwable $e) {
+            Log::warning('Punkte: Abgleich fehlgeschlagen', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function syncLocked(User $user, CarbonImmutable $from, CarbonImmutable $today, bool $first): void
+    {
         try {
             $wanted = $this->wanted($user, $from, $today);
         } catch (\Throwable $e) {
@@ -139,6 +158,30 @@ class Points
                 }
             }
         });
+
+        if ($first) {
+            $user->forceFill(['points_synced_at' => now()])->saveQuietly();
+        }
+        $this->levelOf($user);
+    }
+
+    /**
+     * Die Stufe eines Kontos: aus den Lebenspunkten, aber nie unter der je
+     * erreichten (CLAUDE.md P1). Fällt eine Gutschrift weg (Aktivität gelöscht,
+     * Admin nimmt zurück), bleibt die Stufe.
+     */
+    public function levelOf(User $user, ?int $lifetime = null): int
+    {
+        $lifetime ??= (int) PointEntry::where('user_id', $user->id)->sum('points');
+        $level = self::levelFor($lifetime);
+        $best  = (int) ($user->points_best_level ?? 0);
+        if ($level > $best) {
+            $user->forceFill(['points_best_level' => $level])->saveQuietly();
+
+            return $level;
+        }
+
+        return max($level, $best);
     }
 
     /**
@@ -367,7 +410,7 @@ class Points
     public function summary(User $user): array
     {
         $lifetime = (int) PointEntry::where('user_id', $user->id)->sum('points');
-        $level    = self::levelFor($lifetime);
+        $level    = $this->levelOf($user, $lifetime);
         $from     = self::threshold($level);
         $to       = self::threshold($level + 1);
 

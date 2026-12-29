@@ -47,7 +47,7 @@ class SpaceView
     }
 
     /** Szene und Beschriftung des gewählten Platzes. */
-    public function place(User $user, string $sport, ?array $owned = null): array
+    public function place(User $user, string $sport, ?array $owned = null, bool $forFriend = false): array
     {
         $item = SpaceCatalog::find($this->placeKey($user, $sport, $owned));
 
@@ -55,7 +55,8 @@ class SpaceView
             'key'     => $item['key'],
             'scene'   => $item['value'],
             'title'   => SpaceCatalog::SCENE_TITLES[$item['value']],
-            'caption' => $item['earn'] === 'race' ? ($this->lastRaceName($user) ?? $item['name']) : $item['name'],
+            // Freunde lesen nie den Namen eines Rennens (CLAUDE.md P3).
+            'caption' => $item['earn'] === 'race' && ! $forFriend ? ($this->lastRaceName($user) ?? $item['name']) : $item['name'],
         ];
     }
 

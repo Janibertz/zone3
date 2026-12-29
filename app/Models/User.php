@@ -82,6 +82,7 @@ class User extends Authenticatable
         return [
             'email_verified_at'             => 'datetime',
             'onboarding_completed_at'       => 'datetime',
+            'points_synced_at'              => 'datetime',
             'is_admin'                      => 'boolean',
             'admin_mfa_secret'              => 'encrypted',
             'admin_mfa_recovery_codes'      => 'encrypted:array',

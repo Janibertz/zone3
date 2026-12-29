@@ -99,6 +99,35 @@ class PointsTest extends TestCase
         $this->assertSame(2, PointEntry::where('user_id', $jan->id)->where('kind', 'session')->count());
     }
 
+    public function test_the_level_never_drops_when_a_credit_goes_away(): void
+    {
+        $jan = $this->athlete();
+        $this->points()->grant($jan, 2000, 'Test', User::factory()->create(['is_admin' => true]));
+        $level = $this->points()->summary($jan)['level'];
+        $this->assertGreaterThan(1, $level);
+
+        PointEntry::where('user_id', $jan->id)->delete();
+
+        $this->assertSame($level, $this->points()->summary($jan->fresh())['level']);
+    }
+
+    public function test_friends_never_read_the_name_of_a_race_on_the_place(): void
+    {
+        $jan = $this->athlete();
+        Event::create([
+            'user_id' => $jan->id, 'name' => 'Geheimlauf Hannover', 'event_date' => '2026-12-06',
+            'race_distance' => '10k', 'priority' => 'B',
+        ]);
+        \App\Models\AvatarItem::create(['user_id' => $jan->id, 'item' => 'platz.run.rennen', 'source' => 'earned', 'price_paid' => 0]);
+        $jan->forceFill(['avatar_look' => ['platz' => ['run' => 'platz.run.rennen']]])->save();
+
+        $own = app(\App\Services\Points\SpaceView::class)->place($jan->fresh(), 'run');
+        $this->assertSame('Geheimlauf Hannover', $own['caption']);
+
+        $shown = json_encode(app(\App\Services\Points\AvatarShowcase::class)->person($jan->fresh()));
+        $this->assertStringNotContainsString('Geheimlauf', $shown);
+    }
+
     public function test_sync_twice_changes_nothing(): void
     {
         $jan = $this->athlete();
