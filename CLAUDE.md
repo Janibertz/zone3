@@ -50,7 +50,7 @@ Develop and verify against the local copy, then push to `main`. Two things only 
 
 ## Deployment
 
-Deploy via **GitHub → Coolify**, **seit 29.12.2026 erst nach grüner CI** (Jan): Coolifys Auto Deploy ist aus, der Job `deploy` in `ci.yml` ruft nach grünem Build und PHPUnit den Deploy-Webhook (Secrets `COOLIFY_WEBHOOK`, `COOLIFY_TOKEN`; Coolify → Instance Settings → API access an). Rote CI = kein Deploy; die Browser-Tests warnen weiter nur. Ein Push braucht so etwa 2,5 min CI plus ~2 min Deploy. No local dev server and no local database — `startup.sh` is the container entry point and handles migrations, seeding, cache, queue worker and scheduler automatically.
+Deploy via **GitHub → Coolify**, **seit 29.12.2026 erst nach grüner CI** (Jan): Coolifys Auto Deploy steht auf „Manual deployments only“ (Advanced → Deployment), der Job `deploy` in `ci.yml` ruft nach grünem Build und PHPUnit den Deploy-Webhook (Secrets `COOLIFY_WEBHOOK`, `COOLIFY_TOKEN`; Coolify → Instance Settings → API access an). Rote CI = kein Deploy; die Browser-Tests warnen weiter nur. Ein Push braucht so etwa 2,5 min CI plus ~2 min Deploy. No local dev server and no local database — `startup.sh` is the container entry point and handles migrations, seeding, cache, queue worker and scheduler automatically.
 
 **One queue worker**, consuming `default,imports`. Everything that talks to OpenAI runs there — plan generation (30-70 s, sometimes minutes), reviews, threshold pace, predictions — with `--timeout=1800`. `imports` is in the list only to drain anything left over from the reverted webhook rework; nothing writes to it any more.
 
