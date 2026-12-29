@@ -108,7 +108,9 @@ class PointsTest extends TestCase
 
         PointEntry::where('user_id', $jan->id)->delete();
 
-        $this->assertSame($level, $this->points()->summary($jan->fresh())['level']);
+        $after = $this->points()->summary($jan->fresh());
+        $this->assertSame($level, $after['level']);
+        $this->assertSame(0.0, (float) $after['progress']);
     }
 
     public function test_friends_never_read_the_name_of_a_race_on_the_place(): void

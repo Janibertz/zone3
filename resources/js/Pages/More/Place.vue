@@ -74,7 +74,7 @@ const figureClass = computed(() => ({
 
                 <div class="flex gap-1.5 rounded-[22px] bg-[#1C1C26] p-[5px]">
                     <button v-for="(s, key) in sports" :key="key" type="button"
-                        class="h-11 min-w-0 flex-1 rounded-[18px] text-[15px] font-black transition"
+                        class="h-11 min-w-0 flex-1 rounded-[18px] px-1 text-[14px] font-black transition min-[360px]:text-[15px]"
                         :style="current === key ? { background: '#FF7A1A', color: '#0B0B12' } : { color: '#A8A8B8' }"
                         :data-sport="key" @click="pick(key)">{{ s.label }}</button>
                 </div>

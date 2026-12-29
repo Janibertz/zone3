@@ -55,7 +55,7 @@ const pick = (key) => {
 
                 <div class="flex gap-1.5 rounded-[22px] bg-[#1C1C26] p-[5px]">
                     <button v-for="(s, key) in sports" :key="key" type="button"
-                        class="h-11 min-w-0 flex-1 rounded-[18px] text-[15px] font-black transition"
+                        class="h-11 min-w-0 flex-1 rounded-[18px] px-1 text-[14px] font-black transition min-[360px]:text-[15px]"
                         :style="current === key ? { background: '#FF7A1A', color: '#0B0B12' } : { color: '#A8A8B8' }"
                         :data-sport="key" @click="pick(key)">{{ s.label }}</button>
                 </div>
@@ -76,8 +76,8 @@ const pick = (key) => {
                         <div class="mt-1.5 text-[11px] font-extrabold uppercase leading-tight text-[#A8A8B8]">Pokale verdient</div>
                     </div>
                     <div class="rounded-[22px] bg-[#FF7A1A] px-3.5 py-3 text-[#0B0B12]" style="transform: rotate(-2deg)">
-                        <div class="truncate text-[24px] font-black leading-none">{{ data.rarest }}</div>
-                        <div class="mt-1.5 text-[11px] font-extrabold uppercase leading-tight">Raum-Stufe</div>
+                        <div class="truncate text-[19px] font-black leading-none min-[360px]:text-[24px]">{{ data.rarest }}</div>
+                        <div class="mt-1.5 text-[10px] font-extrabold uppercase leading-tight min-[360px]:text-[11px]">Raum-Stufe</div>
                     </div>
                 </div>
 

@@ -99,7 +99,7 @@ const tap = async (slot, item) => {
 
                 <div class="flex gap-1.5 rounded-[22px] bg-[#1C1C26] p-[5px]">
                     <button v-for="(s, key) in sports" :key="key" type="button"
-                        class="h-11 min-w-0 flex-1 rounded-[18px] text-[15px] font-black transition"
+                        class="h-11 min-w-0 flex-1 rounded-[18px] px-1 text-[14px] font-black transition min-[360px]:text-[15px]"
                         :style="current === key ? { background: s.color, color: s.ink } : { color: '#A8A8B8' }"
                         :data-sport="key" @click="pick(key)">{{ s.label }}</button>
                 </div>
@@ -124,7 +124,7 @@ const tap = async (slot, item) => {
                     </div>
                     <Link v-if="upgradable(slot)" :href="route('more.item', { item: slot.worn })"
                         class="flex items-center justify-between gap-2 rounded-2xl bg-[#2A2A35] px-3 py-2.5 transition active:scale-[.98]" data-upgrade-link>
-                        <span class="min-w-0 truncate text-[15px] font-extrabold">Verbessern: Einsteiger bis Profi</span>
+                        <span class="min-w-0 text-[14px] font-extrabold min-[360px]:text-[15px]">Verbessern: Einsteiger bis Profi</span>
                         <span class="shrink-0 text-[15px] font-black text-[#C6F432]">›</span>
                     </Link>
                     <div class="grid grid-cols-4 gap-2">
