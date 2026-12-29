@@ -105,7 +105,7 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
                                 <div class="truncate text-[15px] font-extrabold">{{ e.title }}</div>
                                 <div class="truncate text-[13px] text-[#A8A8B8]">{{ dayLabel(e.date) }}<template v-if="e.detail"> · {{ e.detail }}</template></div>
                             </div>
-                            <div class="font-rounded whitespace-nowrap text-[17px] font-black text-[#C6F432]">+{{ e.points }}</div>
+                            <div class="font-rounded whitespace-nowrap text-[17px] font-black text-[#C6F432]">+{{ fmtNum(e.points, 0) }}</div>
                         </div>
                     </div>
                 </template>

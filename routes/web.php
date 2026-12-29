@@ -424,7 +424,11 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
         'pointsCard' => (function () use ($user) {
             $points = app(\App\Services\Points\Points::class);
             if (! $points->enabledFor($user)) return null;
-            $points->sync($user, \Carbon\CarbonImmutable::today()->subDays(7));
+            // Höchstens alle 10 min je Konto: Soll/Ist der Woche nachzurechnen
+            // kostet, und Heute ist die meistbesuchte Seite.
+            if (\Illuminate\Support\Facades\Cache::add("points-today:{$user->id}", 1, 600)) {
+                $points->sync($user, \Carbon\CarbonImmutable::today()->subDays(7));
+            }
             return $points->pendingCard($user);
         })(),
 

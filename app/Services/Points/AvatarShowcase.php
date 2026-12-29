@@ -30,10 +30,10 @@ class AvatarShowcase
     public function person(User $user): array
     {
         $owned = $this->shop->owned($user);
-        $level = Points::levelFor((int) PointEntry::where('user_id', $user->id)->sum('points'));
+        $level = app(Points::class)->levelOf($user);
         $out   = [];
         foreach (self::SPORTS as $sport) {
-            $place = $this->space->place($user, $sport, $owned);
+            $place = $this->space->place($user, $sport, $owned, forFriend: true);
             $out[$sport] = [
                 'figure' => $this->shop->figure($user, $sport, $owned, $level),
                 'place'  => ['scene' => $place['scene'], 'caption' => $place['caption'], 'title' => $place['title']],
