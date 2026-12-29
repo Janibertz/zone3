@@ -10,8 +10,10 @@ import { onMounted, onUnmounted, ref } from 'vue';
  *    `prefers-reduced-motion`.
  *  - `vTilt`: eine Karte kippt der Maus nach. Nur mit feinem Zeiger
  *    (am Telefon gibt es kein Hover, ein Tipp würde sie schief stehen lassen).
- *  - `useRaceProgress()`: wie weit die Seite gelesen ist, als Kilometer eines
- *    Halbmarathons für die Laufleiste oben.
+ *  - `useRaceProgress()`: wie weit die Seite gelesen ist, als Anteil eines
+ *    Halbmarathons für die Laufleiste oben. Die Kilometer hängen an den
+ *    Kapiteln (`[data-km]`): steht „km 3 · Dein Plan“ auf der Leselinie, zeigt
+ *    die Leiste km 3, dazwischen wird gleichmäßig weitergezählt.
  */
 
 export function prefersReducedMotion() {
@@ -80,14 +82,52 @@ export const vTilt = {
 export const HALF_MARATHON_KM = 21.1;
 
 /** Lesefortschritt 0…1 und dieselbe Strecke in Kilometern. */
+/** Höhe der Leselinie, an der ein Kapitel „erreicht“ ist (Anteil des Fensters). */
+const READ_LINE = 0.35;
+
 export function useRaceProgress() {
     const progress = ref(0);
     let frame = 0;
 
+    /** Lage auf der Seite ohne Transformationen (die Einblend-Animation verschiebt sonst). */
+    function pageTop(el) {
+        let top = 0;
+        for (let n = el; n; n = n.offsetParent) top += n.offsetTop;
+        return top;
+    }
+
+    /** Stützpunkte [Scrollposition, km], aufsteigend, von 0 bis zum Seitenende. */
+    function points(max) {
+        const line = window.innerHeight * READ_LINE;
+        const marks = [...document.querySelectorAll('[data-km]')]
+            .map((el) => [pageTop(el) - line, Number(el.dataset.km)])
+            .filter(([, k]) => k > 0 && k < HALF_MARATHON_KM)
+            .sort((a, b) => a[1] - b[1]);
+        const out = [[0, 0]];
+        for (const [y, k] of marks) {
+            const prev = out[out.length - 1][0];
+            out.push([Math.min(max, Math.max(prev, y)), k]);
+        }
+        out.push([max, HALF_MARATHON_KM]);
+        return out;
+    }
+
     function measure() {
         frame = 0;
         const max = document.documentElement.scrollHeight - window.innerHeight;
-        progress.value = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+        if (max <= 0) { progress.value = 0; return; }
+        const y = Math.min(max, Math.max(0, window.scrollY));
+        const pts = points(max);
+        let km = HALF_MARATHON_KM;
+        for (let i = 1; i < pts.length; i++) {
+            const [y1, k1] = pts[i];
+            if (y <= y1) {
+                const [y0, k0] = pts[i - 1];
+                km = y1 > y0 ? k0 + (k1 - k0) * ((y - y0) / (y1 - y0)) : k1;
+                break;
+            }
+        }
+        progress.value = km / HALF_MARATHON_KM;
     }
     function onScroll() {
         if (!frame) frame = requestAnimationFrame(measure);
@@ -97,10 +137,12 @@ export function useRaceProgress() {
         measure();
         window.addEventListener('scroll', onScroll, { passive: true });
         window.addEventListener('resize', onScroll);
+        window.addEventListener('load', onScroll);
     });
     onUnmounted(() => {
         window.removeEventListener('scroll', onScroll);
         window.removeEventListener('resize', onScroll);
+        window.removeEventListener('load', onScroll);
         if (frame) cancelAnimationFrame(frame);
     });
 

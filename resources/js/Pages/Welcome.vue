@@ -221,12 +221,14 @@ const logoband = [
             </div>
 
             <!-- Die Seite als Halbmarathon: Strecke, Läufer, Kilometer. -->
-            <div class="relative mx-auto h-5 max-w-6xl px-5" aria-hidden="true">
-                <div class="absolute inset-x-5 top-2 h-[3px] rounded-full bg-white/10" />
-                <div class="absolute left-5 top-2 h-[3px] rounded-full bg-accent" :style="{ width: `calc((100% - 2.5rem) * ${progress})` }" />
-                <div class="lp-runner absolute top-[3px] h-[13px] w-[13px] -translate-x-1/2 rounded-full bg-accent"
-                    :style="{ left: `calc(1.25rem + (100% - 2.5rem) * ${progress})` }" />
-                <span class="absolute right-5 top-[-1px] translate-y-[-100%] whitespace-nowrap font-rounded text-[11px] font-bold tabular-nums text-white/70"
+            <div class="mx-auto flex h-6 max-w-6xl items-center gap-3 px-5" aria-hidden="true">
+                <div class="relative h-[13px] flex-1">
+                    <div class="absolute inset-x-0 top-[5px] h-[3px] rounded-full bg-white/10" />
+                    <div class="absolute left-0 top-[5px] h-[3px] rounded-full bg-accent" :style="{ width: `${progress * 100}%` }" />
+                    <div class="lp-runner absolute top-0 h-[13px] w-[13px] -translate-x-1/2 rounded-full bg-accent"
+                        :style="{ left: `${progress * 100}%` }" />
+                </div>
+                <span class="w-[5.75rem] shrink-0 whitespace-nowrap text-right font-rounded text-[11px] font-bold tabular-nums text-white/70"
                     :class="scrolled ? 'opacity-100' : 'opacity-0'" style="transition: opacity .3s">
                     <template v-if="finished">Ziel<span class="text-accent">.</span></template>
                     <template v-else>km {{ km }} <span class="text-white/40">/ 21,1</span></template>
@@ -314,7 +316,7 @@ const logoband = [
         <section id="so-arbeitet-es" class="scroll-mt-24 px-5 pb-24 pt-32 sm:pt-40">
             <div class="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2 lg:gap-20 [&>*]:min-w-0">
                 <div v-reveal class="lp-up">
-                    <p class="lp-km">km 3 · Dein Plan</p>
+                    <p class="lp-km" data-km="3">km 3 · Dein Plan</p>
                     <h2 class="lp-h2">
                         <span class="block">Langsam laufen.</span>
                         <span class="block text-white/40">Schneller werden.</span>
@@ -406,7 +408,7 @@ const logoband = [
         <section class="px-5 py-24">
             <div class="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2 lg:gap-20 [&>*]:min-w-0">
                 <div v-reveal class="lp-up lg:order-2">
-                    <p class="lp-km">km 7 · Dein Körper</p>
+                    <p class="lp-km" data-km="7">km 7 · Dein Körper</p>
                     <h2 class="lp-h2">
                         <span class="block">Schlecht</span>
                         <span class="block">geschlafen?</span>
@@ -457,7 +459,7 @@ const logoband = [
             </div>
             <div class="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2 lg:gap-20 [&>*]:min-w-0">
                 <div v-reveal class="lp-up">
-                    <p class="lp-km">km 11 · Dein Coach</p>
+                    <p class="lp-km" data-km="11">km 11 · Dein Coach</p>
                     <h2 class="lp-h2">
                         <span class="block">Schreib ihm.</span>
                         <span class="block text-accent">Er ändert</span>
@@ -495,7 +497,7 @@ const logoband = [
         <section id="neu" class="scroll-mt-24 px-5 py-24">
             <div class="mx-auto max-w-6xl">
                 <div v-reveal class="lp-up">
-                    <p class="lp-km">km 15 · Neu im Dezember</p>
+                    <p class="lp-km" data-km="15">km 15 · Neu im Dezember</p>
                     <h2 class="lp-h2">
                         <span class="block">Dein Training.</span>
                         <span class="block lp-outline">Ein Griff.</span>
@@ -563,7 +565,7 @@ const logoband = [
         <section id="freunde" class="scroll-mt-24 px-5 py-24">
             <div class="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2 lg:gap-20 [&>*]:min-w-0">
                 <div v-reveal class="lp-up lg:order-2">
-                    <p class="lp-km">km 18 · Deine Freunde</p>
+                    <p class="lp-km" data-km="18">km 18 · Deine Freunde</p>
                     <h2 class="lp-h2">
                         <span class="block">Sie sehen,</span>
                         <span class="block">was kommt.</span>
@@ -821,7 +823,7 @@ const logoband = [
                 <div class="absolute inset-0" style="background: linear-gradient(180deg, #000 0%, rgba(0,0,0,.35) 25%, rgba(0,0,0,.7) 60%, #000 100%)" />
             </div>
             <div v-reveal class="lp-finish relative mx-auto max-w-4xl">
-                <p class="lp-km justify-center">km 21,1 · Ziel</p>
+                <p class="lp-km justify-center" data-km="21.1">km 21,1 · Ziel</p>
                 <h2 class="text-[34vw] font-black leading-[0.8] tracking-[-0.07em] text-white sm:text-[11rem] lg:text-[14rem]">Los<span class="text-accent">.</span></h2>
                 <p class="mx-auto mt-6 max-w-lg text-[19px] font-medium text-white/85">
                     Deine Uhr. Dein Ziel. In zwei Minuten steht dein Plan.
