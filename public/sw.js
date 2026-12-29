@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zone3-v4';
+const CACHE_NAME = 'zone3-v5';
 // Seiten zum Ansehen ohne Netz (28.12.2026). Eigener Speicher, damit ein neuer
 // Service Worker (CACHE_NAME) den gespeicherten Stand nicht wegwirft.
 const PAGES = 'zone3-pages-v1';
@@ -91,6 +91,14 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// Nicht Zone3 antwortet, sondern die Strecke davor (Proxy, Cloudflare 520–527):
+// beim Neustart des Webservers (29.12.2026, 521). Gilt wie kein Netz.
+function unreachable(response) {
+  if (response.headers.get(MAINTENANCE)) return false;
+  const s = response.status;
+  return s === 502 || s === 503 || s === 504 || (s >= 520 && s <= 530);
+}
+
 function keyFor(url, kind) {
   return url.pathname + url.search + (kind === 'inertia' ? (url.search ? '&' : '?') + '__inertia=1' : '');
 }
@@ -147,18 +155,20 @@ self.addEventListener('fetch', (event) => {
       })());
       return;
     }
+    const fallback = async (reason) => {
+      const hit = isPage ? await saved(url, 'html') : undefined;
+      return hit ? markHtml(hit, reason) : caches.match('/offline.html');
+    };
     event.respondWith(
       fetch(request)
         .then((response) => {
+          if (unreachable(response)) return fallback('server');
           if (isPage && response.ok && !response.redirected) {
             event.waitUntil(remember(keyFor(url, 'html'), response));
           }
           return response;
         })
-        .catch(async () => {
-          const hit = isPage ? await saved(url, 'html') : undefined;
-          return hit ? markHtml(hit, 'offline') : caches.match('/offline.html');
-        })
+        .catch(() => fallback('offline'))
     );
     return;
   }
@@ -174,6 +184,14 @@ self.addEventListener('fetch', (event) => {
         if (!hit) throw e;
         event.waitUntil(tell(event.clientId, { type: 'zone3-saved', reason: 'offline', at: hit.headers.get(SAVED_AT) }));
         return hit;
+      }
+      if (unreachable(response)) {
+        const hit = await saved(url, 'inertia');
+        if (hit) {
+          event.waitUntil(tell(event.clientId, { type: 'zone3-saved', reason: 'server', at: hit.headers.get(SAVED_AT) }));
+          return hit;
+        }
+        return response;
       }
       if (response.headers.get(MAINTENANCE)) {
         const hit = await saved(url, 'inertia');
@@ -196,7 +214,8 @@ self.addEventListener('fetch', (event) => {
   if (JSON_PATHS.test(url.pathname)) {
     event.respondWith(
       fetch(request)
-        .then((response) => {
+        .then(async (response) => {
+          if (unreachable(response)) return (await saved(url, 'json')) || response;
           if (response.ok) event.waitUntil(remember(keyFor(url, 'json'), response));
           return response;
         })

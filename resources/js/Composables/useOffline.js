@@ -33,7 +33,8 @@ let userId = null;
 let started = false;
 let flushing = false;
 
-const offline = computed(() => !online.value || savedAt.value !== null);
+const serverDown = ref(false); // Netz da, aber Zone3 antwortet nicht (Neustart, 502/521 von Cloudflare)
+const offline = computed(() => !online.value || savedAt.value !== null || serverDown.value);
 const mine = computed(() => entries.value.filter((e) => e.userId === userId));
 const waiting = computed(() => mine.value.filter((e) => e.state === 'waiting'));
 const open = computed(() => mine.value.filter((e) => e.state !== 'waiting'));
@@ -63,10 +64,19 @@ async function drop(entry) {
     try { await store.remove(entry.id); } catch { /* egal */ }
 }
 
-/** Keine Antwort oder Wartung: das ist „später nochmal“, kein Fehler. */
+/**
+ * Antwortet nicht Zone3, sondern die Strecke davor: 502/503/504 vom Proxy,
+ * 520–527 von Cloudflare (521 = Server weg, beim Neustart, 29.12.2026).
+ * Eine 500 von Laravel selbst ist ein echter Fehler und kein „später nochmal“.
+ */
+export function serverUnreachable(status) {
+    return [502, 503, 504].includes(status) || (status >= 520 && status <= 530);
+}
+
+/** Keine Antwort, Server weg oder Wartung: das ist „später nochmal“, kein Fehler. */
 export function isUnreachable(error) {
     if (!error?.response) return true;
-    return error.response.status === 503 || Boolean(error.response.headers?.['x-zone3-maintenance']);
+    return serverUnreachable(error.response.status) || Boolean(error.response.headers?.['x-zone3-maintenance']);
 }
 
 /**
@@ -84,6 +94,7 @@ async function submit(job) {
             return { data: res.data };
         } catch (error) {
             if (!isUnreachable(error)) throw error;
+            if (error?.response) serverDown.value = true;
         }
     }
     const old = job.dedupe ? mine.value.find((e) => e.dedupe === job.dedupe) : null;
@@ -177,6 +188,7 @@ function say(title, sub) {
 
 function wentOnline() {
     online.value = true;
+    serverDown.value = false;
     savedAt.value = null;
     savedReason.value = null;
     flush();
@@ -203,12 +215,40 @@ function start(id) {
             savedReason.value = msg.reason;
         }
         if (msg.type === 'zone3-live') {
+            serverDown.value = false;
             savedAt.value = null;
             savedReason.value = null;
             liveAt.value = new Date().toISOString();
             if (waiting.value.length) flush();
         }
     });
+    /*
+     * Ohne Service Worker (iOS-App bis zum nächsten Build) kommt die Fehlerseite
+     * von Cloudflare bei Inertia an, und Inertia legt sie als weißes Fenster über
+     * die Seite (Jan, 29.12.2026, Neustart des Webservers). Stattdessen bleibt die
+     * Seite stehen und gilt als „nicht erreichbar“, wie ohne Netz.
+     */
+    router.on('invalid', (event) => {
+        const status = event.detail?.response?.status;
+        if (serverUnreachable(status)) {
+            event.preventDefault();
+            serverDown.value = true;
+        }
+    });
+    router.on('exception', (event) => {
+        const err = event.detail?.exception;
+        if (err?.isAxiosError && !err.response) {
+            event.preventDefault();
+            if (navigator.onLine) serverDown.value = true;
+        }
+    });
+    router.on('success', () => {
+        if (serverDown.value) {
+            serverDown.value = false;
+            if (waiting.value.length) flush();
+        }
+    });
+
     if (!meta) {
         navigator.serviceWorker?.ready?.then((reg) => reg.active?.postMessage({ type: 'zone3-user', id })).catch(() => {});
     }
@@ -218,10 +258,14 @@ function start(id) {
     // Ohne Ereignis weiter versuchen: Wartung vorbei, Funkloch vorbei.
     setInterval(() => {
         if (waiting.value.length) flush();
-        if (savedAt.value && navigator.onLine) {
+        if ((savedAt.value || serverDown.value) && navigator.onLine) {
             fetch('/wartung/status', { cache: 'no-store', headers: { Accept: 'application/json' } })
-                .then((r) => r.json())
-                .then((s) => { if (!s.active) router.reload(); })
+                .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+                .then((s) => {
+                    if (s.active) return;
+                    serverDown.value = false;
+                    router.reload();
+                })
                 .catch(() => {});
         }
     }, 60000);
@@ -229,7 +273,7 @@ function start(id) {
 
 export function useOffline() {
     return {
-        online, offline, savedAt, savedReason, liveAt, entries: mine, waiting, open, toast, sheetOpen,
+        online, offline, serverDown, savedAt, savedReason, liveAt, entries: mine, waiting, open, toast, sheetOpen,
         start, submit, flush, resolveConflict, keepAsOwn, drop, say,
         stand: computed(() => savedAt.value ?? liveAt.value),
     };

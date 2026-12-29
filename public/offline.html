@@ -2,40 +2,39 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#000000">
-  <title>Zone3 – Offline</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b12">
+  <title>Zone3 – nicht erreichbar</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      background: #000000;
-      color: #ffffff;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      text-align: center;
-      padding: 2rem;
-    }
-    .logo { width: 64px; height: 64px; margin: 0 auto 1.5rem; display: block; }
-    h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem; }
-    p { color: #aeaeb2; margin-bottom: 2rem; }
-    button {
-      background: #0a84ff; color: white;
-      border: none; border-radius: 999px;
-      padding: 0.75rem 1.5rem;
-      font-size: 1rem; font-weight: 600; cursor: pointer;
-    }
-    button:active { opacity: 0.8; }
+    html, body { background: #0b0b12; color: #f5f1ea; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; min-height: 100dvh;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+           padding: calc(env(safe-area-inset-top) + 24px) 28px calc(env(safe-area-inset-bottom) + 24px); }
+    .track { position: relative; width: 160px; height: 96px; border-radius: 48px; border: 5px solid #2a2a36; margin-bottom: 30px; }
+    .track b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 900; }
+    .track i { position: absolute; top: -9px; left: 72px; width: 13px; height: 13px; border-radius: 7px; background: #9a97a8; }
+    small { font-size: 13px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: #9a97a8; }
+    h1 { font-size: 34px; font-weight: 900; letter-spacing: -.035em; line-height: 1.05; margin: 8px 0 12px; }
+    p { font-size: 16px; line-height: 1.4; color: #b9b6c6; max-width: 320px; margin-bottom: 26px; }
+    button { width: 100%; max-width: 320px; height: 52px; border: 0; border-radius: 26px; background: #ff7a1a; color: #0b0b12;
+             font-size: 16px; font-weight: 900; cursor: pointer; }
+    button:active { opacity: .85; }
   </style>
 </head>
 <body>
-  <!-- Das Zeichen inline: offline laedt keine zweite Datei. -->
-  <svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22.5" fill="#1c1c1e"/><g transform="translate(50 50) scale(0.88) translate(-54.5 -50.5)"><path d="M33 22 H48 A13.5 13.5 0 0 1 48 49 A15 15 0 0 1 48 79 H34" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><circle cx="75" cy="78" r="6.5" fill="#0a84ff"/></g></svg>
-  <h1>Du bist offline</h1>
-  <p>Bitte überprüfe deine Internetverbindung und versuche es erneut.</p>
-  <button onclick="location.reload()">Erneut versuchen</button>
+  <!-- Ohne Netz oder während Zone3 neu startet, wenn es von dieser Seite noch keinen gespeicherten Stand gibt. Lädt nichts nach. -->
+  <div class="track" aria-hidden="true"><i></i><b>3</b></div>
+  <small>Nicht erreichbar</small>
+  <h1>Gleich wieder da.</h1>
+  <p>Kein Netz, oder Zone3 startet gerade neu. Sobald es wieder geht, lädt die Seite von selbst.</p>
+  <button type="button" onclick="location.reload()">Erneut versuchen</button>
+  <script>
+    setInterval(function () {
+      if (!navigator.onLine) return;
+      fetch('/wartung/status', { cache: 'no-store' }).then(function (r) { if (r.ok) location.reload(); }).catch(function () {});
+    }, 15000);
+    window.addEventListener('online', function () { location.reload(); });
+  </script>
 </body>
 </html>

@@ -63,3 +63,28 @@ test('Ohne Netz: Heute aus dem Speicher, Tagesform wartet und geht danach raus',
     const res = await page.request.get('/api/wellbeing/today', { headers: { Accept: 'application/json' } });
     expect((await res.json()).energy_level).toBe(8);
 });
+
+// Neustart des Webservers (29.12.2026): Cloudflare antwortet mit 521. Ohne
+// Service Worker (iOS-App bis zum nächsten Build) legte Inertia die Fehlerseite
+// als weißes Fenster über Heute. Jetzt gilt das wie kein Netz.
+test.describe('Server nicht erreichbar', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('Eine 521 von Cloudflare zeigt kein Fenster, sondern „Nicht erreichbar“', async ({ page }) => {
+        await login(page);
+        await page.waitForLoadState('networkidle');
+        await page.route('**/plan', (route) => (route.request().headers()['x-inertia']
+            ? route.fulfill({ status: 521, contentType: 'text/html', body: '<html><body><h1>Web server is down</h1>Error code 521</body></html>' })
+            : route.continue()));
+
+        await page.locator('a[href$="/plan"]').filter({ visible: true }).first().click();
+
+        const chip = page.locator('[data-offline-chip], [data-offline-box]').filter({ visible: true });
+        await expect(chip).toContainText('Nicht erreichbar');
+        await expect(page.getByText('Web server is down')).toHaveCount(0);
+
+        await page.unroute('**/plan');
+        await page.locator('a[href$="/plan"]').filter({ visible: true }).first().click();
+        await expect(chip).toHaveCount(0);
+    });
+});

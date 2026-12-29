@@ -22,9 +22,14 @@ const day = (iso) => {
 };
 
 const count = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
+const reasonLabel = computed(() => {
+    if (o.savedReason.value === 'maintenance') return 'Wartung';
+    if (o.serverDown.value || o.savedReason.value === 'server') return 'Nicht erreichbar';
+    return 'Offline';
+});
 const chip = computed(() => {
     if (o.offline.value) {
-        return { dot: 'bg-[#9A97A8]', text: `${o.savedReason.value === 'maintenance' ? 'Wartung' : 'Offline'} · Stand ${clock(o.stand.value)}` };
+        return { dot: 'bg-[#9A97A8]', text: `${reasonLabel.value} · Stand ${clock(o.stand.value)}` };
     }
     if (o.open.value.length) return { dot: 'bg-[#FF4D6D]', text: count(o.open.value.length, '1 Eintrag offen', 'Einträge offen') };
     if (o.waiting.value.length) return { dot: 'bg-[#FFC21A]', text: count(o.waiting.value.length, '1 Eintrag wartet', 'Einträge warten') };
@@ -37,7 +42,9 @@ const desk = computed(() => {
 
 const title = computed(() => (o.offline.value ? 'Wartet auf Netz' : (o.open.value.length ? 'Nicht übertragen' : 'Wartet auf Netz')));
 const subtitle = computed(() => (o.offline.value
-    ? (o.savedReason.value === 'maintenance' ? `Wartung · gespeicherter Stand von ${clock(o.stand.value)}` : `Offline · gespeicherter Stand von ${clock(o.stand.value)}`)
+    ? (reasonLabel.value === 'Nicht erreichbar'
+        ? `Zone3 antwortet gerade nicht · Stand ${clock(o.stand.value)}`
+        : `${reasonLabel.value} · gespeicherter Stand von ${clock(o.stand.value)}`)
     : null));
 
 const tone = { wellbeing: 'bg-sport-strength', strength: 'bg-sport-strength', complete: 'bg-sport-easy', rate: 'bg-sport-easy' };
@@ -56,7 +63,7 @@ const fmt = (v) => Object.entries(v ?? {}).map(([k, n]) => `${k} ${n}`).join(' �
     <button v-if="chip" type="button" data-offline-box
         class="fixed bottom-6 right-6 z-40 hidden w-[220px] rounded-[18px] bg-[#1C1C26] px-3.5 py-3 text-left text-[#F5F1EA] lg:block"
         @click="o.sheetOpen.value = true">
-        <span class="flex items-center gap-2 text-[13px] font-black"><span class="h-2 w-2 rounded-full" :class="chip.dot" />{{ o.offline.value ? (o.savedReason.value === 'maintenance' ? 'Wartung' : 'Offline') : 'Einträge' }}</span>
+        <span class="flex items-center gap-2 text-[13px] font-black"><span class="h-2 w-2 rounded-full" :class="chip.dot" />{{ o.offline.value ? reasonLabel : 'Einträge' }}</span>
         <span class="mt-1 block text-[12px] leading-snug text-[#B9B6C6]">{{ o.offline.value ? `Stand ${clock(o.stand.value)} · ` : '' }}{{ o.open.value.length ? count(o.open.value.length, '1 offen', 'offen') : desk }}</span>
     </button>
 
