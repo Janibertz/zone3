@@ -20,7 +20,7 @@ class Faq
         // Suunto erst, wenn es für alle freigeschaltet ist (SUUNTO_PUBLIC).
         $suunto = app(\App\Services\Suunto\SuuntoClient::class)->publiclyListed();
 
-        return [
+        $groups = [
             [
                 'id' => 'zone3',
                 'title' => 'Zone3',
@@ -83,6 +83,20 @@ class Faq
                      'a' => 'Eine feste Gruppe aus 3 bis 12 Freunden mit einem gemeinsamen Wochenziel: wie viel Prozent ihrer geplanten Einheiten die Crew zusammen schafft. Kilometer und Tempo spielen keine Rolle, und wer krank ist oder pausiert, zählt nicht gegen die Crew. Jede Crew hat einen Chat für kurze Nachrichten. Gründen und beitreten kannst du unter Freunde → Crew.'],
                 ],
             ],
+            // Punkte erst ab dem großen Update (`big_update`, BigUpdate::live()):
+            // vorher sieht sie nur, wer die Vorschau hat.
+            [
+                'id' => 'punkte',
+                'title' => 'Punkte',
+                'items' => [
+                    ['q' => 'Wofür gibt es Punkte?', 'big_update' => true,
+                     'a' => 'Für Plantreue, nie für Kilometer oder Tempo: für jede erledigte Einheit aus deinem Plan, mehr, wenn du den Ablauf triffst, und einen Bonus, wenn du jede geplante Einheit einer Woche schaffst. Dazu Punkte für die Tagesform, fürs Anfeuern, für gemeinsame Läufe und das Crew-Ziel, ein paar für eine Einheit ohne Plan (höchstens eine am Tag) und viele für eine Bestzeit oder ein Rennen. Abgezogen wird nie: krank, Pause oder eine ausgelassene Einheit bringen nichts und nehmen nichts. Gezählt wird ab dem 1. Dezember 2026. Deine Punkte stehen unter Ich → Punkte.'],
+                    ['q' => 'Was mache ich mit den Punkten? Kostet etwas Geld?', 'big_update' => true,
+                     'a' => 'Mit Punkten holst du dir im Shop Teile für deinen Avatar, deinen Trainingsraum und deinen Trainingsplatz und verbesserst dein wichtigstes Teil (Laufschuhe, Laufräder, Schwimmanzug) in Stufen, alles unter Ich → Punkte. Das ist reine Optik und ändert nichts am Training. Punkte lassen sich nicht mit Geld kaufen, nicht auszahlen und nicht übertragen. Ausgeben senkt deine Stufe nie, Stufen sinken überhaupt nie.'],
+                    ['q' => 'Was sehen meine Freunde davon?', 'big_update' => true,
+                     'a' => 'Freunde und deine Crews sehen deinen Avatar, deinen Raum, deinen Platz und deine Stufe als Startnummer, dazu, was du neu geholt hast. Deinen Punktestand sieht nur du.'],
+                ],
+            ],
             [
                 'id' => 'geraete',
                 'title' => 'Uhren und Apps',
@@ -123,6 +137,17 @@ class Faq
                 ],
             ],
         ];
+
+        // `big_update`: erst ab dem großen Update, auch nicht im FAQPage-Markup.
+        // Anders als `web_only` (Blade blendet nur in den Apps aus) fehlt die
+        // Frage vorher ganz.
+        $live = app(\App\Services\Release\BigUpdate::class)->live();
+        $groups = array_map(fn (array $group) => [
+            ...$group,
+            'items' => array_values(array_filter($group['items'], fn (array $item) => $live || empty($item['big_update']))),
+        ], $groups);
+
+        return array_values(array_filter($groups, fn (array $group) => $group['items'] !== []));
     }
 
     /** schema.org FAQPage für Suchmaschinen. */

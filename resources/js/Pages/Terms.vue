@@ -11,7 +11,7 @@ import { LEGAL } from '@/legal';
  * OAuth-App). Was hier steht, ist eine Zusage an die Athleten — wer an
  * Preis, Haftung oder Kontoregeln etwas ändert, zieht die Seite und STAND nach.
  */
-const STAND = '14. Dezember 2026';
+const STAND = '29. Dezember 2026';
 const MAIL = LEGAL.email;
 
 // App Store (Guideline 2.2): in der iOS-App ist von keiner Beta die Rede.
@@ -97,6 +97,13 @@ const inApp = isIosApp();
                     <li>
                         Die Teilnahme kann über eine Warteliste oder Einladung laufen. Einen Anspruch auf ein Konto
                         gibt es nicht.
+                    </li>
+                    <li>
+                        Punkte gibt es in Zone3 nur für Plantreue. Punkte, Stufen und die Teile, die du dafür
+                        bekommst (Avatar, Trainingsraum, Trainingsplatz), sind reine Optik: Sie lassen sich nicht
+                        mit Geld kaufen, nicht verkaufen, nicht auszahlen und nicht auf ein anderes Konto übertragen,
+                        und sie haben keinen Geldwert. Wir können Regeln, Preise und Teile anpassen. Mit dem Konto
+                        enden auch Punkte und Teile.
                     </li>
                     <li>
                         Du kannst dein Konto jederzeit unter <strong class="text-ink">Profil → Konto löschen</strong>
