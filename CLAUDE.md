@@ -51,6 +51,22 @@ Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten.
 - **Fehlernotiz** (Jan, 29.12.2026): zu jedem Fehler, den Jan meldet, steht im Gedächtnis (`ki-agenten-entwicklung`), ob Prüfer oder Tester ihn hätten finden können; wenn ja, wird die Rolle nachgeschärft. Am 12.01.2027 zählen wir die Korrekturschleifen vorher und nachher.
 - **Board** (https://claude.ai/artifact/47nCFZqgM2GQHUmgnFUkMR, eine Tabelle, je Thema eine Zeile, Spalte als Auswahl): jeder Thread setzt seine Karte selbst um (Zu tun · In Arbeit · Wartet auf Jan · Fertig) und schreibt eine Zeile dazu. Die Ideenliste bleibt der Eingang; eine Idee mit Go wandert aufs Board.
 
+### Marketing-Agenten (seit 29.12.2026)
+
+Jan: „Wir brauchen auch Agenten für Marketing / Social Media / Landing Page“, seine fünf Antworten vom 29.12.2026 (alle wie empfohlen, Reels in der Cloud). Drei Rollen in `.claude/agents/`, der Thread steuert wie oben:
+
+| Rolle | Was | Darf |
+|---|---|---|
+| `redakteur` | Wochenplan, Captions, Stories, Reel-Sprechtexte (zwei Hooks), Blog, Ratgeber, Texte der Startseite | nur Entwürfe unter `/tmp` |
+| `gestalter` | Bilder, Karussells, Cover, Reels in der Cloud (ElevenLabs „Janibertz“, faster-whisper, Playwright + ffmpeg) | nur Dateien unter `/tmp` |
+| `marketing-pruefer` | prüft gegen Jans Regeln und gegen das, was die App kann | nichts, nur Befunde |
+
+- **Veröffentlicht wird nie ohne Jans „passt“.** Erst danach committet der Thread das JSON bzw. den Beitrag auf `main` und zieht die Übersicht aller Beiträge (https://claude.ai/artifact/NWCt98mjX6G1giaECupuMk) im selben Zug nach.
+- Ein Reel: Redakteur schreibt Sprechtext → Jan gibt frei → Gestalter vertont und schneidet → Marketing-Prüfer → Jan gibt frei → JSON.
+- **Startseite, Blog und FAQ** sind Code: dort laufen zusätzlich `pruefer` und `tester`.
+- Die Sonntagsroutine (Wochenpaket) arbeitet mit Redakteur und Marketing-Prüfer; sonst auf Zuruf.
+- Den Rollen fehlt das Gedächtnis: der Thread gibt ihnen mit, was dort zu Kanal, Kampagnen und Jans Inhalten steht.
+
 ## Local development
 
 Laragon's MySQL is the local database. Import a Coolify dump into `zone3`, point `.env` at it, and **null the live tokens immediately** — a production dump carries working Strava and Garmin credentials:
