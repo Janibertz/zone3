@@ -99,7 +99,7 @@ const training = computed(() => [
         : []),
     { name: 'Workouts', href: route('workouts.index'), value: count(s.value.workouts) },
     // Punkte, Paket P1 (23.12.2026): nur mit Vorschau.
-    ...(page.props.auth?.preview ? [{ name: 'Punkte', href: route('more.points'), foot: 'So gibt es Punkte' }] : []),
+    ...(page.props.auth?.points ? [{ name: 'Punkte', href: route('more.points'), foot: 'So gibt es Punkte' }] : []),
 ]);
 
 const zone3 = computed(() => [

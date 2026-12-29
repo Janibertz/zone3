@@ -87,6 +87,18 @@ class PointsTest extends TestCase
         $this->assertDatabaseHas('point_entries', ['user_id' => $jan->id, 'key' => "session:{$done->id}", 'points' => 20]);
     }
 
+    public function test_the_first_sync_reaches_back_to_the_start_even_from_today(): void
+    {
+        // Großes Update: wer Heute zuerst öffnet (7 Tage), bekommt trotzdem alles seit dem 01.12.
+        $jan = $this->athlete();
+        $this->plannedSession($jan, '2026-12-02', 'completed');
+        $this->plannedSession($jan, '2026-12-22', 'completed');
+
+        $this->points()->sync($jan, \Carbon\CarbonImmutable::today()->subDays(7));
+
+        $this->assertSame(2, PointEntry::where('user_id', $jan->id)->where('kind', 'session')->count());
+    }
+
     public function test_sync_twice_changes_nothing(): void
     {
         $jan = $this->athlete();

@@ -64,7 +64,7 @@ class CrewController extends Controller
         return Inertia::render('Friends/Crew', $page + [
             'tab'     => $request->query('tab') === 'chat' ? 'chat' : 'woche',
             // Avatare und „Neu bei euch“ (Punkte P3, nur in der Vorschau), nie Punkte.
-            'avatars' => $me->seesPreview() ? $this->crewAvatars($page['people'], $me, $showcase) : null,
+            'avatars' => app(\App\Services\Points\Points::class)->enabledFor($me) ? $this->crewAvatars($page['people'], $me, $showcase) : null,
         ]);
     }
 

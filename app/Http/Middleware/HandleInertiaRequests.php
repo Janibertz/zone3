@@ -113,6 +113,8 @@ class HandleInertiaRequests extends Middleware
                 'ride'           => (bool) $request->user()?->hasRide(),
                 // Vorschau: noch nicht abgenommene Umbauten, je Konto im Admin (23.12.2026).
                 'preview'        => (bool) $request->user()?->seesPreview(),
+                // Punkte, Shop und Avatar: eine Stelle, `Points::enabledFor()`.
+                'points'         => $request->user() ? app(\App\Services\Points\Points::class)->enabledFor($request->user()) : false,
                 // Irgendeine Garmin-Verbindung, unabhängig von den Freigaben.
                 'garminLinked'   => (bool) $request->user()?->garminConnection,
                 // Apple Health (iOS-App) und Health Connect (Android-App): was
