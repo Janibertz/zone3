@@ -130,6 +130,25 @@ class PointsTest extends TestCase
         $this->assertStringNotContainsString('Geheimlauf', $shown);
     }
 
+    public function test_after_the_big_update_everyone_gets_points_but_no_ride_points(): void
+    {
+        $lena = $this->athlete(preview: false);
+        $this->plannedSession($lena, '2026-12-22', 'completed');
+        $this->points()->sync($lena);
+        $this->assertSame(0, $this->total($lena));
+        $this->actingAs($lena)->get(route('more.points'))->assertNotFound();
+
+        app(\App\Services\Release\BigUpdate::class)->set(now()->subMinute());
+        try {
+            $this->points()->sync($lena->fresh());
+            $this->assertSame(20, $this->total($lena));
+            $this->assertFalse($this->points()->ridePointsFor($lena->fresh()));
+            $this->actingAs($lena->fresh())->get(route('more.points'))->assertOk();
+        } finally {
+            app(\App\Services\Release\BigUpdate::class)->forget();
+        }
+    }
+
     public function test_sync_twice_changes_nothing(): void
     {
         $jan = $this->athlete();

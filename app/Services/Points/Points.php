@@ -36,7 +36,7 @@ use Illuminate\Support\Facades\Log;
  *   muss, und gleicht `point_entries` damit ab. Jede Gutschrift hat einen
  *   Schlüssel, der je Konto nur einmal vorkommt, also zählt nichts doppelt;
  *   fällt der Grund weg (Lauf gelöscht), fällt die Gutschrift mit.
- * - **Nur für Konten mit Vorschau** (`User::seesPreview()`), bis Jan es abnimmt.
+ * - **Wer Punkte hat, sagt `enabledFor()`**: mit Vorschau, ab dem großen Update für alle (`BigUpdate::points()`).
  * - **Stufen aus allen je verdienten Punkten**, sie sinken nie. Schwelle der
  *   Stufe n ist 50 · n · (n − 1): Stufe 2 ab 100, 5 ab 1.000, 10 ab 4.500.
  */
@@ -90,7 +90,8 @@ class Points
 
     public function enabledFor(?User $user): bool
     {
-        return (bool) $user?->seesPreview();
+        // Mit Vorschau, ab dem großen Update für alle (Zeitpunkt im Admin).
+        return $user !== null && app(\App\Services\Release\BigUpdate::class)->points($user);
     }
 
     /**

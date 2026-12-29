@@ -227,20 +227,23 @@ class BigUpdateTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page->where('weekPreview', null));
     }
 
-    public function test_the_points_pages_stay_closed_without_the_preview(): void
+    public function test_the_points_pages_open_with_the_big_update(): void
     {
         [$plain]   = $this->athlete();
         [$preview] = $this->athlete(preview: true);
         app(BigUpdate::class)->set(self::DROP);
-        $this->at(self::AFTER);
 
+        // Vorher nur mit Vorschau …
+        $this->at(self::BEFORE);
         $this->actingAs($plain)->get('/mehr/punkte')->assertNotFound();
-        $this->actingAs($plain)->get('/mehr/shop')->assertNotFound();
         $this->actingAs($preview)->get('/mehr/punkte')->assertOk();
 
-        // Auch auf Heute keine Punkte-Karte.
-        $this->actingAs($plain)->get(route('dashboard'))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('pointsCard', null));
+        // … danach für alle (Punkte, Shop, Raum, Platz; Jan 29.12.2026).
+        $this->at(self::AFTER);
+        $this->actingAs($plain)->get('/mehr/punkte')->assertOk();
+        $this->actingAs($plain)->get('/mehr/shop')->assertOk();
+        $this->actingAs($plain)->get('/mehr/raum')->assertOk();
+        $this->actingAs($plain)->get('/mehr/platz')->assertOk();
     }
 
     public function test_an_open_coach_proposal_stays_behind_the_preview_switch(): void
@@ -338,9 +341,9 @@ class BigUpdateTest extends TestCase
         foreach (['Pages/Dashboard.vue', 'Pages/Events/Plan.vue', 'Layouts/AuthenticatedLayout.vue', 'Components/CoachSlideOver.vue'] as $path) {
             $this->assertStringContainsString('useBold()', File::get(resource_path("js/{$path}")), $path);
         }
-        // Unter Ich bleibt nur die Punkte-Zeile an der Vorschau.
+        // Die Punkte-Zeile unter Ich liest ihren eigenen Schalter (`auth.points`).
         $more = File::get(resource_path('js/Pages/More.vue'));
-        $this->assertSame(1, preg_match_all('/auth\??\.preview\b/', $more));
+        $this->assertSame(0, preg_match_all('/auth\??\.preview\b/', $more));
         $this->assertStringNotContainsString('usePreview', $more);
     }
 
