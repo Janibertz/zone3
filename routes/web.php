@@ -977,4 +977,5 @@ Route::prefix('diagnose')
         Route::get('thresholds', 'thresholds');
         Route::get('place-search', 'placeSearch');
         Route::get('coros/{user}', 'coros');
+        Route::get('postfach', 'postfach');
     });

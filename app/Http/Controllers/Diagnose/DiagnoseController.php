@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\AiLog;
 use App\Models\CoachMessage;
+use App\Models\ContactMessage;
 use App\Models\GarminDailyMetric;
 use App\Models\LiveActivity;
 use App\Models\PlanRevision;
 use App\Models\SessionRecommendation;
+use App\Models\SupportTicket;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Models\WellbeingEntry;
@@ -281,6 +283,49 @@ class DiagnoseController extends Controller
         $at = $request->filled('at') ? CarbonImmutable::parse($request->string('at')->toString())->startOfDay() : CarbonImmutable::now();
 
         return response()->json(['now' => now()->toIso8601String(), 'at' => $at->toIso8601String(), 'window_days' => $days, 'rows' => $comparison->rows($at, $days)]);
+    }
+
+    /**
+     * Offene Nachrichten aus Hilfe & Feedback und dem Kontaktformular, für den
+     * Support-Agenten (Jan, 29.12.2026: „1. Empfehlung 2. nur offene“). Text,
+     * Vorname, Konto-ID, Datum, Stand; nie E-Mail, nie Nachname.
+     */
+    public function postfach(): JsonResponse
+    {
+        $tickets = SupportTicket::query()
+            ->whereIn('status', ['open', 'in_progress'])
+            ->with(['user', 'replies'])
+            ->orderBy('created_at')
+            ->get()
+            ->map(fn (SupportTicket $t) => [
+                'id'         => $t->id,
+                'user'       => ['id' => $t->user_id, 'first_name' => $t->user ? self::firstName($t->user) : null],
+                'type'       => $t->type,
+                'status'     => $t->status,
+                'subject'    => $t->subject,
+                'text'       => $t->description,
+                'created_at' => $t->created_at?->toIso8601String(),
+                'replies'    => $t->replies->map(fn ($r) => [
+                    'from'       => $r->is_admin ? 'zone3' : 'athlet',
+                    'text'       => $r->message,
+                    'created_at' => $r->created_at?->toIso8601String(),
+                ])->values(),
+            ])->values();
+
+        $contact = ContactMessage::query()
+            ->whereNull('handled_at')
+            ->with('user')
+            ->orderBy('created_at')
+            ->get()
+            ->map(fn (ContactMessage $m) => [
+                'id'         => $m->id,
+                'user'       => $m->user_id ? ['id' => $m->user_id, 'first_name' => $m->user ? self::firstName($m->user) : null] : null,
+                'first_name' => strtok(trim((string) $m->name), ' ') ?: null,
+                'text'       => $m->message,
+                'created_at' => $m->created_at?->toIso8601String(),
+            ])->values();
+
+        return response()->json(['now' => now()->toIso8601String(), 'tickets' => $tickets, 'contact' => $contact]);
     }
 
     private static function firstName(User $u): string
