@@ -296,6 +296,7 @@ class DiagnoseController extends Controller
             ->whereIn('status', ['open', 'in_progress'])
             ->with(['user', 'replies'])
             ->orderBy('created_at')
+            ->limit(100)
             ->get()
             ->map(fn (SupportTicket $t) => [
                 'id'         => $t->id,
@@ -303,11 +304,12 @@ class DiagnoseController extends Controller
                 'type'       => $t->type,
                 'status'     => $t->status,
                 'subject'    => $t->subject,
-                'text'       => $t->description,
+                'text'       => self::masked($t->description),
                 'created_at' => $t->created_at?->toIso8601String(),
+                'answered'   => (bool) $t->replies->last()?->is_admin,
                 'replies'    => $t->replies->map(fn ($r) => [
                     'from'       => $r->is_admin ? 'zone3' : 'athlet',
-                    'text'       => $r->message,
+                    'text'       => self::masked($r->message),
                     'created_at' => $r->created_at?->toIso8601String(),
                 ])->values(),
             ])->values();
@@ -316,16 +318,23 @@ class DiagnoseController extends Controller
             ->whereNull('handled_at')
             ->with('user')
             ->orderBy('created_at')
+            ->limit(100)
             ->get()
             ->map(fn (ContactMessage $m) => [
                 'id'         => $m->id,
                 'user'       => $m->user_id ? ['id' => $m->user_id, 'first_name' => $m->user ? self::firstName($m->user) : null] : null,
-                'first_name' => strtok(trim((string) $m->name), ' ') ?: null,
-                'text'       => $m->message,
+                'first_name' => self::masked(strtok(trim((string) $m->name), ' ,') ?: null),
+                'text'       => self::masked($m->message),
                 'created_at' => $m->created_at?->toIso8601String(),
             ])->values();
 
         return response()->json(['now' => now()->toIso8601String(), 'tickets' => $tickets, 'contact' => $contact]);
+    }
+
+    /** E-Mail-Adressen im Freitext (Signaturen) bleiben draußen. */
+    private static function masked(?string $text): ?string
+    {
+        return $text === null ? null : preg_replace('/[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+/u', '[E-Mail]', $text);
     }
 
     private static function firstName(User $u): string

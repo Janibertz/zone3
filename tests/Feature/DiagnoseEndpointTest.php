@@ -199,7 +199,7 @@ class DiagnoseEndpointTest extends TestCase
         $open = \App\Models\SupportTicket::create(['user_id' => $user->id, 'subject' => 'Uhr', 'description' => 'Mein Lauf fehlt', 'type' => 'bug', 'status' => 'open']);
         \App\Models\SupportTicketReply::create(['ticket_id' => $open->id, 'user_id' => $user->id, 'message' => 'Noch da?', 'is_admin' => false]);
         \App\Models\SupportTicket::create(['user_id' => $user->id, 'subject' => 'Alt', 'description' => 'Erledigte Frage', 'type' => 'question', 'status' => 'resolved']);
-        \App\Models\ContactMessage::create(['name' => 'Hans Beispiel', 'email' => 'hans@example.com', 'message' => 'Gibt es Android?']);
+        \App\Models\ContactMessage::create(['name' => 'Hans Beispiel', 'email' => 'hans@example.com', 'message' => "Gibt es Android?\nGruß, Hans (hans.beispiel@example.org)"]);
         \App\Models\ContactMessage::create(['name' => 'Alte Nachricht', 'email' => 'alt@example.com', 'message' => 'Schon beantwortet', 'handled_at' => now()]);
 
         $res = $this->getJson('/diagnose/postfach', ['Authorization' => 'Bearer ' . self::TOKEN])->assertOk()
@@ -208,7 +208,8 @@ class DiagnoseEndpointTest extends TestCase
             ->assertJsonPath('tickets.0.user.first_name', 'Erika')
             ->assertJsonPath('tickets.0.replies.0.text', 'Noch da?')
             ->assertJsonPath('contact.0.first_name', 'Hans')
-            ->assertJsonPath('contact.0.text', 'Gibt es Android?');
+            ->assertJsonPath('contact.0.text', "Gibt es Android?\nGruß, Hans ([E-Mail])")
+            ->assertJsonPath('tickets.0.answered', false);
 
         $body = $res->getContent();
         foreach (['erika@example.com', 'hans@example.com', 'Muster', 'Beispiel', 'Erledigte Frage', 'Schon beantwortet'] as $hidden) {
