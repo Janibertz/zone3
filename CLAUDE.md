@@ -31,6 +31,26 @@ Jan, nach dem Konzept „Zone3: KI-Agenten für die Entwicklung“ (https://clau
 - Beide starten getrennt und gleichzeitig (Agent-Werkzeug, `subagent_type` = Name der Rolle, sonst `general-purpose` mit „lies zuerst `.claude/agents/<rolle>.md`“). **Ein Befund `blockiert` hält den Push auf**; nach dem Fix prüft eine neue Runde. Die übrigen Befunde gehen als Liste an Jan.
 - Was nur ein Gerät zeigt (iPhone, Uhr, Bluetooth), sagen beide als „am Gerät ungeprüft“; das ersetzt nicht Jans Blick in der Vorschau.
 
+### Der Ablauf einer Änderung (seit 29.12.2026, Paket A2)
+
+Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten. Ein Thread ruft sie über das Agent-Werkzeug auf (`subagent_type` = Name der Rolle).
+
+| Schritt | Wer | Was |
+|---|---|---|
+| 1 | `planer` | Ist-Stand mit `datei:zeile`, Plan, Mockup bei Sichtbarem, Fragen an Jan nummeriert mit Empfehlung. Ändert keinen Code. |
+| 2 | **Tor 1: Jans Go** | ohne Go wird nicht gebaut |
+| 3 | `bauer` | baut hinter `seesPreview()`, Test vorher rot, committet, pusht noch nicht |
+| 4 + 5 | `pruefer` und `tester` | gleichzeitig, siehe oben; `blockiert` → zurück zu 3 |
+| 6 | `doku-pfleger` | CLAUDE.md, FAQ, `/privacy`, `ZoneFacts`, AGB nachziehen; nur Texte |
+| 7 | Push auf `main` | CI, erst nach Grün der Deploy |
+| 8 | **Tor 2: Jans Blick in der Vorschau** | erst nach seinem Okay fällt die Abfrage |
+
+- **Ein Fehlerfix** überspringt 1, 2 und 8, nie Prüfer und Tester.
+- **Jan bekommt je Thread zwei Nachrichten:** die Fragen vor dem Bau und den fertigen Stand mit Screenshots (dazu die Liste der Befunde, die nicht blockiert haben).
+- **Vorlagen** in `.agents/skills/z3-*` sind Checklisten je Art der Änderung: `z3-neue-anbindung`, `z3-umbau`, `z3-fehlerfix`, `z3-coach-aenderung`, `z3-plan-regel`. Planer und Bauer arbeiten sie ab, der Prüfer fragt die passende ab; ein offener Haken ohne Grund ist ein Befund. Eine neue Regel in dieser Datei, die für eine Art von Änderung immer gilt, kommt auch in die Vorlage.
+- **Fehlernotiz** (Jan, 29.12.2026): zu jedem Fehler, den Jan meldet, steht im Gedächtnis (`ki-agenten-entwicklung`), ob Prüfer oder Tester ihn hätten finden können; wenn ja, wird die Rolle nachgeschärft. Am 12.01.2027 zählen wir die Korrekturschleifen vorher und nachher.
+- **Board** (https://claude.ai/artifact/47nCFZqgM2GQHUmgnFUkMR, eine Tabelle, je Thema eine Zeile, Spalte als Auswahl): jeder Thread setzt seine Karte selbst um (Zu tun · In Arbeit · Wartet auf Jan · Fertig) und schreibt eine Zeile dazu. Die Ideenliste bleibt der Eingang; eine Idee mit Go wandert aufs Board.
+
 ## Local development
 
 Laragon's MySQL is the local database. Import a Coolify dump into `zone3`, point `.env` at it, and **null the live tokens immediately** — a production dump carries working Strava and Garmin credentials:
