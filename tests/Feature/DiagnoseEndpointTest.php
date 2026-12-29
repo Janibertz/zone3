@@ -196,10 +196,10 @@ class DiagnoseEndpointTest extends TestCase
         config(['services.diagnose.token' => self::TOKEN]);
         $user = User::factory()->onboarded()->create(['name' => 'Erika Muster', 'email' => 'erika@example.com']);
 
-        $open = \App\Models\SupportTicket::create(['user_id' => $user->id, 'subject' => 'Uhr', 'description' => 'Mein Lauf fehlt', 'type' => 'bug', 'status' => 'open']);
+        $open = \App\Models\SupportTicket::create(['user_id' => $user->id, 'subject' => 'Uhr von erika@example.com', 'description' => 'Mein Lauf fehlt', 'type' => 'bug', 'status' => 'open']);
         \App\Models\SupportTicketReply::create(['ticket_id' => $open->id, 'user_id' => $user->id, 'message' => 'Noch da?', 'is_admin' => false]);
         \App\Models\SupportTicket::create(['user_id' => $user->id, 'subject' => 'Alt', 'description' => 'Erledigte Frage', 'type' => 'question', 'status' => 'resolved']);
-        \App\Models\ContactMessage::create(['name' => 'Hans Beispiel', 'email' => 'hans@example.com', 'message' => "Gibt es Android?\nGruß, Hans (hans.beispiel@example.org)"]);
+        \App\Models\ContactMessage::create(['name' => 'Beispiel, Hans', 'email' => 'hans@example.com', 'message' => "Gibt es Android?\nGruß, Hans (hans.beispiel@example.org)"]);
         \App\Models\ContactMessage::create(['name' => 'Alte Nachricht', 'email' => 'alt@example.com', 'message' => 'Schon beantwortet', 'handled_at' => now()]);
 
         $res = $this->getJson('/diagnose/postfach', ['Authorization' => 'Bearer ' . self::TOKEN])->assertOk()

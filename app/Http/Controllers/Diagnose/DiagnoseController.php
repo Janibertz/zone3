@@ -303,7 +303,7 @@ class DiagnoseController extends Controller
                 'user'       => ['id' => $t->user_id, 'first_name' => $t->user ? self::firstName($t->user) : null],
                 'type'       => $t->type,
                 'status'     => $t->status,
-                'subject'    => $t->subject,
+                'subject'    => self::masked($t->subject),
                 'text'       => self::masked($t->description),
                 'created_at' => $t->created_at?->toIso8601String(),
                 'answered'   => (bool) $t->replies->last()?->is_admin,
@@ -323,12 +323,23 @@ class DiagnoseController extends Controller
             ->map(fn (ContactMessage $m) => [
                 'id'         => $m->id,
                 'user'       => $m->user_id ? ['id' => $m->user_id, 'first_name' => $m->user ? self::firstName($m->user) : null] : null,
-                'first_name' => self::masked(strtok(trim((string) $m->name), ' ,') ?: null),
+                'first_name' => self::contactFirstName($m->name),
                 'text'       => self::masked($m->message),
                 'created_at' => $m->created_at?->toIso8601String(),
             ])->values();
 
         return response()->json(['now' => now()->toIso8601String(), 'tickets' => $tickets, 'contact' => $contact]);
+    }
+
+    /** Vorname aus dem eingetippten Namen; „Beispiel, Hans“ gibt Hans. */
+    private static function contactFirstName(?string $name): ?string
+    {
+        $name = trim((string) $name);
+        if (str_contains($name, ',')) {
+            $name = trim(substr($name, strpos($name, ',') + 1));
+        }
+
+        return self::masked(strtok($name, ' ') ?: null);
     }
 
     /** E-Mail-Adressen im Freitext (Signaturen) bleiben draußen. */
