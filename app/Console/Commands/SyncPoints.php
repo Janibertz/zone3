@@ -31,13 +31,16 @@ class SyncPoints extends Command
             ->filter(fn (User $user) => $points->enabledFor($user));
         $from = $this->option('all') ? CarbonImmutable::parse(Points::START) : null;
 
+        // Ein Konto, das scheitert, hält die anderen nicht auf; gescheiterte
+        // stehen am Ende als Fehler im Log (Sofort-Push an die Admins).
+        $failed = [];
         foreach ($users as $user) {
-            // Ein Konto, das scheitert, hält die anderen nicht auf.
-            try {
-                $points->sync($user, $from);
-            } catch (\Throwable $e) {
-                Log::warning('Punkte: Abgleich eines Kontos fehlgeschlagen', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            if (! $points->sync($user, $from)) {
+                $failed[] = $user->id;
             }
+        }
+        if ($failed) {
+            Log::error('Punkte: Abgleich für Konten gescheitert', ['user_ids' => $failed]);
         }
         $this->info("Punkte abgeglichen: {$users->count()} Konten");
 
