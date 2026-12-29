@@ -22,6 +22,15 @@ php artisan test --filter TestName   # single test
 
 **Tests never talk to the network.** `Tests\TestCase::setUp()` calls `Http::preventStrayRequests()`, and it is there for a reason: `QUEUE_CONNECTION` is `sync` under test, so every `dispatch` runs immediately — a test that imported an activity ran `GenerateSessionReviewJob`, which calls OpenAI with the live key. `Http::fake()` with a URL pattern does **not** catch that; anything not matching the pattern goes out for real. The only visible sign was two tests taking four seconds instead of twenty milliseconds. A test that needs a call fakes it explicitly.
 
+## Prüfer und Tester vor jedem Push (seit 29.12.2026)
+
+Jan, nach dem Konzept „Zone3: KI-Agenten für die Entwicklung“ (https://claude.ai/artifact/Dm9CckrFYhmuYupbUS3uEa): **jede Änderung geht vor dem Push durch zwei Rollen in `.claude/agents/`**, für alle Threads, für laufende ab ihrer nächsten Änderung.
+
+- **`pruefer`** liest den Diff ohne die Begründung des Bauers und prüft gegen die Regeln dieser Datei. Er bekommt nur Jans Auftrag in seinen Worten und den Bereich (`git diff origin/main...HEAD`), nie deine Erklärung.
+- **`tester`** klickt die betroffenen Seiten mit dem Testkonto bei 320 und 390 px und am Desktop durch, hell und dunkel, mit und ohne Vorschau, und läuft die passenden Browser-Tests.
+- Beide starten getrennt und gleichzeitig (Agent-Werkzeug, `subagent_type` = Name der Rolle, sonst `general-purpose` mit „lies zuerst `.claude/agents/<rolle>.md`“). **Ein Befund `blockiert` hält den Push auf**; nach dem Fix prüft eine neue Runde. Die übrigen Befunde gehen als Liste an Jan.
+- Was nur ein Gerät zeigt (iPhone, Uhr, Bluetooth), sagen beide als „am Gerät ungeprüft“; das ersetzt nicht Jans Blick in der Vorschau.
+
 ## Local development
 
 Laragon's MySQL is the local database. Import a Coolify dump into `zone3`, point `.env` at it, and **null the live tokens immediately** — a production dump carries working Strava and Garmin credentials:
