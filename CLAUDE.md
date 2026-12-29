@@ -33,15 +33,15 @@ Jan, nach dem Konzept „Zone3: KI-Agenten für die Entwicklung“ (https://clau
 
 ### Der Ablauf einer Änderung (seit 29.12.2026, Paket A2)
 
-Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten. Ein Thread ruft sie über das Agent-Werkzeug auf (`subagent_type` = Name der Rolle).
+Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten. **Der Thread steuert den Ablauf**: er ruft die Rollen über das Agent-Werkzeug auf (`subagent_type` = Name der Rolle), gibt ihnen mit, was im Gedächtnis steht, veröffentlicht Mockups als Artefakt und pusht. Eine Rolle startet keine andere (Subagenten können das nicht) und pusht nie. Zwischen Commit und Push landet nichts anderes auf `main`.
 
 | Schritt | Wer | Was |
 |---|---|---|
 | 1 | `planer` | Ist-Stand mit `datei:zeile`, Plan, Mockup bei Sichtbarem, Fragen an Jan nummeriert mit Empfehlung. Ändert keinen Code. |
 | 2 | **Tor 1: Jans Go** | ohne Go wird nicht gebaut |
-| 3 | `bauer` | baut hinter `seesPreview()`, Test vorher rot, committet, pusht noch nicht |
+| 3 | `bauer` | baut hinter `seesPreview()`, Test vorher rot, committet, pusht nie |
 | 4 + 5 | `pruefer` und `tester` | gleichzeitig, siehe oben; `blockiert` → zurück zu 3 |
-| 6 | `doku-pfleger` | CLAUDE.md, FAQ, `/privacy`, `ZoneFacts`, AGB nachziehen; nur Texte |
+| 6 | `doku-pfleger` | CLAUDE.md, FAQ, `/privacy`, `ZoneFacts`, AGB nachziehen; nur Texte. Der Thread committet sie, ein neuer Prüfer liest sie |
 | 7 | Push auf `main` | CI, erst nach Grün der Deploy |
 | 8 | **Tor 2: Jans Blick in der Vorschau** | erst nach seinem Okay fällt die Abfrage |
 

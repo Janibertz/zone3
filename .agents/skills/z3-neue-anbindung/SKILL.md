@@ -10,15 +10,16 @@ Jan (13.11. und 20.11.2026): jede neue Anbindung steht überall, wo ein Athlet n
 ## Verbindung
 
 - [ ] Client mit eigenem Schalter: ohne Schlüssel in der Umgebung keine Verbindung und kein Knopf
-- [ ] OAuth-Rückweg ohne Anmeldung über den `state` im Cache (Homescreen-App landet in Safari); Pfad in der apple-app-site-association und im Android-Manifest
+- [ ] OAuth-Rückweg ohne Anmeldung über den `state` im Cache (Homescreen-App landet in Safari); Pfad an drei Stellen: AASA-Route, Android-Manifest, iOS-Entitlements-Prüfung im Workflow
 - [ ] Einwilligung für die KI vor dem Verbinden (`ai_consent_at`), wenn Daten an OpenAI gehen
 - [ ] Refresh unter `Cache::lock` je Athlet, wenn der Anbieter rotiert
-- [ ] Webhook prüft Signatur oder fragt beim Anbieter nach; jeder Aufruf in einer Protokolltabelle
+- [ ] Webhook prüft Signatur oder fragt beim Anbieter nach (aus dem Body zählt nur die ID); jeder Aufruf in einer Protokolltabelle
 - [ ] Netzfehler sind eine Warnung, erst wiederholt ein Fehler (Sofort-Push)
 
 ## Daten
 
-- [ ] Aktivitäten über `ActivityImportService::store()` (Zwillingsabgleich, Sperre, Zuordnung) mit eigener `Activity::SOURCE_*` und Kennung
+- [ ] Aktivitäten über `ActivityImportService::store()` (Zwillingsabgleich, Sperre, Zuordnung) mit eigener `Activity::SOURCE_*` und Kennung; Grabsteine über `IgnoredActivity`
+- [ ] Als Aktivitätsquelle wählbar über `usableActivitySources()` / `activitySource()`; gelesen nur, wenn sie die gewählte ist
 - [ ] Erholungswerte: Eintrag in `HealthSources` (`ORDER`, `LABELS`, `delivers()`), Schreiben über `GarminDailyMetric::rowFor()`
 - [ ] Trennen: Disconnector in `ConnectedServices::DISCONNECTORS` (sonst bleibt der Anbieter beim Löschen des Kontos verbunden)
 - [ ] Was beim Trennen gelöscht wird, wie im Vertrag des Anbieters
@@ -32,17 +33,18 @@ Jan (13.11. und 20.11.2026): jede neue Anbindung steht überall, wo ein Athlet n
 
 ## Admin (Jan, 20.11.2026)
 
-- [ ] `AdminInsights::providers()`, `connections()`, `deviceNames()`, Relation in `athleteRows()`
-- [ ] Gruppe in `AdminPushService::GROUPS`
-- [ ] Webhook-Protokoll in `SystemHealth::providerWebhooks()`
+- [ ] `AdminInsights::providers()`, `connections()`, `deviceNames()`, Relation in `athleteRows()` und `AdminUserController`
+- [ ] Gruppe in `AdminPushService::GROUPS` und `audience()`
+- [ ] Webhook-Protokoll in `SystemHealth::providerWebhooks()`, Ergebnisse in `PROVIDER_OUTCOMES`, Name in `HOOK_NAMES`
 
 ## Texte
 
-- [ ] `/privacy` (Dienst, Daten, Speicherdauer), FAQ, `ZoneFacts`
+- [ ] `/privacy` (Dienst, Daten, Speicherdauer) sofort
+- [ ] FAQ, `ZoneFacts`, Startseite nur, wenn der Vertrag die Nennung erlaubt (WHOOP nicht, Suunto erst mit `SUUNTO_PUBLIC`) und die Anbindung für alle offen ist
 - [ ] `CLAUDE.md`-Abschnitt mit „Ungeprüft gegen einen echten Aufruf“, solange es so ist
 - [ ] Blog-Beitrag und Instagram als Entwurf, veröffentlicht erst nach Jans Okay
 
 ## Tests
 
 - [ ] Feature-Test mit gefälschten Antworten (`Http::fake`), nie das echte Netz
-- [ ] Webhook mit falscher Signatur wird abgewiesen
+- [ ] Webhook mit falscher Signatur wird abgewiesen; ohne Signatur beim Anbieter: ein gefälschter Aufruf ändert nichts

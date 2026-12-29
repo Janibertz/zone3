@@ -35,4 +35,6 @@ description: Checkliste für eine neue Seite oder einen sichtbaren Umbau in Zone
 
 ## Texte
 
-- [ ] `CLAUDE.md`-Abschnitt; FAQ, `ZoneFacts`, `/privacy` erst, wenn für alle offen
+- [ ] `CLAUDE.md`-Abschnitt
+- [ ] `/privacy` sofort, sobald neue Daten verarbeitet werden, auch hinter der Vorschau oder einem Beta-Schalter (Ausnahme nur auf Jans Wort, wie bei Ride)
+- [ ] FAQ, `ZoneFacts`, Startseite erst, wenn für alle offen
