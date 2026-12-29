@@ -6,6 +6,7 @@ import Wordmark from '@/Components/Brand/Wordmark.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
 import AppStoreBadge from '@/Components/Brand/AppStoreBadge.vue';
 import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
+import LandingBold from '@/Components/Landing/Bold/LandingBold.vue';
 import { APP_STORE_URL } from '@/appstore';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import { DONATE_URL } from '@/donate';
@@ -54,6 +55,9 @@ const appBilder = [
 const appExtras = ['Widgets', 'Live Activity', 'Apple Watch', 'Apple Health'];
 
 const props = defineProps({
+    // Mutige Startseite (Jan, 29.12.2026): die Route entscheidet über `BigUpdate`,
+    // der alte Stand steht unten im anderen Zweig, bis die Abfrage fällt.
+    bold: { type: Boolean, default: false },
     canLogin: { type: Boolean },
     rouvyDirect: { type: Boolean, default: false },
     suunto:      { type: Boolean, default: false },
@@ -191,11 +195,14 @@ const logoband = [
 <template>
     <Head title="Zone3 – Dein KI Running Coach" />
 
+    <!-- Mutig: folgt dem Gerät (Papier/Nacht), darum ohne `dark`. -->
+    <LandingBold v-if="bold" :can-login="canLogin" :rouvy-direct="rouvyDirect" :suunto="suunto" />
+
     <!--
-        `dark` erzwingt die dunklen Design-Tokens der App, unabhängig davon,
-        was der Besucher eingestellt hat — genau wie die Story.
+        Alter Stand: `dark` erzwingt die dunklen Design-Tokens der App, unabhängig
+        davon, was der Besucher eingestellt hat — genau wie die Story.
     -->
-    <div class="lp dark min-h-screen overflow-x-hidden bg-black text-ink">
+    <div v-else class="lp dark min-h-screen overflow-x-hidden bg-black text-ink">
 
         <!-- ══ KOPFZEILE mit Laufleiste ═══════════════════════════ -->
         <nav :class="['fixed inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top)] transition duration-300',

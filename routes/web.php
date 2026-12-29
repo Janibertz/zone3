@@ -34,8 +34,21 @@ Route::get('/app-version', function () {
         ->header('Cache-Control', 'no-store, no-cache');
 })->name('app.version');
 
-Route::get('/', function () {
+Route::get('/', function (\Illuminate\Http\Request $request) {
+    // Mutige Startseite (Jan, 29.12.2026): derselbe Zeitpunkt wie die App
+    // (`BigUpdate`), vorher nur Konten mit Vorschau. `?mutig=0` zeigt immer
+    // den alten Stand; `?mutig=1` gilt nur für angemeldete Admins, ein Gast
+    // kann den neuen Stand nie über die Adresse erzwingen.
+    $user = $request->user();
+    $wish = $request->query('mutig');
+    $bold = match (true) {
+        $wish === '0' => false,
+        $wish === '1' && (bool) $user?->is_admin => true,
+        default => app(\App\Services\Release\BigUpdate::class)->bold($user),
+    };
+
     return Inertia::render('Welcome', [
+        'bold' => $bold,
         'canLogin' => Route::has('login'),
         // ROUVY direkt, sobald die App bei ROUVY eingerichtet ist; vorher über intervals.icu.
         'rouvyDirect' => app(\App\Services\Rouvy\RouvyClient::class)->configured(),
