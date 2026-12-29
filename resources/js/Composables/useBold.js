@@ -12,7 +12,7 @@ import { usePage } from '@inertiajs/vue3';
  *
  * Jede Abfrage, die das mutige Design schaltet, liest hier. Was nicht mit
  * dem großen Update für alle kommt (Wochenvorschau, offene Coach-Vorschläge)
- * oder seinen eigenen Schalter hat (Punkte), bleibt bei `usePreview()`.
+ * oder seinen eigenen Schalter hat (Punkte), bleibt bei der Vorschau je Konto (Composable `usePreview`).
  */
 export function useBold() {
     const page = usePage();
