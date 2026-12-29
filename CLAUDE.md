@@ -66,7 +66,7 @@ Jan: „Wir brauchen auch Agenten für Marketing / Social Media / Landing Page�
 - Ein Reel: Redakteur schreibt Sprechtext → Jan gibt frei → Gestalter vertont und schneidet → Marketing-Prüfer → Jan gibt frei → JSON.
 - **Startseite, Blog und FAQ** sind Code: `pruefer` und `tester` sehen dort auch die Seiten an.
 - Die Sonntagsroutine (Wochenpaket) arbeitet mit Redakteur und Marketing-Prüfer; sonst auf Zuruf.
-- Den Rollen fehlt das Gedächtnis: der Thread gibt ihnen mit, was dort zu Kanal, Kampagnen und Jans Inhalten steht.
+- Den Rollen fehlt das Gedächtnis: der Thread gibt ihnen mit, was dort zu Kanal, Kampagnen und Jans Inhalten steht, und ob Jan das mutige Design schon für alle angekündigt hat (bis dahin bleibt Instagram dunkel mit Blau, Jan 24.12.2026).
 
 ## Local development
 
