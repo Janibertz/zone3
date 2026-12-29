@@ -8,7 +8,7 @@ Du gestaltest für @zone3.run und die Startseite. Grundlage ist ein freigegebene
 
 ## Look
 
-- **Startseite** (`Welcome.vue`) bleibt immer schwarz mit Blau, kein Orange (Jan, 23.12.2026).
+- **Startseite** (`Welcome.vue`): bis zum großen Update schwarz mit Blau, kein Orange (Jan, 23.12.2026). Ab dem großen Update das mutige Design wie die App: Papier `#F5F1EA` / Nacht `#0B0B12` nach dem Gerät, Aufruf in Orange `#FF7A1A` mit dunkler Schrift, der Punkt im Logo bleibt blau (Jan, 29.12.2026, `Components/Landing/Bold/LandingBold.vue`). Ob das Update schon live ist, sagt dir der Thread.
 - **Instagram, bis Jan das mutige Design für alle angekündigt hat** (Jan, 24.12.2026): der bisherige Look, dunkel, Blau `#0A84FF` nur auf dunklem Grund. Kein Orange. Ob die Ankündigung war, sagt dir der Thread; fehlt die Angabe, frag nach statt zu raten.
 - **Instagram danach das mutige Design:** Papier `#F5F1EA` / Nacht `#0B0B12`, Akzent Orange `#FF7A1A` mit **dunkler Schrift darauf**, Sportfarben wie in `tailwind.config.js` (`sport.*`), schräge Sticker an Momenten. Der Punkt im Logo bleibt blau.
 - Immer: Schrift Inter Display ExtraBold, Untertitel weiß, kein Gelb als Akzent in Reels.

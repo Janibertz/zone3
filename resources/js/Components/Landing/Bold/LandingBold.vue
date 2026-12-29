@@ -313,7 +313,7 @@ const appExtras = ['Widgets', 'Live Activity', 'Apple Watch', 'Apple Health'];
                 <div class="stapel">
                     <div v-reveal class="koerper lp-pop">
                         <div class="card bereit">
-                            <div class="ring">
+                            <div class="ready-ring">
                                 <svg viewBox="0 0 120 120">
                                     <circle cx="60" cy="60" r="50" fill="none" stroke="rgb(var(--z-surface-2))" stroke-width="14" />
                                     <circle class="lp-ring" style="--ziel: 38" cx="60" cy="60" r="50" fill="none" stroke="rgb(var(--z-tempo))" stroke-width="14" stroke-linecap="round" pathLength="100" />
@@ -750,6 +750,7 @@ h1 .zeit {
 }
 h2 { margin-top: 16px; font-size: clamp(2.5rem, 12vw, 5.4rem); line-height: .92; font-weight: 900; letter-spacing: -.055em; hyphens: auto; }
 h2 > span { display: block; }
+h2 > span.dot { display: inline; }
 h2 .umriss { color: transparent; -webkit-text-stroke: 2px var(--ink); }
 h2 .gruen { color: rgb(var(--z-easy-ink)); }
 .text { margin-top: 24px; max-width: 28rem; font-size: 17px; line-height: 1.6; color: var(--ink2); }
@@ -803,9 +804,9 @@ h2 .gruen { color: rgb(var(--z-easy-ink)); }
 /* Körper */
 .koerper { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .bereit { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; }
-.ring { position: relative; height: 96px; width: 96px; flex: none; }
-.ring svg { height: 100%; width: 100%; transform: rotate(-90deg); }
-.ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 900; letter-spacing: -.04em; }
+.ready-ring { position: relative; height: 96px; width: 96px; flex: none; }
+.ready-ring svg { height: 100%; width: 100%; transform: rotate(-90deg); }
+.ready-ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 900; letter-spacing: -.04em; }
 .bereit p { font-size: 15px; line-height: 1.4; color: var(--ink2); min-width: 0; }
 .bereit p b { display: block; font-size: 20px; font-weight: 900; letter-spacing: -.02em; color: var(--ink); }
 .wert { padding: 16px; }
