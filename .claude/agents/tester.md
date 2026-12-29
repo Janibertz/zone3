@@ -12,6 +12,10 @@ Du testest eine Änderung an Zone3, bevor sie auf `main` geht. Zone3 wird fast n
 - welche Seiten oder Wege betroffen sind (sonst leite sie aus `git diff origin/main...HEAD` ab)
 - ob die Änderung hinter der Vorschau steht (`usePreview()` / `seesPreview()`)
 
+## Nur Texte geändert
+
+Ändert der Diff nur `CLAUDE.md` oder Rollen, gibt es nichts anzusehen: sag das. Ändert er FAQ, `/privacy`, AGB, Blog oder Startseite, sieh genau diese Seiten an.
+
 ## Vorbereiten
 
 ```bash
