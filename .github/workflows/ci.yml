@@ -102,8 +102,19 @@ jobs:
             echo "::error::COOLIFY_WEBHOOK oder COOLIFY_TOKEN fehlt in den GitHub-Secrets."
             exit 1
           fi
-          curl -fsS --retry 3 --retry-delay 10 --max-time 60 \
-            -H "Authorization: Bearer $COOLIFY_TOKEN" \
-            "$COOLIFY_WEBHOOK"
-          echo
+          # Welche Art Adresse? (Die Adresse selbst maskiert GitHub.)
+          case "$COOLIFY_WEBHOOK" in
+            */api/v1/deploy*) echo "Adresse: Coolify-API /api/v1/deploy" ;;
+            */webhooks/*)     echo "::error::Das ist der Git-Webhook (/webhooks/…), nicht der Deploy-Webhook. Bitte die Adresse unter Webhooks → Deploy Webhook nehmen (enthält /api/v1/deploy?uuid=)."; exit 1 ;;
+            *)                echo "Adresse: weder /api/v1/deploy noch /webhooks/" ;;
+          esac
+          code=$(curl -sS -o /tmp/antwort -w '%{http_code}' --retry 3 --retry-delay 10 --max-time 60 \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK")
+          if [ "$code" = "405" ]; then
+            echo "GET abgelehnt (405), versuche POST."
+            code=$(curl -sS -o /tmp/antwort -w '%{http_code}' --retry 3 --retry-delay 10 --max-time 60 \
+              -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK")
+          fi
+          echo "HTTP $code"; head -c 400 /tmp/antwort; echo
+          case "$code" in 2*) ;; *) exit 1 ;; esac
           echo "Deploy angestoßen für ${GITHUB_SHA::7}."
