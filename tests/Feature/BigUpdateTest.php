@@ -235,8 +235,14 @@ class BigUpdateTest extends TestCase
 
         // Vorher nur mit Vorschau …
         $this->at(self::BEFORE);
-        $this->actingAs($plain)->get('/mehr/punkte')->assertNotFound();
+        foreach (['/mehr/punkte', '/mehr/shop', '/mehr/raum', '/mehr/platz'] as $path) {
+            $this->actingAs($plain)->get($path)->assertNotFound();
+        }
         $this->actingAs($preview)->get('/mehr/punkte')->assertOk();
+        $this->actingAs($plain)->get(route('dashboard'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('pointsCard', null)->where('auth.points', false));
+        $this->assertStringNotContainsString('Wofür gibt es Punkte', json_encode(\App\Services\Content\Faq::structuredData(), JSON_UNESCAPED_UNICODE));
+        $this->assertStringNotContainsString('Punkte', \App\Services\Coach\ZoneFacts::block());
 
         // … danach für alle (Punkte, Shop, Raum, Platz; Jan 29.12.2026).
         $this->at(self::AFTER);
@@ -244,6 +250,10 @@ class BigUpdateTest extends TestCase
         $this->actingAs($plain)->get('/mehr/shop')->assertOk();
         $this->actingAs($plain)->get('/mehr/raum')->assertOk();
         $this->actingAs($plain)->get('/mehr/platz')->assertOk();
+        $this->actingAs($plain)->get(route('dashboard'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.points', true));
+        $this->assertStringContainsString('Wofür gibt es Punkte', json_encode(\App\Services\Content\Faq::structuredData(), JSON_UNESCAPED_UNICODE));
+        $this->assertStringContainsString('Punkte', \App\Services\Coach\ZoneFacts::block());
     }
 
     public function test_an_open_coach_proposal_stays_behind_the_preview_switch(): void

@@ -92,9 +92,9 @@ class Faq
                     ['q' => 'Wofür gibt es Punkte?', 'big_update' => true,
                      'a' => 'Für Plantreue, nie für Kilometer oder Tempo: für jede erledigte Einheit aus deinem Plan, mehr, wenn du den Ablauf triffst, und einen Bonus, wenn du jede geplante Einheit einer Woche schaffst. Dazu Punkte für die Tagesform, fürs Anfeuern, für gemeinsame Läufe und das Crew-Ziel, ein paar für eine Einheit ohne Plan (höchstens eine am Tag) und viele für eine Bestzeit oder ein Rennen. Abgezogen wird nie: krank, Pause oder eine ausgelassene Einheit bringen nichts und nehmen nichts. Gezählt wird ab dem 1. Dezember 2026. Deine Punkte stehen unter Ich → Punkte.'],
                     ['q' => 'Was mache ich mit den Punkten? Kostet etwas Geld?', 'big_update' => true,
-                     'a' => 'Mit Punkten holst du dir im Shop Teile für deinen Avatar, deinen Trainingsraum und deinen Trainingsplatz und verbesserst dein wichtigstes Teil (Laufschuhe, Laufräder, Schwimmanzug) in Stufen, alles unter Ich → Punkte. Das ist reine Optik und ändert nichts am Training. Punkte lassen sich nicht mit Geld kaufen, nicht auszahlen und nicht übertragen. Ausgeben senkt deine Stufe nie, Stufen sinken überhaupt nie.'],
+                     'a' => 'Mit Punkten holst du dir im Shop Teile für deinen Avatar, richtest deinen Trainingsraum und deinen Trainingsplatz ein und verbesserst dein wichtigstes Teil (Laufschuhe, Laufräder, Schwimmanzug) in Stufen, alles unter Ich → Punkte. Das ist reine Optik und ändert nichts am Training. Punkte lassen sich nicht mit Geld kaufen, nicht auszahlen und nicht übertragen. Ausgeben senkt deine Stufe nie, Stufen sinken überhaupt nie.'],
                     ['q' => 'Was sehen meine Freunde davon?', 'big_update' => true,
-                     'a' => 'Freunde und deine Crews sehen deinen Avatar, deinen Raum, deinen Platz und deine Stufe als Startnummer, dazu, was du neu geholt hast. Deinen Punktestand sieht nur du.'],
+                     'a' => 'Freunde und deine Crews sehen deinen Avatar, deinen Raum, deinen Platz und ab Stufe 5 deine Stufe als Startnummer, dazu, was du neu geholt hast. Deinen Punktestand sieht nur du.'],
                 ],
             ],
             [

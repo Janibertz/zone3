@@ -145,7 +145,7 @@ class PointsTest extends TestCase
             $this->assertFalse($this->points()->ridePointsFor($lena->fresh()));
             $this->actingAs($lena->fresh())->get(route('more.points'))->assertOk();
         } finally {
-            app(\App\Services\Release\BigUpdate::class)->forget();
+            app(\App\Services\Release\BigUpdate::class)->set(null);
         }
     }
 
