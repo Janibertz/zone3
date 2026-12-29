@@ -9,7 +9,7 @@ import NotificationChoice from '@/Components/Settings/NotificationChoice.vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { useCoachChat } from '@/Composables/useCoachChat';
 import { router } from '@inertiajs/vue3';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import BoldBodyCards from '@/Components/Today/Bold/BodyCards.vue';
 import BoldWeekCard from '@/Components/Today/Bold/WeekCard.vue';
@@ -879,13 +879,13 @@ const TODAY_RING = {
  * nur am Telefon und nur für Konten mit eingeschalteter Vorschau. Der alte
  * Stand bleibt daneben stehen, bis Jan abnimmt.
  */
-const preview = usePreview();
+const newLook = useBold();
 // Desktop in voller Breite (Boards „Desktop · Heute“ und „iPad quer“), nur in der Vorschau.
 const belowLg = useBelowLg();
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const isBrickHero = (item) => item.sport_type === 'Brick' && item.status !== 'completed';
-const boldHead = computed(() => (preview.value ? 'max-lg:text-[22px] max-lg:font-black max-lg:tracking-[-0.03em]' : ''));
-const boldLink = computed(() => (preview.value ? 'max-lg:font-extrabold' : ''));
+const boldHead = computed(() => (newLook.value ? 'max-lg:text-[22px] max-lg:font-black max-lg:tracking-[-0.03em]' : ''));
+const boldLink = computed(() => (newLook.value ? 'max-lg:font-extrabold' : ''));
 /** Das Rennen als Fußzeile der Wochenkarte: Name, darunter Tage, Planwoche, Phase. */
 const boldRace = computed(() => {
     const r = props.raceCard;
@@ -1495,8 +1495,8 @@ function weekSaved() {
                      ist zugleich die Frage nach der Tagesform. Solange die
                      Checkliste danach fragt, fragt er nicht ein zweites Mal.
                      ══════════════════════════════════════════════════ -->
-                <BoldBodyCards v-if="preview && showBody" :desk="desk" :class="desk ? '' : 'lg:hidden'" :body="props.body" @tagesform="showWellbeingModal = true" />
-                <BodyRow v-if="showBody && !desk" :class="preview ? 'max-lg:hidden' : ''" :body="props.body" @tagesform="showWellbeingModal = true" />
+                <BoldBodyCards v-if="newLook && showBody" :desk="desk" :class="desk ? '' : 'lg:hidden'" :body="props.body" @tagesform="showWellbeingModal = true" />
+                <BodyRow v-if="showBody && !desk" :class="newLook ? 'max-lg:hidden' : ''" :body="props.body" @tagesform="showWellbeingModal = true" />
 
                 <!-- ══════════════════════════════════════════════════
                      COACH + WOCHE. Am Telefon: Coach, Woche mit dem Rennen als Fußzeile.
@@ -1520,10 +1520,10 @@ function weekSaved() {
                     <CoachLine v-if="coachText" :text="coachText" :coach="coach" :review="!!props.weeklyReview" :class="weekHasContent ? 'lg:col-start-3 lg:row-start-1' : 'lg:col-span-3'"
                         @reply="openChat()" @review="showWeeklyReview = true" />
                     <!-- Vorschau (mutiges Design): am Telefon die Woche nach dem Board „Heute · weiter unten“. -->
-                    <BoldWeekCard v-if="preview && weekHasContent" class="lg:hidden" :columns="weekColumns" :run-km="weekRunKm" :planned-km="weekPlannedKm"
+                    <BoldWeekCard v-if="newLook && weekHasContent" class="lg:hidden" :columns="weekColumns" :run-km="weekRunKm" :planned-km="weekPlannedKm"
                         :shareable="weekShareable" :pause-line="props.today.week?.pause?.line ?? null" :race="boldRace" @share="weekShareOpen = true" />
                     <section v-if="weekHasContent" aria-label="Deine Woche" class="min-w-0 rounded-[20px] bg-surface p-[18px] lg:col-span-2 lg:col-start-1 lg:row-start-1 lg:rounded-[24px] lg:px-7 lg:py-[26px]"
-                        :class="[coachText ? '' : 'lg:col-span-3', preview ? 'max-lg:hidden' : '']">
+                        :class="[coachText ? '' : 'lg:col-span-3', newLook ? 'max-lg:hidden' : '']">
                         <div class="flex items-baseline justify-between gap-4">
                             <Link href="/statistics" class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]">
                                 <span class="lg:hidden">Woche</span><span class="hidden lg:inline">Deine Woche</span>
@@ -1576,7 +1576,7 @@ function weekSaved() {
                 </div>
 
                 <!-- Freunde: wen du anfeuern kannst, was sie erledigt haben. Nur mit Inhalt. -->
-                <TodayFriends v-if="props.friends" :class="preview ? 'max-lg:hidden' : ''" :friends="props.friends" />
+                <TodayFriends v-if="props.friends" :class="newLook ? 'max-lg:hidden' : ''" :friends="props.friends" />
 
                 <!-- ══════════════════════════════════════════════════
                      REIHE 3: ALS NÄCHSTES + ZULETZT
@@ -1588,8 +1588,8 @@ function weekSaved() {
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]" :class="boldHead">Als Nächstes</h2>
                             <Link :href="props.today.plan_href" class="text-[15px] font-semibold text-accent" :class="boldLink">Plan</Link>
                         </div>
-                        <BoldNextTiles v-if="preview" class="lg:hidden" :sessions="props.today.next" @open="detailSessionId = $event" />
-                        <UpcomingSessions :class="preview ? 'max-lg:hidden' : ''" :sessions="props.today.next" @open="detailSessionId = $event" />
+                        <BoldNextTiles v-if="newLook" class="lg:hidden" :sessions="props.today.next" @open="detailSessionId = $event" />
+                        <UpcomingSessions :class="newLook ? 'max-lg:hidden' : ''" :sessions="props.today.next" @open="detailSessionId = $event" />
                     </section>
                     <section v-if="props.lastActivities.length" aria-label="Zuletzt" class="min-w-0"
                         :class="props.today.next.length && !desk ? '' : 'lg:col-span-3'">
@@ -1597,7 +1597,7 @@ function weekSaved() {
                             <h2 class="text-[20px] font-extrabold tracking-[-0.02em] text-ink lg:text-[22px]" :class="boldHead">Zuletzt</h2>
                             <Link href="/activities" class="text-[15px] font-semibold text-accent" :class="boldLink">Alle</Link>
                         </div>
-                        <SnapSlider v-if="preview && !desk" class="lg:hidden" :items="props.lastActivities" label="Zuletzt" :peek="62" :gap="10">
+                        <SnapSlider v-if="newLook && !desk" class="lg:hidden" :items="props.lastActivities" label="Zuletzt" :peek="62" :gap="10">
                             <template #default="{ item }">
                                 <BoldLastCard :activity="item" />
                             </template>
@@ -1605,7 +1605,7 @@ function weekSaved() {
                         <div v-if="desk" data-testid="bold-last-desk" class="grid grid-cols-3 gap-[18px] 2xl:grid-cols-4">
                             <BoldLastCard v-for="(item, i) in props.lastActivities.slice(0, 4)" :key="item.id" :activity="item" :class="i === 3 ? 'max-2xl:hidden' : ''" />
                         </div>
-                        <SnapSlider v-else :class="preview ? 'max-lg:hidden' : ''" :items="props.lastActivities" label="Zuletzt" :peek="28" :gap="10">
+                        <SnapSlider v-else :class="newLook ? 'max-lg:hidden' : ''" :items="props.lastActivities" label="Zuletzt" :peek="28" :gap="10">
                             <template #default="{ item }">
                                 <LastActivityCard :activity="item" />
                             </template>
@@ -1614,7 +1614,7 @@ function weekSaved() {
                 </div>
 
                 <!-- Vorschau: am Telefon stehen die Freunde nach „Zuletzt“ (Board „Heute · weiter unten“). -->
-                <TodayFriends v-if="preview && props.friends" bold class="lg:hidden" :friends="props.friends" />
+                <TodayFriends v-if="newLook && props.friends" bold class="lg:hidden" :friends="props.friends" />
 
                 <!-- Wiedereinstieg -->
                 <AppCard v-if="returnToRun && !returnToRunDismissed" title="Wiedereinstieg" :subtitle="`nach ${returnToRun.trigger_label} · Stufe ${returnToRun.step} von ${returnToRun.total_steps}`">

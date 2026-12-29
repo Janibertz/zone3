@@ -1,8 +1,10 @@
-// Vorschau je Konto (Jan, 23.12.2026): Umbauten hinter `usePreview()` sieht
-// das Testkonto nicht. Dieser Test schaltet die Vorschau für die Seite ein,
-// indem er `auth.preview` in der Antwort des Servers umdreht — das Konto und
+// Das mutige Design steht hinter `useBold()` (`auth.bold`): Konten mit Vorschau
+// sehen es, ab dem großen Update (29.12.2026, `BigUpdate`) alle. Das Testkonto
+// hat keine Vorschau, und in der Testdatenbank ist kein Zeitpunkt gesetzt.
+// Dieser Test schaltet das Design für die Seite ein, indem er `auth.bold` in
+// der Antwort des Servers umdreht — `auth.preview` bleibt aus, das Konto und
 // die Datenbank bleiben, wie sie sind, die übrigen Tests prüfen weiter den
-// Stand ohne Vorschau.
+// alten Stand.
 import { test, expect } from '@playwright/test';
 
 const IGNORED = [/openfreemap\.org/, /Failed to load resource: net::ERR_/];
@@ -30,8 +32,8 @@ test.beforeEach(async ({ page }) => {
     await page.route(/\/(dashboard|plan|calendar|events|statistics|workouts|freunde(\/crew\/\d+)?|onboarding|plan\/erster\/\d+|events\/\d+\/plan|activities(\/\d+)?|mehr(\/(kraft|rad|schwimmen))?)(\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const body = (await response.text())
-            .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
-            .replace('"preview":false', '"preview":true');
+            .replace('&quot;bold&quot;:false', '&quot;bold&quot;:true')
+            .replace('"bold":false', '"bold":true');
         await route.fulfill({ response, body });
     });
 });
@@ -251,7 +253,7 @@ test('Vorschau: die Triathlon-Zielwahl auf der Rennen-Seite ist am Telefon mutig
     await page.route(/\/events(\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const body = (await response.text())
-            .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true').replace('"preview":false', '"preview":true')
+            .replace('&quot;bold&quot;:false', '&quot;bold&quot;:true').replace('"bold":false', '"bold":true')
             .replace('&quot;triathlon&quot;:false', '&quot;triathlon&quot;:true').replace('"triathlon":false', '"triathlon":true');
         await route.fulfill({ response, body });
     });
@@ -295,8 +297,8 @@ test('Vorschau: Statistik zeigt „Locker und hart“ und die Erholung im neuen 
     await page.route(/\/statistics\?tab=(form|erholung)$/, async (route) => {
         const response = await route.fetch();
         const text = (await response.text())
-            .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true')
-            .replace('"preview":false', '"preview":true');
+            .replace('&quot;bold&quot;:false', '&quot;bold&quot;:true')
+            .replace('"bold":false', '"bold":true');
 
         if (!(response.headers()['content-type'] ?? '').includes('json')) {
             // Erste Seite: die Props stehen als Attribut im HTML.
@@ -576,7 +578,7 @@ test.describe('Vorschau: Onboarding', () => {
         await page.route(/\/onboarding(\?.*)?$/, async (route) => {
             const response = await route.fetch();
             const body = (await response.text())
-                .replace('&quot;preview&quot;:false', '&quot;preview&quot;:true').replace('"preview":false', '"preview":true')
+                .replace('&quot;bold&quot;:false', '&quot;bold&quot;:true').replace('"bold":false', '"bold":true')
                 .replace('&quot;triathlon&quot;:false', '&quot;triathlon&quot;:true').replace('"triathlon":false', '"triathlon":true');
             await route.fulfill({ response, body });
         });

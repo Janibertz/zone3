@@ -304,6 +304,9 @@ class SystemHealth
             'commit'         => $this->commit(),
             'built_at'       => $this->builtAt(),
             'last_migration' => $this->lastMigration(),
+            // Das große Update (29.12.2026): ab wann das mutige Design für alle gilt.
+            'big_update_live_at' => app(\App\Services\Release\BigUpdate::class)->liveAt()?->toIso8601String(),
+            'big_update_live'    => app(\App\Services\Release\BigUpdate::class)->live(),
             'php'          => PHP_VERSION,
             'laravel'      => app()->version(),
             'env'          => app()->environment(),

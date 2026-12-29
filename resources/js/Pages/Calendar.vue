@@ -15,7 +15,7 @@ import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { useDragToDay } from '@/Composables/useDragToDay';
 import { activityHref, completedActivityHref } from '@/Composables/useActivityLink';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import MonthGrid from '@/Components/Plan/Bold/MonthGrid.vue';
 import MonthDayCard from '@/Components/Plan/Bold/MonthDayCard.vue';
@@ -44,11 +44,11 @@ const props = defineProps({
  * Mutiges Design, Paket 6 (Board „Monat“, Jan 24.12.2026): nur in der
  * Vorschau und nur am Telefon. Der alte Stand steht im anderen Zweig.
  */
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 // Desktop in der Vorschau (Jan, 24.12.2026: volle Breite, aus dem Telefon-Board abgeleitet).
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const fresh = computed(() => bold.value || desk.value);
 
 /**

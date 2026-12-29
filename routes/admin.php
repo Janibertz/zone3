@@ -118,6 +118,7 @@ Route::get('/coaches/{coach}',   [AdminCoachController::class, 'show'])   ->name
 Route::get('/settings',                    [AdminSettingsController::class, 'index'])          ->name('settings.index');
 Route::post('/settings/test-push',         [AdminSettingsController::class, 'sendTestPush'])   ->name('settings.test-push');
 Route::patch('/settings/budget',            [AdminSettingsController::class, 'updateBudget'])   ->name('settings.budget');
+Route::patch('/settings/big-update',        [AdminSettingsController::class, 'updateBigUpdate'])->name('settings.big-update');
 // Wartung (28.12.2026): ankündigen, jetzt starten, beenden.
 Route::get('/wartung',            [\App\Http\Controllers\Admin\AdminMaintenanceController::class, 'show'])  ->name('maintenance');
 Route::put('/wartung',            [\App\Http\Controllers\Admin\AdminMaintenanceController::class, 'update'])->name('maintenance.update');

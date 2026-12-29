@@ -18,7 +18,7 @@ import StatsHead from '@/Components/Stats/Bold/StatsHead.vue';
 import VolumeView from '@/Components/Stats/Bold/VolumeView.vue';
 import FormView from '@/Components/Stats/Bold/FormView.vue';
 import { fmtNum, clock, hours } from '@/Composables/useFormat';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 
 /**
@@ -34,12 +34,12 @@ import { useBelowLg } from '@/Composables/useBelowLg';
  * Locker/Hart, Tempo) und „Erholung“ (Werte der Uhr) standen bis dahin als
  * Module auf „Heute“. Der Server rechnet nur den Reiter, der gezeigt wird.
  */
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
 /** Mutiges Design, Paket 6: nur in der Vorschau und nur am Telefon. */
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 // Desktop in der Vorschau: dieselben Bausteine, in Spalten über die volle Breite.
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const fresh = computed(() => bold.value || desk.value);
 
 const props = defineProps({

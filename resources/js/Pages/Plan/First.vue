@@ -20,7 +20,7 @@ import { fmtNum } from '@/Composables/useFormat';
 import { formatMinutes, sessionType, withDayPart } from '@/Composables/useSessionTypes';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 
 const props = defineProps({
@@ -38,9 +38,9 @@ const props = defineProps({
 });
 
 // Mutiges Design (Board „Dein Plan steht“): nur in der Vorschau, nur am Telefon.
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold    = computed(() => preview.value && belowLg.value);
+const bold    = computed(() => newLook.value && belowLg.value);
 
 const ROW_LABELS = { form: 'Form', time: 'Zeit', path: 'Aufbau' };
 

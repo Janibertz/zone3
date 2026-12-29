@@ -4,10 +4,10 @@ import MomentScreen from './MomentScreen.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtNum } from '@/Composables/useFormat';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
-const storyBold = usePreview();
+const storyBold = useBold();
 
 /**
  * „Woche geschafft“ (seit 09.11.2026, Mockup 4 im Canvas „Zone3 Momente mit

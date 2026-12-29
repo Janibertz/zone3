@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import PlanViewSwitch from '@/Components/Plan/PlanViewSwitch.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 
 /**
  * Der Kopf des Plan-Tabs (Design-Prüfung Dezember 2026, Mockup „Plan Woche
@@ -13,12 +13,12 @@ import { usePreview } from '@/Composables/usePreview';
  * Derselbe Kopf auf der Planseite, im Kalender und auf „Noch kein Plan“,
  * damit der Wechsel zwischen Woche und Monat nichts verschiebt.
  *
- * In der Vorschau (`usePreview()`, Paket Plan des mutigen Designs) steht am
+ * Im mutigen Design (`useBold()`, Paket Plan) steht am
  * Telefon der Kopf des Boards „Plan“: Ziel als kleine Versalzeile, Titel 38 px,
  * „Rennen“ als Pille, der Schalter als Pille. Ab `lg` steht derselbe Kopf in
  * einer Zeile (Board „Desktop · Plan“, 24.12.2026).
  */
-const preview = usePreview();
+const newLook = useBold();
 
 const props = defineProps({
     /**
@@ -49,7 +49,7 @@ const eyebrow = computed(() => {
             Ab `lg` (Board „Desktop · Plan“) eine Zeile: Titel links, rechts
             der Schalter, „Rennen“ und die Aktionen der Seite als Pillen.
         -->
-        <div v-if="preview" data-testid="bold-plan-header"
+        <div v-if="newLook" data-testid="bold-plan-header"
             class="flex flex-col gap-4 px-4 pb-1 pt-2 lg:flex-row lg:items-end lg:gap-2.5 lg:px-8 lg:pb-3 lg:pt-7"
             :class="width ? ['mx-auto w-full', width] : null">
             <div class="flex items-end justify-between gap-3 lg:contents">

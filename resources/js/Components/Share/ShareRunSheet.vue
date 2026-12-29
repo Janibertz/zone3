@@ -14,13 +14,13 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import { DEFAULT_PHOTO, TEMPLATES, drawRunStory } from '@/Composables/useRunStory';
 import { shareStory } from '@/Composables/useStoryImage';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { drawPlanVsActual, downloadBlob } from '@/Composables/useSessionStory';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
-const storyBold = usePreview();
+const storyBold = useBold();
 
 const props = defineProps({
     show: { type: Boolean, default: false },

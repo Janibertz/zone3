@@ -16,7 +16,7 @@ import NewsList from '@/Components/Friends/NewsList.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import { clock } from '@/Composables/useFormat';
 import { dayLabel, memberCount, planLevel } from '@/Composables/useFriends';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import FriendsHead from '@/Components/Friends/Bold/FriendsHead.vue';
 import NewsCard from '@/Components/Friends/Bold/NewsCard.vue';
@@ -55,11 +55,11 @@ const flash = computed(() => usePage().props.flash ?? {});
 
 // Mutiges Design (Paket 6, Boards „Freunde · Timeline“ und „Bestenliste“):
 // nur in der Vorschau und nur am Telefon, sonst der alte Stand.
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 // Desktop in der Vorschau: dieselben Bausteine, die Timeline in zwei Spalten.
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const fresh = computed(() => bold.value || desk.value);
 
 // ── Timeline ──────────────────────────────────────────────────────────

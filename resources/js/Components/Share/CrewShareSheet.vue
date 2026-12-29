@@ -4,12 +4,12 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import { shareStory } from '@/Composables/useStoryImage';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { drawCrewStory, downloadBlob } from '@/Composables/useSessionStory';
 import { isNativeApp } from '@/Composables/useNativeApp';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
-const storyBold = usePreview();
+const storyBold = useBold();
 
 /**
  * Das Wochenziel der Crew als Story-Bild (Idee C, Konzept „Einheiten teilen“).

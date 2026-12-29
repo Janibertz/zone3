@@ -3,7 +3,7 @@ import { ref, computed, nextTick } from 'vue';
 import { router, Link, Head, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { activityType, activityTone, ACTIVITY_FILTERS, GROUPS } from '@/Composables/useActivityTypes';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { fmtNum, clock, speedOf, distanceOf } from '@/Composables/useFormat';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
@@ -257,9 +257,9 @@ const ICON_BG = {
 };
 // Mutiges Design (nur in der Vorschau): die Farbe der Sportart mit dunklem
 // Zeichen, wie überall sonst; ohne Vorschau der alte Stand.
-const preview = usePreview();
+const newLook = useBold();
 const iconBg = (a) => {
-    if (!preview.value) return `${ICON_BG[activityType(a.type).group] ?? 'bg-ink-3'} text-white`;
+    if (!newLook.value) return `${ICON_BG[activityType(a.type).group] ?? 'bg-ink-3'} text-white`;
     const tone = activityTone(a.type);
     return `${tone.dot} ${tone.on}`;
 };

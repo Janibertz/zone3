@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AI\OpenAIClient;
+use App\Services\Release\BigUpdate;
 use App\Services\WebPushService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -51,6 +52,25 @@ class AdminSettingsController extends Controller
         return back()->with('success', 'Kostenbremse gespeichert.');
     }
 
+    /**
+     * Das große Update (Jan, 29.12.2026): ab diesem Zeitpunkt (Berliner
+     * Zeit) sehen alle das mutige Design. Leer = aus, dann gilt nur die
+     * Vorschau je Konto.
+     */
+    public function updateBigUpdate(Request $request, BigUpdate $update)
+    {
+        $data = $request->validate([
+            'live_at' => ['nullable', 'date'],
+        ]);
+
+        $update->set($data['live_at'] ?? null);
+        $at = $update->liveAt();
+
+        return back()->with('success', $at
+            ? 'Großes Update: live ab ' . $at->format('d.m.Y, H:i') . ' Uhr.'
+            : 'Großes Update: kein Zeitpunkt gesetzt.');
+    }
+
     private function pingOpenAI(): array
     {
         $key = config('services.openai.api_key');
@@ -89,6 +109,9 @@ class AdminSettingsController extends Controller
             'mail_mailer'         => config('mail.default', 'log'),
             'mail_host'           => config('mail.mailers.smtp.host', '–'),
             'mail_from'           => config('mail.from.address', '–'),
+            // Für <input type="datetime-local">, Berliner Zeit.
+            'big_update_live_at'  => app(BigUpdate::class)->liveAt()?->format('Y-m-d\\TH:i'),
+            'big_update_live'     => app(BigUpdate::class)->live(),
             'maintenance_mode'    => app(\App\Services\Maintenance\Maintenance::class)->isActive(),
             'app_env'             => app()->environment(),
             'app_url'             => config('app.url'),

@@ -157,6 +157,7 @@ return [
     // technische Name ("age"), mit ihm "Alter".
     'attributes' => [
         'daily_eur' => 'Tagesbudget',
+        'live_at' => 'Zeitpunkt',
         'user_eur' => 'Budget je Athlet',
         'name' => 'Name',
         'email' => 'E-Mail-Adresse',

@@ -22,6 +22,18 @@ const budgetForm = useForm({
 function saveBudget() {
     budgetForm.patch(route('admin.settings.budget'), { preserveScroll: true });
 }
+// Das große Update (29.12.2026): ab wann das mutige Design für alle gilt.
+// Berliner Zeit, leer = aus (dann gilt nur die Vorschau je Konto).
+const bigUpdateForm = useForm({ live_at: props.config.big_update_live_at ?? '' });
+function saveBigUpdate() {
+    bigUpdateForm
+        .transform((data) => ({ live_at: data.live_at || null }))
+        .patch(route('admin.settings.big-update'), { preserveScroll: true });
+}
+function clearBigUpdate() {
+    bigUpdateForm.live_at = '';
+    saveBigUpdate();
+}
 function sendTestPush() {
     sendingPush.value = true;
     router.post(route('admin.settings.test-push'), {}, {
@@ -273,6 +285,43 @@ function modelInfo(id) {
                 <span class="text-sm font-semibold text-ink-2">Nachricht an Athleten senden</span>
                 <span class="text-sm text-accent">Push senden ›</span>
             </Link>
+
+            <!-- ── Großes Update (29.12.2026) ─────────────────────── -->
+            <form data-big-update class="bg-surface rounded-card divide-y divide-line shadow-card" @submit.prevent="saveBigUpdate">
+                <div class="px-6 py-4 flex items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-sm font-semibold text-ink-2">Großes Update</h2>
+                        <p class="text-xs text-ink-3 mt-0.5">Mutiges Design für alle</p>
+                    </div>
+                    <span class="inline-flex shrink-0 items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium"
+                        :class="config.big_update_live ? 'bg-success-soft text-success-ink' : (config.big_update_live_at ? 'bg-warn-soft text-warn-ink' : 'bg-surface-2 text-ink-3')">
+                        {{ config.big_update_live ? 'Live für alle' : (config.big_update_live_at ? 'Geplant' : 'Aus') }}
+                    </span>
+                </div>
+                <div class="px-6 py-4 space-y-3">
+                    <label class="block">
+                        <span class="text-xs text-ink-3">Großes Update live ab</span>
+                        <input v-model="bigUpdateForm.live_at" type="datetime-local" data-big-update-at
+                            class="mt-1 w-full text-base sm:text-sm border-0 rounded-field px-3 py-2 bg-surface-2 text-ink focus:outline-none focus:ring-2 focus:ring-danger/40" />
+                    </label>
+                    <p v-if="bigUpdateForm.errors.live_at" class="text-xs text-danger">{{ bigUpdateForm.errors.live_at }}</p>
+                    <p class="text-xs text-ink-3">
+                        Ab diesem Zeitpunkt (Berliner Zeit) sehen alle Athleten das mutige Design, in der App, im Widget und in der Live Activity.
+                        Vorher sehen es nur Konten mit Vorschau. Punkte und Shop hängen sich an denselben Zeitpunkt.
+                        Leer heißt aus. Wochenvorschau und Coach-Vorschläge für neue Einheiten bleiben bei der Vorschau je Konto.
+                    </p>
+                    <div class="flex items-center justify-end gap-3">
+                        <button v-if="config.big_update_live_at" type="button" :disabled="bigUpdateForm.processing" @click="clearBigUpdate"
+                            class="px-4 py-2 rounded-full text-sm font-semibold text-danger active:opacity-80 disabled:opacity-40">
+                            Zeitpunkt löschen
+                        </button>
+                        <button type="submit" :disabled="bigUpdateForm.processing || !bigUpdateForm.isDirty"
+                            class="shrink-0 px-4 py-2 rounded-full text-sm font-semibold bg-accent text-on-accent active:opacity-80 disabled:opacity-40">
+                            {{ bigUpdateForm.processing ? '…' : 'Sichern' }}
+                        </button>
+                    </div>
+                </div>
+            </form>
 
             <!-- ── Wartung (eigene Seite seit 28.12.2026) ─────────── -->
             <Link :href="route('admin.maintenance')" class="flex items-center justify-between bg-surface rounded-card shadow-card px-6 py-4">

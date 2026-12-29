@@ -179,6 +179,17 @@ class User extends Authenticatable
         return (bool) $this->preview_enabled && $this->is_active !== false && ! $this->isWaitlisted();
     }
 
+    /**
+     * Das mutige Design: ab dem großen Update für alle, vorher nur mit
+     * Vorschau ({@see \App\Services\Release\BigUpdate::bold()}). Im Frontend
+     * `auth.bold` (`useBold.js`). Was nicht mit dem großen Update kommt
+     * (Wochenvorschau, offene Coach-Vorschläge), fragt weiter `seesPreview()`.
+     */
+    public function seesBold(): bool
+    {
+        return app(\App\Services\Release\BigUpdate::class)->bold($this);
+    }
+
     public function friendSetting()
     {
         return $this->hasOne(FriendSetting::class);

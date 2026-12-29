@@ -20,13 +20,13 @@ import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import ShareMiniCard from '@/Components/Share/ShareMiniCard.vue';
 import { STYLES, drawPlannedStory, drawPlanVsActual, drawSessionBanner, downloadBlob, typeColor } from '@/Composables/useSessionStory';
 import { shareStory } from '@/Composables/useStoryImage';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { shareLink } from '@/Composables/useShareCard';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import { clock, pace as fmtPace } from '@/Composables/useFormat';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
-const storyBold = usePreview();
+const storyBold = useBold();
 
 const props = defineProps({
     show: { type: Boolean, default: false },

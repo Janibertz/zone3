@@ -22,7 +22,7 @@ import { fmtNum, clock, speedOf, distanceOf, paceFromSpeed } from '@/Composables
 import { safeBack } from '@/Composables/useActivityLink';
 import BrickCard from '@/Components/Triathlon/BrickCard.vue';
 import { activityPhoto, sharePhoto } from '@/Composables/useMomentPhotos';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import ActivityHero from '@/Components/Activity/Bold/ActivityHero.vue';
 import ScoreCard from '@/Components/Activity/Bold/ScoreCard.vue';
@@ -507,12 +507,12 @@ const routeSegments = computed(() => {
 // Der alte Stand steht im anderen Zweig und ab `lg` unverändert. Die Karte
 // kann nicht zweimal im DOM stehen, darum schaltet hier `useBelowLg()` und
 // nicht `lg:hidden`.
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 // Ab `lg` (Desktop, iPad quer) das Board „Aktivität · Desktop“: Kopf als
 // Farbfläche, darunter zwei Spalten. `fresh` = eine der beiden mutigen Fassungen.
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const fresh = computed(() => bold.value || desk.value);
 const scoreOpen = ref(false);
 

@@ -46,13 +46,13 @@ import AiConsentSheet from '@/Components/Consent/AiConsentSheet.vue';
 import { isAndroidApp, isIosApp, isNativeApp, nativePlugin } from '@/Composables/useNativeApp';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AppLoader from '@/Components/Loader/AppLoader.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import MaintenanceBanner from '@/Components/Offline/MaintenanceBanner.vue';
 import OfflineLayer from '@/Components/Offline/OfflineLayer.vue';
 import { useOffline } from '@/Composables/useOffline';
 
 /** Vorschau (nur Jan): ab `lg` die Seitenleiste und Breite der Desktop-Boards. */
-const preview = usePreview();
+const newLook = useBold();
 
 const { updateReady, startVersionPolling, reload } = useVersionCheck();
 onMounted(() => { startVersionPolling(); startUsageReporting(); startFreshOnReturn(); });
@@ -294,7 +294,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
             Coach in Orange. Darstellung, Konto und Abmelden stehen unter
             Ich → Einstellungen.
         -->
-        <aside v-if="preview" data-testid="bold-sidebar"
+        <aside v-if="newLook" data-testid="bold-sidebar"
             class="hidden flex-col border-r border-line bg-canvas px-4 py-7 xl:fixed xl:inset-y-0 xl:left-0 xl:z-30 xl:flex xl:w-[216px]">
             <Link :href="route('dashboard')" aria-label="Zone3, zu Heute" class="mb-7 block px-3 text-[26px] font-black leading-none tracking-[-0.04em] text-ink">
                 Zone3<span class="text-brand">.</span>
@@ -422,7 +422,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
         <!-- ══════════════════════════════════════
              MAIN CONTENT
              ══════════════════════════════════════ -->
-        <div class="flex min-h-screen flex-col" :class="preview ? 'xl:pl-[216px]' : 'lg:pl-64'">
+        <div class="flex min-h-screen flex-col" :class="newLook ? 'xl:pl-[216px]' : 'lg:pl-64'">
             <!-- Wartung angekündigt: am Desktop als Band über Heute (Mockup, Board 4). -->
             <MaintenanceBanner v-if="route().current('dashboard')" band class="max-lg:!hidden" />
 
@@ -444,7 +444,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                 lesbar bleibt. Auf dem Telefon aendert sich dadurch nichts.
             -->
             <main class="mx-auto w-full min-w-0 flex-1 overflow-x-clip pb-mobile-tabbar lg:pt-0"
-                :class="[layoutProps.immersive ? '' : 'pt-mobile-header', preview ? 'lg:pb-28 xl:pb-0' : 'lg:pb-0', preview && layoutProps.wide ? 'max-w-[1800px]' : 'max-w-[1280px]']">
+                :class="[layoutProps.immersive ? '' : 'pt-mobile-header', newLook ? 'lg:pb-28 xl:pb-0' : 'lg:pb-0', newLook && layoutProps.wide ? 'max-w-[1800px]' : 'max-w-[1280px]']">
                 <slot />
             </main>
         </div>
@@ -468,7 +468,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
         -->
         <!-- Vorschau, Tablet-Breite (Board „iPad quer“): die Leiste bleibt, mittig; die Seitenleiste kommt erst ab xl. -->
         <div class="pointer-events-none fixed inset-x-3 z-30 flex items-center gap-2.5 bottom-floating-tabbar"
-            :class="preview ? 'lg:inset-x-auto lg:left-1/2 lg:w-[520px] lg:-translate-x-1/2 xl:hidden' : 'lg:hidden'">
+            :class="newLook ? 'lg:inset-x-auto lg:left-1/2 lg:w-[520px] lg:-translate-x-1/2 xl:hidden' : 'lg:hidden'">
             <nav class="pointer-events-auto flex h-[60px] min-w-0 flex-1 items-center justify-around rounded-full bg-surface px-1.5 shadow-[0_10px_32px_rgba(0,0,0,0.45)] ring-1 ring-ink/20" aria-label="Hauptnavigation">
                 <Link
                     v-for="item in mobileNavItems"

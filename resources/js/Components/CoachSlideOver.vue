@@ -6,7 +6,7 @@ import { useFinePointer } from '@/Composables/useFinePointer';
 import AppButton from '@/Components/UI/AppButton.vue';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import axios from 'axios';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { sessionType } from '@/Composables/useSessionTypes';
 
 /**
@@ -324,9 +324,9 @@ const vp = ref({ height: null, top: 0, keyboard: false });
 const isPhone = ref(false);
 
 // Mutiges Design (Paket 6, Board „Coach-Chat“): nur in der Vorschau.
-const preview = usePreview();
+const newLook = useBold();
 // Am Desktop (Panel rechts) gilt in der Vorschau derselbe Look wie am Telefon.
-const bold = computed(() => preview.value);
+const bold = computed(() => newLook.value);
 
 /** Farbe und große Zahlen der Vorschlagskarte: die der Einheit, wie sie nach dem Annehmen gilt. */
 function proposalTone(p) {

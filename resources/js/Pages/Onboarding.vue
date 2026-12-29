@@ -39,7 +39,7 @@ import { clockInput } from '@/Composables/useFormat';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AiConsentText from '@/Components/Consent/AiConsentText.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
 import TriTimeStep from '@/Components/Triathlon/TriTimeStep.vue';
@@ -403,9 +403,9 @@ async function submitTriTime() {
 // Vorschau und am Telefon. Seit 24.12.2026 auch die Triathlon-Schritte (Jan:
 // „jetzt im Triathlon Thread nachziehen“): dort Papier bzw. Nacht nach Gerät
 // und Sportfarben aus den Tokens statt des festen dunklen Mockups T1.
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 
 /** Ohne Vorschau stehen Ziel und Zeit eines Triathlons dunkel, wie im Mockup T1. */
 const triStep = computed(() => (stepKey.value === 'goal' && sport.value === 'triathlon')

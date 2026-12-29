@@ -13,7 +13,7 @@ import Toggle from '@/Components/UI/Toggle.vue';
 import CrewShareSheet from '@/Components/Share/CrewShareSheet.vue';
 import axios from 'axios';
 import { agoLabel, crewLine, dayLabel, memberCount, weekRange } from '@/Composables/useFriends';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import CrewWeek from '@/Components/Friends/Bold/CrewWeek.vue';
 
@@ -58,11 +58,11 @@ async function setMuted(on) {
 const flash = computed(() => usePage().props.flash ?? {});
 
 // Mutiges Design (Paket 6, Board „Crew“): nur in der Vorschau und am Telefon.
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 // Desktop in der Vorschau: derselbe Kopf und dieselbe lila Wochenkarte, nur breiter.
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const fresh = computed(() => bold.value || desk.value);
 const counts = computed(() => props.week.pct !== null);
 const line = computed(() => crewLine({ ...props.week, waiting: props.crew.waiting }));

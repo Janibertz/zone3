@@ -4,10 +4,10 @@ import { Link } from '@inertiajs/vue3';
 import MomentScreen from './MomentScreen.vue';
 import { clock } from '@/Composables/useFormat';
 import { drawStory, shareStory } from '@/Composables/useStoryImage';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
-const storyBold = usePreview();
+const storyBold = useBold();
 
 /**
  * „Rennen gelaufen“ (seit 09.11.2026, Mockup 3 im Canvas „Zone3 Momente mit

@@ -12,7 +12,7 @@ import OpenGoalFields from '@/Components/Goal/OpenGoalFields.vue';
 import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
 import RaceHero from '@/Components/Events/Bold/RaceHero.vue';
 import RaceRow from '@/Components/Events/Bold/RaceRow.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import { fmtNum, clock } from '@/Composables/useFormat';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/vue3';
@@ -266,11 +266,11 @@ function planHref(e) {
 }
 
 // ── Mutiges Design, Paket 6 (nur Vorschau, nur am Telefon) ─────────────────
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 // Runde 2: ab `lg` dieselben Bausteine, Aufmacher links, Listen rechts.
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const fresh = computed(() => bold.value || desk.value);
 
 const shortDate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }).replace('.,', '');

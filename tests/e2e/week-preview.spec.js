@@ -67,7 +67,7 @@ async function withPreview(page, value, { bold = false } = {}) {
             .replace('&quot;weekPreview&quot;:null', `&quot;weekPreview&quot;:${html}`)
             .replace('"weekPreview":null', `"weekPreview":${json}`);
         if (bold) {
-            body = body.replace('&quot;preview&quot;:false', '&quot;preview&quot;:true').replace('"preview":false', '"preview":true');
+            body = body.replace('&quot;bold&quot;:false', '&quot;bold&quot;:true').replace('"bold":false', '"bold":true');
         }
         await route.fulfill({ response, body });
     });

@@ -5,12 +5,12 @@ import AppButton from '@/Components/UI/AppButton.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import { shareStory } from '@/Composables/useStoryImage';
 import { sessionType } from '@/Composables/useSessionTypes';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { drawWeekStory, downloadBlob } from '@/Composables/useSessionStory';
 import { isNativeApp } from '@/Composables/useNativeApp';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
-const storyBold = usePreview();
+const storyBold = useBold();
 
 /**
  * Die Woche als Story-Bild (Ideen A und B, Mockup 9 „Zone3 Einheiten

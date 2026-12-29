@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { sessionType } from '@/Composables/useSessionTypes';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 
 /**
@@ -27,9 +27,9 @@ const props = defineProps({
 
 defineEmits(['update:on']);
 
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const tone = computed(() => (props.sport && preview.value && belowLg.value ? sessionType(props.sport) : null));
+const tone = computed(() => (props.sport && newLook.value && belowLg.value ? sessionType(props.sport) : null));
 </script>
 
 <template>

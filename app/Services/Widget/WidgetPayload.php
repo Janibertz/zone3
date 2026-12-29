@@ -114,16 +114,18 @@ class WidgetPayload
     }
 
     /**
-     * Die Farben nur für Konten mit Vorschau: der neue Look in Widget und
-     * Live Activity hängt an diesen Feldern, ohne sie zeichnet die App den
-     * alten Stand (Jan, 24.12.2026: erst mit dem großen Update für alle).
+     * Die Farben nur für Konten, die das mutige Design sehen
+     * ({@see User::seesBold()}: Vorschau, ab dem großen Update alle): der
+     * neue Look in Widget und Live Activity hängt an diesen Feldern, ohne
+     * sie zeichnet die App den alten Stand (Jan, 24.12.2026: erst mit dem
+     * großen Update für alle).
      *
      * @param  array<string, mixed>|null  $item
      * @return array<string, mixed>|null
      */
     private function bold(User $user, ?array $item, ?string $sportType = null): ?array
     {
-        if (! $item || ! $user->seesPreview()) {
+        if (! $item || ! $user->seesBold()) {
             return $item;
         }
 
@@ -155,7 +157,7 @@ class WidgetPayload
 
         return [
             'v'            => 1,
-            ...($user->seesPreview() ? ['bold' => true] : []),
+            ...($user->seesBold() ? ['bold' => true] : []),
             'generated_at' => now()->toIso8601String(),
             'base'         => rtrim(config('app.url'), '/'),
             'days'         => $this->days($user, $plan, $today),
@@ -168,7 +170,7 @@ class WidgetPayload
                 'open'   => $race['open'],
                 'week'   => $race['progress']['week'] ?? null,
                 'weeks'  => $race['progress']['weeks'] ?? null,
-            ] + ($user->seesPreview() ? [
+            ] + ($user->seesBold() ? [
                 // Phasenstreifen wie auf der Planseite: Tage und Zustand je Phase.
                 'track' => array_map(fn ($p) => ['d' => (int) $p['days'], 's' => $p['state']], $race['phase_track'] ?? []),
             ] : []) : null,

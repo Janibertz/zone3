@@ -113,6 +113,8 @@ class HandleInertiaRequests extends Middleware
                 'ride'           => (bool) $request->user()?->hasRide(),
                 // Vorschau: noch nicht abgenommene Umbauten, je Konto im Admin (23.12.2026).
                 'preview'        => (bool) $request->user()?->seesPreview(),
+                // Mutiges Design: mit Vorschau, ab dem großen Update für alle (29.12.2026).
+                'bold'           => app(\App\Services\Release\BigUpdate::class)->bold($request->user()),
                 // Irgendeine Garmin-Verbindung, unabhängig von den Freigaben.
                 'garminLinked'   => (bool) $request->user()?->garminConnection,
                 // Apple Health (iOS-App) und Health Connect (Android-App): was

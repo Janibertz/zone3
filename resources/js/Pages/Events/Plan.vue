@@ -19,7 +19,7 @@ import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import PlanRingCard from '@/Components/Plan/Bold/PlanRingCard.vue';
 import PlanDayBars from '@/Components/Plan/Bold/PlanDayBars.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import TriWeek from '@/Components/Triathlon/TriWeek.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import MeetupSheet from '@/Components/Friends/MeetupSheet.vue';
@@ -258,7 +258,7 @@ async function sharePlan() {
 
         const blob = await drawStory({
             photo: '/images/moments/rennen.jpg', focusX: 0.4,
-            bold: preview.value,
+            bold: newLook.value,
             eyebrow: isOpenGoal.value ? `Block ${props.event.block_number ?? 1}` : 'Mein Weg zum Rennen',
             label: e.name,
             value: target || `${e.days_until} Tage`,
@@ -501,8 +501,8 @@ const sessionWeeks = computed(() => {
 // Board „Plan“ (Jan, 23.12.2026): Ring-Karte und die Wochen als Balken je Tag.
 // Der alte Stand steht im anderen Zweig und ab `lg` unverändert. Der
 // Triathlonplan behält `TriWeek` und die alte Liste.
-const preview = usePreview();
-const bold = computed(() => preview.value && isPlanTab.value && !props.triWeek);
+const newLook = useBold();
+const bold = computed(() => newLook.value && isPlanTab.value && !props.triWeek);
 /** Ab `lg` in der Vorschau: Board „Desktop · Plan“ (volle Breite, 24.12.2026). */
 const belowLg = useBelowLg();
 const desk = computed(() => bold.value && !belowLg.value);

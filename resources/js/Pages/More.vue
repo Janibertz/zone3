@@ -15,7 +15,7 @@ import SportCards from '@/Components/Training/SportCards.vue';
 import SettingsSearch from '@/Components/Training/SettingsSearch.vue';
 import MeTop from '@/Components/More/Bold/MeTop.vue';
 import MeTopDesk from '@/Components/More/Bold/MeTopDesk.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 
 // App Store (Guideline 2.2): in der iOS-App ist von keiner Beta die Rede.
@@ -58,11 +58,11 @@ const formLine = computed(() => {
  * Mutiges Design, Paket 5 (nur in der Vorschau, nur am Telefon): der Kopf
  * der Seite kommt aus `MeTop`, der alte Stand steht im anderen Zweig.
  */
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 // Runde 2 (Board „Ich · Desktop“): ab `lg` in voller Breite, nur in der Vorschau.
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const formLines = computed(() => {
     const lines = [];
     if (s.value.form) lines.push(`Form: ${s.value.form.label} in ${s.value.form.time}`);

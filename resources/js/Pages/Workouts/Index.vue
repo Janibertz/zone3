@@ -13,7 +13,7 @@ import { sessionType } from '@/Composables/useSessionTypes';
 import { fmtIf, fmtNum } from '@/Composables/useFormat';
 import { shareLink } from '@/Composables/useShareCard';
 import WorkoutCard from '@/Components/Workouts/Bold/WorkoutCard.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 
 const props = defineProps({
@@ -40,11 +40,11 @@ const FILTERS = [
 ];
 
 // Mutiges Design (Paket 6): in der Vorschau am Telefon Farbkarten und fünf Filter.
-const preview = usePreview();
+const newLook = useBold();
 const belowLg = useBelowLg();
-const bold = computed(() => preview.value && belowLg.value);
+const bold = computed(() => newLook.value && belowLg.value);
 // Runde 2: ab `lg` dieselben Bausteine in voller Breite, Karten im Raster.
-const desk = computed(() => preview.value && !belowLg.value);
+const desk = computed(() => newLook.value && !belowLg.value);
 const fresh = computed(() => bold.value || desk.value);
 const BOLD_FILTERS = [
     { value: 'all',      label: 'Alle' },
