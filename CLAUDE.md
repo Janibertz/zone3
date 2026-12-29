@@ -26,14 +26,14 @@ php artisan test --filter TestName   # single test
 
 Jan, nach dem Konzept „Zone3: KI-Agenten für die Entwicklung“ (https://claude.ai/artifact/Dm9CckrFYhmuYupbUS3uEa): **jede Änderung geht vor dem Push durch zwei Rollen in `.claude/agents/`**, für alle Threads, für laufende ab ihrer nächsten Änderung.
 
-- **`pruefer`** liest den Diff ohne die Begründung des Bauers und prüft gegen die Regeln dieser Datei. Er bekommt nur Jans Auftrag in seinen Worten und den Bereich (`git diff origin/main...HEAD`), nie deine Erklärung.
+- **`pruefer`** liest den Diff ohne die Begründung des Bauers und prüft gegen die Regeln dieser Datei. Er bekommt nur Jans Auftrag in seinen Worten und den Bereich (`git diff origin/main...HEAD`), nie deine Erklärung. Die einzige Ausnahme sind Zeilen `Vorlage offen: <Haken> – <Grund>` in der Commit-Nachricht.
 - **`tester`** klickt die betroffenen Seiten mit dem Testkonto bei 320 und 390 px und am Desktop durch, hell und dunkel, mit und ohne Vorschau, und läuft die passenden Browser-Tests.
 - Beide starten getrennt und gleichzeitig (Agent-Werkzeug, `subagent_type` = Name der Rolle, sonst `general-purpose` mit „lies zuerst `.claude/agents/<rolle>.md`“). **Ein Befund `blockiert` hält den Push auf**; nach dem Fix prüft eine neue Runde. Die übrigen Befunde gehen als Liste an Jan.
 - Was nur ein Gerät zeigt (iPhone, Uhr, Bluetooth), sagen beide als „am Gerät ungeprüft“; das ersetzt nicht Jans Blick in der Vorschau.
 
 ### Der Ablauf einer Änderung (seit 29.12.2026, Paket A2)
 
-Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten. **Der Thread steuert den Ablauf**: er ruft die Rollen über das Agent-Werkzeug auf (`subagent_type` = Name der Rolle), gibt ihnen mit, was im Gedächtnis steht, veröffentlicht Mockups als Artefakt und pusht. Eine Rolle startet keine andere (Subagenten können das nicht) und pusht nie. Zwischen Commit und Push landet nichts anderes auf `main`.
+Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten. **Der Thread steuert den Ablauf**: er ruft die Rollen über das Agent-Werkzeug auf (`subagent_type` = Name der Rolle), gibt ihnen mit, was im Gedächtnis steht, veröffentlicht Mockups als Artefakt und pusht. Eine Rolle startet keine andere (Subagenten können das nicht) und pusht nie. Ist `origin/main` während der Prüfung weitergelaufen, holt der Thread den Stand vor dem Push (`git pull --rebase`); berührt das dieselben Dateien oder gab es Konflikte, prüft eine neue Runde.
 
 | Schritt | Wer | Was |
 |---|---|---|
@@ -47,9 +47,9 @@ Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten.
 
 - **Ein Fehlerfix** überspringt 1, 2 und 8, nie Prüfer und Tester.
 - **Jan bekommt je Thread zwei Nachrichten:** die Fragen vor dem Bau und den fertigen Stand mit Screenshots (dazu die Liste der Befunde, die nicht blockiert haben).
-- **Vorlagen** in `.agents/skills/z3-*` sind Checklisten je Art der Änderung: `z3-neue-anbindung`, `z3-umbau`, `z3-fehlerfix`, `z3-coach-aenderung`, `z3-plan-regel`. Planer und Bauer arbeiten sie ab, der Prüfer fragt die passende ab; ein offener Haken ohne Grund ist ein Befund. Eine neue Regel in dieser Datei, die für eine Art von Änderung immer gilt, kommt auch in die Vorlage.
+- **Vorlagen** in `.agents/skills/z3-*` sind Checklisten je Art der Änderung: `z3-neue-anbindung`, `z3-umbau`, `z3-fehlerfix`, `z3-coach-aenderung`, `z3-plan-regel`. Planer und Bauer arbeiten sie ab, Haken mit „Thread:“ (Gedächtnis, Jans Abnahme, Evals, Marketing) erledigt der Thread. Der Prüfer fragt die passende ab; ein offener Haken ohne Zeile `Vorlage offen: …` in der Commit-Nachricht ist ein Befund. Eine neue Regel in dieser Datei, die für eine Art von Änderung immer gilt, kommt auch in die Vorlage.
 - **Fehlernotiz** (Jan, 29.12.2026): zu jedem Fehler, den Jan meldet, steht im Gedächtnis (`ki-agenten-entwicklung`), ob Prüfer oder Tester ihn hätten finden können; wenn ja, wird die Rolle nachgeschärft. Am 12.01.2027 zählen wir die Korrekturschleifen vorher und nachher.
-- **Board** (https://claude.ai/artifact/47nCFZqgM2GQHUmgnFUkMR, eine Tabelle, je Thema eine Zeile, Spalte als Auswahl): jeder Thread setzt seine Karte selbst um (Zu tun · In Arbeit · Wartet auf Jan · Fertig) und schreibt eine Zeile dazu. Die Ideenliste bleibt der Eingang; eine Idee mit Go wandert aufs Board.
+- **Board** (https://claude.ai/artifact/47nCFZqgM2GQHUmgnFUkMR, eine Tabelle, je Thema eine Zeile, Spalte als Auswahl): jeder Thread (nicht die Rollen, die erreichen es nicht) setzt seine Karte selbst um (Zu tun · In Arbeit · Wartet auf Jan · Fertig) und schreibt eine Zeile dazu. Die Ideenliste bleibt der Eingang; eine Idee mit Go wandert aufs Board.
 
 ### Marketing-Agenten (seit 29.12.2026)
 
@@ -61,9 +61,10 @@ Jan: „Wir brauchen auch Agenten für Marketing / Social Media / Landing Page�
 | `gestalter` | Bilder, Karussells, Cover, Reels in der Cloud (ElevenLabs „Janibertz“, faster-whisper, Playwright + ffmpeg) | nur Dateien unter `/tmp` |
 | `marketing-pruefer` | prüft gegen Jans Regeln und gegen das, was die App kann | nichts, nur Befunde |
 
-- **Veröffentlicht wird nie ohne Jans „passt“.** Erst danach committet der Thread das JSON bzw. den Beitrag auf `main` und zieht die Übersicht aller Beiträge (https://claude.ai/artifact/NWCt98mjX6G1giaECupuMk) im selben Zug nach.
+- **Veröffentlicht wird nie ohne Jans „passt“.** Erst danach committet der Thread das JSON bzw. den Beitrag samt Medien unter `public/social/<jahr-woche>/` (sonst ist `InstagramPublishTest` rot und es gibt keinen Deploy) und zieht die Übersicht aller Beiträge (https://claude.ai/artifact/NWCt98mjX6G1giaECupuMk) im selben Zug nach.
+- **Auch dieser Commit geht durch `pruefer` und `tester`** wie jede Änderung auf `main`; der Marketing-Prüfer kommt vorher dazu.
 - Ein Reel: Redakteur schreibt Sprechtext → Jan gibt frei → Gestalter vertont und schneidet → Marketing-Prüfer → Jan gibt frei → JSON.
-- **Startseite, Blog und FAQ** sind Code: dort laufen zusätzlich `pruefer` und `tester`.
+- **Startseite, Blog und FAQ** sind Code: `pruefer` und `tester` sehen dort auch die Seiten an.
 - Die Sonntagsroutine (Wochenpaket) arbeitet mit Redakteur und Marketing-Prüfer; sonst auf Zuruf.
 - Den Rollen fehlt das Gedächtnis: der Thread gibt ihnen mit, was dort zu Kanal, Kampagnen und Jans Inhalten steht.
 

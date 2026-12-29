@@ -14,5 +14,5 @@ Ein Fix überspringt Konzept und Jans Go, nie Prüfer und Tester.
 - [ ] **Derselbe Fehler woanders:** nach demselben Muster im Code gesucht (Grep), nicht nur die gemeldete Stelle
 - [ ] **Bestand:** braucht es eine Migration für schon falsch gespeicherte Daten? Nur nach Regel, nie nach Anzahl
 - [ ] **Keine Vorschau** nötig (reine Korrektur), außer der Fix ändert sichtbar mehr als den Fehler
-- [ ] **Fehlernotiz für das Gedächtnis** (Jan, 29.12.2026): hätten Prüfer oder Tester den Fehler finden können? Wenn ja, die Rolle in `.claude/agents/` nachschärfen
+- [ ] Thread: **Fehlernotiz für das Gedächtnis** (Jan, 29.12.2026): hätten Prüfer oder Tester den Fehler finden können? Wenn ja, die Rolle in `.claude/agents/` nachschärfen
 - [ ] `CLAUDE.md` nachgezogen, wenn eine Regel dahinter stand

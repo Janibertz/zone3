@@ -7,8 +7,8 @@ description: Checkliste für eine neue Seite oder einen sichtbaren Umbau in Zone
 
 ## Vor dem Bau
 
-- [ ] Mockup, von Jan abgenommen (mutig, am Telefon zuerst, echte Texte); umgesetzt wird 1:1
-- [ ] Fragen nummeriert mit Empfehlung gestellt, Antworten im Gedächtnis
+- [ ] Thread: Mockup von Jan abgenommen (mutig, am Telefon zuerst, echte Texte); umgesetzt wird 1:1
+- [ ] Thread: Fragen nummeriert mit Empfehlung gestellt, Antworten im Gedächtnis
 
 ## Ausrollen (Jan, 23.12.2026)
 
@@ -36,5 +36,5 @@ description: Checkliste für eine neue Seite oder einen sichtbaren Umbau in Zone
 ## Texte
 
 - [ ] `CLAUDE.md`-Abschnitt
-- [ ] `/privacy` sofort, sobald neue Daten verarbeitet werden, auch hinter der Vorschau oder einem Beta-Schalter (Ausnahme nur auf Jans Wort, wie bei Ride)
+- [ ] `/privacy`, wenn neue Daten verarbeitet werden; ob schon hinter der Vorschau, fragt der Planer Jan
 - [ ] FAQ, `ZoneFacts`, Startseite erst, wenn für alle offen

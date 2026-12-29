@@ -39,10 +39,10 @@ Jan (13.11. und 20.11.2026): jede neue Anbindung steht überall, wo ein Athlet n
 
 ## Texte
 
-- [ ] `/privacy` (Dienst, Daten, Speicherdauer) sofort
+- [ ] `/privacy` (Dienst, Daten, Speicherdauer)
 - [ ] FAQ, `ZoneFacts`, Startseite nur, wenn der Vertrag die Nennung erlaubt (WHOOP nicht, Suunto erst mit `SUUNTO_PUBLIC`) und die Anbindung für alle offen ist
 - [ ] `CLAUDE.md`-Abschnitt mit „Ungeprüft gegen einen echten Aufruf“, solange es so ist
-- [ ] Blog-Beitrag und Instagram als Entwurf, veröffentlicht erst nach Jans Okay
+- [ ] Thread: Blog-Beitrag und Instagram als Entwurf (Redakteur), veröffentlicht erst nach Jans Okay
 
 ## Tests
 

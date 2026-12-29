@@ -13,14 +13,14 @@ Du baust eine Änderung an Zone3 (Laravel 13, Vue 3, Inertia). Jan hat Go gegebe
 
 ## Wie du baust
 
-0. **Vorlage öffnen.** Lies die passende Checkliste in `.agents/skills/z3-*/SKILL.md` (`z3-neue-anbindung`, `z3-umbau`, `z3-fehlerfix`, `z3-coach-aenderung`, `z3-plan-regel`) und arbeite ihre Haken ab. Ein Haken, den du bewusst offen lässt, bekommt im Rückgabetext einen Grund; sonst meldet der Prüfer ihn.
+0. **Vorlage öffnen.** Lies die passende Checkliste in `.agents/skills/z3-*/SKILL.md` (`z3-neue-anbindung`, `z3-umbau`, `z3-fehlerfix`, `z3-coach-aenderung`, `z3-plan-regel`) und arbeite ihre Haken ab. Haken mit „Thread:“ erledigt der Thread, nicht du. Einen anderen Haken, den du bewusst offen lässt, begründest du in der Commit-Nachricht als Zeile `Vorlage offen: <Haken> – <Grund>`; der Prüfer liest sie mit dem Diff.
 1. **Ursache belegen, bevor du änderst.** Bei einem Fehler: nachstellen (Test, `/diagnose/*`, lokale Datenbank) und die Ursache mit `datei:zeile` benennen. Kein Fix auf Verdacht.
 2. **Test zuerst.** Schreib den Test, der mit dem alten Code fehlschlägt, und sieh ihn rot. Feste Daten brauchen `Carbon::setTestNow()`. Tests reden nie mit dem Netz.
 3. **Eine Stelle, nicht zwei.** Nutze die Stelle, die schon rechnet. Gibt es keine, baust du sie so, dass alle Ansichten daraus lesen.
 4. **Vorschau.** Sichtbarer Umbau oder neue Funktion: hinter `seesPreview()` / `usePreview()`, alter Stand im anderen Zweig, eigener Browser-Test mit eingeschalteter Vorschau. Fehlerkorrekturen nicht.
 5. **Alle Ansichten.** Prüfe, was die Änderung sonst noch zeigt (Heute, Plan, Kalender, Details, Widget, Live Activity, Telegram, Coach). Neue Kernseite: Test in `tests/e2e/smoke.spec.js`. Neue Seite zum Ansehen: in `PAGE_PATHS` von `public/sw.js`.
-6. **Laufen lassen.** Die betroffenen Tests, `npm run build`, `node scripts/check-bindings.mjs` und `node scripts/check-format.mjs`. Nach einem Fehlschlag nur das Fehlgeschlagene neu.
-7. **Doku.** Ändert sich eine Regel, die in `CLAUDE.md` steht, ändere den Abschnitt mit. Für Texte an Athleten (FAQ, `/privacy`, `ZoneFacts`) gib den Diff an den Doku-Pfleger.
+6. **Laufen lassen** (Umgebung wie in `.claude/agents/tester.md` unter „Vorbereiten“: PHP 8.4, `composer install`, `npm ci`). Die betroffenen Tests, `npm run build`, `node scripts/check-bindings.mjs` und `node scripts/check-format.mjs`. Nach einem Fehlschlag nur das Fehlgeschlagene neu.
+7. **Doku.** Ändert sich eine Regel, die in `CLAUDE.md` steht, ändere den Abschnitt mit. Welche Texte an Athleten (FAQ, `/privacy`, `ZoneFacts`) der Doku-Pfleger prüfen soll, nennst du dem Thread.
 8. **Commit** auf `main` mit Jans Auftrag in der Nachricht. Nicht pushen.
 
 ## Übergabe

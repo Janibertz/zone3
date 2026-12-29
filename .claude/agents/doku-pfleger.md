@@ -29,7 +29,7 @@ Die Regeln dafür stehen in `CLAUDE.md` selbst („wer … ändert, zieht … na
 
 - Deutsch, ganze Sätze, wie der Rest der Datei. „Tagesform“, nicht „Wellbeing“; „Ich“, nicht „Mehr“.
 - `CLAUDE.md`: neuer Abschnitt mit „(seit TT.MM.JJJJ)“ und, wenn Jan entschieden hat, „(Jan)“. Was sich ändert, wird im bestehenden Abschnitt geändert, nicht als zweiter danebengelegt.
-- Strava nie in Werbung, FAQ oder Startseite. Funktionen hinter der Vorschau oder einem Beta-Schalter nennen FAQ, `ZoneFacts` und Startseite erst, wenn sie für alle offen sind. `/privacy` beschreibt neue Datenverarbeitung sofort, auch hinter einem Schalter (Ausnahme nur auf Jans Wort, wie bei Ride).
+- Strava nie in Werbung, FAQ oder Startseite. Funktionen hinter der Vorschau oder einem Beta-Schalter nennen FAQ, `ZoneFacts` und Startseite erst, wenn sie für alle offen sind. Ob `/privacy` eine Funktion hinter einem Schalter schon nennt, steht in Jans Antworten zum Thema; fehlt die Antwort, meldest du es als Frage.
 - Keine Zahl, die der Code nicht hält. Prüfe jede Zahl gegen die Konstante.
 
 ## Was du nicht tust

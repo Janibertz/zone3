@@ -6,7 +6,7 @@ description: Checkliste für jede Änderung am KI-Coach von Zone3 (Chat, Werkzeu
 # Coach-Änderung
 
 - [ ] **Neues Eval-Szenario** in `tests/CoachEval/scenarios/` (kein Fix am Coach ohne Szenario)
-- [ ] **Evals danach von Hand** starten (Actions → Coach-Evals, `repeat` 1); ein Push löst sie nicht aus, sie kosten echtes Geld
+- [ ] Thread: **Evals danach von Hand** (nur mit Jans Okay oder seiner stehenden Regel) starten (Actions → Coach-Evals, `repeat` 1); ein Push löst sie nicht aus, sie kosten echtes Geld
 - [ ] Der Code entscheidet, das Modell schreibt nur: Regeln in PHP, nicht im Prompt
 - [ ] Werkzeug ändert nur über `PlanChange` / `SessionWriter`, mit Rückgängig (`coach_changes`) und Bestätigung aus der Datenbank
 - [ ] Eigene Ideen des Coaches sind Vorschläge (`propose`), Wünsche des Athleten werden direkt umgesetzt
