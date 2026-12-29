@@ -33,7 +33,7 @@ Jan, nach dem Konzept „Zone3: KI-Agenten für die Entwicklung“ (https://clau
 
 ### Der Ablauf einer Änderung (seit 29.12.2026, Paket A2)
 
-Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten. **Der Thread steuert den Ablauf**: er ruft die Rollen über das Agent-Werkzeug auf (`subagent_type` = Name der Rolle), gibt ihnen mit, was im Gedächtnis steht, veröffentlicht Mockups als Artefakt und pusht. Eine Rolle startet keine andere (Subagenten können das nicht) und pusht nie. Ist `origin/main` während der Prüfung weitergelaufen, holt der Thread den Stand vor dem Push (`git pull --rebase`); berührt das dieselben Dateien oder gab es Konflikte, prüft eine neue Runde.
+Fünf Rollen für den Ablauf in `.claude/agents/` (dazu Marketing, Store-Prüfer und Support weiter unten), jede mit eigenem Auftrag und eigenen Rechten. **Der Thread steuert den Ablauf**: er ruft die Rollen über das Agent-Werkzeug auf (`subagent_type` = Name der Rolle), gibt ihnen mit, was im Gedächtnis steht, veröffentlicht Mockups als Artefakt und pusht. Eine Rolle startet keine andere (Subagenten können das nicht) und pusht nie. Ist `origin/main` während der Prüfung weitergelaufen, holt der Thread den Stand vor dem Push (`git pull --rebase`); berührt das dieselben Dateien oder gab es Konflikte, prüft eine neue Runde.
 
 | Schritt | Wer | Was |
 |---|---|---|
