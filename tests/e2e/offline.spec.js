@@ -64,6 +64,22 @@ test('Ohne Netz: Heute aus dem Speicher, Tagesform wartet und geht danach raus',
     expect((await res.json()).energy_level).toBe(8);
 });
 
+// Flugmodus in der iOS-App (29.12.2026): `navigator.onLine` bleibt dort true,
+// das Ereignis `offline` kommt nicht. Die Seite fragt selbst nach und meldet sich.
+test('Keine Antwort mehr: die Seite sagt „Keine Verbindung“ und danach „Wieder online“', async ({ page }) => {
+    await login(page);
+    await page.waitForLoadState('networkidle');
+
+    await page.route('**/wartung/status', (route) => route.abort('internetdisconnected'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('[data-online-toast]')).toContainText('Keine Verbindung');
+    await expect(page.locator('[data-offline-chip], [data-offline-box]').filter({ visible: true })).toContainText('Offline');
+
+    await page.unroute('**/wartung/status');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('[data-online-toast]')).toContainText('Wieder online');
+});
+
 // Neustart des Webservers (29.12.2026): Cloudflare antwortet mit 521. Ohne
 // Service Worker (iOS-App bis zum nächsten Build) legte Inertia die Fehlerseite
 // als weißes Fenster über Heute. Jetzt gilt das wie kein Netz.

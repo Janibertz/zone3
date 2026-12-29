@@ -19,17 +19,26 @@
         background: #ff7a1a; color: #0b0b12; text-decoration: none; font-weight: 900; font-size: 16px; }
 </style>
 </head>
-<body>
+<body data-zone3-offline>
     <!-- Lädt die App zone3.run nicht und hat dieses Gerät noch keinen gespeicherten
          Stand, zeigt Capacitor diese Seite (server.errorPath). Mit gespeichertem
          Stand startet die App ohne Netz direkt mit Heute (Service Worker, 28.12.2026). -->
     <div class="track" aria-hidden="true"><i></i><b>3</b></div>
-    <small class="k">Offline</small>
+    <small class="k">Keine Verbindung</small>
     <h1>Kein Netz.</h1>
-    <p>Zone3 braucht beim ersten Start einmal Internet. Danach geht Heute auch ohne.</p>
+    <p>Zone3 lädt, sobald du wieder Netz hast. Schalte den Flugmodus aus oder such dir WLAN, dann geht es von selbst weiter.</p>
     <a href="https://zone3.run/dashboard">Erneut versuchen</a>
     <small id="code" style="margin-top:28px;color:#6b6878;font-size:12px;word-break:break-all"></small>
     <script>
+        // Kommt das Netz zurück, geht es von selbst weiter (29.12.2026).
+        var ziel = 'https://zone3.run/dashboard';
+        function pruefen() {
+            fetch('https://zone3.run/wartung/status', { cache: 'no-store', mode: 'no-cors' })
+                .then(function () { location.href = ziel; })
+                .catch(function () {});
+        }
+        window.addEventListener('online', pruefen);
+        setInterval(pruefen, 5000);
         if (location.hash.length > 1) {
             document.getElementById('code').textContent = decodeURIComponent(location.hash.slice(1));
         }

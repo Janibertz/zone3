@@ -106,7 +106,8 @@ async function submit(job) {
     };
     entries.value = [...entries.value, entry];
     try { await store.put(entry); } catch { /* ohne IndexedDB bleibt er bis zum Neuladen */ }
-    online.value = typeof navigator === 'undefined' ? online.value : navigator.onLine;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) online.value = false;
+    probe();
 
     return { queued: true };
 }
@@ -186,12 +187,53 @@ function say(title, sub) {
     setTimeout(() => { if (toast.value?.title === title) toast.value = null; }, 3500);
 }
 
+/**
+ * In der iOS-App bleibt `navigator.onLine` im Flugmodus oft auf true, und das
+ * Ereignis `offline` kommt nicht (Jan, 29.12.2026: Flugmodus an, nichts zu
+ * sehen). Darum fragt die Seite selbst nach: jede halbe Minute, beim Zurückkommen
+ * und nach einem Netzfehler. Keine Antwort in 6 s = keine Verbindung.
+ */
+const PROBE_MS = 30000;
+let probing = false;
+
+function wentOffline() {
+    if (!online.value) return;
+    online.value = false;
+    say('Keine Verbindung', 'Du siehst den gespeicherten Stand. Einträge warten, bis das Netz zurück ist.');
+}
+
+async function probe() {
+    if (probing || typeof window === 'undefined') return;
+    probing = true;
+    const ctrl = typeof AbortController === 'undefined' ? null : new AbortController();
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 6000) : null;
+    try {
+        await fetch('/wartung/status', { cache: 'no-store', headers: { Accept: 'application/json' }, signal: ctrl?.signal });
+        if (!online.value) wentOnline();
+    } catch {
+        wentOffline();
+    } finally {
+        if (timer) clearTimeout(timer);
+        probing = false;
+    }
+}
+
+/** Dateien dieser Seite dem Service Worker zum Merken geben (erster Start lud sie an ihm vorbei). */
+function shareAssets() {
+    const urls = (performance?.getEntriesByType?.('resource') ?? [])
+        .map((e) => e.name)
+        .filter((u) => /\/build\/.+\.(js|css|woff2?)(\?|$)/.test(u));
+    if (!urls.length) return;
+    navigator.serviceWorker?.ready?.then((reg) => reg.active?.postMessage({ type: 'zone3-assets', urls })).catch(() => {});
+}
+
 function wentOnline() {
+    const wasOffline = !online.value || serverDown.value || savedAt.value !== null;
     online.value = true;
     serverDown.value = false;
     savedAt.value = null;
     savedReason.value = null;
-    flush();
+    flush().then((sent) => { if (wasOffline && !sent) say('Wieder online', 'Zone3 ist wieder verbunden.'); });
 }
 
 /** Einmal aus dem Layout: Zustand lesen, auf Netz und Service Worker hören. */
@@ -207,7 +249,10 @@ function start(id) {
     }
 
     window.addEventListener('online', wentOnline);
-    window.addEventListener('offline', () => { online.value = false; });
+    window.addEventListener('offline', wentOffline);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') probe(); });
+    setInterval(() => { if (document.visibilityState === 'visible') probe(); }, PROBE_MS);
+    shareAssets();
     navigator.serviceWorker?.addEventListener('message', (event) => {
         const msg = event.data || {};
         if (msg.type === 'zone3-saved') {
@@ -240,9 +285,11 @@ function start(id) {
         if (err?.isAxiosError && !err.response) {
             event.preventDefault();
             if (navigator.onLine) serverDown.value = true;
+            probe();
         }
     });
     router.on('success', () => {
+        shareAssets();
         if (serverDown.value) {
             serverDown.value = false;
             if (waiting.value.length) flush();

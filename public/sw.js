@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zone3-v5';
+const CACHE_NAME = 'zone3-v6';
 // Seiten zum Ansehen ohne Netz (28.12.2026). Eigener Speicher, damit ein neuer
 // Service Worker (CACHE_NAME) den gespeicherten Stand nicht wegwirft.
 const PAGES = 'zone3-pages-v1';
@@ -75,6 +75,23 @@ self.addEventListener('message', (event) => {
   const msg = event.data || {};
   if (msg.type === 'zone3-clear') {
     event.waitUntil(caches.delete(PAGES));
+  }
+  // Dateien, die die Seite geladen hat, bevor der Service Worker sie sah
+  // (erster Start): nachträglich merken, sonst fehlt offline das JS (29.12.2026).
+  if (msg.type === 'zone3-assets' && Array.isArray(msg.urls)) {
+    event.waitUntil((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      for (const href of msg.urls.slice(0, 120)) {
+        let url;
+        try { url = new URL(href, self.location.origin); } catch { continue; }
+        if (url.origin !== self.location.origin || !/\.(js|css|woff2?)$/.test(url.pathname)) continue;
+        if (await cache.match(url.href)) continue;
+        try {
+          const response = await fetch(url.href, { cache: 'force-cache' });
+          if (response.ok) await cache.put(url.href, response);
+        } catch { /* nächstes Mal */ }
+      }
+    })());
   }
   if (msg.type === 'zone3-user' && msg.id) {
     event.waitUntil((async () => {
