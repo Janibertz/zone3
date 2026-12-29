@@ -82,3 +82,28 @@ jobs:
 
       - name: Tests
         run: php artisan test
+
+  # Deploy erst nach grüner CI (Jan, 29.12.2026). Coolifys Auto Deploy ist aus;
+  # dieser Job ruft den Deploy-Webhook nur nach einem Push auf main auf, wenn
+  # Build und PHPUnit grün sind. Die Browser-Tests (e2e.yml) halten nichts auf.
+  # Bricht ein neuerer Push diesen Lauf ab (concurrency), deployt der neuere.
+  deploy:
+    name: Deploy
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Coolify anstoßen
+        env:
+          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          if [ -z "$COOLIFY_WEBHOOK" ] || [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::error::COOLIFY_WEBHOOK oder COOLIFY_TOKEN fehlt in den GitHub-Secrets."
+            exit 1
+          fi
+          curl -fsS --retry 3 --retry-delay 10 --max-time 60 \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            "$COOLIFY_WEBHOOK"
+          echo
+          echo "Deploy angestoßen für ${GITHUB_SHA::7}."
