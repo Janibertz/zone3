@@ -56,7 +56,7 @@ const fmt = (v) => Object.entries(v ?? {}).map(([k, n]) => `${k} ${n}`).join(' Â
 <template>
     <!-- Chip: am Telefon Ã¼ber der Leiste, ab lg als Kasten unten rechts (in der Seitenleiste lag er auf dem Konto). -->
     <button v-if="chip" type="button" data-offline-chip
-        class="fixed left-1/2 z-40 flex h-9 -translate-x-1/2 items-center gap-2 rounded-full bg-[#2A2A36] px-3.5 text-[12px] font-black text-[#F5F1EA] shadow-[0_6px_20px_rgba(0,0,0,.35)] lg:hidden"
+        class="fixed left-1/2 z-40 flex h-9 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-[#2A2A36] px-3.5 text-[12px] font-black text-[#F5F1EA] shadow-[0_6px_20px_rgba(0,0,0,.35)] lg:hidden"
         style="bottom: calc(env(safe-area-inset-bottom) + 84px)" @click="o.sheetOpen.value = true">
         <span class="h-2 w-2 rounded-full" :class="chip.dot" />{{ chip.text }}
     </button>
@@ -70,8 +70,7 @@ const fmt = (v) => Object.entries(v ?? {}).map(([k, n]) => `${k} ${n}`).join(' Â
     <!-- Wieder online (Board G) -->
     <Transition enter-from-class="-translate-y-6 opacity-0" leave-to-class="-translate-y-6 opacity-0" enter-active-class="transition ease-out-strong duration-300" leave-active-class="transition ease-out-strong duration-200">
         <div v-if="o.toast.value" role="status" data-online-toast
-            class="fixed inset-x-4 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-[22px] bg-[#0B0B12] px-3.5 py-3 text-[#F5F1EA] shadow-[0_10px_30px_rgba(0,0,0,.25)]"
-            style="top: calc(env(safe-area-inset-top) + 10px)">
+            class="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+10px)] z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-[22px] bg-[#0B0B12] px-3.5 py-3 text-[#F5F1EA] shadow-[0_10px_30px_rgba(0,0,0,.25)] ring-1 ring-white/15 lg:inset-x-auto lg:bottom-28 lg:right-6 lg:top-auto lg:w-[340px]">
             <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" :class="o.toast.value.info ? 'bg-[#3A3A48]' : 'bg-[#2BD67B]'">
                 <svg v-if="o.toast.value.info" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="#F5F1EA" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01M3 3l18 18" /></svg>
                 <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="#0B0B12" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>

@@ -197,9 +197,11 @@ const PROBE_MS = 30000;
 let probing = false;
 
 function wentOffline() {
+    // Kein Netz geht vor „nicht erreichbar“: sonst sagt der Chip „Nicht erreichbar“, der Hinweis „Keine Verbindung“.
+    serverDown.value = false;
     if (!online.value) return;
     online.value = false;
-    say('Keine Verbindung', 'Du siehst den gespeicherten Stand. Einträge warten, bis das Netz zurück ist.');
+    say('Keine Verbindung', 'Einträge warten, bis das Netz zurück ist. Coach und Plan ändern brauchen Internet.');
 }
 
 async function probe() {
@@ -229,11 +231,16 @@ function shareAssets() {
 
 function wentOnline() {
     const wasOffline = !online.value || serverDown.value || savedAt.value !== null;
+    const stale = savedAt.value !== null || serverDown.value;
     online.value = true;
     serverDown.value = false;
     savedAt.value = null;
     savedReason.value = null;
-    flush().then((sent) => { if (wasOffline && !sent) say('Wieder online', 'Zone3 ist wieder verbunden.'); });
+    flush().then((sent) => {
+        if (wasOffline && !sent) say('Wieder online', 'Zone3 ist wieder verbunden.');
+        // Eine Seite aus dem Speicher trägt alte Zahlen: frisch holen (sonst stehen sie ohne Chip da).
+        if (stale) router.reload();
+    });
 }
 
 /** Einmal aus dem Layout: Zustand lesen, auf Netz und Service Worker hören. */
@@ -284,7 +291,7 @@ function start(id) {
         const err = event.detail?.exception;
         if (err?.isAxiosError && !err.response) {
             event.preventDefault();
-            if (navigator.onLine) serverDown.value = true;
+            if (navigator.onLine && online.value) serverDown.value = true;
             probe();
         }
     });

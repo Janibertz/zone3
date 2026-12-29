@@ -35,7 +35,7 @@ class ZoneBridgeViewController: CAPBridgeViewController {
         if !force && networkUp { return }
         let probe = "(function(){var a=document.getElementById('app');"
             + "return (location.protocol==='capacitor:'||document.querySelector('[data-zone3-offline]')"
-            + "||(a&&a.childElementCount>0)||(document.body&&document.body.innerText.trim().length>0))?'ok':'leer';})()"
+            + "||(a?a.childElementCount>0:(document.body&&document.body.innerText.trim().length>0)))?'ok':'leer';})()"
         webView.evaluateJavaScript(probe) { [weak self] result, _ in
             guard let self = self, (result as? String) != "ok" else { return }
             self.showOfflinePage()

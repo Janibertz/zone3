@@ -32,9 +32,17 @@
     <script>
         // Kommt das Netz zurück, geht es von selbst weiter (29.12.2026).
         var ziel = 'https://zone3.run/dashboard';
+        // Weiter nur bei einer echten Antwort von Zone3 (eine 521 von Cloudflare zählt nicht).
+        // Aus dem Bundle mit Herkunft zone3.run (nativer Wächter) liest die Seite die Antwort;
+        // als Capacitors errorPath (capacitor://) geht nur no-cors, dort zählt jede Antwort.
+        var eigen = location.origin === 'https://zone3.run';
         function pruefen() {
-            fetch('https://zone3.run/wartung/status', { cache: 'no-store', mode: 'no-cors' })
-                .then(function () { location.href = ziel; })
+            fetch('https://zone3.run/wartung/status', eigen
+                ? { cache: 'no-store', headers: { Accept: 'application/json' } }
+                : { cache: 'no-store', mode: 'no-cors' })
+                .then(function (r) {
+                    if (!eigen || r.ok || r.headers.get('X-Zone3-Maintenance')) location.href = ziel;
+                })
                 .catch(function () {});
         }
         window.addEventListener('online', pruefen);
