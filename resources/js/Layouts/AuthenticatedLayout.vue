@@ -15,7 +15,7 @@ const layoutProps = defineProps({
     dark: { type: Boolean, default: false },
     /**
      * `wide`: die Seite ist für den Desktop in voller Breite gebaut (mutiges
-     * Design, Runde 2, Jan 24.12.2026). Gilt nur in der Vorschau: der Inhalt
+     * Design, Runde 2, Jan 24.12.2026). Gilt mit `useBold()`: der Inhalt
      * wächst dann bis 1800 px statt bis 1280 px.
      */
     wide: { type: Boolean, default: false },
@@ -51,7 +51,7 @@ import MaintenanceBanner from '@/Components/Offline/MaintenanceBanner.vue';
 import OfflineLayer from '@/Components/Offline/OfflineLayer.vue';
 import { useOffline } from '@/Composables/useOffline';
 
-/** Vorschau (nur Jan): ab `lg` die Seitenleiste und Breite der Desktop-Boards. */
+/** Mutiges Design (`useBold()`): ab `lg` die Seitenleiste und Breite der Desktop-Boards. */
 const newLook = useBold();
 
 const { updateReady, startVersionPolling, reload } = useVersionCheck();

@@ -307,7 +307,7 @@ function modelInfo(id) {
                     <p v-if="bigUpdateForm.errors.live_at" class="text-xs text-danger">{{ bigUpdateForm.errors.live_at }}</p>
                     <p class="text-xs text-ink-3">
                         Ab diesem Zeitpunkt (Berliner Zeit) sehen alle Athleten das mutige Design, in der App, im Widget und in der Live Activity.
-                        Vorher sehen es nur Konten mit Vorschau. Punkte und Shop hängen sich an denselben Zeitpunkt.
+                        Vorher sehen es nur Konten mit Vorschau. Punkte und Shop lesen denselben Zeitpunkt, sobald ihr Teil auf main ist: den Zeitpunkt erst setzen, wenn beide Teile da sind.
                         Leer heißt aus. Wochenvorschau und Coach-Vorschläge für neue Einheiten bleiben bei der Vorschau je Konto.
                     </p>
                     <div class="flex items-center justify-end gap-3">

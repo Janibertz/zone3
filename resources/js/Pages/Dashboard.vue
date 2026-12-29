@@ -876,11 +876,11 @@ const TODAY_RING = {
  */
 /**
  * Vorschau (Jan, 23.12.2026): der untere Teil von Heute im mutigen Design,
- * nur am Telefon und nur für Konten mit eingeschalteter Vorschau. Der alte
+ * nur am Telefon, für Konten mit Vorschau und ab dem großen Update für alle (`useBold()`). Der alte
  * Stand bleibt daneben stehen, bis Jan abnimmt.
  */
 const newLook = useBold();
-// Desktop in voller Breite (Boards „Desktop · Heute“ und „iPad quer“), nur in der Vorschau.
+// Desktop in voller Breite (Boards „Desktop · Heute“ und „iPad quer“), mit `useBold()`.
 const belowLg = useBelowLg();
 const desk = computed(() => newLook.value && !belowLg.value);
 const isBrickHero = (item) => item.sport_type === 'Brick' && item.status !== 'completed';

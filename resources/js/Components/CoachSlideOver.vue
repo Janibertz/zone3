@@ -323,7 +323,7 @@ function onTouchEnd() {
 const vp = ref({ height: null, top: 0, keyboard: false });
 const isPhone = ref(false);
 
-// Mutiges Design (Paket 6, Board „Coach-Chat“): nur in der Vorschau.
+// Mutiges Design (Paket 6, Board „Coach-Chat“): mit `useBold()`.
 const newLook = useBold();
 // Am Desktop (Panel rechts) gilt in der Vorschau derselbe Look wie am Telefon.
 const bold = computed(() => newLook.value);
