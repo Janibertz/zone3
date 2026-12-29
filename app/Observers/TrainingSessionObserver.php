@@ -27,7 +27,7 @@ class TrainingSessionObserver
 
         // Crew-Chat: eine erledigte Planeinheit ist eine Zeile von Zone3, und
         // sie geht wieder, wenn die Einheit doch nicht erledigt ist.
-        if ($session->wasChanged('status')) {
+        if (($session->wasChanged('status') || $session->wasRecentlyCreated)) {
             $chat = app(\App\Services\Friends\CrewChat::class);
             if ($session->status === 'completed') {
                 $chat->sessionDone($session);
@@ -39,6 +39,11 @@ class TrainingSessionObserver
 
     public function saved(TrainingSession $session): void
     {
+        // Frisch erledigt: Heute gleicht die Punkte gleich ab, nicht erst
+        // nach der 10-min-Drosselung (Karte „Punkte nach der Einheit“).
+        if ($session->status === 'completed' && $session->wasChanged('status')) {
+            \Illuminate\Support\Facades\Cache::forget("points-today:{$session->user_id}");
+        }
         $this->queue($session);
     }
 

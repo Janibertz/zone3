@@ -19,6 +19,7 @@ use App\Services\Ride\RideExecution;
 use App\Services\Run\WorkoutExecution;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -35,7 +36,7 @@ use Illuminate\Support\Facades\Log;
  *   muss, und gleicht `point_entries` damit ab. Jede Gutschrift hat einen
  *   Schlüssel, der je Konto nur einmal vorkommt, also zählt nichts doppelt;
  *   fällt der Grund weg (Lauf gelöscht), fällt die Gutschrift mit.
- * - **Nur für Konten mit Vorschau** (`User::seesPreview()`), bis Jan es abnimmt.
+ * - **Wer Punkte hat, sagt `enabledFor()`**: mit Vorschau, ab dem großen Update für alle (`BigUpdate::points()`).
  * - **Stufen aus allen je verdienten Punkten**, sie sinken nie. Schwelle der
  *   Stufe n ist 50 · n · (n − 1): Stufe 2 ab 100, 5 ab 1.000, 10 ab 4.500.
  */
@@ -81,41 +82,69 @@ class Points
         private readonly BestEffortService $bestEfforts,
     ) {}
 
+    /** Fahrpunkte: nur mit Zone3 Ride und Vorschau, auch nach dem großen Update (Jan). */
+    public function ridePointsFor(User $user): bool
+    {
+        return $user->hasRide() && $user->seesPreview();
+    }
+
     public function enabledFor(?User $user): bool
     {
-        return (bool) $user?->seesPreview();
+        // Mit Vorschau, ab dem großen Update für alle (Zeitpunkt im Admin).
+        return $user !== null && app(\App\Services\Release\BigUpdate::class)->points($user);
     }
 
     /**
      * Gleicht das Buch eines Kontos mit dem ab, was es geben muss. Ohne
      * eigenen Zeitraum die letzten 14 Tage, beim ersten Mal ab `START`.
      */
-    public function sync(User $user, ?CarbonImmutable $from = null): void
+    public function sync(User $user, ?CarbonImmutable $from = null): bool
     {
         if (! $this->enabledFor($user)) {
-            return;
+            return true;
         }
 
         $today = CarbonImmutable::today();
         $start = CarbonImmutable::parse(self::START);
-        if ($from === null) {
-            $from = PointEntry::where('user_id', $user->id)->exists()
-                ? $today->subDays(self::WINDOW_DAYS)
-                : $start;
+        // Beim ersten Abgleich eines Kontos immer ab dem Starttag, egal wer
+        // ruft (Heute fragt nur 7 Tage): so bekommt beim großen Update jeder
+        // dieselben Punkte seit dem 01.12. Gemerkt in `points_synced_at`,
+        // sonst rechnete ein Konto ohne Punkte bei jedem Aufruf ab dem 01.12.
+        $first = $user->points_synced_at === null;
+        if ($first) {
+            $from = $start;
+        } elseif ($from === null) {
+            $from = $today->subDays(self::WINDOW_DAYS);
         }
         $from = $from->max($start)->startOfDay();
         if ($from->gt($today)) {
-            return;
+            return true;
         }
 
+        // Ein Abgleich je Konto zur Zeit: Heute, points:sync und Kaufen können
+        // gleichzeitig kommen und legten sonst denselben Schlüssel zweimal an.
+        $lock = Cache::lock("points-sync:{$user->id}", 120);
+        if (! $lock->get()) {
+            return true;
+        }
         try {
-            $wanted = $this->wanted($user, $from, $today);
+            $this->syncLocked($user, $from, $today, $first);
+
+            return true;
         } catch (\Throwable $e) {
             // Punkte sind Beiwerk: ein Fehler hier darf Heute nie aufhalten.
+            // points:sync meldet gescheiterte Konten als Fehler (Sofort-Push).
             Log::warning('Punkte: Abgleich fehlgeschlagen', ['user_id' => $user->id, 'error' => $e->getMessage()]);
 
-            return;
+            return false;
+        } finally {
+            $lock->release();
         }
+    }
+
+    private function syncLocked(User $user, CarbonImmutable $from, CarbonImmutable $today, bool $first): void
+    {
+        $wanted = $this->wanted($user, $from, $today);
 
         DB::transaction(function () use ($user, $from, $today, $wanted) {
             PointEntry::where('user_id', $user->id)
@@ -135,6 +164,32 @@ class Points
                 }
             }
         });
+
+        if ($first) {
+            $user->forceFill(['points_synced_at' => now()])->saveQuietly();
+        }
+        $this->levelOf($user);
+    }
+
+    /**
+     * Die Stufe eines Kontos: aus den Lebenspunkten, aber nie unter der je
+     * erreichten (CLAUDE.md P1). Fällt eine Gutschrift weg (Aktivität gelöscht,
+     * Admin nimmt zurück), bleibt die Stufe.
+     */
+    public function levelOf(User $user, ?int $lifetime = null): int
+    {
+        $lifetime ??= (int) PointEntry::where('user_id', $user->id)->sum('points');
+        $level = self::levelFor($lifetime);
+        $best  = (int) ($user->points_best_level ?? 0);
+        if ($level > $best) {
+            // Atomar und nur nach oben: zwei Aufrufe überschreiben sich nie.
+            User::whereKey($user->id)->where('points_best_level', '<', $level)->update(['points_best_level' => $level]);
+            $user->setRawAttributes(['points_best_level' => $level] + $user->getAttributes(), true);
+
+            return $level;
+        }
+
+        return max($level, $best);
     }
 
     /**
@@ -188,7 +243,9 @@ class Points
                     $put("execution:{$session->id}", 'execution', $day, $session->id, ['score' => $score]);
                 }
                 // Fahrpunkte: nur die geplante Einheit, gefahren in Zone3 Ride.
-                $ride = $session->activity ? app(\App\Services\Ride\RidePoints::class)->forActivity($session->activity) : null;
+                // Bleibt hinter der Vorschau, auch wenn Punkte für alle offen sind (Jan).
+                $ride = $session->activity && $this->ridePointsFor($user)
+                    ? app(\App\Services\Ride\RidePoints::class)->forActivity($session->activity) : null;
                 if ($ride) {
                     $put("ride:{$session->activity_id}", 'ride', $day, $session->id, ['minutes' => $ride['minutes']], $ride['points']);
                 }
@@ -361,7 +418,7 @@ class Points
     public function summary(User $user): array
     {
         $lifetime = (int) PointEntry::where('user_id', $user->id)->sum('points');
-        $level    = self::levelFor($lifetime);
+        $level    = $this->levelOf($user, $lifetime);
         $from     = self::threshold($level);
         $to       = self::threshold($level + 1);
 
@@ -373,8 +430,9 @@ class Points
             'level'      => $level,
             'next_level' => $level + 1,
             'next_at'    => $to,
-            'missing'    => $to - $lifetime,
-            'progress'   => $to > $from ? round(($lifetime - $from) / ($to - $from), 3) : 1.0,
+            // Hält die gemerkte Stufe über den Punkten, beginnt der Balken bei 0.
+            'missing'    => max(0, $to - max($lifetime, $from)),
+            'progress'   => $to > $from ? round(min(1, max(0, ($lifetime - $from) / ($to - $from))), 3) : 1.0,
             'week'       => (int) PointEntry::where('user_id', $user->id)
                 ->whereDate('occurred_on', '>=', CarbonImmutable::today()->startOfWeek()->toDateString())
                 ->sum('points'),

@@ -66,8 +66,9 @@ class BigUpdate
     /**
      * Punkte, Shop, Avatar, Raum und Platz: dieselbe Regel, derselbe
      * Zeitpunkt. Eigene Methode, damit sich der Punkte-Umbau hier einhängt
-     * und nicht an `bold()`. **Stand 29.12.2026 ruft sie noch niemand auf**:
-     * die Punkte fragen bis dahin weiter `seesPreview()`.
+     * und nicht an `bold()`. Gefragt wird sie nur über
+     * {@see \App\Services\Points\Points::enabledFor()}; Fahrpunkte bleiben
+     * hinter der Vorschau (`Points::ridePointsFor()`).
      */
     public function points(?User $user): bool
     {

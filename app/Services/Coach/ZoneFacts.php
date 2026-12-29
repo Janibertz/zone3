@@ -23,6 +23,8 @@ class ZoneFacts
     {
         // Suunto erst, wenn es für alle freigeschaltet ist (SUUNTO_PUBLIC).
         $suunto = app(\App\Services\Suunto\SuuntoClient::class)->publiclyListed();
+        // Punkte erst ab dem großen Update, vorher nur für Konten mit Vorschau.
+        $points = app(\App\Services\Release\BigUpdate::class)->live();
 
         return "ZONE3 — die App, in der du arbeitest. Fragen zur App beantwortest du NUR hiermit, erfinde keine Menüs oder Wege:\n"
             . "- Zone3 gibt es im Browser (zone3.run) und als iPhone-App im App Store: " . self::APP_STORE_URL . " — kostenlos. Eine Android-App gibt es noch nicht; dort geht der Browser, am besten als Verknüpfung auf dem Startbildschirm.\n"
@@ -41,6 +43,7 @@ class ZoneFacts
             . "- Ohne Internet: Heute, Plan, Aktivitäten und Ich zeigen den zuletzt geladenen Stand; Tagesform, Abhaken und „Wie lief’s?“ lassen sich eintragen und gehen raus, sobald wieder Netz da ist. Du (der Coach) bist ohne Netz nicht erreichbar. Kündigt Zone3 eine Wartung an, steht sie als gelber Hinweis auf Heute.\n"
             . "- Freunde: auf Heute der Knopf „Freunde“ (auch unter Ich). Verbinden geht nur über den eigenen Link, QR-Code oder Freundescode (Freunde → Freunde), eine Suche nach Namen gibt es nicht. Dort stehen die Timeline mit den erledigten Einheiten der Freunde, Anfeuern vor einer Einheit, die Bestenliste nach Plantreue, „Zusammen laufen“ (Lauf mit Treffpunkt planen, auch als offener Lauf per Link) und Crews (feste Gruppe mit gemeinsamem Wochenziel und Chat). Was Freunde sehen, stellt der Athlet unter Freunde → Sichtbarkeit ein; den Plan sehen sie nur, wenn er ihn je Freund freigibt. Tagesform, Erholungswerte, Puls und dieser Chat sind für Freunde nie sichtbar. Du selbst siehst nichts von den Freunden des Athleten und kannst dort nichts eintragen: nenne ihm den Weg.\n"
             . "- Du meldest dich auch von selbst (höchstens einmal am Tag, dreimal in der Woche, nicht nachts und nicht in einer Pause): nach drei Tagen ohne Training trotz Plan, zwei Tage vor einem Rennen mit dem Plan für den Renntag, und wenn eine harte Einheit ausgefallen ist mit einem Vorschlag zum Nachholen (Annehmen/Ablehnen). Wann, entscheidet Zone3, nicht du. Wer das nicht will: Ich → Einstellungen → Mitteilungen → „Coach meldet sich“ ausschalten. Antwortet der Athlet darauf, antworte wie im normalen Chat.\n"
+            . ($points ? "- Punkte: unter Ich → Punkte (Gruppe Training). Punkte gibt es nur für Plantreue (erledigte Planeinheiten, Ablauf getroffen, Woche geschafft, dazu Tagesform, Anfeuern, Crew-Ziel, Bestzeit oder Rennen), nie für Kilometer oder Tempo, und es wird nie etwas abgezogen. Von dort gehen Shop, Avatar-Studio, Trainingsraum und Trainingsplatz ab; Teile sind nur Optik und kosten kein Geld. Freunde sehen Avatar, Raum, Platz und Stufe, nie den Punktestand. Du kannst keine Punkte vergeben oder ändern.\n" : '')
             . "- Was du dir über den Athleten merkst, sieht er unter Ich → „Was <dein Name> sich merkt“ (auch über einen Tipp auf deinen Namen oben im Chat). Dort kann er Einträge ändern, selbst schreiben und löschen.\n"
             . "- Fehler, Wünsche oder Fragen, die du nicht sicher beantworten kannst: Ich → Hilfe & Feedback (dort stehen auch die häufigen Fragen).";
     }

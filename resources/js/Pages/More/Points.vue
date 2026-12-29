@@ -86,11 +86,11 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
                         <div class="text-[13px] font-semibold">Laufen, Rad, Schwimmen</div>
                     </Link>
                     <Link :href="route('more.room')" class="rounded-[22px] bg-[#1C1C26] px-4 py-3.5 text-white transition active:scale-[.98]" data-points-room>
-                        <div class="text-[17px] font-black">Trainingsraum</div>
+                        <div class="text-[15px] font-black hyphens-auto min-[360px]:text-[17px]" lang="de">Trainingsraum</div>
                         <div class="text-[13px] font-semibold text-[#A8A8B8]">Keller, Höhle, Beckenrand</div>
                     </Link>
                     <Link :href="route('more.place')" class="rounded-[22px] bg-[#1C1C26] px-4 py-3.5 text-white transition active:scale-[.98]" data-points-place>
-                        <div class="text-[17px] font-black">Trainingsplatz</div>
+                        <div class="text-[15px] font-black hyphens-auto min-[360px]:text-[17px]" lang="de">Trainingsplatz</div>
                         <div class="text-[13px] font-semibold text-[#A8A8B8]">Hinter deinem Avatar</div>
                     </Link>
                 </div>
@@ -105,7 +105,7 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
                                 <div class="truncate text-[15px] font-extrabold">{{ e.title }}</div>
                                 <div class="truncate text-[13px] text-[#A8A8B8]">{{ dayLabel(e.date) }}<template v-if="e.detail"> · {{ e.detail }}</template></div>
                             </div>
-                            <div class="font-rounded whitespace-nowrap text-[17px] font-black text-[#C6F432]">+{{ e.points }}</div>
+                            <div class="font-rounded whitespace-nowrap text-[17px] font-black text-[#C6F432]">+{{ fmtNum(e.points, 0) }}</div>
                         </div>
                     </div>
                 </template>

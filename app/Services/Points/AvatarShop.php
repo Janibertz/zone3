@@ -110,7 +110,7 @@ class AvatarShop
         }
         $slot  = ItemUpgrades::SLOTS[$sport] ?? null;
         $tiers = $slot ? [$slot => app(ItemUpgrades::class)->tiers($user)[$look[$slot]] ?? 1] : [];
-        $level ??= Points::levelFor((int) PointEntry::where('user_id', $user->id)->sum('points'));
+        $level ??= app(Points::class)->levelOf($user);
 
         return ['tiers' => $tiers] + ItemUpgrades::growthLook($level) + $this->figureValues($sport, $v);
     }

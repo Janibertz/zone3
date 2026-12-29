@@ -95,7 +95,7 @@ const buy = async (o) => {
                         <div class="text-[24px] font-black leading-none">{{ summary.level }}</div>
                     </div>
                     <div class="min-w-0 flex-1">
-                        <div class="text-[15px] font-extrabold">Noch {{ fmtNum(summary.missing, 0) }} Punkte bis Stufe {{ summary.next_level }}</div>
+                        <div class="text-[15px] font-extrabold">Noch {{ fmtNum(summary.missing, 0) }} Punkte bis <span class="whitespace-nowrap">Stufe {{ summary.next_level }}</span></div>
                         <div class="text-[13px] text-[#A8A8B8]">{{ unlockLine }}</div>
                         <div class="mt-2 h-2 rounded bg-[#2A2A35]"><div class="h-2 rounded bg-[#FFC21A]" :style="{ width: `${Math.round(summary.progress * 100)}%` }" /></div>
                     </div>
@@ -124,7 +124,7 @@ const buy = async (o) => {
                 </div>
                 <div class="flex gap-1.5 rounded-[22px] bg-[#1C1C26] p-[5px]">
                     <button v-for="(s, key) in sports" :key="key" type="button"
-                        class="h-10 min-w-0 flex-1 rounded-[18px] text-[15px] font-black transition"
+                        class="h-10 min-w-0 flex-1 rounded-[18px] px-1 text-[14px] font-black transition min-[360px]:text-[15px]"
                         :style="sport === key ? { background: s.color, color: s.ink } : { color: '#A8A8B8' }"
                         :data-shop-sport="key" @click="pickSport(key)">{{ s.label }}</button>
                 </div>
@@ -146,8 +146,8 @@ const buy = async (o) => {
                     data-shop-more @click="all = true">Alle {{ fmtNum(offers[sport].length, 0) }} zeigen</button>
 
                 <h2 class="px-1 pt-1 text-[22px] font-black tracking-[-.02em]">Nur verdienen</h2>
-                <div class="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-                    <div v-for="e in earn" :key="e.key" class="w-[31%] min-w-[108px] shrink-0 snap-start rounded-[20px] bg-[#1C1C26] p-3"
+                <div class="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0">
+                    <div v-for="e in earn" :key="e.key" class="w-[31%] min-w-[108px] shrink-0 snap-start lg:w-auto rounded-[20px] bg-[#1C1C26] p-3"
                         :style="{ boxShadow: e.owned ? 'inset 0 0 0 2px #C6F432' : 'inset 0 0 0 2px #FFC21A55' }" :data-earn="e.key">
                         <div class="text-[26px] font-black leading-none" :class="e.owned ? 'text-[#C6F432]' : 'text-[#FFC21A]'">{{ e.badge }}</div>
                         <div class="mt-1.5 text-[14px] font-extrabold leading-tight">{{ e.name }}</div>

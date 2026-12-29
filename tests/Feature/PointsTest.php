@@ -87,6 +87,68 @@ class PointsTest extends TestCase
         $this->assertDatabaseHas('point_entries', ['user_id' => $jan->id, 'key' => "session:{$done->id}", 'points' => 20]);
     }
 
+    public function test_the_first_sync_reaches_back_to_the_start_even_from_today(): void
+    {
+        // Großes Update: wer Heute zuerst öffnet (7 Tage), bekommt trotzdem alles seit dem 01.12.
+        $jan = $this->athlete();
+        $this->plannedSession($jan, '2026-12-02', 'completed');
+        $this->plannedSession($jan, '2026-12-22', 'completed');
+
+        $this->points()->sync($jan, \Carbon\CarbonImmutable::today()->subDays(7));
+
+        $this->assertSame(2, PointEntry::where('user_id', $jan->id)->where('kind', 'session')->count());
+    }
+
+    public function test_the_level_never_drops_when_a_credit_goes_away(): void
+    {
+        $jan = $this->athlete();
+        $this->points()->grant($jan, 2000, 'Test', User::factory()->create(['is_admin' => true]));
+        $level = $this->points()->summary($jan)['level'];
+        $this->assertGreaterThan(1, $level);
+
+        PointEntry::where('user_id', $jan->id)->delete();
+
+        $after = $this->points()->summary($jan->fresh());
+        $this->assertSame($level, $after['level']);
+        $this->assertSame(0.0, (float) $after['progress']);
+    }
+
+    public function test_friends_never_read_the_name_of_a_race_on_the_place(): void
+    {
+        $jan = $this->athlete();
+        Event::create([
+            'user_id' => $jan->id, 'name' => 'Geheimlauf Hannover', 'event_date' => '2026-12-06',
+            'race_distance' => '10k', 'priority' => 'B',
+        ]);
+        \App\Models\AvatarItem::create(['user_id' => $jan->id, 'item' => 'platz.run.rennen', 'source' => 'earned', 'price_paid' => 0]);
+        $jan->forceFill(['avatar_look' => ['platz' => ['run' => 'platz.run.rennen']]])->save();
+
+        $own = app(\App\Services\Points\SpaceView::class)->place($jan->fresh(), 'run');
+        $this->assertSame('Geheimlauf Hannover', $own['caption']);
+
+        $shown = json_encode(app(\App\Services\Points\AvatarShowcase::class)->person($jan->fresh()));
+        $this->assertStringNotContainsString('Geheimlauf', $shown);
+    }
+
+    public function test_after_the_big_update_everyone_gets_points_but_no_ride_points(): void
+    {
+        $lena = $this->athlete(preview: false);
+        $this->plannedSession($lena, '2026-12-22', 'completed');
+        $this->points()->sync($lena);
+        $this->assertSame(0, $this->total($lena));
+        $this->actingAs($lena)->get(route('more.points'))->assertNotFound();
+
+        app(\App\Services\Release\BigUpdate::class)->set(now()->subMinute());
+        try {
+            $this->points()->sync($lena->fresh());
+            $this->assertSame(20, $this->total($lena));
+            $this->assertFalse($this->points()->ridePointsFor($lena->fresh()));
+            $this->actingAs($lena->fresh())->get(route('more.points'))->assertOk();
+        } finally {
+            app(\App\Services\Release\BigUpdate::class)->set(null);
+        }
+    }
+
     public function test_sync_twice_changes_nothing(): void
     {
         $jan = $this->athlete();

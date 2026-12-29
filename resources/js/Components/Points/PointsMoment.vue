@@ -104,7 +104,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                             <div class="h-2 rounded bg-[#C6F432]" :style="{ width: `${Math.round((summary.progress ?? 0) * 100)}%` }" />
                         </div>
                     </div>
-                    <div class="shrink-0 whitespace-nowrap text-[13px] font-extrabold">{{ fmtNum(summary.lifetime, 0) }}</div>
+                    <div class="shrink-0 whitespace-nowrap text-right text-[13px] font-extrabold leading-tight">{{ fmtNum(summary.lifetime, 0) }}<div class="text-[11px] font-semibold opacity-85">Punkte</div></div>
                 </div>
 
                 <div class="relative mx-4 mt-auto flex gap-2.5 pt-6" style="padding-bottom: max(34px, calc(env(safe-area-inset-bottom) + 16px))">
