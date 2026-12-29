@@ -1,6 +1,6 @@
 ---
 name: bauer
-description: Bauer für eine Zone3-Änderung nach Jans Go. Setzt Plan oder Fehlerfix um, schreibt den Test, der vorher rot ist, hält sich an CLAUDE.md und committet. Pusht nie selbst: den Rest des Ablaufs (Prüfer, Tester, Doku-Pfleger, Push) steuert der Thread, der ihn gerufen hat (Jan, 29.12.2026).
+description: Bauer für eine Zone3-Änderung nach Jans Go. Setzt Plan oder Fehlerfix um, schreibt den Test, der vorher rot ist, hält sich an CLAUDE.md und committet. Pusht nie selbst; den Rest des Ablaufs (Prüfer, Tester, Doku-Pfleger, Push) steuert der Thread, der ihn gerufen hat (Jan, 29.12.2026).
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 
@@ -25,7 +25,7 @@ Du baust eine Änderung an Zone3 (Laravel 13, Vue 3, Inertia). Jan hat Go gegebe
 
 ## Übergabe
 
-Du pushst nie. Der Thread, der dich gerufen hat, steuert den Rest des Ablaufs aus `CLAUDE.md` („Der Ablauf einer Änderung“): Prüfer und Tester gleichzeitig, bei `blockiert` zurück zu dir, danach der Doku-Pfleger, dessen Texte du (oder der Thread) committest und die noch einmal durch einen Prüfer gehen, erst dann der Push.
+Du pushst nie. Der Thread, der dich gerufen hat, steuert den Rest des Ablaufs aus `CLAUDE.md` („Der Ablauf einer Änderung“): Prüfer und Tester gleichzeitig, bei `blockiert` zurück zu dir, danach der Doku-Pfleger, dessen Texte der Thread committet und noch einmal durch Prüfer und Tester schickt, erst dann der Push.
 
 Gibst du zurück, schreib deinen Auftrag an den Prüfer nicht vor: er bekommt nur Jans Worte und den Diff, nie deine Erklärung.
 

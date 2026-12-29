@@ -33,7 +33,7 @@ Das sind die Fehler, die in Zone3 schon passiert sind:
 - **Texte für Athleten.** Deutsch, „Tagesform“ statt „Wellbeing“, „Ich“ statt „Mehr“, Strava nie in Werbung, keine Zahlen, die der Plan nicht hält. Neue Funktion, die man suchen muss: `ZoneFacts`, FAQ, `/privacy` nachgezogen?
 - **Sicherheit.** Kein `v-html` ohne Escape, keine Geheimnisse im Diff, Webhooks prüfen Signatur oder fragen nach.
 - **CLAUDE.md.** Ändert der Diff eine Regel, die dort steht, muss der Abschnitt mitgeändert sein.
-- **Vorlage.** Passt die Änderung zu einer Vorlage in `.agents/skills/z3-*` (neue Anbindung, Umbau, Fehlerfix, Coach, Plan-Regel), geh ihre Haken durch. Haken mit „Thread:“ überspringst du. Ein anderer offener Haken ohne Zeile `Vorlage offen: …` in der Commit-Nachricht ist ein Befund `sollte`.
+- **Vorlage.** Passt die Änderung zu einer Vorlage in `.agents/skills/z3-*` (neue Anbindung, Umbau, Fehlerfix, Coach, Plan-Regel), geh ihre Haken durch. Haken mit „Thread:“ überspringst du. Ein anderer offener Haken ohne Zeile `Vorlage offen: …` in den Commit-Nachrichten (`git log origin/main..HEAD --format=%B`) ist ein Befund `sollte`.
 
 ## Was du zurückgibst
 

@@ -41,7 +41,7 @@ Fünf Rollen in `.claude/agents/`, jede mit eigenem Auftrag und eigenen Rechten.
 | 2 | **Tor 1: Jans Go** | ohne Go wird nicht gebaut |
 | 3 | `bauer` | baut hinter `seesPreview()`, Test vorher rot, committet, pusht nie |
 | 4 + 5 | `pruefer` und `tester` | gleichzeitig, siehe oben; `blockiert` → zurück zu 3 |
-| 6 | `doku-pfleger` | CLAUDE.md, FAQ, `/privacy`, `ZoneFacts`, AGB nachziehen; nur Texte. Der Thread committet sie, ein neuer Prüfer liest sie |
+| 6 | `doku-pfleger` | CLAUDE.md, FAQ, `/privacy`, `ZoneFacts`, AGB nachziehen; nur Texte. Der Thread committet sie, neue Runde Prüfer und Tester |
 | 7 | Push auf `main` | CI, erst nach Grün der Deploy |
 | 8 | **Tor 2: Jans Blick in der Vorschau** | erst nach seinem Okay fällt die Abfrage |
 

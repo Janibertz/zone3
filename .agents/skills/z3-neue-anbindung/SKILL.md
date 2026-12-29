@@ -10,7 +10,7 @@ Jan (13.11. und 20.11.2026): jede neue Anbindung steht überall, wo ein Athlet n
 ## Verbindung
 
 - [ ] Client mit eigenem Schalter: ohne Schlüssel in der Umgebung keine Verbindung und kein Knopf
-- [ ] OAuth-Rückweg ohne Anmeldung über den `state` im Cache (Homescreen-App landet in Safari); Pfad an drei Stellen: AASA-Route, Android-Manifest, iOS-Entitlements-Prüfung im Workflow
+- [ ] OAuth-Rückweg ohne Anmeldung über den `state` im Cache (Homescreen-App landet in Safari); Pfad in der AASA-Route und im Android-Manifest (die iOS-Entitlements tragen nur die Domain)
 - [ ] Einwilligung für die KI vor dem Verbinden (`ai_consent_at`), wenn Daten an OpenAI gehen
 - [ ] Refresh unter `Cache::lock` je Athlet, wenn der Anbieter rotiert
 - [ ] Webhook prüft Signatur oder fragt beim Anbieter nach (aus dem Body zählt nur die ID); jeder Aufruf in einer Protokolltabelle

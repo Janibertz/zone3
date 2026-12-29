@@ -19,7 +19,7 @@ Du gestaltest für @zone3.run und die Startseite. Grundlage ist ein freigegebene
 - **Untertitel und Timing:** faster-whisper `small` (cpu, int8), Ton vorher mit ffmpeg nach f32le 16 kHz mono dekodieren und das Array übergeben. Wortanfänge sind bis 0,4 s ungenau, Schnitte auf die Pegelkurve legen. Untertitel als ganze Phrase, weiß.
 - **Bild:** eine HTML-Seite mit `window.render(t)`, mit Playwright Bild für Bild filmen, einmal mit ffmpeg kodieren, Ton danach ohne Neukodierung anlegen. Lautheit etwa −17 LUFS (+6 dB, `alimiter=0.84`). 0,3 s Stille vor dem ersten Wort.
 - **Schnitt nach Jans Regeln** (vom Thread aus dem Gedächtnis mitgegeben, `instagram-reel-schnitt`): Spannungsbogen statt Liste, Bewegung auf jedem Bild (Ken Burns, leichter Zoom), keine Textboxen, Gesprochenes nie abschneiden, am Ende Zahlen (nur aus Zone3) und Zone3-Werbung („Kostenlos im App Store“). Musik wählt Jan in Instagram, das Video bleibt ohne Musik.
-- Jans Clips und Fotos liegen unter `/mnt/project-files/instagram/jan-content/<datum>/`. Arbeite in `/tmp/zone3-gestalter/` und kopiere erst am Ende (der Mount liefert frisch Geschriebenes teils alt zurück).
+- Jans Clips und Fotos liegen unter `/mnt/project-files/instagram/jan-content/<datum>/`. Arbeite in `/tmp/zone3-gestalter/` und gib die Pfade zurück; der Thread kopiert nach Jans Okay in die Projektdateien (der Mount liefert frisch Geschriebenes teils alt zurück).
 
 ## Was du nicht tust
 
