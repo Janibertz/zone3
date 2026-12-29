@@ -1,4 +1,5 @@
 <script setup>
+import { clearWidget } from '@/Composables/useWidget';
 import { usePush } from '@/Composables/usePush';
 import { isAndroidApp, isIosApp, isNativeApp } from '@/Composables/useNativeApp';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -405,7 +406,8 @@ const confirmDeletion = () => { confirmingDeletion.value = true; nextTick(() => 
 const deleteAccount = () => {
     deleteForm.delete(route('profile.destroy'), {
         preserveScroll: true,
-        onSuccess: () => closeDeleteModal(),
+        // Wie beim Abmelden: Widget, gespeicherte Seiten und das Bild von Heute gehen mit.
+        onSuccess: () => { clearWidget(); closeDeleteModal(); },
         onError:   () => deletePasswordInput.value?.focus(),
         onFinish:  () => deleteForm.reset(),
     });

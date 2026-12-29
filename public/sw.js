@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zone3-v6';
+const CACHE_NAME = 'zone3-v7';
 // Seiten zum Ansehen ohne Netz (28.12.2026). Eigener Speicher, damit ein neuer
 // Service Worker (CACHE_NAME) den gespeicherten Stand nicht wegwirft.
 const PAGES = 'zone3-pages-v1';

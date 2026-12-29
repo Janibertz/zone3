@@ -47,6 +47,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth/apple/callback',
             // Die App meldet Live-Activity-Tokens ohne Session; der Widget-Token schützt.
             'widget/*/live-activity',
+            // Die App schickt ihr Start-Protokoll ohne Session (nur Ereigniszeilen).
+            'wartung/app-start',
         ]);
 
         $middleware->web(append: [

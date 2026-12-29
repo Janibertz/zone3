@@ -40,6 +40,8 @@ public class ZoneWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Beim Abmelden: das Widget soll niemandem mehr die Einheiten zeigen.
     @objc func clear(_ call: CAPPluginCall) {
         WidgetFeedStore.clear()
+        // Der gespeicherte Stand von Heute für den Start ohne Netz geht mit.
+        StartSnapshot.clear()
         WidgetCenter.shared.reloadAllTimelines()
         call.resolve()
     }

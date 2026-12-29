@@ -10,7 +10,7 @@ import { LEGAL } from '@/legal';
  * personenbezogene Daten bekommt, trägt ihn in `empfaenger` ein. Die Seite
  * ist eine Zusage an Fremde, keine Beschreibung von Absichten.
  */
-const STAND = '28. Dezember 2026';
+const STAND = '29. Dezember 2026';
 const MAIL = LEGAL.email;
 
 const empfaenger = [
@@ -456,8 +456,11 @@ const empfaenger = [
                     wie das Farbschema oder die Töne im geführten Krafttraining gespeichert. Damit Zone3 auch ohne Netz geht,
                     speichert dein Browser bzw. die App außerdem die zuletzt geladenen Seiten zum Ansehen (Heute, Plan,
                     Aktivitäten, Ich) und, was du ohne Netz einträgst (Tagesform, abgehakte Einheiten, Bewertungen),
-                    bis es übertragen ist, höchstens sieben Tage. Das bleibt auf deinem Gerät; beim Abmelden löschen wir
-                    die gespeicherten Seiten. Dafür ist keine Einwilligung nötig (§ 25 Abs. 2 TDDDG).
+                    bis es übertragen ist, höchstens sieben Tage. Die iPhone-App merkt sich zusätzlich ein Bild von Heute,
+                    das sie beim Start ohne Netz zeigt. Das bleibt auf deinem Gerät; beim Abmelden und beim Löschen des Kontos löschen wir
+                    die gespeicherten Seiten und das Bild. Startet die App nicht sauber, schickt sie beim nächsten Start
+                    ein kurzes Protokoll ohne Inhalte (Zeitpunkte, Netz an/aus, App-Version), damit wir Fehler finden.
+                    Dafür ist keine Einwilligung nötig (§ 25 Abs. 2 TDDDG).
                 </p>
             </section>
 

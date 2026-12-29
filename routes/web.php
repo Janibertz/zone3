@@ -69,6 +69,26 @@ Route::get('/impressum', [ContactController::class, 'show'])->name('impressum');
 Route::get('/wartung/status', fn (\App\Services\Maintenance\Maintenance $m) => response()->json(['active' => $m->isActive()])
     ->header('Cache-Control', 'no-store'))->name('maintenance.status');
 
+// Start der iOS-App (29.12.2026, Jan: ohne Netz blieb der Start schwarz). Die App
+// merkt sich, was beim Start passiert ist, und schickt es beim nächsten Start mit
+// Netz hierher, damit es im Log steht (/diagnose/logs?q=App-Start). Kein Konto,
+// nur kurze Ereigniszeilen, kein Inhalt.
+Route::post('/wartung/app-start', function (\Illuminate\Http\Request $request) {
+    $data = $request->validate([
+        'build'    => ['nullable', 'string', 'max:20'],
+        'version'  => ['nullable', 'string', 'max:20'],
+        'events'   => ['required', 'array', 'max:60'],
+        'events.*' => ['string', 'max:160'],
+    ]);
+    \Illuminate\Support\Facades\Log::info('App-Start-Protokoll', [
+        'build'   => $data['build'] ?? null,
+        'version' => $data['version'] ?? null,
+        'events'  => $data['events'],
+    ]);
+
+    return response()->json(['ok' => true]);
+})->middleware('throttle:20,1,app-start')->name('maintenance.app-start');
+
 // Freunde, Paket B: der offene Lauf. Die Seite hinter dem Link sieht jeder,
 // zusagen kann jedes Zone3-Konto (auch ohne freigeschaltete Freunde).
 Route::get('/lauf/{token}',           [\App\Http\Controllers\MeetupController::class, 'openRun'])->name('open-run.show');

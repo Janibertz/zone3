@@ -166,6 +166,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
              im Zweifel etwas am falschen Account. -->
         <div
             v-if="$page.props.auth?.impersonating"
+            data-impersonating
             class="sticky top-0 z-50 flex items-center justify-center gap-3 bg-warn px-4 py-2 text-xs font-semibold text-warn-ink pt-safe-banner"
         >
             <span>Du siehst Zone3 als {{ $page.props.auth.user?.name }}</span>
