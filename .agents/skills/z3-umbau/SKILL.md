@@ -12,9 +12,9 @@ description: Checkliste für eine neue Seite oder einen sichtbaren Umbau in Zone
 
 ## Ausrollen (Jan, 23.12.2026)
 
-- [ ] Hinter `seesPreview()` / `usePreview()`, alter Stand im `v-else`-Zweig unverändert
+- [ ] Hinter `seesPreview()` / `usePreview()`, alter Stand im `v-else`-Zweig unverändert; mutiges Design, das zum großen Update gehört, über `seesBold()` / `useBold()` (seit 29.12.2026)
 - [ ] Unterscheidung Telefon/Desktop über `bold` / `desk` / `useBelowLg`, wo der Mockup nur eins zeigt
-- [ ] Eigener Browser-Test mit eingeschalteter Vorschau (`tests/e2e/preview.spec.js`-Muster), alte Tests laufen ohne
+- [ ] Eigener Browser-Test mit eingeschalteter Vorschau (`tests/e2e/preview.spec.js`-Muster, fürs mutige Design `auth.bold` umdrehen), alte Tests laufen ohne
 
 ## Bauen
 

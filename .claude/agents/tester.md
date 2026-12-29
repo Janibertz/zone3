@@ -33,7 +33,7 @@ bash tests/e2e/setup.sh       # frische SQLite-DB, Testkonten (testdev, testneu,
 2. **Hinsehen.** Schreib ein Skript unter `/tmp/zone3-tester/` (nie ins Repo), das sich mit dem gespeicherten Zustand `test-results/.auth/testdev.json` anmeldet (nach Schritt 1 vorhanden) und jede betroffene Seite fotografiert, jeweils:
    - **320 × 640** und **390 × 844** (iPhone, `isMobile: true`, `hasTouch: true`) und **1440 × 900** (Desktop)
    - **hell und dunkel** (`colorScheme: 'light' | 'dark'`)
-   - **ohne und mit Vorschau**, wenn ein Umbau dahinter steht. Die Vorschau schaltest du wie `tests/e2e/preview.spec.js` ein: `serviceWorkers: 'block'` und `page.route` dreht `"preview":false` in der Antwort um. Konto und Datenbank bleiben, wie sie sind.
+   - **ohne und mit Vorschau**, wenn ein Umbau dahinter steht. Die Vorschau schaltest du wie `tests/e2e/preview.spec.js` ein: `serviceWorkers: 'block'` und `page.route` dreht `"preview":false` in der Antwort um (fürs mutige Design stattdessen `"bold":false`, `auth.bold`, siehe „Großes Update“ in CLAUDE.md). Konto und Datenbank bleiben, wie sie sind.
    - mit den Aufklappern, Blättern und Zuständen, um die es geht (offen, erledigt, verpasst, Ruhetag, langer Titel …)
    Bildschirmfotos mit `deviceScaleFactor: 1`. Sieh dir jedes Bild an.
 3. **Bei jedem Seitenaufruf mitschreiben:** JS-Fehler (`pageerror`), Konsolenfehler, Antworten ab 500, und ob etwas seitlich aus dem Bild läuft (`document.documentElement.scrollWidth > innerWidth`).

@@ -6,6 +6,7 @@ import UserAvatar from '@/Components/UserAvatar.vue';
 import ChatShareCard from '@/Components/Share/ChatShareCard.vue';
 import TakeSheet from '@/Components/Share/TakeSheet.vue';
 import { REACTIONS, reaction, chatDay, chatTime } from '@/Composables/useFriends';
+import { useBold } from '@/Composables/useBold';
 
 /**
  * Der Chat einer Crew (Jan, 13.12.2026, Mockup „Zone3 Crew-Chat“):
@@ -14,6 +15,9 @@ import { REACTIONS, reaction, chatDay, chatTime } from '@/Composables/useFriends
  * `CrewChat::page()`; die Seite fragt alle paar Sekunden nach und bekommt
  * dabei auch Löschungen und Reaktionen.
  */
+// Im mutigen Design bleibt die schwebende Leiste bis `xl`: so lange hält die Eingabe Abstand.
+const newLook = useBold();
+
 const props = defineProps({
     crew: { type: Object, required: true },
 });
@@ -208,7 +212,8 @@ onBeforeUnmount(() => {
         <div ref="end" class="h-3" />
 
         <!-- Eingabe: bleibt über der Tab-Leiste stehen. -->
-        <form class="sticky bottom-0 z-20 -mx-4 bg-canvas px-4 -mb-[calc(4rem+env(safe-area-inset-bottom))] pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-2 lg:-mx-8 lg:mb-0 lg:px-8 lg:pb-4"
+        <form class="sticky bottom-0 z-20 -mx-4 bg-canvas px-4 -mb-[calc(4rem+env(safe-area-inset-bottom))] pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-2 lg:-mx-8 lg:px-8"
+            :class="newLook ? 'xl:mb-0 xl:pb-4' : 'lg:mb-0 lg:pb-4'"
             @submit.prevent="send">
             <div class="flex items-end gap-2">
                 <input v-model="text" type="text" :maxlength="MAX" enterkeyhint="send" autocomplete="off"

@@ -38,7 +38,7 @@ class Faq
                     ['q' => 'Wie komme ich rein?',
                      'a' => 'Über <a href="/login?ref=faq">zone3.run</a> mit Apple oder mit einem Link an deine E-Mail-Adresse, ein Passwort brauchst du nicht. Danach geht es direkt los.'],
                     ['q' => 'Gibt es eine App?',
-                     'a' => 'Zone3 läuft im Browser. Auf dem Handy legst du es auf den Homescreen und nutzt es wie eine App. Eine eigene iPhone-App ist auf dem Weg, sie bringt Apple Health, die Apple Watch und Widgets mit.'],
+                     'a' => 'Zone3 läuft im Browser. Auf dem Handy legst du es auf den Homescreen und nutzt es wie eine App. Fürs iPhone gibt es die Zone3-App im <a href="https://apps.apple.com/app/zone3/id6832175374" target="_blank" rel="noopener noreferrer">App Store</a>, sie bringt Apple Health, die Apple Watch und Widgets mit.'],
                 ],
             ],
             [
