@@ -458,9 +458,12 @@ const empfaenger = [
                     Aktivitäten, Ich) und, was du ohne Netz einträgst (Tagesform, abgehakte Einheiten, Bewertungen),
                     bis es übertragen ist, höchstens sieben Tage. Die iPhone-App merkt sich zusätzlich ein Bild von Heute,
                     das sie beim Start ohne Netz zeigt. Das bleibt auf deinem Gerät; beim Abmelden und beim Löschen des Kontos löschen wir
-                    die gespeicherten Seiten und das Bild. Startet die App nicht sauber, schickt sie beim nächsten Start
-                    ein kurzes Protokoll ohne Inhalte (Zeitpunkte, Netz an/aus, App-Version), damit wir Fehler finden.
-                    Dafür ist keine Einwilligung nötig (§ 25 Abs. 2 TDDDG).
+                    die gespeicherten Seiten und das Bild. Dafür ist keine Einwilligung nötig (§ 25 Abs. 2 TDDDG). Lief der Start
+                    der iPhone-App nicht glatt (etwa ohne Netz), schickt sie, sobald wieder eine Seite mit Netz dasteht,
+                    ein kurzes Protokoll ohne Inhalte und ohne dein Konto: Sekunden seit dem Start, Netz an/aus, ob eine Seite
+                    stand und welche (nur Server und erster Teil der Adresse), App-Version und Build. Es steht im
+                    Serverprotokoll und hilft uns, Fehler beim Start zu finden (berechtigtes Interesse, Art. 6 Abs. 1
+                    lit. f DSGVO).
                 </p>
             </section>
 
