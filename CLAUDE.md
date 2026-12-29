@@ -68,6 +68,14 @@ Jan: „Wir brauchen auch Agenten für Marketing / Social Media / Landing Page�
 - Die Sonntagsroutine (Wochenpaket) arbeitet mit Redakteur und Marketing-Prüfer; sonst auf Zuruf.
 - Den Rollen fehlt das Gedächtnis: der Thread gibt ihnen mit, was dort zu Kanal, Kampagnen und Jans Inhalten steht, und ob Jan das mutige Design schon für alle angekündigt hat (bis dahin bleibt Instagram dunkel mit Blau, Jan 24.12.2026).
 
+### Store-Prüfer und Support (seit 29.12.2026)
+
+Jans Antworten vom 29.12.2026 („1. ja, 2. genau als Entwurf, 3. ab dem 12.01“):
+
+- **`store-pruefer`** prüft jeden App-Build (iOS und Android) vor TestFlight, internem Test oder Prüfung: Hinweistexte, Datenschutz-Manifest, Entitlements, Berechtigungen, Texte gegen die Guidelines. Er läuft **zusätzlich** zu `pruefer` und `tester`, sobald `ios/`, `android/`, `capacitor.config.json` oder native Plugins im Diff stehen. Ein `blockiert` hält den Build auf.
+- **`support`** schreibt zu einer Nachricht aus Hilfe & Feedback oder dem Kontaktformular einen **Antwortentwurf**; abgeschickt wird nur von Jan. Ein gemeldeter Fehler kommt als Beschreibung für einen Fehlerfix zurück. Den Text der Nachricht gibt der Thread mit.
+- **Ein täglicher Wächter** kommt erst ab dem 12.01.2027 (nach der Zählung der Korrekturschleifen).
+
 ## Local development
 
 Laragon's MySQL is the local database. Import a Coolify dump into `zone3`, point `.env` at it, and **null the live tokens immediately** — a production dump carries working Strava and Garmin credentials:
