@@ -11,6 +11,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 /** Der vorübergehende Versuch, eine Ride-Fahrt zu Garmin hochzuladen. */
@@ -107,6 +108,26 @@ class GarminUploadProbeTest extends TestCase
 
             $this->assertSame([ProbeGarminUpload::PATHS[0]], $this->uploads());
         }
+    }
+
+    public function test_a_token_sent_back_by_the_server_is_masked(): void
+    {
+        $lines = [];
+        Log::listen(function ($entry) use (&$lines) {
+            $lines[] = json_encode($entry->context, JSON_UNESCAPED_UNICODE);
+        });
+        Http::fake([
+            'apis.garmin.com/wellness-api/rest/user/permissions' => Http::response(['permissions' => []]),
+            'apis.garmin.com/*'                                 => Http::response('Authorization: Bearer geheimer-token', 401),
+        ]);
+
+        $this->artisan('garmin:probe-upload', ['user' => $this->user->id])
+            ->expectsOutputToContain('[Token]')
+            ->doesntExpectOutputToContain('geheimer-token')
+            ->assertSuccessful();
+
+        $this->assertStringContainsString('[Token]', implode('', $lines));
+        $this->assertStringNotContainsString('geheimer-token', implode('', $lines));
     }
 
     public function test_only_an_admin_account_is_used(): void

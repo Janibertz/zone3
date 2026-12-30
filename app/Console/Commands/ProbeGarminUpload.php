@@ -77,7 +77,11 @@ class ProbeGarminUpload extends Command
                 continue;
             }
 
-            $this->report($path, 'HTTP ' . $response->status() . ' ' . Str::limit(Str::squish($response->body()), 300));
+            // Spiegelt der Server die Anfrage zurück, stünde der Token sonst
+            // in Ausgabe und Log. Ersetzt wird vor dem Kürzen.
+            $body   = str_replace($token, '[Token]', $response->body());
+            $target = Str::before((string) $response->header('Location'), '?');
+            $this->report($path, trim('HTTP ' . $response->status() . ($target ? " nach {$target}" : '') . ' ' . Str::limit(Str::squish($body), 300)));
 
             // Angenommen oder „gibt es schon“: die Adresse stimmt. Weitere
             // Versuche legten die Fahrt bei Garmin höchstens doppelt an.
