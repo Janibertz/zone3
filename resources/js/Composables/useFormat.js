@@ -62,11 +62,14 @@ export function secondsSpan(seconds) {
  * so dass drei bis fünf Beschriftungen entstehen. Werte in Sekunden je km.
  */
 export function paceTicks(lo, hi) {
-    const span = Math.max(1, hi - lo);
-    const steps = [5, 10, 15, 30, 60, 120, 300];
-    const step = steps.find((st) => span / st <= 4) ?? steps.at(-1);
+    const steps = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800];
+    // Achse auf ganze Schritte erweitert: höchstens vier Abstände, also 2 bis 5 Marken.
+    const fits = (st) => Math.ceil(hi / st) - Math.floor(lo / st) <= 4;
+    const step = steps.find(fits) ?? steps.at(-1);
+    const first = Math.floor(lo / step);
+    const last = Math.max(Math.ceil(hi / step), first + 1);
     const ticks = [];
-    for (let s = Math.ceil(lo / step) * step; s <= hi; s += step) ticks.push(s);
+    for (let i = first; i <= last; i++) ticks.push(i * step);
 
     return ticks;
 }

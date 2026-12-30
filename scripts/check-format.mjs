@@ -78,7 +78,15 @@ assert.equal(secondsSpan(126), '2:06 min');
 assert.equal(secondsSpan(null), null);
 
 // Achse der Schwelle: drei bis fünf Beschriftungen, egal wie groß die Spanne
-for (const [lo, hi] of [[281, 295], [475, 609], [285, 291], [240, 250], [200, 800]]) {
-    const n = paceTicks(lo, hi).length;
-    assert.ok(n >= 2 && n <= 5, `paceTicks(${lo}, ${hi}) gibt ${n}`);
+for (const [lo, hi] of [[281, 295], [475, 609], [285, 291], [240, 250], [200, 800], [301, 802], [478, 594]]) {
+    const t = paceTicks(lo, hi);
+    assert.ok(t.length >= 2 && t.length <= 5, `paceTicks(${lo}, ${hi}) gibt ${t.length}`);
+    assert.ok(t[0] <= lo && t.at(-1) >= hi, `paceTicks(${lo}, ${hi}) deckt die Werte nicht ab`);
+}
+// Jede Spanne bis 30 min: 2 bis 5 Marken, Werte immer auf der Achse (30.12.2026: bei 8–10 min stand die Achse zu 102 Linien übereinander).
+for (let lo = 150; lo < 900; lo += 7) {
+    for (let w = 1; w < 1200; w += 13) {
+        const t = paceTicks(lo, lo + w);
+        assert.ok(t.length >= 2 && t.length <= 5 && t[0] <= lo && t.at(-1) >= lo + w, `paceTicks(${lo}, ${lo + w})`);
+    }
 }

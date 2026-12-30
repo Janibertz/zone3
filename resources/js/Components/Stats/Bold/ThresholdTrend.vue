@@ -19,6 +19,7 @@ import { pace, paceTicks, secondsSpan } from '@/Composables/useFormat';
 
 const props = defineProps({
     trend: { type: Object, required: true },
+    hasPredictions: { type: Boolean, default: false },
 });
 
 const RANGES = [
@@ -91,6 +92,8 @@ const sticker = computed(() => {
     return `${diff.value < 0 ? '−' : '+'}${secondsSpan(diff.value)}`;
 });
 
+const slower = computed(() => (diff.value ?? 0) > 0);
+
 const rows = computed(() => {
     if (!line.value.length || !startPoint.value) return [];
     const fastest = line.value.reduce((a, b) => (b.pace_sec < a.pace_sec ? b : a));
@@ -125,9 +128,9 @@ const chart = computed(() => {
     const values = [...points.value, ...bests.value, ...line.value].map((p) => p.pace_sec);
     // Schritt nach Spanne (3 bis 5 Beschriftungen), Achse auf ganze Schritte erweitert.
     const ticks = paceTicks(Math.min(...values) - 2, Math.max(...values) + 2);
-    const step = ticks.length > 1 ? ticks[1] - ticks[0] : 5;
-    const lo = Math.floor((Math.min(...values) - 2) / step) * step;
-    const hi = Math.ceil((Math.max(...values) + 2) / step) * step;
+    const step = ticks[1] - ticks[0];
+    const lo = ticks[0];
+    const hi = ticks[ticks.length - 1];
     const span = end.value - start.value || 1;
 
     const x = (t) => LEFT + ((t - start.value) / span) * (W - LEFT - 8);
@@ -174,7 +177,7 @@ const tip = computed(() => {
     <section data-threshold-trend class="flex flex-col gap-3">
         <div class="relative overflow-hidden rounded-[26px] bg-sport-race px-[18px] pb-5 pt-5 text-white [clip-path:polygon(0_0,100%_0,100%_92%,0_100%)]">
             <span v-if="sticker" data-trend-sticker
-                class="absolute right-3.5 top-4 rotate-[5deg] whitespace-nowrap rounded-[10px] bg-sport-long px-2.5 py-1.5 text-[14px] font-black leading-none text-[#0B0B12] motion-reduce:rotate-0">{{ sticker }}</span>
+                class="absolute right-3.5 top-4 rotate-[5deg] whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-[14px] font-black leading-none text-[#0B0B12] motion-reduce:rotate-0" :class="slower ? 'bg-sport-tempo' : 'bg-sport-long'">{{ sticker }}</span>
             <h2 class="text-[13px] font-bold opacity-85">Schwelle im Verlauf</h2>
             <p v-if="now" class="mt-0.5 flex items-end gap-1">
                 <span class="font-rounded text-[56px] font-black leading-none tracking-[-0.04em] max-[359px]:text-[46px]">{{ pace(now) }}</span>
@@ -224,7 +227,7 @@ const tip = computed(() => {
 
             <template v-if="chart">
                 <div class="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[12px] text-ink-3">
-                    <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />Messung</span>
+                    <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />Schwelle, die galt</span>
                     <span v-if="chart.bests.length" class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] bg-sport-race" aria-hidden="true" />Bestzeit</span>
                     <span v-if="chart.snaps.length" class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full bg-ink" aria-hidden="true" />Gilt</span>
                 </div>
@@ -239,7 +242,7 @@ const tip = computed(() => {
                 </div>
             </div>
 
-            <p class="mt-3 text-[12px] text-ink-3">Die Prognosen darunter wandern mit der Linie mit.</p>
+            <p v-if="hasPredictions" class="mt-3 text-[12px] text-ink-3">Die Prognosen darunter rechnen mit der Schwelle von heute.</p>
         </div>
     </section>
 </template>
