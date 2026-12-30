@@ -34,7 +34,20 @@ const KIND_WORD = { warmup: 'Einfahren', work: 'Belastung', rest: 'Pause', coold
 
 const running = computed(() => ['riding', 'paused'].includes(live.value?.phase));
 const done = computed(() => live.value?.phase === 'done');
-const paused = computed(() => live.value?.phase === 'paused');
+/*
+ * Pause und Weiter zeigt das iPhone sofort. Bis der Laptop sie abholt (bis zu
+ * einer Sekunde), meldet der Server noch den alten Stand; der würde die Knöpfe
+ * zurückdrehen, und „Schwerer“ wäre in dieser Sekunde gesperrt (30.12.2026).
+ */
+const expected = ref(null);
+const phase = computed(() => {
+    const e = expected.value;
+    const now = live.value?.phase;
+    if (e && now !== e.phase && Date.now() - e.at < 4000 && ['riding', 'paused'].includes(now)) return e.phase;
+
+    return now;
+});
+const paused = computed(() => phase.value === 'paused');
 const plan = computed(() => live.value?.plan ?? []);
 const total = computed(() => totalSeconds(plan.value));
 const position = computed(() => locate(plan.value, live.value?.elapsed ?? 0));
@@ -92,7 +105,7 @@ const progress = computed(() => (total.value > 0 ? Math.min(100, ((live.value?.e
 /* Abschnittswechsel: die letzten fünf Sekunden gehören dem, was kommt. */
 const change = computed(() => {
     const n = next.value;
-    if (!n || live.value?.phase !== 'riding' || position.value.left > 5 || position.value.left < 1 || (segment.value?.seconds ?? 0) <= 10) return null;
+    if (!n || phase.value !== 'riding' || position.value.left > 5 || position.value.left < 1 || (segment.value?.seconds ?? 0) <= 10) return null;
     const share = (n.from + n.to) / 2;
     const now = (segment.value.from + segment.value.to) / 2;
 
@@ -110,16 +123,22 @@ const change = computed(() => {
 
 const sending = ref('');
 const commandError = ref('');
+let queue = Promise.resolve();
 
-async function send(action) {
-    if (sending.value) return;
+/** Befehle gehen der Reihe nach raus; ein schneller zweiter Tipp geht nicht verloren. */
+function send(action) {
+    queue = queue.then(() => post(action));
+
+    return queue;
+}
+
+async function post(action) {
     sending.value = action;
     commandError.value = '';
     try {
         await axios.post(props.urls.command, { action });
-        // Sofort zeigen, was der Laptop gleich bestätigt.
-        if (action === 'pause') live.value = { ...live.value, phase: 'paused', paused_by: 'hand' };
-        if (action === 'resume') live.value = { ...live.value, phase: 'riding' };
+        if (action === 'pause') expected.value = { phase: 'paused', at: Date.now() };
+        if (action === 'resume') expected.value = { phase: 'riding', at: Date.now() };
     } catch (e) {
         commandError.value = e.response?.data?.message ?? 'Der Laptop hat den Befehl nicht bekommen.';
     } finally {
@@ -178,7 +197,7 @@ onBeforeUnmount(() => {
 <template>
     <Head title="Live · Zone3 Ride" />
 
-    <div class="relative min-h-[100dvh] overflow-hidden bg-[#0B0B12] text-white" data-ride-live :data-phase="live?.phase ?? 'none'">
+    <div class="relative min-h-[100dvh] overflow-hidden bg-[#0B0B12] text-white" data-ride-live :data-phase="phase ?? 'none'">
         <!-- ====================== Abschnittswechsel ====================== -->
         <div v-if="running && change" class="relative mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col overflow-hidden bg-[#FF7A1A] px-5 pb-safe text-[#0B0B12]" data-ride-live-change>
             <div class="pointer-events-none absolute -right-[90px] top-[120px] h-[360px] w-[360px] rounded-full bg-[#0B0B12] opacity-[0.08]" aria-hidden="true"></div>
