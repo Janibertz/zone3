@@ -212,10 +212,12 @@ class RunnerProfile extends Model
         }
 
         $measured = $this->threshold_speed > 0 ? PaceFormat::fromMinutes((float) $this->threshold_speed) : null;
-        $pace     = PaceFormat::fromSeconds(Vdot::paceAt($info['value'], Vdot::THRESHOLD));
+        $seconds  = (int) round(Vdot::paceAt($info['value'], Vdot::THRESHOLD));
+        $pace     = PaceFormat::fromSeconds($seconds);
 
         return [
             'pace'     => $pace,
+            'pace_sec' => $seconds,
             'source'   => $info['source'],
             'label'    => $info['source'] === 'threshold' ? 'aus deinen Läufen' : $info['label'],
             // Die gemessene nur nennen, wenn sie abweicht — sonst doppelt.

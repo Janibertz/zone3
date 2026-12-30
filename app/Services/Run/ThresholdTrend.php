@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\BestEffortService;
 use App\Services\RacePredictionService;
 use App\Services\Vdot;
+use App\Services\VdotService;
 use Carbon\Carbon;
 
 /**
@@ -35,9 +36,6 @@ class ThresholdTrend
 {
     public const DAYS = 366;
 
-    /** Dieselben Distanzen, die `VdotService` als Bestzeit zählt (1 km nicht: Daniels gilt ab ~1,5 km). */
-    private const EFFORT_KEYS = ['5k', '10k', 'half', 'marathon'];
-
     /**
      * Merkt die geltende Schwelle, wenn sie sich gegenüber dem letzten
      * Eintrag geändert hat. Je Tag eine Zeile, der letzte Stand gewinnt.
@@ -46,14 +44,14 @@ class ThresholdTrend
      */
     public static function record(RunnerProfile $profile): bool
     {
-        $info = $profile->vdotInfo();
-        if (! $info || ! ($info['value'] ?? null)) {
+        $now = self::current($profile);
+        if (! $now) {
             return false;
         }
 
-        $pace   = (int) round(Vdot::paceAt($info['value'], Vdot::THRESHOLD));
-        $source = (string) ($info['source'] ?? '');
-        $label  = $source === 'threshold' ? 'aus deinen Läufen' : (string) ($info['label'] ?? '');
+        $pace   = $now['pace_sec'];
+        $source = (string) ($now['source'] ?? '');
+        $label  = (string) ($now['label'] ?? '');
         $today  = now()->toDateString();
 
         $before = ThresholdSnapshot::where('user_id', $profile->user_id)
@@ -85,56 +83,106 @@ class ThresholdTrend
     /**
      * Daten für die Karte.
      *
-     * @return array{now: ?array, measurements: array, bests: array, snapshots: array, from: string, to: string}
+     * @return array{now: ?array, measurements: array, bests: array, snapshots: array, series: array, from: string, to: string}
      */
     public static function forUser(User $user): array
     {
-        $profile = $user->runnerProfile;
-        $from    = today()->subDays(self::DAYS);
+        $profile   = $user->runnerProfile;
+        $from      = today()->subDays(self::DAYS);
+        $now       = self::current($profile);
+        $snapshots = ThresholdSnapshot::where('user_id', $user->id)
+            ->orderBy('date')
+            ->get()
+            ->map(fn (ThresholdSnapshot $s) => [
+                'date'     => $s->date->toDateString(),
+                'pace_sec' => $s->pace_sec,
+                'source'   => $s->source,
+                'label'    => $s->label,
+            ])->values()->all();
 
         return [
-            'now'          => self::current($profile),
+            'now'          => $now,
             'measurements' => self::measurements($profile, $from),
             'bests'        => self::bests($user->id, $from),
-            'snapshots'    => ThresholdSnapshot::where('user_id', $user->id)
-                ->whereDate('date', '>=', $from->toDateString())
-                ->orderBy('date')
-                ->get()
-                ->map(fn (ThresholdSnapshot $s) => [
-                    'date'     => $s->date->toDateString(),
-                    'pace_sec' => $s->pace_sec,
-                    'source'   => $s->source,
-                    'label'    => $s->label,
-                ])->values()->all(),
+            'snapshots'    => array_values(array_filter($snapshots, fn ($s) => $s['date'] >= $from->toDateString())),
+            'series'       => self::series($profile, $snapshots, $now, $from),
             'from'         => $from->toDateString(),
             'to'           => today()->toDateString(),
         ];
     }
 
+    /**
+     * Die eine Reihe dessen, was galt — daraus rechnet die Karte Linie,
+     * Veränderung im Zeitraum und „Erste · Schnellste · Jetzt“.
+     *
+     * Bis zur ersten gemerkten geltenden Schwelle (`threshold_snapshots`,
+     * seit 30.12.2026) sind das die Messungen, danach die gemerkten Stände,
+     * am Ende die heutige geltende Schwelle. Vor dem Jahr steht nur der
+     * letzte Wert, der zu Beginn galt. Vorher verglich die Karte die erste
+     * Messung mit der geltenden Schwelle: kam die aus einer Bestzeit, sah
+     * der Wechsel der Quelle aus wie ein Formgewinn.
+     *
+     * @param  array<int, array>  $snapshots  alle gemerkten Stände, nach Datum
+     * @return array<int, array{date: string, pace_sec: int, source: ?string, label: ?string}>
+     */
+    private static function series(?RunnerProfile $profile, array $snapshots, ?array $now, Carbon $from): array
+    {
+        $firstSnapshot = $snapshots[0]['date'] ?? null;
+        $today         = today()->toDateString();
+
+        $points = [];
+        foreach (self::measurements($profile, null) as $m) {
+            if ($firstSnapshot !== null && $m['date'] >= $firstSnapshot) {
+                continue;
+            }
+            $points[] = ['date' => $m['date'], 'pace_sec' => $m['pace_sec'], 'source' => 'threshold', 'label' => 'aus deinen Läufen'];
+        }
+        foreach ($snapshots as $s) {
+            if ($now && $s['date'] === $today) {
+                continue; // heute gilt, was jetzt gilt
+            }
+            $points[] = $s;
+        }
+        if ($now) {
+            $points[] = $now;
+        }
+
+        // Vor dem Jahr nur der letzte Punkt (der Wert, der zu Beginn galt).
+        $fromDate = $from->toDateString();
+        $before   = array_values(array_filter($points, fn ($p) => $p['date'] < $fromDate));
+        $inside   = array_values(array_filter($points, fn ($p) => $p['date'] >= $fromDate));
+
+        return $before ? [end($before), ...$inside] : $inside;
+    }
+
+    /**
+     * Die geltende Schwelle mit Herkunft, aus {@see RunnerProfile::thresholdDisplay()}
+     * — derselben Stelle, die Heute, Ich und das Profil zeigen.
+     */
     private static function current(?RunnerProfile $profile): ?array
     {
-        $info = $profile?->vdotInfo();
-        if (! $info || ! ($info['value'] ?? null)) {
+        $display = $profile?->thresholdDisplay();
+        if (! $display) {
             return null;
         }
 
         return [
             'date'     => today()->toDateString(),
-            'pace_sec' => (int) round(Vdot::paceAt($info['value'], Vdot::THRESHOLD)),
-            'source'   => $info['source'] ?? null,
-            'label'    => ($info['source'] ?? null) === 'threshold' ? 'aus deinen Läufen' : ($info['label'] ?? null),
+            'pace_sec' => $display['pace_sec'],
+            'source'   => $display['source'],
+            'label'    => $display['label'],
         ];
     }
 
     /** Die Messungen des Schwellen-Jobs, ältere Einträge in `d.m.Y`. */
-    private static function measurements(?RunnerProfile $profile, Carbon $from): array
+    private static function measurements(?RunnerProfile $profile, ?Carbon $from): array
     {
         $out = [];
 
         foreach ((array) ($profile?->threshold_pace_history ?? []) as $entry) {
             $pace = (float) ($entry['pace'] ?? 0);
             $date = self::date($entry['date'] ?? null);
-            if ($pace <= 0 || ! $date || $date->lt($from)) {
+            if ($pace <= 0 || ! $date || ($from && $date->lt($from))) {
                 continue;
             }
 
@@ -158,7 +206,7 @@ class ThresholdTrend
     private static function bests(int $userId, Carbon $from): array
     {
         $efforts = BestEffort::where('user_id', $userId)
-            ->whereIn('distance_key', self::EFFORT_KEYS)
+            ->whereIn('distance_key', VdotService::EFFORT_KEYS)
             ->whereNotNull('achieved_at')
             ->with('activity:id,type,distance,moving_time,elapsed_time')
             ->orderBy('achieved_at')

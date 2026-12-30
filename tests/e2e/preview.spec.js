@@ -386,31 +386,53 @@ test('Vorschau: Statistik zeigt am Telefon die Farbfläche mit dem Umfang und di
     expect(overflow).toBeLessThanOrEqual(1);
 });
 
-// Schwelle im Verlauf (30.12.2026): das Testkonto hat sechs Messungen über
-// fünf Monate (`CreateTestDevUser::thresholdHistory()`).
-test('Vorschau: Statistik → Form zeigt die Schwelle im Verlauf mit Zeitraum', async ({ page }) => {
-    await page.goto('/statistics?tab=form');
+// Schwelle im Verlauf (30.12.2026): sechs Messungen über fünf Monate
+// (`CreateTestDevUser::thresholdHistory()`). Der Server rechnet die Karte nur
+// für Konten, die das mutige Design sehen (`seesBold()`); das Umdrehen von
+// `auth.bold` reicht dafür nicht. Darum meldet sich dieser Test als
+// `testpunkte` an (Vorschau an), das Testkonto bleibt ohne.
+test.describe('Schwelle im Verlauf', () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
 
-    const card = page.locator('[data-threshold-trend]').filter({ visible: true });
-    await expect(card).toHaveCount(1);
-    await expect(card.locator('[data-trend-range="6"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(card.locator('[data-trend-sticker]')).toBeVisible();
-    await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(6);
+    test('Vorschau: Statistik → Form zeigt die Schwelle im Verlauf mit Zeitraum', async ({ page }) => {
+        await page.goto('/login');
+        await page.waitForLoadState('networkidle');
+        await expect(async () => {
+            if (!(await page.locator('#password').isVisible())) {
+                await page.getByRole('button', { name: 'Anmelden', exact: true }).click({ timeout: 2_000 });
+            }
+            await expect(page.locator('#password')).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 20_000 });
+        await page.locator('#email').fill('testpunkte@zone3.test');
+        await page.locator('#password').fill('testpunkte-passwort');
+        await page.locator('#password').press('Enter');
+        await page.waitForURL(/\/dashboard/);
 
-    // Drei Monate: nur die Messungen der letzten drei Monate.
-    await card.locator('[data-trend-range="3"]').click();
-    await expect(card.locator('[data-trend-range="3"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(3);
+        await page.goto('/statistics?tab=form');
 
-    // Ein Tipp auf einen Punkt nennt Datum und Pace.
-    await card.locator('[data-trend-point="measurement"]').last().click();
-    await expect(card.locator('[data-trend-tip]')).toContainText('4:45');
+        const card = page.locator('[data-threshold-trend]').filter({ visible: true });
+        await expect(card).toHaveCount(1);
+        await expect(card.locator('[data-trend-range="6"]')).toHaveAttribute('aria-pressed', 'true');
+        // Von 5:03 (galt zu Beginn) auf 4:45 heute.
+        await expect(card.locator('[data-trend-sticker]')).toHaveText('−18 s');
+        await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(6);
 
-    await card.locator('[data-trend-range="12"]').click();
-    await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(6);
+        // Drei Monate: nur die Messungen der letzten drei Monate.
+        await card.locator('[data-trend-range="3"]').click();
+        await expect(card.locator('[data-trend-range="3"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(3);
 
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow).toBeLessThanOrEqual(1);
+        // Ein Tipp auf einen Punkt nennt Datum, Pace und Herkunft.
+        await card.locator('[data-trend-point="measurement"]').last().click();
+        await expect(card.locator('[data-trend-tip]')).toContainText('4:45');
+        await expect(card.locator('[data-trend-tip]')).toContainText('gemessen aus deinen Läufen');
+
+        await card.locator('[data-trend-range="12"]').click();
+        await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(6);
+
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow).toBeLessThanOrEqual(1);
+    });
 });
 
 test('Vorschau: Workouts stehen am Telefon als Farbkarten je Sportart', async ({ page, isMobile }) => {

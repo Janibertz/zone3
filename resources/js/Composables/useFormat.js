@@ -46,6 +46,31 @@ export function clock(seconds) {
     return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+/**
+ * Ein Abstand in Sekunden, ohne Vorzeichen: unter einer Minute „18 s“,
+ * ab einer Minute wie eine Uhr „2:06 min“ (Veränderung der Schwelle).
+ */
+export function secondsSpan(seconds) {
+    if (seconds == null || !Number.isFinite(seconds)) return null;
+    const s = Math.round(Math.abs(seconds));
+
+    return s < 60 ? `${s} s` : `${clock(s)} min`;
+}
+
+/**
+ * Teilstriche einer Pace-Achse: Schritt nach Spanne (5, 10, 15, 30, 60, 120 s),
+ * so dass drei bis fünf Beschriftungen entstehen. Werte in Sekunden je km.
+ */
+export function paceTicks(lo, hi) {
+    const span = Math.max(1, hi - lo);
+    const steps = [5, 10, 15, 30, 60, 120, 300];
+    const step = steps.find((st) => span / st <= 4) ?? steps.at(-1);
+    const ticks = [];
+    for (let s = Math.ceil(lo / step) * step; s <= hi; s += step) ticks.push(s);
+
+    return ticks;
+}
+
 /** Stunden für Summen: 17:02 h. Unter einer Stunde in Minuten. */
 export function hours(seconds) {
     const min = Math.round((seconds || 0) / 60);

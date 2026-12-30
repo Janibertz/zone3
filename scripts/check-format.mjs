@@ -9,7 +9,7 @@
  * Läuft in der CI neben `check-bindings.mjs`; lokal `node scripts/check-format.mjs`.
  */
 import assert from 'node:assert/strict';
-import { clock, hours, hoursFromDecimal, keepUnits, pace, paceFromMinutes, paceFromSpeed, speedOf } from '../resources/js/Composables/useFormat.js';
+import { clock, hours, paceTicks, secondsSpan, hoursFromDecimal, keepUnits, pace, paceFromMinutes, paceFromSpeed, speedOf } from '../resources/js/Composables/useFormat.js';
 
 // Sekunden je km
 assert.equal(pace(359.6), '6:00');
@@ -69,3 +69,16 @@ assert.equal(keepUnits(null), '');
 assert.equal(keepUnits(''), '');
 
 console.log('Formatierer in Ordnung.');
+
+// Abstand (Veränderung der Schwelle)
+assert.equal(secondsSpan(18), '18 s');
+assert.equal(secondsSpan(-18), '18 s');
+assert.equal(secondsSpan(59.6), '1:00 min');
+assert.equal(secondsSpan(126), '2:06 min');
+assert.equal(secondsSpan(null), null);
+
+// Achse der Schwelle: drei bis fünf Beschriftungen, egal wie groß die Spanne
+for (const [lo, hi] of [[281, 295], [475, 609], [285, 291], [240, 250], [200, 800]]) {
+    const n = paceTicks(lo, hi).length;
+    assert.ok(n >= 2 && n <= 5, `paceTicks(${lo}, ${hi}) gibt ${n}`);
+}

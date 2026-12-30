@@ -10,6 +10,7 @@ use App\Models\ThresholdSnapshot;
 use App\Models\User;
 use App\Services\AI\AthleteProfileService;
 use App\Services\Run\ThresholdTrend;
+use App\Services\VdotService;
 use App\Services\WebPushService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -163,6 +164,9 @@ class ThresholdTrendTest extends TestCase
         // Unmöglich schnell: 5 km in 10:00.
         $this->effort($user, '5k', 5000, 600, '2026-11-20');
 
+        // Die Karte gehört zum mutigen Design.
+        $user->forceFill(['preview_enabled' => true])->save();
+
         $this->actingAs($user)->get('/statistics?tab=form')->assertOk()
             ->assertInertia(function ($page) {
                 $trend = $page->toArray()['props']['form']['tempo']['trend'];
@@ -178,5 +182,50 @@ class ThresholdTrendTest extends TestCase
                 $this->assertSame([270], array_column($trend['snapshots'], 'pace_sec'));
                 $this->assertSame('2026-12-30', $trend['to']);
             });
+    }
+
+    public function test_without_the_bold_design_the_trend_is_not_computed(): void
+    {
+        $user = $this->athlete(4.5, [['date' => '02.08.2026', 'pace' => 4.63, 'confidence' => 'medium']]);
+
+        $this->actingAs($user)->get('/statistics?tab=form')->assertOk()
+            ->assertInertia(fn ($page) => $this->assertNull($page->toArray()['props']['form']['tempo']['trend']));
+    }
+
+    /**
+     * Die Veränderung im Zeitraum kommt aus einer Reihe: was galt. Vorher
+     * stand die erste Messung gegen die geltende Schwelle, und ein Wechsel
+     * der Quelle (Bestzeit statt Messung) sah aus wie ein Formgewinn.
+     */
+    public function test_the_series_runs_from_before_the_window_to_now(): void
+    {
+        $user = $this->athlete(4.5, [
+            ['date' => '02.11.2025', 'pace' => 4.9, 'confidence' => 'low'],    // vor dem Jahr, älter
+            ['date' => '01.12.2025', 'pace' => 4.8, 'confidence' => 'low'],    // vor dem Jahr, der letzte davor
+            ['date' => '02.08.2026', 'pace' => 4.63, 'confidence' => 'medium'],
+            ['date' => '20.12.2026', 'pace' => 4.5, 'confidence' => 'high'],
+        ]);
+        // 5 km in 19:30 am 22.12.: schneller als die Messung, die Schwelle gilt jetzt aus der Bestzeit.
+        $this->effort($user, '5k', 5000, 1170, '2026-12-22');
+        ThresholdTrend::record($this->profile($user));
+
+        $this->assertContains('5k', VdotService::EFFORT_KEYS);
+
+        $trend  = ThresholdTrend::forUser($user->fresh());
+        $series = $trend['series'];
+        $now    = $trend['now'];
+
+        // Vor dem Jahr nur der letzte Wert, der beim Beginn galt.
+        $this->assertSame('2025-12-01', $series[0]['date']);
+        $this->assertSame(['2025-12-01', '2026-08-02', '2026-12-20', '2026-12-30'], array_column($series, 'date'));
+        $this->assertSame('threshold', $series[0]['source']);
+
+        // Das Ende ist die geltende Schwelle, mit Herkunft aus thresholdDisplay().
+        $display = $this->profile($user)->thresholdDisplay();
+        $this->assertSame('best_effort', $now['source']);
+        $this->assertSame($display['label'], $now['label']);
+        $this->assertSame($display['pace'], \App\Services\PaceFormat::fromSeconds($now['pace_sec']));
+        $this->assertSame($now, end($series));
+        $this->assertLessThan(270, $now['pace_sec']);
     }
 }

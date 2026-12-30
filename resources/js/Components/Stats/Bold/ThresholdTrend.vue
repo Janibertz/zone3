@@ -6,17 +6,19 @@
  * orange die Messungen aus den Läufen, blaue Rauten Bestzeiten.
  *
  * Die Daten kommen fertig aus `ThresholdTrend::forUser()` (ein Jahr zurück);
- * hier wird nur nach 3, 6 oder 12 Monaten gefiltert und gezeichnet.
+ * hier wird nur nach 3, 6 oder 12 Monaten gefiltert und gezeichnet. Linie,
+ * Veränderung und „Erste · Schnellste · Jetzt“ lesen alle `trend.series`
+ * (was galt, bis zur geltenden Schwelle von heute) — so kann „Jetzt“ nie
+ * schneller sein als „Schnellste“, und ein Wechsel der Quelle ist kein
+ * Formgewinn.
  * Beschriftungen stehen als HTML neben dem SVG, nie im SVG: gestreckt
  * landete Schrift dort einmal bei 6 px (03.11.2026).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { pace } from '@/Composables/useFormat';
+import { pace, paceTicks, secondsSpan } from '@/Composables/useFormat';
 
 const props = defineProps({
     trend: { type: Object, required: true },
-    /** Herkunft der geltenden Schwelle („aus deinen Läufen“), aus `thresholdDisplay()`. */
-    label: { type: String, default: null },
 });
 
 const RANGES = [
@@ -44,23 +46,29 @@ const start = computed(() => {
 const all = computed(() => ({
     m: (props.trend.measurements ?? []).map((p) => ({ ...p, t: day(p.date), kind: 'm' })),
     b: (props.trend.bests ?? []).map((p) => ({ ...p, t: day(p.date), kind: 'b' })),
-    // Die geltende Schwelle zeigt die Kurve nur, wo sie nicht die Messung ist.
-    s: (props.trend.snapshots ?? []).filter((p) => p.source !== 'threshold').map((p) => ({ ...p, t: day(p.date), kind: 's' })),
+    // Was galt: Messungen bis zum ersten gemerkten Stand, dann die Stände, am Ende heute.
+    g: (props.trend.series ?? []).map((p) => ({ ...p, t: day(p.date), kind: 's' })),
 }));
 
 const inRange = (p) => p.t >= start.value && p.t <= end.value;
 const points = computed(() => all.value.m.filter(inRange));
 const bests = computed(() => all.value.b.filter(inRange));
-const snaps = computed(() => all.value.s.filter(inRange));
-const enough = computed(() => points.value.length + bests.value.length >= 2);
 
-const now = computed(() => props.trend.now?.pace_sec ?? points.value.at(-1)?.pace_sec ?? null);
+/** Der Wert, der zu Beginn des Zeitraums galt: der letzte Punkt der Reihe davor, sonst der erste darin. */
+const startPoint = computed(() => all.value.g.filter((p) => p.t < start.value).at(-1) ?? all.value.g.find(inRange) ?? null);
 
-/** Der Wert, der zu Beginn des Zeitraums galt: die letzte Messung davor, sonst die erste darin. */
-const startPoint = computed(() => {
-    const before = all.value.m.filter((p) => p.t < start.value);
-    return before.at(-1) ?? points.value[0] ?? null;
+/** Die Linie: ab dem Startwert (am Beginn des Zeitraums) bis zur geltenden Schwelle von heute. */
+const line = computed(() => {
+    const s = startPoint.value;
+    if (!s) return [];
+    const head = s.t < start.value ? { ...s, t: start.value, clamped: true } : s;
+    return [head, ...all.value.g.filter((p) => inRange(p) && p !== s)];
 });
+const enough = computed(() => line.value.length + bests.value.length >= 2);
+
+const nowPoint = computed(() => all.value.g.at(-1) ?? null);
+const now = computed(() => props.trend.now?.pace_sec ?? nowPoint.value?.pace_sec ?? null);
+
 const diff = computed(() => (startPoint.value && now.value ? now.value - startPoint.value.pace_sec : null));
 const since = computed(() => {
     if (!startPoint.value) return null;
@@ -70,19 +78,24 @@ const since = computed(() => {
 const sentence = computed(() => {
     if (diff.value === null || !since.value) return null;
     if (diff.value === 0) return `seit ${since.value} gleich`;
-    return `seit ${since.value} ${Math.abs(diff.value)} s ${diff.value < 0 ? 'schneller' : 'langsamer'}`;
+    return `seit ${since.value} ${secondsSpan(diff.value)} ${diff.value < 0 ? 'schneller' : 'langsamer'}`;
+});
+/** Woher „Jetzt“ kommt; gilt sie nicht aus der Messung, steht das ausdrücklich da. */
+const origin = computed(() => {
+    const n = props.trend.now;
+    if (!n?.label) return null;
+    return n.source === 'threshold' ? n.label : `gilt ${n.label}`;
 });
 const sticker = computed(() => {
     if (diff.value === null || diff.value === 0) return null;
-    return `${diff.value < 0 ? '−' : '+'}${Math.abs(diff.value)} s`;
+    return `${diff.value < 0 ? '−' : '+'}${secondsSpan(diff.value)}`;
 });
 
 const rows = computed(() => {
-    const base = points.value.length ? points.value : bests.value;
-    if (!base.length) return [];
-    const fastest = base.reduce((a, b) => (b.pace_sec < a.pace_sec ? b : a));
+    if (!line.value.length || !startPoint.value) return [];
+    const fastest = line.value.reduce((a, b) => (b.pace_sec < a.pace_sec ? b : a));
     return [
-        { name: 'Erste', pace: base[0].pace_sec, date: short(base[0].t) },
+        { name: 'Erste', pace: startPoint.value.pace_sec, date: short(startPoint.value.t) },
         { name: 'Schnellste', pace: fastest.pace_sec, date: short(fastest.t) },
         { name: 'Jetzt', pace: now.value, date: short(end.value) },
     ];
@@ -109,27 +122,30 @@ const chart = computed(() => {
     if (!enough.value) return null;
 
     const W = width.value;
-    const values = [...points.value, ...bests.value, ...snaps.value].map((p) => p.pace_sec);
-    const lo = Math.min(...values) - 4;
-    const hi = Math.max(...values) + 4;
+    const values = [...points.value, ...bests.value, ...line.value].map((p) => p.pace_sec);
+    // Schritt nach Spanne (3 bis 5 Beschriftungen), Achse auf ganze Schritte erweitert.
+    const ticks = paceTicks(Math.min(...values) - 2, Math.max(...values) + 2);
+    const step = ticks.length > 1 ? ticks[1] - ticks[0] : 5;
+    const lo = Math.floor((Math.min(...values) - 2) / step) * step;
+    const hi = Math.ceil((Math.max(...values) + 2) / step) * step;
     const span = end.value - start.value || 1;
 
     const x = (t) => LEFT + ((t - start.value) / span) * (W - LEFT - 8);
     const y = (s) => 12 + ((s - lo) / (hi - lo)) * (H - BOTTOM - 20);
 
     const grid = [];
-    for (let s = Math.ceil(lo / 10) * 10; s <= hi; s += 10) grid.push({ y: y(s), text: pace(s) });
+    for (let s = lo; s <= hi; s += step) grid.push({ y: y(s), text: pace(s) });
 
     const monthsOut = [];
-    const step = months.value === 12 && W < 420 ? 2 : 1;
+    const every = months.value === 12 && W < 420 ? 2 : 1;
     let i = 0;
     for (let m = new Date(start.value.getFullYear(), start.value.getMonth() + 1, 1); m <= end.value; m.setMonth(m.getMonth() + 1)) {
-        if (i++ % step === 0) monthsOut.push({ x: x(m), text: m.toLocaleString('de-DE', { month: 'short' }) });
+        if (i++ % every === 0) monthsOut.push({ x: x(m), text: m.toLocaleString('de-DE', { month: 'short' }) });
     }
 
     let path = '';
-    points.value.forEach((p, k) => { path += k ? ` H${x(p.t).toFixed(1)} V${y(p.pace_sec).toFixed(1)}` : `M${x(p.t).toFixed(1)} ${y(p.pace_sec).toFixed(1)}`; });
-    if (points.value.length) path += ` H${x(end.value).toFixed(1)}`;
+    line.value.forEach((p, k) => { path += k ? ` H${x(p.t).toFixed(1)} V${y(p.pace_sec).toFixed(1)}` : `M${x(p.t).toFixed(1)} ${y(p.pace_sec).toFixed(1)}`; });
+    if (line.value.length) path += ` H${x(end.value).toFixed(1)}`;
 
     const mark = (p, key) => ({ ...p, key, cx: x(p.t), cy: y(p.pace_sec) });
 
@@ -140,7 +156,8 @@ const chart = computed(() => {
         path,
         points: points.value.map((p, k) => mark(p, `m${k}`)),
         bests: bests.value.map((p, k) => mark(p, `b${k}`)),
-        snaps: snaps.value.map((p, k) => mark(p, `s${k}`)),
+        // Die geltende Schwelle als Punkt nur, wo sie nicht die Messung ist (Bestzeit, Uhr, Läufe).
+        snaps: line.value.filter((p) => !p.clamped && p.source !== 'threshold').map((p, k) => mark(p, `s${k}`)),
     };
 });
 
@@ -148,8 +165,8 @@ const tip = computed(() => {
     const p = picked.value;
     if (!p) return null;
     if (p.kind === 'b') return `${short(p.t)}: ${pace(p.pace_sec)} /km · aus der Bestzeit ${p.distance} in ${p.time}`;
-    if (p.kind === 's') return `${short(p.t)}: ${pace(p.pace_sec)} /km · gilt, ${p.label ?? ''}`;
-    return `${short(p.t)}: ${pace(p.pace_sec)} /km · Messung des Coaches aus deinen Läufen`;
+    if (p.kind === 's') return `${short(p.t)}: ${pace(p.pace_sec)} /km · gilt${p.label ? ` ${p.label}` : ''}`;
+    return `${short(p.t)}: ${pace(p.pace_sec)} /km · gemessen aus deinen Läufen`;
 });
 </script>
 
@@ -164,7 +181,7 @@ const tip = computed(() => {
                 <span class="pb-1.5 text-[18px] font-bold opacity-80">/km</span>
             </p>
             <p class="mt-1.5 pr-2 text-[13px] font-semibold opacity-85">
-                <template v-if="sentence">{{ sentence }}</template><template v-if="sentence && label"> · </template><template v-if="label">{{ label }}</template>
+                <template v-if="sentence">{{ sentence }}</template><template v-if="sentence && origin"> · </template><template v-if="origin">{{ origin }}</template>
             </p>
         </div>
 

@@ -502,6 +502,10 @@ class CreateTestDevUser extends Command
         }
 
         $this->pointsCrew($user);
+
+        // „Schwelle im Verlauf“ wird nur für Konten mit dem mutigen Design
+        // gerechnet; Paula hat die Vorschau, also prüft der Browser-Test sie hier.
+        $this->thresholdHistory($user);
     }
 
     /**

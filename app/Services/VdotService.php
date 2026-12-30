@@ -50,7 +50,8 @@ class VdotService
 {
     public const EFFORT_WINDOW_DAYS = 42;
 
-    private const EFFORT_KEYS = ['5k', '10k', 'half', 'marathon'];
+    /** Bestzeiten, die als VDOT-Quelle zählen (1 km nicht: Daniels gilt ab ~1,5 km). Auch `ThresholdTrend` liest sie. */
+    public const EFFORT_KEYS = ['5k', '10k', 'half', 'marathon'];
 
     /** So weit darf die Uhr schneller sein als die eigenen Läufe (Schwellenpace, s/km). */
     public const WATCH_GAP_SECONDS = 45;

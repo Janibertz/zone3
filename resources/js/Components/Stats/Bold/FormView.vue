@@ -167,7 +167,7 @@ function sync() {
 
         <!-- Schwelle im Verlauf (30.12.2026): Messungen, Bestzeiten, geltende Schwelle. -->
         <ThresholdTrend v-if="tempo.trend && (tempo.trend.now || tempo.trend.measurements?.length || tempo.trend.bests?.length)"
-            :trend="tempo.trend" :label="tempo.display?.label ?? null" />
+            :trend="tempo.trend" />
 
         <template v-if="tempo.predictions">
             <h2 class="text-[22px] font-black tracking-[-0.03em] text-ink">Prognosen</h2>
