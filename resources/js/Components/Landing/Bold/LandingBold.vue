@@ -152,14 +152,17 @@ const logoband = [
     { logo: 'intervals', h: 24 },
 ];
 
-// Vorerst die Bilder aus dem App Store; neue Aufnahmen im mutigen Design folgen.
+// Die abgenommenen Store-Bilder im mutigen Design (Jan, 24. und 29.12.2026),
+// auf 600 × 1304 verkleinert. Der alte Stand in Welcome.vue behält seine
+// Bilder unter /images/app-store/. Das Bild „Deine Uhr“ fehlt hier bewusst:
+// es zeigt das Polar-Logo, und Polar steht auf der Startseite nur als Name.
 const appBilder = [
-    { src: '/images/app-store/heute.jpg',  alt: 'Heute auf einen Blick' },
-    { src: '/images/app-store/plan.jpg',   alt: 'Ein Plan, der sich nach dir richtet' },
-    { src: '/images/app-store/coach.jpg',  alt: 'Dein Coach, jederzeit' },
-    { src: '/images/app-store/lauf.jpg',   alt: 'Jeder Lauf genau ausgewertet' },
-    { src: '/images/app-store/saison.jpg', alt: 'Die ganze Saison im Blick' },
-    { src: '/images/app-store/uhr.jpg',    alt: 'Mit deiner Uhr verbunden' },
+    { src: '/images/app-store/mutig/heute.jpg',      alt: 'Heute auf einen Blick' },
+    { src: '/images/app-store/mutig/plan.jpg',       alt: 'Ein Plan, der sich nach dir richtet' },
+    { src: '/images/app-store/mutig/punkte.jpg',     alt: 'Punkte fürs Dranbleiben' },
+    { src: '/images/app-store/mutig/auswertung.jpg', alt: 'Jede Einheit ausgewertet' },
+    { src: '/images/app-store/mutig/coach.jpg',      alt: 'Dein Coach, jederzeit' },
+    { src: '/images/app-store/mutig/freunde.jpg',    alt: 'Freunde, die dich anfeuern' },
 ];
 const appExtras = ['Widgets', 'Live Activity', 'Apple Watch', 'Apple Health'];
 </script>

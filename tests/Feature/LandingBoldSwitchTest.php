@@ -126,4 +126,27 @@ class LandingBoldSwitchTest extends TestCase
 
         $this->assertFalse($this->bold('/'));
     }
+
+    /**
+     * Die mutige Startseite zeigt die abgenommenen Store-Bilder im mutigen
+     * Design (Jan, 30.12.2026). Jede Datei liegt im Repo, und das Bild mit
+     * dem Polar-Logo steht dort nicht (Polar auf der Startseite nur als Name).
+     */
+    public function test_the_bold_landing_page_shows_its_own_app_pictures(): void
+    {
+        $vue = file_get_contents(resource_path('js/Components/Landing/Bold/LandingBold.vue'));
+        preg_match_all("#src: '(/images/app-store/[^']+)'#", $vue, $found);
+
+        $this->assertCount(6, $found[1]);
+        foreach ($found[1] as $src) {
+            $this->assertStringStartsWith('/images/app-store/mutig/', $src);
+            $this->assertFileExists(public_path(ltrim($src, '/')));
+            $this->assertStringNotContainsString('uhr', $src);
+        }
+
+        // Der alte Stand behält seine Bilder.
+        $old = file_get_contents(resource_path('js/Pages/Welcome.vue'));
+        $this->assertStringContainsString("'/images/app-store/heute.jpg'", $old);
+        $this->assertStringNotContainsString('/images/app-store/mutig/', $old);
+    }
 }
