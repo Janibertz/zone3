@@ -25,7 +25,7 @@ export const TEMPLATES = [
 export const DEFAULT_PHOTO = '/images/moments/rennen.jpg';
 
 const PRIVACY_M = 200;
-const ZONE_COLORS = ['#8E8E93', '#34C759', '#0071E3', '#FF9500', '#FF3B30'];
+export const ZONE_COLORS = ['#8E8E93', '#34C759', '#0071E3', '#FF9500', '#FF3B30'];
 
 async function fonts() {
     await Promise.all([

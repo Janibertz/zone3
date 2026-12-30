@@ -148,7 +148,7 @@ export function detailFacts({ activity: a, paceZones = null, linkedSession = nul
                 n: l.index ?? i + 1,
                 width: v && span ? 0.26 + 0.74 * (v - low) / span : 0.7,
                 zone,
-                value: usePower ? `${Math.round(v)}` : (ride ? fmtNum(v * 3.6) : (a.type === 'Swim' ? null : paceFromSpeed(v))),
+                value: usePower ? `${Math.round(v)}` : (ride ? speedOf({ type: 'Ride', average_speed: v })?.value : (a.type === 'Swim' ? null : paceFromSpeed(v))),
                 tempo: !usePower,
             };
         });

@@ -11,7 +11,7 @@
  * Linie, ohne Kartenkacheln, Start und Ziel um 200 m gekürzt (`trimRoute`).
  */
 import { ACCENT, BOLD, FONT, chip, loadImage, text } from '@/Composables/useStoryImage';
-import { trimRoute } from '@/Composables/useRunStory';
+import { ZONE_COLORS, trimRoute } from '@/Composables/useRunStory';
 import { pace as fmtPace } from '@/Composables/useFormat';
 
 export const W = 1080;
@@ -29,7 +29,8 @@ export const LOOKS = [
 
 const P = 72;
 const GAP = 44;
-const ZONE = { 1: '#8E8E98', 2: '#2BD67B', 3: '#0A84FF', 4: '#FF9F0A', 5: '#FF453A' };
+// Dieselben Zonenfarben wie „Lauf teilen“ (eine Tabelle, nicht zwei).
+const ZONE = Object.fromEntries(ZONE_COLORS.map((c, i) => [i + 1, c]));
 const MUTED = '#A1A1B0';
 const SURF2 = '#2A2A35';
 
@@ -92,7 +93,9 @@ function titleLayout(ctx, value, maxW, start, min) {
     return { size: min, lines };
 }
 function wrapLines(ctx, value, maxW, size) {
-    const words = String(value ?? '').split(/\s+/).filter(Boolean);
+    // Zahl und Einheit bleiben zusammen („10 min“ bricht nie zwischen 10 und min).
+    const glued = String(value ?? '').replace(/(\d)\s+(min|km|m|s|h|W|km\/h)(?=\s|$)/g, '$1\u00A0$2');
+    const words = glued.split(/[ \t\n]+/).filter(Boolean);
     const out = [];
     let line = '';
     for (const word of words) {

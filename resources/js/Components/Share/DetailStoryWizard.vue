@@ -282,10 +282,10 @@ const nextLabel = computed(() => (step.value === 1 ? 'Weiter: Look' : 'Weiter: V
                                         @click="toggle('graphics', k)">
                                         <svg v-if="graphics.includes(k)" class="h-3 w-3" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9l5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
                                         <span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: GRAPHIC_DOTS[k] }" aria-hidden="true" />
-                                        {{ k === 'pace' && facts.numbers.pace?.label === 'Tempo' ? 'Tempo-Verlauf' : GRAPHIC_LABELS[k] }}
+                                        {{ GRAPHIC_LABELS[k] }}
                                     </button>
                                 </div>
-                                <p v-if="graphics.includes('route')" class="text-[13px] leading-snug text-ink-3">Start und Ziel sind um 200 m gekürzt, damit niemand deine Haustür abliest.</p>
+                                <p v-if="graphics.includes('route')" class="text-[13px] leading-snug text-ink-3">Start und Ziel sind um bis zu 200 m gekürzt, damit niemand deine Haustür abliest.</p>
                             </div>
                         </div>
 
