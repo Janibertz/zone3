@@ -227,7 +227,8 @@ const tip = computed(() => {
 
             <template v-if="chart">
                 <div class="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[12px] text-ink-3">
-                    <span class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />Schwelle, die galt</span>
+                    <span class="inline-flex items-center gap-1.5"><i class="inline-block h-[3px] w-3.5 rounded-full bg-accent" aria-hidden="true" />Schwelle, die galt</span>
+                    <span v-if="chart.points.length" class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rounded-full border-[2.5px] border-accent bg-surface" aria-hidden="true" />Messung</span>
                     <span v-if="chart.bests.length" class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] bg-sport-race" aria-hidden="true" />Bestzeit</span>
                     <span v-if="chart.snaps.length" class="inline-flex items-center gap-1.5"><i class="inline-block h-2 w-2 rounded-full bg-ink" aria-hidden="true" />Gilt</span>
                 </div>
