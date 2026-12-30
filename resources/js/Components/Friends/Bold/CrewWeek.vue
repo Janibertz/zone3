@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import Face from './Face.vue';
 import { agoLabel, dayLabel, weekRange } from '@/Composables/useFriends';
+import { keepUnits } from '@/Composables/useFormat';
 
 /**
  * Die Woche der Crew im mutigen Design (Board „Crew“): eine Karte in der
@@ -35,7 +36,7 @@ const sticker = computed(() => {
 const fill = computed(() => Math.max(0, Math.min(100, props.week.pct ?? 0)));
 
 function nextLine(p) {
-    return p.next ? `Als Nächstes: ${dayLabel(p.next.date)}, ${p.next.title || p.next.label}` : null;
+    return p.next ? `Als Nächstes: ${dayLabel(p.next.date)}, ${keepUnits(p.next.title || p.next.label)}` : null;
 }
 </script>
 
@@ -64,7 +65,17 @@ function nextLine(p) {
                 </component>
                 <div class="min-w-0 flex-1">
                     <p class="flex items-baseline justify-between gap-2 text-[15px] font-black leading-tight">
-                        <span class="min-w-0 [overflow-wrap:anywhere]">{{ p.me ? 'Du' : p.first }}<template v-if="p.founder">{{ ' ' }}<span class="whitespace-nowrap text-[12px] font-extrabold opacity-70">· {{ p.me ? 'gegründet' : 'Gründer' }}</span></template></span>
+                        <!-- Der Trennpunkt sitzt im linken Innenabstand von „Gründer“; bricht das Wort um,
+                             rutscht er links aus dem Ausschnitt, und keine Zeile beginnt mit „·“.
+                             Nur links beschnitten: bei 320 px steht „Gründer“ in der zweiten Zeile
+                             breiter als die Namensspalte, unter der Zahl ist dort Platz. -->
+                        <span class="min-w-0 [clip-path:inset(-999px_-999px_-999px_0)]" data-crew-name>
+                            <span class="-ml-3 flex flex-wrap items-baseline">
+                                <span class="min-w-0 pl-3 [overflow-wrap:anywhere]">{{ p.me ? 'Du' : p.first }}</span>
+                                <span v-if="p.founder" data-crew-founder
+                                    class="relative whitespace-nowrap pl-3 text-[12px] font-extrabold opacity-70 before:absolute before:left-0 before:w-3 before:text-center before:content-['·']">{{ p.me ? 'gegründet' : 'Gründer' }}</span>
+                            </span>
+                        </span>
                         <span class="shrink-0 whitespace-nowrap font-rounded">{{ p.total ? `${p.done} von ${p.total}` : 'ohne Plan' }}</span>
                     </p>
                     <div v-if="p.total" class="mt-1.5 flex gap-1" aria-hidden="true">

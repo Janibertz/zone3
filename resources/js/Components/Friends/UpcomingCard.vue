@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/vue3';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import StepProfile from '@/Components/UI/StepProfile.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
-import { fmtNum } from '@/Composables/useFormat';
+import { fmtNum, keepUnits } from '@/Composables/useFormat';
 import { dayLabel, dayPhrase, verbFor } from '@/Composables/useFriends';
 
 /**
@@ -21,12 +21,12 @@ defineEmits(['cheer']);
 
 const meta = computed(() => sessionType(props.card.type, props.card.sport_type));
 
-const facts = computed(() => [
+const facts = computed(() => keepUnits([
     props.byDay ? null : dayLabel(props.card.date, { long: true }),
     props.card.day_part,
     props.card.duration_min ? `${props.card.duration_min} min` : null,
     props.card.distance_km ? `${fmtNum(props.card.distance_km)} km` : null,
-].filter(Boolean).join(' · '));
+].filter(Boolean).join(' · ')));
 </script>
 
 <template>
@@ -44,7 +44,7 @@ const facts = computed(() => [
                 <div class="min-w-0 flex-1">
                     <p class="text-[15px] leading-snug text-ink">
                         <span class="font-semibold">{{ card.user.first }}</span>
-                        {{ verbFor(card) }} {{ dayPhrase(card.date) }} <span class="font-semibold">{{ card.title || card.label }}</span>
+                        {{ verbFor(card) }} {{ dayPhrase(card.date) }} <span class="font-semibold">{{ keepUnits(card.title || card.label) }}</span>
                     </p>
                 </div>
             </template>

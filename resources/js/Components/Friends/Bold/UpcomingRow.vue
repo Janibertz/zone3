@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import Face from './Face.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
-import { fmtNum } from '@/Composables/useFormat';
+import { fmtNum, keepUnits } from '@/Composables/useFormat';
 import { dayLabel } from '@/Composables/useFriends';
 
 // „Lena · morgen“: nach dem Punkt klein, Wochentage bleiben groß.
@@ -21,10 +21,10 @@ defineEmits(['cheer']);
 
 const meta = computed(() => sessionType(props.card.type, props.card.sport_type));
 
-const facts = computed(() => [
+const facts = computed(() => keepUnits([
     props.card.title || props.card.label,
     props.card.distance_km ? `${fmtNum(props.card.distance_km)} km` : (props.card.duration_min ? `${props.card.duration_min} min` : null),
-].filter(Boolean).join(' · '));
+].filter(Boolean).join(' · ')));
 </script>
 
 <template>

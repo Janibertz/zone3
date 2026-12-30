@@ -6,6 +6,7 @@
 // die Datenbank bleiben, wie sie sind, die übrigen Tests prüfen weiter den
 // alten Stand.
 import { test, expect } from '@playwright/test';
+import { splitUnits } from './helpers.js';
 
 const IGNORED = [/openfreemap\.org/, /Failed to load resource: net::ERR_/];
 
@@ -573,21 +574,72 @@ test('Vorschau: bei 320 px ist am Telefon nichts abgeschnitten', async ({ page, 
     await page.waitForURL(/\/activities\/\d+/);
     const link = page.getByRole('button', { name: /Verbinden/ }).filter({ visible: true }).first();
     await expect(link).toBeVisible();
-    const broken = await link.evaluate((el) => {
-        const found = [];
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            for (const m of node.textContent.matchAll(/\d[\d,.]*\s(min|km)/g)) {
-                const range = document.createRange();
-                range.setStart(node, m.index);
-                range.setEnd(node, m.index + m[0].length);
-                const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
-                if (tops.size > 1) found.push(m[0]);
-            }
-        }
-        return found;
-    });
+    const broken = await splitUnits(link);
     expect(broken).toEqual([]);
+    expect(await sideways()).toBeLessThanOrEqual(1);
+});
+
+// Jan, 30.12.2026, der Rest aus dem Testlauf: „Schwelle 3 × 10 / min“ brach
+// zwischen Zahl und Einheit um (Crew-Seite, „Steht an“, „Deine Freunde“), die
+// erledigte Einheit auf Heute endete mit „Locker a…“, und auf der Crew-Seite
+// begann eine Zeile mit „· Gründer“.
+test('Vorschau: bei den Freunden bleiben Zahl und Einheit zusammen, keine Zeile beginnt mit dem Trennpunkt', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Die Breiten gibt es nur am Telefon.');
+    const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+    // „Steht an“ bei 390 px.
+    await page.goto('/freunde');
+    const upcoming = page.getByTestId('bold-upcoming').filter({ hasText: 'Schwelle' }).first();
+    await expect(upcoming).toBeVisible();
+    expect(await splitUnits(upcoming)).toEqual([]);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(upcoming).toBeVisible();
+    expect(await splitUnits(upcoming)).toEqual([]);
+
+    // „Deine Freunde“ auf Heute: die kommende Einheit und die erledigte.
+    await page.goto('/dashboard');
+    const friends = page.getByRole('region', { name: 'Deine Freunde' }).filter({ visible: true }).first();
+    await expect(friends).toContainText('Schwelle');
+    expect(await splitUnits(friends)).toEqual([]);
+    const title = friends.locator('[data-friend-card-title]').first();
+    await expect(title).toContainText('Locker am Kanal');
+    // Nichts endet mit „…“: Titel und Satz zeigen ihren ganzen Text.
+    for (const part of [title, friends.locator('[data-friend-card-note]').first()]) {
+        const cut = await part.evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+        expect(cut).toBe(false);
+    }
+    expect(await clippedTexts(friends.locator('article').filter({ has: page.locator('[data-friend-card-title]') }).first())).toEqual([]);
+    expect(await sideways()).toBeLessThanOrEqual(1);
+
+    // Crew-Seite: „Als Nächstes: Morgen, Schwelle 3 × 10 min“ und „Lena · Gründer“.
+    await page.goto('/freunde/crew/1');
+    const week = page.getByTestId('bold-crew-week');
+    await expect(week).toContainText('Als Nächstes');
+    expect(await splitUnits(week)).toEqual([]);
+    const founder = week.locator('[data-crew-founder]').first();
+    await expect(founder).toBeVisible();
+    // Der Trennpunkt steht im linken Innenabstand der Marke. Steht die Marke in
+    // einer eigenen Zeile, liegt dieser Abstand außerhalb des Ausschnitts.
+    const dot = await founder.evaluate((el) => {
+        const name = el.previousElementSibling.getBoundingClientRect();
+        const own = el.getBoundingClientRect();
+        const clip = el.closest('[data-crew-name]');
+        const count = clip.nextElementSibling.getBoundingClientRect();
+        const card = el.closest('section').getBoundingClientRect();
+        return {
+            wrapped: own.top >= name.bottom - 2,
+            visible: own.left >= clip.getBoundingClientRect().left - 0.5,
+            clips: getComputedStyle(clip).clipPath,
+            // „Gründer“ selbst steht ganz da: in der Karte und nicht auf der Zahl.
+            inside: own.right <= card.right,
+            onCount: own.right > count.left && own.left < count.right && own.bottom > count.top + 2 && own.top < count.bottom - 2,
+        };
+    });
+    expect(dot.clips).toMatch(/^inset\(/);
+    expect(dot.inside).toBe(true);
+    expect(dot.onCount).toBe(false);
+    expect(dot.wrapped && dot.visible).toBe(false);
     expect(await sideways()).toBeLessThanOrEqual(1);
 });
 

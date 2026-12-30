@@ -10,6 +10,7 @@ import { computed, ref } from 'vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { REACTIONS, reaction, whenLabel } from '@/Composables/useFriends';
+import { keepUnits } from '@/Composables/useFormat';
 
 const props = defineProps({
     card: { type: Object, required: true },
@@ -47,13 +48,16 @@ function tapReaction() {
 
 <template>
     <article class="flex min-w-0 flex-col gap-3 rounded-[22px] bg-surface p-3.5">
+        <!-- Bei 320 px bleiben neben Bild und Marke rund 130 px: Titel und Satz brechen um
+             (mit Silbentrennung) statt mit „…“ zu enden, die Marke rückt unter 360 px darunter. -->
         <div class="flex items-center gap-2.5">
             <UserAvatar :user="card.user" class="shrink-0" />
             <div class="min-w-0 flex-1">
-                <p class="line-clamp-2 text-[15px] font-extrabold leading-[1.2] text-ink">{{ card.mine ? 'Du' : card.user.first }} · {{ card.title || card.label }}</p>
-                <p class="truncate text-[13px] font-semibold text-ink-3">{{ whenLabel(card.at, card.date) }}<template v-if="card.note"> · „{{ card.note }}“</template></p>
+                <p class="hyphens-auto text-[15px] font-extrabold leading-[1.2] text-ink [overflow-wrap:anywhere]" lang="de" data-friend-card-title>{{ card.mine ? 'Du' : card.user.first }} · {{ keepUnits(card.title || card.label) }}</p>
+                <p class="line-clamp-3 hyphens-auto text-[13px] font-semibold leading-snug text-ink-3 [overflow-wrap:anywhere]" lang="de" data-friend-card-note><span class="whitespace-nowrap">{{ whenLabel(card.at, card.date) }}</span><template v-if="card.note"> · „{{ card.note }}“</template></p>
+                <span class="mt-1.5 inline-block rounded-full px-2 py-[5px] text-[11px] font-extrabold uppercase leading-none tracking-[0.08em] text-[#0B0B12] min-[360px]:hidden" :class="meta.dot">{{ meta.label }}</span>
             </div>
-            <span class="shrink-0 rounded-full px-2 py-[5px] text-[11px] font-extrabold uppercase leading-none tracking-[0.08em] text-[#0B0B12]" :class="meta.dot">{{ meta.label }}</span>
+            <span class="shrink-0 rounded-full px-2 py-[5px] text-[11px] font-extrabold uppercase leading-none tracking-[0.08em] text-[#0B0B12] max-[359px]:hidden" :class="meta.dot">{{ meta.label }}</span>
         </div>
         <div class="relative flex flex-wrap gap-2">
             <button type="button" :aria-label="card.mine ? 'Reaktionen' : 'Reagieren'" :aria-pressed="card.reactions.mine ? 'true' : 'false'"

@@ -12,6 +12,24 @@ export function fmtNum(value, digits = 1) {
     return Number(value || 0).toLocaleString('de-DE', { maximumFractionDigits: digits });
 }
 
+/**
+ * Hält in einem Text Zahl und Einheit zusammen: „Schwelle 3 × 10 min“ bricht
+ * nie zwischen „10“ und „min“ um und nie mitten in „3 × 10“. Titel von
+ * Einheiten kommen als Text vom Server; in schmalen Karten (320 px) stand
+ * sonst „… 3 × 10“ in der einen und „min“ in der nächsten Zeile
+ * (30.12.2026). Setzt geschützte Leerzeichen (U+00A0), kein HTML.
+ */
+const UNITS = 'min|km|m|s|h|Std\\.?|W|kg|bpm|%';
+const NUMBER_UNIT = new RegExp(`(\\d) (?=(?:${UNITS})(?![\\p{L}\\d]))`, 'gu');
+
+export function keepUnits(text) {
+    if (!text) return text ?? '';
+
+    return String(text)
+        .replace(/(\d) × (?=\d)/g, '$1\u00A0×\u00A0')
+        .replace(NUMBER_UNIT, '$1\u00A0');
+}
+
 /** Intensitätsfaktor (Rad) immer mit zwei Stellen: 0,80. */
 export function fmtIf(value) {
     return Number(value || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

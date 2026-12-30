@@ -9,7 +9,7 @@
  * Läuft in der CI neben `check-bindings.mjs`; lokal `node scripts/check-format.mjs`.
  */
 import assert from 'node:assert/strict';
-import { clock, hours, hoursFromDecimal, pace, paceFromMinutes, paceFromSpeed, speedOf } from '../resources/js/Composables/useFormat.js';
+import { clock, hours, hoursFromDecimal, keepUnits, pace, paceFromMinutes, paceFromSpeed, speedOf } from '../resources/js/Composables/useFormat.js';
 
 // Sekunden je km
 assert.equal(pace(359.6), '6:00');
@@ -51,5 +51,21 @@ for (let s = 170; s <= 900; s += 0.1) {
 for (let h = 0; h <= 12; h += 0.001) {
     assert.ok(!hoursFromDecimal(h).includes(':60'), `hoursFromDecimal(${h})`);
 }
+
+
+// Zahl und Einheit bleiben zusammen (geschütztes Leerzeichen, 30.12.2026)
+const NB = '\u00A0';
+assert.equal(keepUnits('Schwelle 3 × 10 min'), `Schwelle 3${NB}×${NB}10${NB}min`);
+assert.equal(keepUnits('Schwelle 3 × 10 min · 11 km'), `Schwelle 3${NB}×${NB}10${NB}min · 11${NB}km`);
+assert.equal(keepUnits('8 × 400 m'), `8${NB}×${NB}400${NB}m`);
+assert.equal(keepUnits('Locker 45 min.'), `Locker 45${NB}min.`);
+assert.equal(keepUnits('10,5 km locker'), `10,5${NB}km locker`);
+// Kein Einheitenzeichen: ein Wort, das nur so anfängt, und Text ohne Zahl.
+assert.equal(keepUnits('3 Minuten'), '3 Minuten');
+assert.equal(keepUnits('5 Mal um den See'), '5 Mal um den See');
+assert.equal(keepUnits('4x4 min'), `4x4${NB}min`);
+assert.equal(keepUnits('Locker am Kanal'), 'Locker am Kanal');
+assert.equal(keepUnits(null), '');
+assert.equal(keepUnits(''), '');
 
 console.log('Formatierer in Ordnung.');

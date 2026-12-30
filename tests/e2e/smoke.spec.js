@@ -2,6 +2,7 @@
 // angemeldet über auth.setup.js. Jede Seite: kein Serverfehler, kein
 // JS-Fehler in der Konsole, und das Kernelement ist sichtbar.
 import { test, expect } from '@playwright/test';
+import { splitUnits } from './helpers.js';
 
 // Fehler, die nichts mit der App zu tun haben: Kartenkacheln von außen sind im
 // Testlauf nicht erreichbar oder werden beim Seitenwechsel abgebrochen.
@@ -284,6 +285,20 @@ test('Heute zeigt die Freunde und wer anfeuert', async ({ page }) => {
     await expect(visible(page, 'Lena feuert dich an')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Deine Freunde' }).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Freunde/ }).filter({ visible: true }).first()).toBeVisible();
+});
+
+// Jan, 30.12.2026: bei 320 px stand „Lena läuft morgen Schwelle 3 × 10“ in
+// der einen und „min“ in der nächsten Zeile, mit und ohne mutiges Design.
+// Steht vor „Eine Freundin lässt sich anfeuern“: danach zeigt Heute Lenas
+// kommende Einheit nicht mehr (angefeuert), und es gäbe nichts zu prüfen.
+test('Heute hält bei 320 px Zahl und Einheit in „Deine Freunde“ zusammen', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Die Breite gibt es nur am Telefon.');
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/dashboard');
+    const friends = page.getByRole('region', { name: 'Deine Freunde' }).filter({ visible: true }).first();
+    await expect(friends).toContainText(/Schwelle 3\s×\s10\smin/);
+    expect(await splitUnits(friends)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
 
 test('Freunde zeigen Timeline, Liste und Bestenliste', async ({ page }) => {
