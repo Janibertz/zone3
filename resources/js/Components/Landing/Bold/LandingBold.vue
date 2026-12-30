@@ -193,7 +193,13 @@ function blaettern(richtung) {
     const schritt = erstes.offsetWidth + (parseFloat(getComputedStyle(el).columnGap) || 0);
     const bilderJeSeite = Math.max(1, Math.floor(el.clientWidth / schritt));
     const ruhig = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollBy({ left: richtung * bilderJeSeite * schritt, behavior: ruhig ? 'auto' : 'smooth' });
+    // Bliebe danach nur ein Rest unter einem halben Bild, geht es gleich bis
+    // zum Rand: sonst bewegt der letzte Klick die Reihe nur um ein paar Pixel.
+    const ende = el.scrollWidth - el.clientWidth;
+    let ziel = el.scrollLeft + richtung * bilderJeSeite * schritt;
+    if (ende - ziel < schritt / 2) ziel = ende;
+    if (ziel < schritt / 2) ziel = 0;
+    el.scrollTo({ left: ziel, behavior: ruhig ? 'auto' : 'smooth' });
 }
 
 onMounted(() => {
@@ -573,7 +579,7 @@ onBeforeUnmount(() => {
                         </li>
                     </ul>
                     <p class="wisch">Wischen für mehr →</p>
-                    <div class="pfeile">
+                    <div v-show="!(amAnfang && amEnde)" class="pfeile">
                         <button type="button" aria-label="Vorheriges Bild" data-landing-shots-prev :disabled="amAnfang" @click="blaettern(-1)">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
                         </button>
