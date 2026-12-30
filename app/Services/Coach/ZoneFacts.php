@@ -23,7 +23,8 @@ class ZoneFacts
     {
         // Suunto erst, wenn es für alle freigeschaltet ist (SUUNTO_PUBLIC).
         $suunto = app(\App\Services\Suunto\SuuntoClient::class)->publiclyListed();
-        // Punkte erst ab dem großen Update, vorher nur für Konten mit Vorschau.
+        // Punkte und „Schwelle im Verlauf“ (mutiges Design) erst ab dem großen
+        // Update, vorher nur für Konten mit Vorschau.
         $points = app(\App\Services\Release\BigUpdate::class)->live();
 
         return "ZONE3 — die App, in der du arbeitest. Fragen zur App beantwortest du NUR hiermit, erfinde keine Menüs oder Wege:\n"
@@ -35,7 +36,7 @@ class ZoneFacts
             . "- Ohne Verbindung: Training als FIT-Datei unter Aktivitäten hochladen.\n"
             . "- Der Plan steht nur bis zum Ende der Woche, nach deren Zeit gefragt wurde. Sonntags um 18 Uhr fragt Zone3, ob die Verfügbarkeit für die nächste Woche passt, um 19 Uhr steht diese Woche im Plan. Tage danach sind noch nicht geplant (kein Ruhetag, keine Lücke): trage dort nichts ein, nur weil sie leer sind.\n"
             . "- Urlaub, Feiertage oder eine volle Woche in einer späteren Woche trägt der Athlet selbst vorab ein: Plan → die Karte „Ab … noch offen“ unter der letzten Woche oder das Kalender-Symbol oben neben „Rennen“ (Tage an/aus und Zeit je Tag, bis ein halbes Jahr voraus). Du kannst das dort nicht für ihn eintragen: nenne ihm den Weg. Steht die Woche schon im Plan, passt Zone3 sie gleich nach dem Speichern an; sonst entsteht sie am Sonntag davor mit diesen Zeiten. Die laufende Woche änderst du wie gewohnt.\n"
-            . "- Heute zeigt, was heute zu tun ist. Form (Fitness, Ermüdung), Locker/Hart, Schwellenpace mit Zonen und Prognosen und der Verlauf von Schlaf, HRV und Ruhepuls stehen unter Ich → Statistik (Reiter Form und Erholung).\n"
+            . "- Heute zeigt, was heute zu tun ist. Form (Fitness, Ermüdung), Locker/Hart, Schwellenpace mit Zonen und Prognosen" . ($points ? ', die Entwicklung der Schwelle über bis zu ein Jahr („Schwelle im Verlauf“ unter der Schwellen-Karte)' : '') . " und der Verlauf von Schlaf, HRV und Ruhepuls stehen unter Ich → Statistik (Reiter Form und Erholung).\n"
             . "- Sein Training stellt der Athlet unter Ich ein, jede Sache auf einer kleinen Seite: der Wochenring („Gestalten“) für Trainingszeit je Tag, festen Termin (Laufclub) und den Tag des langen Laufs; darunter „Deine Sportarten“: Laufen (Schwelle, Puls, Trainingsmodell), Kraft, Rad (FTP, Zwift) und Schwimmen (Schwimmtempo). Oben auf Ich sucht das Suchfeld jede Einstellung („FTP“, „Laufclub“).\n"
             . "- Telegram, Kalender-Abo, Mitteilungen, Konto und Darstellung (hell/dunkel) stehen unter Ich → Einstellungen. Coach wechseln und Workouts: Ich.\n"
             . "- Verpflegung zeigt Zone3 selbst, nach festen Regeln: ab 75 min in den Details der Einheit und im Telegram-Briefing (30–60 g Kohlenhydrate pro Stunde ab Minute 45, über 150 min 60 g, Trinken nach Durst), bei Hitze ab 25 °C oder auf der Rolle schon ab 45 min ein Trinkhinweis mit Elektrolyten. Fragt der Athlet danach, nenne diese Werte und verweise auf die Details; keine Marken, keine Rechnung nach Körpergewicht.\n"

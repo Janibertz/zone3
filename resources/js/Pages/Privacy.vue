@@ -10,7 +10,7 @@ import { LEGAL } from '@/legal';
  * personenbezogene Daten bekommt, trägt ihn in `empfaenger` ein. Die Seite
  * ist eine Zusage an Fremde, keine Beschreibung von Absichten.
  */
-const STAND = '29. Dezember 2026';
+const STAND = '30. Dezember 2026';
 const MAIL = LEGAL.email;
 
 const empfaenger = [
@@ -148,7 +148,7 @@ const empfaenger = [
                 <h2 class="mb-3 text-[22px] font-bold text-ink">2. Welche Daten wir verarbeiten</h2>
                 <ul class="list-disc space-y-2 pl-5">
                     <li><strong class="text-ink">Konto:</strong> Name, E-Mail-Adresse, Passwort (nur als Hash gespeichert), optional ein Profilbild. Meldest du dich mit Apple an, dazu Apples Kennung für dich; meldest du dich mit einem Link per Mail an, schicken wir dir dafür eine Mail.</li>
-                    <li><strong class="text-ink">Trainingsprofil:</strong> deine Angaben aus Onboarding und Profil, z. B. Erfahrung, verfügbare Trainingszeiten, dein bisheriger Wochenumfang, Trainingsmodell, Schwellenpace, Herzfrequenz- und Pace-Zonen, FTP.</li>
+                    <li><strong class="text-ink">Trainingsprofil:</strong> deine Angaben aus Onboarding und Profil, z. B. Erfahrung, verfügbare Trainingszeiten, dein bisheriger Wochenumfang, Trainingsmodell, Schwellenpace, Herzfrequenz- und Pace-Zonen, FTP. Dazu der Verlauf deiner Schwellenpace: jede Berechnung aus deinen Läufen und, an jedem Tag, an dem sie sich ändert, die Schwelle, die für dich gilt, mit ihrer Herkunft (etwa „aus 5 km in … am …“). Daraus zeigt Zone3 dir unter Statistik → Form, wie sich deine Schwelle entwickelt; Freunde sehen das nicht.</li>
                     <li><strong class="text-ink">Aktivitäten von Strava oder Garmin:</strong> Sportart, Datum, Distanz, Dauer, Pace, Herzfrequenz, Leistung, Höhenmeter, Runden, Bestzeiten und die GPS-Strecke.</li>
                     <li><strong class="text-ink">Erholungswerte von Garmin:</strong> nur wenn du Garmin verbindest. Tageswerte für Schlafdauer und Schlafscore, HRV, Ruhepuls, Stress, Body Battery, Schritte und VO2max.</li>
                     <li><strong class="text-ink">Ziele und Pläne:</strong> Rennen, Zielzeiten, Trainingspläne und -einheiten, deine Bewertungen und Notizen dazu, Antworten im Plan-Interview.</li>
