@@ -3,6 +3,7 @@
 use App\Models\AppSetting;
 use App\Services\Release\BigUpdate;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Jan, 30.12.2026: „Also es soll am 31.12. um 23:59:59 live gehen.“ Das große
@@ -27,11 +28,15 @@ return new class extends Migration
         }
 
         // Direkt aus der Tabelle, nicht über den Cache von BigUpdate.
-        if (trim((string) AppSetting::get(BigUpdate::KEY, '')) !== '') {
+        $standing = trim((string) AppSetting::get(BigUpdate::KEY, ''));
+        if ($standing !== '') {
+            Log::warning('Großes Update: Zeitpunkt stand schon, nicht überschrieben', ['live_at' => $standing]);
+
             return;
         }
 
         app(BigUpdate::class)->set(self::LIVE_AT);
+        Log::info('Großes Update: Zeitpunkt gesetzt', ['live_at' => self::LIVE_AT]);
     }
 
     /** Der Weg zurück ist das leere Feld im Admin, kein Rollback. */

@@ -9,8 +9,9 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Das große Update (Jan, 29.12.2026: „Lass uns das neue Design am 31.12.2026
- * um 00:00 droppen“; 24.12.2026: mutiges Design und Punkte gehen zusammen
- * für alle live).
+ * um 00:00 droppen“, am 30.12.2026 festgelegt auf den 31.12.2026 um
+ * 23:59:59; 24.12.2026: mutiges Design und Punkte gehen zusammen für alle
+ * live).
  *
  * Die eine Stelle für den Zeitpunkt. Gespeichert in `app_settings` unter
  * `big_update_live_at` (ISO, App-Zeitzone Berlin; leer = nie), höchstens
