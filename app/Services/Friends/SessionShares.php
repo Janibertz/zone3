@@ -200,6 +200,8 @@ class SessionShares
         return [
             'session'   => $this->card($this->snapshot($session), true),
             'status'    => $session->status,
+            // Fürs Bild „Mit Details“ (Vorschau): die Aktivität der erledigten Einheit.
+            'activity_id' => $session->status === 'completed' ? $session->activity_id : null,
             'friends'   => $friends,
             'crews'     => $crews,
             'can_meet'  => (bool) $user->friends_enabled && $session->status === 'planned' && $session->isRun()

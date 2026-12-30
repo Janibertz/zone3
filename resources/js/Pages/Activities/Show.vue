@@ -19,6 +19,7 @@ import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
 import { activityType, activityTone } from '@/Composables/useActivityTypes';
 import { sessionType, sportName } from '@/Composables/useSessionTypes';
 import { fmtNum, clock, speedOf, distanceOf, paceFromSpeed } from '@/Composables/useFormat';
+import { decodePolyline, zoneOfSpeed, zoneSeconds } from '@/Composables/useActivityDetail';
 import { safeBack } from '@/Composables/useActivityLink';
 import BrickCard from '@/Components/Triathlon/BrickCard.vue';
 import { activityPhoto, sharePhoto } from '@/Composables/useMomentPhotos';
@@ -179,31 +180,12 @@ const hasLaps = computed(() => !props.strength && Array.isArray(props.activity.l
 const isRun = computed(() => activityType(props.activity.type).group === 'run');
 const isCycling = computed(() => activityType(props.activity.type).group === 'ride');
 
-// Parse "m:ss" pace string to total seconds.
-// "∞" → Infinity (Zone 1 has no upper slowness limit)
-// "0:00" → 0 (Zone 5 has no lower speed limit)
-function paceToSeconds(paceStr) {
-    if (!paceStr) return null;
-    if (paceStr === '∞') return Infinity;
-    const parts = paceStr.split(':');
-    if (parts.length !== 2) return null;
-    return parseInt(parts[0]) * 60 + parseInt(parts[1]);
-}
-
-const ZONES = ['z1', 'z2', 'z3', 'z4', 'z5'];
 /** Dieselben Farben wie die Einheiten: Z2 locker, Z4 Tempo, Z5 Intervall. */
 const ZONE_BG = { z1: 'bg-ink-3', z2: 'bg-success', z3: 'bg-brand', z4: 'bg-warn', z5: 'bg-danger' };
 
-/** Zone zu einer Geschwindigkeit (m/s) — nur bei Läufen mit Zonen. */
+/** Zone zu einer Geschwindigkeit (m/s) — nur bei Läufen mit Zonen (useActivityDetail). */
 function zoneOf(speed) {
-    if (!isRun.value || !props.paceZones || !speed) return null;
-    const sec = 1000 / speed;
-    for (const key of ZONES) {
-        const z = props.paceZones[key];
-        if (!z) continue;
-        if (sec >= (paceToSeconds(z.min_pace) ?? 0) && sec <= (paceToSeconds(z.max_pace) ?? Infinity)) return key;
-    }
-    return null;
+    return isRun.value ? zoneOfSpeed(speed, props.paceZones) : null;
 }
 
 /**
@@ -252,19 +234,11 @@ const lapRows = computed(() => {
     });
 });
 
-/** Zeit je Zone in Prozent, aus den Runden; ohne Runden der ganze Lauf in einer. */
+/** Zeit je Zone in Prozent, aus den Runden; ohne Runden der ganze Lauf in einer (useActivityDetail). */
 const zoneShare = computed(() => {
-    if (!isRun.value || !props.paceZones) return null;
-    const secs = Object.fromEntries(ZONES.map((z) => [z, 0]));
-    const laps = hasLaps.value ? props.activity.laps : [{ average_speed: props.activity.average_speed, moving_time: props.activity.moving_time }];
-    laps.forEach((l) => {
-        const z = zoneOf(l.average_speed);
-        if (z) secs[z] += l.moving_time || l.elapsed_time || 0;
-    });
-    const total = Object.values(secs).reduce((a, b) => a + b, 0);
-    if (!total) return null;
-
-    return ZONES.map((z) => ({ key: z, label: z.toUpperCase(), pct: Math.round(secs[z] / total * 100), minutes: Math.round(secs[z] / 60), bg: ZONE_BG[z] }));
+    if (props.strength) return null;
+    return zoneSeconds(props.activity, props.paceZones)
+        ?.map((z) => ({ key: z.key, label: z.key.toUpperCase(), pct: z.pct, minutes: z.minutes, bg: ZONE_BG[z.key] })) ?? null;
 });
 
 // ── Lap ↔ chart ↔ map interaction ─────────────────────────────────────────────
@@ -392,6 +366,15 @@ const crewPost = computed(() => !!usePage().props.auth?.friends && planned.value
 
 const SHARE_NOUNS = { run: 'Lauf', ride: 'Fahrt', swim: 'Schwimmen', strength: 'Training' };
 
+/** „Mit Details“ (Vorschau): dieselben Daten wie die Seite, `useActivityDetail` rechnet daraus. */
+const shareDetail = computed(() => ({
+    activity: props.activity,
+    paceZones: props.paceZones,
+    linkedSession: props.linkedSession,
+    execution: props.execution,
+    chart: props.chart,
+}));
+
 const shareData = computed(() => {
     const a = props.activity;
     const d = new Date(a.start_date);
@@ -430,23 +413,6 @@ const shareData = computed(() => {
         noPhoto:   picture === false,
     };
 });
-
-// ── Google Encoded Polyline decoder ──────────────────────────────────────────
-
-function decodePolyline(encoded) {
-    const coords = [];
-    let index = 0, lat = 0, lng = 0;
-    while (index < encoded.length) {
-        let shift = 0, result = 0, b;
-        do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
-        lat += (result & 1) ? ~(result >> 1) : (result >> 1);
-        shift = 0; result = 0;
-        do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
-        lng += (result & 1) ? ~(result >> 1) : (result >> 1);
-        coords.push([lat / 1e5, lng / 1e5]);
-    }
-    return coords;
-}
 
 // ── Streckenkarte ─────────────────────────────────────────────────────────────
 
@@ -1191,7 +1157,7 @@ const DESK_MAP_PADDING = { top: 56, bottom: 72, left: 56, right: 56 };
             @confirm="linkSession"
             @close="linkTarget = null"
         />
-        <ShareRunSheet :show="shareOpen" :data="shareData" :execution="execution" :crew-post="crewPost"
+        <ShareRunSheet :show="shareOpen" :data="shareData" :execution="execution" :crew-post="crewPost" :detail="shareDetail"
             @close="shareOpen = false" @crew="shareOpen = false; crewShareOpen = true" />
         <ShareSessionSheet v-if="linkedSession" :show="crewShareOpen" :session-id="linkedSession.id" @close="crewShareOpen = false" />
     </AuthenticatedLayout>

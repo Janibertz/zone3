@@ -18,6 +18,8 @@ import { useBold } from '@/Composables/useBold';
 import { drawPlanVsActual, downloadBlob } from '@/Composables/useSessionStory';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
+import DetailStoryWizard from '@/Components/Share/DetailStoryWizard.vue';
+import DetailTileArt from '@/Components/Share/DetailTileArt.vue';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
 const storyBold = useBold();
@@ -29,7 +31,13 @@ const props = defineProps({
     execution: { type: Object, default: null },
     /** Die geplante Einheit dahinter: dann „In der Crew posten“. */
     crewPost: { type: Boolean, default: false },
+    /** Daten für „Mit Details“ ({ activity, paceZones, linkedSession, execution, chart }), sonst null. */
+    detail: { type: Object, default: null },
 });
+
+// „Mit Details“ für alle (Jan, 30.12.2026).
+const withDetails = computed(() => !!props.detail);
+const wizardOpen = ref(false);
 const emit = defineEmits(['close', 'crew']);
 
 // Ohne passendes Foto (Gehen, Wandern, Sonstiges) beginnt das Blatt bei den Zahlen.
@@ -165,7 +173,15 @@ const isSticker = computed(() => template.value === 'sticker');
         </div>
 
         <p class="mb-2 mt-5 text-[13px] font-semibold text-ink-3">Vorlage</p>
-        <div class="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="Vorlage">
+        <div class="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 pt-1" role="radiogroup" aria-label="Vorlage">
+            <button v-if="withDetails" type="button" data-testid="detail-tile"
+                class="flex shrink-0 flex-col items-center gap-1.5 active:scale-95" @click="wizardOpen = true">
+                <span class="relative h-[92px] w-[62px]">
+                    <DetailTileArt class="h-full w-full rounded-[10px]" :color="data.color" />
+                    <span class="absolute -right-1.5 -top-1.5 rounded-full border-2 border-surface bg-sport-interval px-1.5 py-px text-[9px] font-extrabold tracking-[0.04em] text-on-accent">NEU</span>
+                </span>
+                <span class="text-[11px] font-semibold text-ink">Mit Details</span>
+            </button>
             <button v-for="t in available" :key="t.key" type="button" role="radio" :aria-checked="template === t.key"
                 class="flex shrink-0 flex-col items-center gap-1.5 active:scale-95" @click="t.key === 'photo' && ownPhoto ? useTemplatePhoto() : pick(t.key)">
                 <span class="flex h-[92px] w-[62px] items-center justify-center overflow-hidden rounded-[10px]"
@@ -219,4 +235,5 @@ const isSticker = computed(() => template.value === 'sticker');
             <AppButton class="flex-1" :disabled="!blob || busy" @click="share">Teilen</AppButton>
         </div>
     </AppSheet>
+    <DetailStoryWizard v-if="withDetails" :show="show && wizardOpen" :source="detail" @close="wizardOpen = false" />
 </template>

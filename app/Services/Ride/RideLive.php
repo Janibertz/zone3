@@ -65,16 +65,38 @@ class RideLive
             return [];
         }
 
-        Cache::put(self::key($user->id), $state, self::TTL);
-
         if (! in_array($state['phase'], ['riding', 'paused'], true)) {
+            Cache::put(self::key($user->id), $state, self::TTL);
             Cache::forget(self::commandKey($user->id));
 
             return [];
         }
 
-        return Cache::lock(self::commandKey($user->id) . ':lock', 3)
+        $commands = Cache::lock(self::commandKey($user->id) . ':lock', 3)
             ->block(2, fn () => (array) Cache::pull(self::commandKey($user->id), []));
+
+        // Die Meldung beschreibt den Stand vor diesen Befehlen. Ohne das sähe
+        // das iPhone nach „Weiter“ noch eine Sekunde lang „Pause“, und ein
+        // Tipp auf „Schwerer“ in dieser Sekunde ginge ins Leere (30.12.2026).
+        Cache::put(self::key($user->id), self::afterCommands($state, $commands), self::TTL);
+
+        return $commands;
+    }
+
+    /** Pause und Weiter, wie der Laptop sie gleich ausführt. */
+    private static function afterCommands(array $state, array $commands): array
+    {
+        foreach ($commands as $action) {
+            if ($action === 'pause' && $state['phase'] === 'riding') {
+                $state['phase']     = 'paused';
+                $state['paused_by'] = 'hand';
+            } elseif ($action === 'resume' && $state['phase'] === 'paused') {
+                $state['phase']     = 'riding';
+                $state['paused_by'] = null;
+            }
+        }
+
+        return $state;
     }
 
     /** Was das iPhone sieht: die laufende Fahrt, die Auswertung danach, oder nichts. */

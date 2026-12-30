@@ -107,6 +107,21 @@ class RideLiveTest extends TestCase
         $this->beat()->assertExactJson(['commands' => []]);
     }
 
+    public function test_the_phone_sees_pause_and_resume_as_soon_as_the_laptop_picks_them_up(): void
+    {
+        // 30.12.2026: nach „Weiter“ zeigte das iPhone noch eine Sekunde „Pause“,
+        // und „Schwerer“ in dieser Sekunde ging verloren.
+        $this->beat(['phase' => 'paused']);
+        $this->actingAs($this->user)->postJson(route('ride.live.command'), ['action' => 'resume'])->assertOk();
+
+        $this->beat(['phase' => 'paused'])->assertExactJson(['commands' => ['resume']]);
+        $this->actingAs($this->user)->getJson(route('ride.live.state'))->assertJsonPath('live.phase', 'riding');
+
+        $this->actingAs($this->user)->postJson(route('ride.live.command'), ['action' => 'pause'])->assertOk();
+        $this->beat()->assertExactJson(['commands' => ['pause']]);
+        $this->actingAs($this->user)->getJson(route('ride.live.state'))->assertJsonPath('live.phase', 'paused');
+    }
+
     public function test_the_state_fades_when_the_laptop_goes_quiet(): void
     {
         $this->beat();

@@ -157,11 +157,7 @@ class ActivityController extends Controller
         $chart     = app(\App\Services\Run\ActivityChart::class);
         // Triathlon: eine Koppel hat Rad und Lauf in zwei Aktivitäten, Soll/Ist steht im Koppel-Block.
         $brick     = \App\Services\Triathlon\BrickSummary::forActivity($activity);
-        $execution = $linkedSession && ! $linkedSession->was_unplanned && ! $brick
-            // In Zone3 Ride gefahren: Soll und Ist in Watt aus den Runden der Fahrt.
-            ? (app(\App\Services\Ride\RideExecution::class)->compare($activity)
-                ?? app(\App\Services\Run\WorkoutExecution::class)->compare($linkedSession->steps, $activity, $paceZones, $stream?->data))
-            : null;
+        $execution = $this->executionFor($activity, $linkedSession, $paceZones, $stream, $brick);
 
         return Inertia::render('Activities/Show', [
             'activity' => [
@@ -199,6 +195,8 @@ class ActivityController extends Controller
                 'location_country'     => $activity->location_country,
                 'polyline'             => $activity->polyline['polyline'] ?? null,
                 'laps'                 => $activity->laps ?? null,
+                // Fürs Teilen-Bild „Mit Details“ (Vorschau): Temperatur und Wetter.
+                'weather'              => self::weatherLine($activity),
             ],
             'paceZones'     => $paceZones,
             'strength'      => ($strength = app(\App\Services\Strength\StrengthSets::class)->present($activity->strength_sets, $linkedSession))
@@ -239,6 +237,79 @@ class ActivityController extends Controller
                 'was_unplanned'    => (bool) $linkedSession->was_unplanned,
             ] : null,
         ]);
+    }
+
+    /**
+     * Was das Teilen-Bild „Mit Details“ braucht, wenn es aus den Details einer
+     * erledigten Einheit kommt (dort gibt es die Seite der Aktivität nicht).
+     * Dieselben Felder und dieselben Rechnungen wie {@see show()}, nur lesend,
+     * kein Modell. JSON statt Inertia, damit der Service Worker die Antwort
+     * nicht als gespeicherte Seite der Aktivität ablegt.
+     */
+    public function shareDetail(Activity $activity)
+    {
+        abort_if($activity->user_id !== Auth::id(), 403);
+
+        $paceZones     = Auth::user()->runnerProfile?->pace_zones;
+        $linkedSession = TrainingSession::where('activity_id', $activity->id)
+            ->where('user_id', Auth::id())
+            ->first();
+        $stream = $activity->stream;
+        $brick  = \App\Services\Triathlon\BrickSummary::forActivity($activity);
+
+        return response()->json([
+            'activity' => [
+                'id'                   => $activity->id,
+                'name'                 => $activity->display_name,
+                'type'                 => $activity->type,
+                'distance'             => $activity->distance,
+                'moving_time'          => $activity->moving_time,
+                'elapsed_time'         => $activity->elapsed_time,
+                'total_elevation_gain' => $activity->total_elevation_gain,
+                'average_speed'        => $activity->average_speed,
+                'average_watts'        => $activity->average_watts,
+                'average_heartrate'    => $activity->average_heartrate,
+                'start_date'           => $activity->start_date->format('Y-m-d H:i:s'),
+                'location_city'        => $activity->location_city,
+                'polyline'             => $activity->polyline['polyline'] ?? null,
+                'laps'                 => $activity->laps ?? null,
+                'weather'              => self::weatherLine($activity),
+            ],
+            'paceZones'     => $paceZones,
+            'execution'     => $this->executionFor($activity, $linkedSession, $paceZones, $stream, $brick),
+            'chart'         => app(\App\Services\Run\ActivityChart::class)->series($stream, $activity->isRun()),
+            'linkedSession' => $linkedSession ? [
+                'id'            => $linkedSession->id,
+                'title'         => $linkedSession->title,
+                'type'          => $linkedSession->type,
+                'sport_type'    => $linkedSession->sport_type,
+                'was_unplanned' => (bool) $linkedSession->was_unplanned,
+            ] : null,
+        ]);
+    }
+
+    /** Soll und Ist je Block, nur für eine geplante, verknüpfte Einheit (keine Koppel). */
+    private function executionFor(Activity $activity, ?TrainingSession $linkedSession, $paceZones, $stream, $brick): ?array
+    {
+        return $linkedSession && ! $linkedSession->was_unplanned && ! $brick
+            // In Zone3 Ride gefahren: Soll und Ist in Watt aus den Runden der Fahrt.
+            ? (app(\App\Services\Ride\RideExecution::class)->compare($activity)
+                ?? app(\App\Services\Run\WorkoutExecution::class)->compare($linkedSession->steps, $activity, $paceZones, $stream?->data))
+            : null;
+    }
+
+    /** „8° · bewölkt“, nur mit Temperatur; Laufband und Rolle haben keins. */
+    private static function weatherLine(Activity $activity): ?array
+    {
+        $w = $activity->weather;
+        if (! is_array($w) || ! isset($w['temp_c']) || ! is_numeric($w['temp_c'])) {
+            return null;
+        }
+
+        return [
+            'temp_c'      => (int) round((float) $w['temp_c']),
+            'description' => isset($w['description']) && is_string($w['description']) ? $w['description'] : null,
+        ];
     }
 
     /**

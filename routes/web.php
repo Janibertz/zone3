@@ -594,6 +594,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/activities', [ActivityController::class, 'index'])->name('activities.index');
     Route::post('/activities/upload', [ActivityController::class, 'upload'])->name('activities.upload');
     Route::get('/activities/{activity}', [ActivityController::class, 'show'])->name('activities.show');
+    Route::get('/activities/{activity}/details-bild', [ActivityController::class, 'shareDetail'])->name('activities.share-detail');
     Route::delete('/activities/{activity}', [ActivityController::class, 'destroy'])->name('activities.destroy');
     Route::post('/activities/{activity}/link', [ActivityController::class, 'link'])->name('activities.link');
     // Fahrt aus Zone3 Ride als FIT-Datei, zum Laden in eine andere Trainings-App.

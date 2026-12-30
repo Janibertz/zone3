@@ -101,6 +101,8 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     // „Weiter“ am iPhone lässt den Laptop weiterfahren, „Schwerer“ stellt ihn 5 % höher.
     await phone.locator('[data-ride-live-pause]').click();
     await expect(page.locator('[data-ride-paused]')).toBeHidden({ timeout: 10_000 });
+    await expect(phone.locator('[data-ride-live]')).toHaveAttribute('data-phase', 'riding', { timeout: 10_000 });
+    await expect(phone.locator('[data-ride-live-harder]')).toBeEnabled();
     await phone.locator('[data-ride-live-harder]').click();
     await expect(page.locator('[data-ride-erg]')).toContainText('105 %', { timeout: 10_000 });
 
