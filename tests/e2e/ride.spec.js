@@ -3,6 +3,7 @@
 // Form wie der Bluetooth-Treiber und folgt dem Ziel. Geprüft wird der Weg
 // Start → Bühne → Pause → Auswertung → Aktivität.
 import { test, expect } from '@playwright/test';
+import { dismissPointsMoment } from './helpers.js';
 
 let problems;
 
@@ -18,6 +19,7 @@ test.beforeEach(async ({ page }) => {
         if (res.status() >= 500) problems.push(`HTTP ${res.status()}: ${res.url()}`);
     });
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
+    await dismissPointsMoment(page);
 });
 
 test.afterEach(async () => {
@@ -124,6 +126,13 @@ test('Zone3 Ride: eine Fahrt mit dem Simulator endet in der Auswertung', async (
     await expect(page.locator('[data-ride-fit]')).toBeVisible();
     await page.locator('[data-ride-finish]').click();
     await expect(page).toHaveURL(/\/activities\/\d+/);
+    // Soll und Ist der Fahrt: im mutigen Design klappt ein Tipp auf den Wert
+    // sie auf (Telefon: Sticker, Desktop: Wert im Kopf), im alten Stand stehen sie offen da.
+    const done = page.getByText('gefahren').filter({ visible: true }).first();
+    const score = page.getByTestId('bold-score').getByRole('button')
+        .or(page.getByTestId('bold-score-desk')).filter({ visible: true }).first();
+    await expect(done.or(score).first()).toBeVisible();
+    if (!await done.isVisible() && await score.getAttribute('aria-expanded') === 'false') await score.click();
     await expect(page.getByText('gefahren').filter({ visible: true }).first()).toBeVisible();
     // Der Verlauf einer Fahrt zeigt Watt, Puls und Trittfrequenz.
     for (const name of ['Watt', 'Puls', 'Tritt']) {

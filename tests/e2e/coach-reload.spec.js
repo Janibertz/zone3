@@ -3,6 +3,7 @@
 // Der Chat bleibt dabei offen. Die Antwort des Coaches ist hier nachgebaut,
 // es läuft kein Modell.
 import { test, expect } from '@playwright/test';
+import { dismissPointsMoment } from './helpers.js';
 
 const visible = (page, text) => page.getByText(text).filter({ visible: true }).first();
 
@@ -16,6 +17,7 @@ async function tapUntil(page, target, done) {
 
 test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
+    await dismissPointsMoment(page);
 });
 
 /** Zählt Inertia-Besuche auf die Seite selbst (nicht die API-Abrufe). */
@@ -37,7 +39,7 @@ async function fakeCoach(page, actions) {
 async function ask(page) {
     await page.goto('/dashboard');
     await page.waitForLoadState('networkidle');
-    await tapUntil(page, () => page.getByRole('button', { name: /Chat mit/ }).filter({ visible: true }).first(),
+    await tapUntil(page, () => page.getByRole('button', { name: /Chat mit|Frag/ }).filter({ visible: true }).first(),
         () => visible(page, /Willkommen im Testkonto/).isVisible());
     const visits = countVisits(page, '/dashboard');
     const input = page.locator('textarea').filter({ visible: true }).first();

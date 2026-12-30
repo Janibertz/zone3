@@ -2,7 +2,7 @@
 // angemeldet über auth.setup.js. Jede Seite: kein Serverfehler, kein
 // JS-Fehler in der Konsole, und das Kernelement ist sichtbar.
 import { test, expect } from '@playwright/test';
-import { splitUnits } from './helpers.js';
+import { boldOf, dismissPointsMoment, splitUnits } from './helpers.js';
 
 // Fehler, die nichts mit der App zu tun haben: Kartenkacheln von außen sind im
 // Testlauf nicht erreichbar oder werden beim Seitenwechsel abgebrochen.
@@ -26,6 +26,7 @@ test.beforeEach(async ({ page }) => {
     });
     // Der Hinweis „Zone3 als App“ liegt am iPhone über der Tab-Leiste.
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
+    await dismissPointsMoment(page);
 });
 
 test.afterEach(async () => {
@@ -100,13 +101,15 @@ test('Plan wechselt zwischen Woche und Monat', async ({ page }) => {
 // noch nicht geplant“ bzw. „deine Zeiten sind eingetragen“; dazu ein Knopf
 // im Kopf von Woche und Monat. Spätere eingetragene Wochen nennt die Karte.
 // iPhone und Desktop laufen gegen dieselbe Datenbank, also je eine eigene Woche.
+// Der Knopf im Kopf heißt je nach Stand „Zeit für spätere Wochen eintragen“
+// (Symbol) oder am Desktop im mutigen Design „Zeiten ändern“: gesucht wird die Marke.
 test('Spätere Wochen lassen sich vorab eintragen', async ({ page }, testInfo) => {
     await page.goto('/calendar');
-    await expect(page.getByRole('button', { name: 'Zeit für spätere Wochen eintragen' }).filter({ visible: true })).toBeVisible();
+    await expect(page.locator('[data-later-weeks-header]').filter({ visible: true })).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     await page.goto('/plan');
-    await expect(page.getByRole('button', { name: 'Zeit für spätere Wochen eintragen' }).filter({ visible: true })).toBeVisible();
+    await expect(page.locator('[data-later-weeks-header]').filter({ visible: true })).toBeVisible();
     await tapUntil(page, () => page.getByRole('button', { name: /noch nicht geplant|deine Zeiten sind eingetragen/ }).filter({ visible: true }).first(),
         () => page.getByRole('dialog').filter({ visible: true }).first().isVisible());
     const sheet = page.getByRole('dialog').filter({ visible: true });
@@ -174,7 +177,7 @@ test('Aktivitäten sammeln Spaziergänge in einer Zeile', async ({ page }) => {
 
 test('Coach-Chat öffnet mit der Nachricht', async ({ page }) => {
     await page.goto('/dashboard');
-    await tapUntil(page, () => page.getByRole('button', { name: /Chat mit/ }).filter({ visible: true }).first(),
+    await tapUntil(page, () => page.getByRole('button', { name: /Chat mit|Frag/ }).filter({ visible: true }).first(),
         () => visible(page, /Willkommen im Testkonto/).isVisible());
 });
 
@@ -197,9 +200,14 @@ test('Heute zeigt Woche, Coach und die nächsten Einheiten', async ({ page }) =>
 test('Statistik zeigt Umfang und Form', async ({ page }) => {
     await page.goto('/statistics');
     await expect(page.getByRole('tab', { name: 'Umfang' })).toHaveAttribute('aria-selected', 'true');
-    await tapUntil(page, () => page.getByRole('tab', { name: 'Form' }),
-        () => visible(page, 'Schwellenpace').isVisible());
-    await expect(visible(page, 'Locker / Hart')).toBeVisible();
+    // Unter „Form“ stehen die Schwelle und „Locker und hart“; die Überschriften
+    // heißen im alten Stand „Schwellenpace“ und „Locker / Hart“, im mutigen
+    // Design „Schwelle“ und „Locker und hart“.
+    const threshold = () => page.getByRole('heading', { name: /^Schwelle(npace)?$/ }).or(page.getByText('Schwellenpace', { exact: true }))
+        .filter({ visible: true }).first();
+    await tapUntil(page, () => page.getByRole('tab', { name: 'Form' }).filter({ visible: true }).first(),
+        () => threshold().isVisible());
+    await expect(visible(page, /^Locker (\/|und) [Hh]art$/)).toBeVisible();
 });
 
 test('Ich zeigt Form, Rennen und Monat', async ({ page }) => {
@@ -218,15 +226,19 @@ test('Einstellungen führen ins Profil und zurück', async ({ page }) => {
     await expect(visible(page, 'Abmelden')).toBeVisible();
 });
 
+/** Der Knopf, der die Suche unter „Ich“ öffnet: im alten Stand ein graues Feld, im mutigen Design eine Pille. */
+const searchButton = (page) => page.getByRole('button', { name: /^(Suchen: Rad, FTP, Laufclub …|FTP, Schwelle, Hügel suchen)$/ })
+    .filter({ visible: true }).first();
+
 test('Ich zeigt Woche, Sportarten und die Suche', async ({ page }) => {
     await page.goto('/mehr');
     await expect(visible(page, 'Deine Sportarten')).toBeVisible();
-    await expect(visible(page, 'Suchen: Rad, FTP, Laufclub …')).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 });
 
 test('Die Suche findet die FTP und führt zum Rad', async ({ page }) => {
     await page.goto('/mehr');
-    await tapUntil(page, () => visible(page, 'Suchen: Rad, FTP, Laufclub …'),
+    await tapUntil(page, () => searchButton(page),
         () => page.getByRole('searchbox', { name: 'Einstellungen suchen' }).isVisible());
     await page.getByRole('searchbox', { name: 'Einstellungen suchen' }).fill('ftp');
     await page.keyboard.press('Enter');
@@ -310,11 +322,16 @@ test('Freunde zeigen Timeline, Liste und Bestenliste', async ({ page }) => {
     // Crew-Einladung bleibt, bis man antwortet, also auch im zweiten Durchgang.
     await expect(page.locator('[data-friends-news]').filter({ visible: true })).toBeVisible();
     await expect(visible(page, 'Tim lädt dich in die Crew „Feierabendrunde“ ein')).toBeVisible();
-    await expect(visible(page, /\d+ am Freunde-Knopf/)).toBeVisible();
+    // Die Summe steht im alten Stand als „N am Freunde-Knopf“ über der Liste,
+    // im mutigen Design trägt jede Zeile ihre Zahl.
+    const news = page.locator('[data-friends-news]').filter({ visible: true });
+    if (await boldOf(page)) await expect(news.getByRole('link', { name: /Feierabendrunde/ })).toContainText(/\d+$/);
+    else await expect(news.getByText(/\d+ am Freunde-Knopf/)).toBeVisible();
 
     // Über die Reiter wechseln, wie am Telefon: ein goto direkt nach dem ersten
     // Laden kann mit dem Neuladen des Service Workers zusammenfallen.
-    await tapUntil(page, () => page.getByRole('link', { name: /^Freunde · \d+$/ }).filter({ visible: true }).first(),
+    // Der Reiter heißt im alten Stand „Freunde · 1“, im mutigen Design „Freunde“.
+    await tapUntil(page, () => page.locator('a[href*="tab=freunde"]').filter({ hasText: /^\s*Freunde(\s·\s\d+)?\s*$/ }).filter({ visible: true }).first(),
         async () => /tab=freunde/.test(page.url()));
     await expect(visible(page, 'Lena Testfreundin')).toBeVisible();
     await expect(visible(page, 'Freund hinzufügen')).toBeVisible();
@@ -324,10 +341,12 @@ test('Freunde zeigen Timeline, Liste und Bestenliste', async ({ page }) => {
     await page.getByRole('button', { name: 'Weiter' }).filter({ visible: true }).click();
     await expect(visible(page, /Diesen Code gibt es nicht/)).toBeVisible();
 
-    await tapUntil(page, () => page.getByRole('link', { name: 'Bestenliste' }).filter({ visible: true }).first(),
+    // „Bestenliste“ bzw. im mutigen Design „Besten“.
+    await tapUntil(page, () => page.locator('a[href*="tab=bestenliste"]').filter({ visible: true }).first(),
         async () => /tab=bestenliste/.test(page.url()));
-    await expect(visible(page, /Tempo zählt hier nicht/)).toBeVisible();
-    await expect(visible(page, '(du)')).toBeVisible();
+    // Tempo zählt nicht, und die eigene Zeile ist markiert: „Lena (du)“ bzw. „Du“.
+    await expect(visible(page, /Tempo (zählt hier nicht|und Kilometer zählen hier nicht)/)).toBeVisible();
+    await expect(visible(page, /^\s*(\(du\)|Du)\s*$/)).toBeVisible();
 });
 
 test('Eine Freundin lässt sich anfeuern', async ({ page }) => {
@@ -463,14 +482,19 @@ test('Der Reiter Crew zeigt Einladung, eigene Crew und führt zur Crew-Seite', a
     await page.goto(new URL(await crewHref(page, 'Morgenläufer'), page.url()).pathname);
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { level: 1, name: 'Morgenläufer' }).filter({ visible: true })).toBeVisible();
-    await expect(visible(page, 'Wochenziel: Plantreue')).toBeVisible();
-    await expect(visible(page, 'Wer ist dran')).toBeVisible();
-    await expect(visible(page, 'Letzte Wochen')).toBeVisible();
+    // Wochenziel, Mitglieder und die letzten Wochen: im alten Stand drei
+    // Abschnitte, im mutigen Design stehen die Mitglieder in der Wochenkarte.
+    const goal = page.getByRole('region', { name: 'Wochenziel' }).filter({ visible: true });
+    await expect(goal).toContainText(/Wochenziel/);
+    const members = (await boldOf(page)) ? goal : page.getByRole('region', { name: 'Wer ist dran' }).filter({ visible: true });
+    await expect(members).toContainText('Lena');
+    await expect(members).toContainText('Tim');
+    await expect(page.getByRole('region', { name: 'Letzte Wochen' }).filter({ visible: true })).toBeVisible();
     await expect(visible(page, /Tagesform, Puls und der Grund einer Pause bleiben bei dir/)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('crew-seite.png'), fullPage: true });
 
     // Die abgeschlossene Woche als Vollbild.
-    await tapUntil(page, () => visible(page, /90\s%\sgeschafft/), async () => /\/woche\/\d{4}-\d{2}-\d{2}$/.test(page.url()));
+    await tapUntil(page, () => page.locator('a[href*="/woche/"]').filter({ hasText: /90\s%\s*geschafft/ }).filter({ visible: true }).first(), async () => /\/woche\/\d{4}-\d{2}-\d{2}$/.test(page.url()));
     await expect(visible(page, 'Ziel geschafft. Zusammen.')).toBeVisible();
     await expect(visible(page, /Lena und Tim haben alles geschafft/)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('crew-woche.png'), fullPage: true });
@@ -616,7 +640,8 @@ test('Der öffentliche Link zeigt den Ablauf ohne Konto', async ({ browser, base
 test('Die Woche lässt sich als Story teilen', async ({ page }, testInfo) => {
     await page.goto('/dashboard');
     await page.waitForLoadState('networkidle');
-    await tapUntil(page, () => page.getByTestId('week-share-button').filter({ visible: true }).first(),
+    // Der Knopf sitzt an der Wochenkarte; die mutige Karte am Telefon ist ein eigener Baustein.
+    await tapUntil(page, () => page.getByRole('button', { name: 'Woche teilen' }).filter({ visible: true }).first(),
         async () => await page.getByTestId('week-share').isVisible());
     await expect(page.getByTestId('week-share').getByRole('img')).toBeVisible();
     await page.waitForTimeout(600);

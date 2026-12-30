@@ -11,6 +11,13 @@ name: Browser-Tests
 #
 # Screenshots aller Seiten und bei Fehlern ein Trace hängen als Artefakt
 # „playwright-report“ am Lauf.
+#
+# Zwei Läufe nebeneinander (seit 30.12.2026): „vor dem Update“ wie bisher und
+# „nach dem Update“ mit `E2E_BIG_UPDATE=1`. Dann setzt `tests/e2e/setup.sh` den
+# Zeitpunkt des großen Updates (`BigUpdate`) in der Testdatenbank in die
+# Vergangenheit: mutiges Design und Punkte gelten für jedes Konto und für
+# Gäste. Sein Artefakt heißt „playwright-report-nach-update“. Auch dieser Lauf
+# warnt nur.
 on:
   push:
     branches: [main]
@@ -22,9 +29,24 @@ concurrency:
 
 jobs:
   e2e:
-    name: Smoke-Tests im Browser
+    name: Smoke-Tests im Browser (${{ matrix.stand }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
+    strategy:
+      # Ein roter Lauf bricht den anderen nicht ab: beide Zustände sollen berichten.
+      fail-fast: false
+      matrix:
+        include:
+          - stand: vor dem Update
+            big_update: ''
+            artifact: playwright-report
+          - stand: nach dem Update
+            big_update: '1'
+            artifact: playwright-report-nach-update
+
+    env:
+      E2E_BIG_UPDATE: ${{ matrix.big_update }}
 
     steps:
       - uses: actions/checkout@v5
@@ -77,7 +99,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: ${{ matrix.artifact }}
           path: |
             playwright-report/
             test-results/

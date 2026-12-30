@@ -5,7 +5,8 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "e2e": "bash tests/e2e/setup.sh && playwright test"
+        "e2e": "bash tests/e2e/setup.sh && playwright test",
+        "e2e:nach-update": "E2E_BIG_UPDATE=1 bash tests/e2e/setup.sh && E2E_BIG_UPDATE=1 playwright test"
     },
     "devDependencies": {
         "@capacitor/cli": "^8.7.1",

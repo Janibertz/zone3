@@ -4,9 +4,10 @@
 // Dieser Test schaltet das Design für die Seite ein, indem er `auth.bold` in
 // der Antwort des Servers umdreht — `auth.preview` bleibt aus, das Konto und
 // die Datenbank bleiben, wie sie sind, die übrigen Tests prüfen weiter den
-// alten Stand.
+// alten Stand. Im Lauf „nach dem Update“ (`E2E_BIG_UPDATE=1`) liefert der
+// Server `auth.bold` schon selbst, das Umdrehen ändert dann nichts.
 import { test, expect } from '@playwright/test';
-import { splitUnits } from './helpers.js';
+import { dismissPointsMoment, splitUnits } from './helpers.js';
 
 const IGNORED = [/openfreemap\.org/, /Failed to load resource: net::ERR_/];
 
@@ -28,6 +29,8 @@ test.beforeEach(async ({ page }) => {
         if (res.status() >= 500) problems.push(`HTTP ${res.status()}: ${res.url()}`);
     });
     await page.addInitScript(() => localStorage.setItem('pwa_install_dismissed_at', String(Date.now())));
+    // Nach dem großen Update hat auch das Testkonto Punkte, und ihre Karte liegt einmal über Heute.
+    await dismissPointsMoment(page);
 
     // Erste Seite (HTML mit eingebetteten Props) und Inertia-Antworten (JSON).
     await page.route(/\/(dashboard|plan|calendar|events|statistics|workouts|freunde(\/crew\/\d+)?|onboarding|plan\/erster\/\d+|events\/\d+\/plan|activities(\/\d+)?|mehr(\/(kraft|rad|schwimmen))?)(\?.*)?$/, async (route) => {

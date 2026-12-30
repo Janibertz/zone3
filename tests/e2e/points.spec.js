@@ -2,6 +2,7 @@
 // bleibt ohne; `testdev:create` legt dafür ein eigenes Konto mit Vorschau und
 // zwei erledigten Planeinheiten an — iPhone und Desktop sehen je eine Karte.
 import { test, expect } from '@playwright/test';
+import { BIG_UPDATE } from './helpers.js';
 
 const IGNORED = [/openfreemap\.org/, /Failed to load resource: net::ERR_/];
 
@@ -65,13 +66,18 @@ test('Punkte: Karte nach der Einheit auf Heute, dann „So gibt es Punkte“', a
     await page.screenshot({ path: test.info().outputPath('punkte-seite.png'), fullPage: true });
 });
 
-test('Punkte: ohne Vorschau gibt es weder Seite noch Zeile unter „Ich“', async ({ browser }) => {
+// Das Testkonto hat keine Vorschau. Vor dem großen Update hat es darum keine
+// Punkte (404, keine Zeile); danach gelten sie für jedes Konto, also auch hier.
+test('Punkte: ohne Vorschau gibt es vor dem großen Update weder Seite noch Zeile unter „Ich“, danach beides', async ({ browser }) => {
     const context = await browser.newContext({ storageState: 'test-results/.auth/testdev.json' });
     const page = await context.newPage();
     const response = await page.goto('/mehr/punkte');
-    expect(response.status()).toBe(404);
+    expect(response.status()).toBe(BIG_UPDATE ? 200 : 404);
+    if (BIG_UPDATE) await expect(page.locator('[data-points-page]')).toBeVisible();
     await page.goto('/mehr');
-    await expect(page.getByRole('link', { name: /^Punkte/ })).toHaveCount(0);
+    const row = page.getByRole('link', { name: /^Punkte/ });
+    if (BIG_UPDATE) await expect(row.filter({ visible: true }).first()).toHaveAttribute('href', /\/mehr\/punkte$/);
+    else await expect(row).toHaveCount(0);
     await context.close();
 });
 

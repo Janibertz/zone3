@@ -4,7 +4,12 @@
 // Testdatenbank ist kein Zeitpunkt gesetzt, ein Gast bekommt also den alten
 // Stand; für die neue Fassung dreht der Test `bold` in der Antwort des Servers
 // um, wie `preview.spec.js`. Die Datenbank bleibt, wie sie ist.
+//
+// Im Lauf „nach dem Update“ (`E2E_BIG_UPDATE=1`, siehe helpers.js) ist der
+// Zeitpunkt erreicht: ein Gast bekommt die mutige Fassung ohne Umdrehen, der
+// alte Stand bleibt über `/?mutig=0` erreichbar.
 import { test, expect } from '@playwright/test';
+import { BIG_UPDATE } from './helpers.js';
 
 const IGNORED = [/openfreemap\.org/, /Failed to load resource: net::ERR_/];
 
@@ -65,11 +70,18 @@ async function expectEssentials(page) {
     await expect(page.locator('#freunde')).toHaveCount(1);
 }
 
-test('Die Startseite zeigt einem Gast ohne Zeitpunkt den alten Stand', async ({ page, isMobile }) => {
+test('Die Startseite zeigt einem Gast vor dem Zeitpunkt den alten Stand, danach die mutige Fassung', async ({ page, isMobile }) => {
     for (const width of widths(isMobile)) {
         await page.setViewportSize({ width, height: isMobile ? 760 : 900 });
-        await page.goto('/');
 
+        // Was der Zeitpunkt sagt: vorher alt, danach mutig, ohne Zutun des Gasts.
+        await page.goto('/');
+        await expect(page.locator('[data-landing-bold]')).toHaveCount(BIG_UPDATE ? 1 : 0);
+        await expect(page.locator('.lp.dark')).toHaveCount(BIG_UPDATE ? 0 : 1);
+
+        // Der alte Stand selbst: vor dem Zeitpunkt die Seite, wie sie kam,
+        // danach über `/?mutig=0` (das zeigt ihn immer).
+        if (BIG_UPDATE) await page.goto('/?mutig=0');
         await expect(page.locator('[data-landing-bold]')).toHaveCount(0);
         await expect(page.locator('.lp.dark')).toHaveCount(1);
         // Der alte Stand behält seine Kapitelmarke.
@@ -80,6 +92,9 @@ test('Die Startseite zeigt einem Gast ohne Zeitpunkt den alten Stand', async ({ 
 });
 
 test('Ein Gast erzwingt die mutige Startseite nicht über die Adresse', async ({ page }) => {
+    // Prüft den Stand vor dem Zeitpunkt: danach bekommt jeder Gast die mutige
+    // Fassung, und über die Adresse ist nichts mehr zu erzwingen.
+    test.skip(BIG_UPDATE, 'Nach dem großen Update sieht jeder Gast die mutige Startseite; die Sperre von /?mutig=1 gilt nur davor.');
     await page.goto('/?mutig=1');
 
     await expect(page.locator('[data-landing-bold]')).toHaveCount(0);
