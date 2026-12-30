@@ -24,6 +24,9 @@ import { useBold } from '@/Composables/useBold';
 import { shareLink } from '@/Composables/useShareCard';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import { clock, pace as fmtPace } from '@/Composables/useFormat';
+import DetailStoryWizard from '@/Components/Share/DetailStoryWizard.vue';
+import DetailTileArt from '@/Components/Share/DetailTileArt.vue';
+import { usePreview } from '@/Composables/usePreview';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
 const storyBold = useBold();
@@ -58,6 +61,25 @@ watch(() => [props.show, props.sessionId], ([open]) => { if (open && props.sessi
 
 const card = computed(() => data.value?.session ?? null);
 const done = computed(() => data.value?.status === 'completed');
+
+// „Mit Details“ nur für eine erledigte Einheit mit Aktivität, erst in der Vorschau (Jan, 30.12.2026).
+const previewOn = usePreview();
+const detailOn = computed(() => previewOn.value && done.value && !!data.value?.activity_id);
+const detailOpen = ref(false);
+const detailSource = ref(null);
+const detailFailed = ref(false);
+async function openDetail() {
+    detailOpen.value = true;
+    detailFailed.value = false;
+    if (detailSource.value?.activity?.id === data.value.activity_id) return;
+    detailSource.value = null;
+    try {
+        const res = await axios.get(route('activities.share-detail', data.value.activity_id));
+        detailSource.value = res.data;
+    } catch {
+        detailFailed.value = true;
+    }
+}
 const meta = computed(() => [card.value?.date_label, data.value?.first].filter(Boolean).join(' · '));
 const hasFriends = computed(() => (data.value?.friends?.length ?? 0) + (data.value?.crews?.length ?? 0) > 0);
 
@@ -337,21 +359,28 @@ const resultLine = computed(() => {
 
             <section>
                 <h3 class="mb-2 text-[13px] font-semibold text-ink-3">Social Media</h3>
-                <div class="grid grid-cols-4 gap-2">
-                    <button type="button" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97]" @click="view = 'story'">
+                <div class="grid gap-2" :class="detailOn ? 'grid-cols-6' : 'grid-cols-4'">
+                    <button type="button" :class="{ 'col-span-2': detailOn }" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97]" @click="view = 'story'">
                         <svg class="h-6 w-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><circle cx="9" cy="9" r="1.8" /><path stroke-linecap="round" stroke-linejoin="round" d="m4 17 5-5 4 4 3-3 4 4" /></svg>
                         Story-Bild
                     </button>
-                    <button type="button" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97]" @click="view = 'banner'">
+                    <button type="button" :class="{ 'col-span-2': detailOn }" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97]" @click="view = 'banner'">
                         <svg class="h-6 w-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4" /><path stroke-linecap="round" d="M7 15.5v-1.5M10.5 15.5V11M14 15.5V11M17.5 15.5v-1.5" /></svg>
                         Banner
                     </button>
-                    <button type="button" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97] disabled:opacity-50" :disabled="!!linking" @click="link(false)">
+                    <button v-if="detailOn" type="button" data-testid="detail-tile"
+                        class="relative col-span-2 flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface px-1 text-[14px] font-medium text-ink transition active:scale-[0.97]"
+                        @click="openDetail">
+                        <DetailTileArt class="h-[34px] w-6 rounded-[4px]" :color="card ? typeColor(card) : undefined" />
+                        <span class="max-w-full truncate">Mit Details</span>
+                        <span class="absolute -right-1 -top-1.5 rounded-full border-2 border-canvas bg-sport-interval px-1.5 py-px text-[9px] font-extrabold tracking-[0.04em] text-on-accent">NEU</span>
+                    </button>
+                    <button type="button" :class="{ 'col-span-3': detailOn }" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97] disabled:opacity-50" :disabled="!!linking" @click="link(false)">
                         <ZoneSpinner v-if="linking === 'link'" class="h-6 w-6 text-accent" />
                         <svg v-else class="h-6 w-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.2 10.8a3.8 3.8 0 0 0-5.4 0l-3 3a3.8 3.8 0 0 0 5.4 5.4l1.3-1.3m-.7-6.7 1.3-1.3a3.8 3.8 0 0 1 5.4 5.4l-3 3a3.8 3.8 0 0 1-5.4 0" /></svg>
                         Link
                     </button>
-                    <button type="button" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97] disabled:opacity-50" :disabled="!!linking" @click="link(true)">
+                    <button type="button" :class="{ 'col-span-3': detailOn }" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface text-[14px] font-medium text-ink transition active:scale-[0.97] disabled:opacity-50" :disabled="!!linking" @click="link(true)">
                         <ZoneSpinner v-if="linking === 'more'" class="h-6 w-6 text-accent" />
                         <svg v-else class="h-6 w-6 text-accent" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="18.5" cy="12" r="1.9" /></svg>
                         Mehr
@@ -500,4 +529,5 @@ const resultLine = computed(() => {
             </div>
         </div>
     </AppSheet>
+    <DetailStoryWizard v-if="detailOn" :show="show && detailOpen" :source="detailSource" :failed="detailFailed" @close="detailOpen = false" />
 </template>
