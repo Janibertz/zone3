@@ -56,6 +56,17 @@ async function expectNoSidewaysScroll(page, label) {
     expect(wide, `${label}: nichts läuft seitlich aus dem Bild`).toBeLessThanOrEqual(1);
 }
 
+/** Wartet, bis das weiche Scrollen der Reihe steht. */
+async function settled(row) {
+    let before = -1;
+    await expect.poll(async () => {
+        const now = await row.evaluate((el) => el.scrollLeft);
+        const still = now === before;
+        before = now;
+        return still;
+    }, { intervals: [150] }).toBe(true);
+}
+
 async function expectEssentials(page) {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Halbmarathon');
     await expect(page.getByRole('link', { name: 'Jetzt kostenlos starten' }).filter({ visible: true }).first()).toBeVisible();
@@ -145,3 +156,75 @@ for (const scheme of ['light', 'dark']) {
         }
     });
 }
+
+test('Die App-Bilder der mutigen Startseite lassen sich am Desktop mit Pfeilen durchblättern', async ({ page, isMobile }) => {
+    await turnBoldOn(page);
+
+    for (const width of widths(isMobile)) {
+        await page.setViewportSize({ width, height: isMobile ? 760 : 900 });
+        await page.goto('/');
+        await expect(page.locator('[data-landing-bold]')).toHaveCount(1);
+
+        const row = page.locator('[data-landing-shots]');
+        await row.scrollIntoViewIfNeeded();
+        await expect(row.locator('img')).toHaveCount(6);
+        const prev = page.locator('[data-landing-shots-prev]');
+        const next = page.locator('[data-landing-shots-next]');
+
+        if (isMobile) {
+            // Am Telefon wird gewischt: keine Pfeile, der Hinweis bleibt.
+            await expect(prev).toBeHidden();
+            await expect(next).toBeHidden();
+            await expect(page.getByText('Wischen für mehr')).toBeVisible();
+            await expectNoSidewaysScroll(page, `App-Bilder ${width}`);
+            continue;
+        }
+
+        await expect(prev).toBeVisible();
+        await expect(next).toBeVisible();
+        await expect(prev).toHaveAccessibleName('Vorheriges Bild');
+        await expect(next).toHaveAccessibleName('Nächstes Bild');
+        for (const button of [prev, next]) {
+            const box = await button.boundingBox();
+            expect(Math.min(box.width, box.height), 'Pfeil mindestens 44 px').toBeGreaterThanOrEqual(44);
+        }
+        // Am Anfang geht es nur vorwärts.
+        await expect(prev).toBeDisabled();
+        await expect(next).toBeEnabled();
+
+        // Das erste Bild steht ganz in der Reihe, auch seine gedrehten Ecken.
+        const cut = await row.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const first = el.querySelector('li').getBoundingClientRect();
+            return Math.max(r.left - first.left, r.top - first.top, first.bottom - r.bottom);
+        });
+        expect(cut, 'das erste Bild wird nicht angeschnitten').toBeLessThanOrEqual(0);
+
+        // „Weiter“ bis zum Ende: das letzte Bild steht ganz im sichtbaren Bereich.
+        const last = row.locator('li').last();
+        await expect(last).not.toBeInViewport({ ratio: 0.99 });
+        for (let i = 0; i < 6 && await next.isEnabled(); i++) {
+            await next.click();
+            await settled(row);
+        }
+        await expect(next).toBeDisabled();
+        await expect(prev).toBeEnabled();
+        const hidden = await row.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const l = el.querySelector('li:last-child').getBoundingClientRect();
+            return Math.max(l.right - r.right, r.left - l.left);
+        });
+        expect(hidden, 'das letzte Bild steht ganz in der Reihe').toBeLessThanOrEqual(0);
+        await expect(last).toBeInViewport({ ratio: 0.5 });
+
+        // Und zurück an den Anfang.
+        for (let i = 0; i < 6 && await prev.isEnabled(); i++) {
+            await prev.click();
+            await settled(row);
+        }
+        await expect(prev).toBeDisabled();
+        expect(await row.evaluate((el) => el.scrollLeft)).toBeLessThanOrEqual(2);
+
+        await expectNoSidewaysScroll(page, `App-Bilder ${width}`);
+    }
+});

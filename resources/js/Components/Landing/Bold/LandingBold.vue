@@ -1,6 +1,6 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3';
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import Wordmark from '@/Components/Brand/Wordmark.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
 import AppStoreBadge from '@/Components/Brand/AppStoreBadge.vue';
@@ -165,6 +165,45 @@ const appBilder = [
     { src: '/images/app-store/mutig/freunde.jpg',    alt: 'Freunde, die dich anfeuern' },
 ];
 const appExtras = ['Widgets', 'Live Activity', 'Apple Watch', 'Apple Health'];
+
+// Die Bildreihe am Desktop: mit der Maus ließ sie sich nicht wischen, es
+// waren nur zweieinhalb Bilder erreichbar (Jan, 30.12.2026). Zwei Pfeile wie
+// in `UI/SnapSlider.vue` (natives Scrollen, kein eigener Zustand außer
+// „Anfang“ und „Ende“); am Telefon bleibt es beim Wischen.
+const bilder = ref(null);
+const amAnfang = ref(true);
+const amEnde = ref(false);
+let bilderFrame = 0;
+
+function bilderStand() {
+    cancelAnimationFrame(bilderFrame);
+    bilderFrame = requestAnimationFrame(() => {
+        const el = bilder.value;
+        if (!el || !el.clientWidth) return;
+        amAnfang.value = el.scrollLeft <= 2;
+        amEnde.value = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    });
+}
+
+/** Blättert um so viele ganze Bilder, wie in die Reihe passen (mindestens eins). */
+function blaettern(richtung) {
+    const el = bilder.value;
+    const erstes = el?.firstElementChild;
+    if (!erstes) return;
+    const schritt = erstes.offsetWidth + (parseFloat(getComputedStyle(el).columnGap) || 0);
+    const bilderJeSeite = Math.max(1, Math.floor(el.clientWidth / schritt));
+    const ruhig = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollBy({ left: richtung * bilderJeSeite * schritt, behavior: ruhig ? 'auto' : 'smooth' });
+}
+
+onMounted(() => {
+    bilderStand();
+    window.addEventListener('resize', bilderStand, { passive: true });
+});
+onBeforeUnmount(() => {
+    cancelAnimationFrame(bilderFrame);
+    window.removeEventListener('resize', bilderStand);
+});
 </script>
 
 <template>
@@ -528,12 +567,20 @@ const appExtras = ['Widgets', 'Live Activity', 'Apple Watch', 'Apple Health'];
                     </div>
                 </div>
                 <div>
-                    <ul class="bilder">
+                    <ul ref="bilder" class="bilder" data-landing-shots @scroll.passive="bilderStand">
                         <li v-for="b in appBilder" :key="b.src" class="shot">
                             <img :src="b.src" :alt="b.alt" width="600" height="1304" loading="lazy" decoding="async" />
                         </li>
                     </ul>
                     <p class="wisch">Wischen für mehr →</p>
+                    <div class="pfeile">
+                        <button type="button" aria-label="Vorheriges Bild" data-landing-shots-prev :disabled="amAnfang" @click="blaettern(-1)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+                        </button>
+                        <button type="button" aria-label="Nächstes Bild" data-landing-shots-next :disabled="amEnde" @click="blaettern(1)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+                        </button>
+                    </div>
                 </div>
             </div>
         </section>
@@ -942,6 +989,17 @@ h2 .gruen { color: rgb(var(--z-easy-ink)); }
 .shot:nth-child(even) { transform: rotate(2deg); }
 .shot:nth-child(odd) { transform: rotate(-2deg); }
 .wisch { font-size: 13px; color: var(--ink3); }
+.pfeile { display: none; gap: 10px; }
+.pfeile button {
+    display: flex; height: 48px; width: 48px; align-items: center; justify-content: center;
+    border-radius: 999px; background: var(--ink); color: var(--bg);
+    transition: transform .2s var(--out), opacity .2s var(--out);
+}
+.pfeile button svg { height: 22px; width: 22px; }
+.pfeile button:active { transform: scale(.94); }
+.pfeile button:disabled { opacity: .25; cursor: default; transform: none; }
+.pfeile button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .pfeile button:not(:disabled):hover { opacity: .85; } }
 
 /* Über mich */
 .jan { position: relative; margin-top: 30px; }
@@ -1023,6 +1081,8 @@ footer .quelle { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
     .band > div, .logos > div, .prognose .punkt, .lp-dot { animation: none !important; }
     .hero .bild img { transition: none; }
+    .pfeile button { transition: none; }
+    .pfeile button:active { transform: none; }
 }
 
 /* ── Desktop ── */
@@ -1056,9 +1116,15 @@ footer .quelle { font-size: 12px; }
     .handy div { border-radius: 28px; }
     .handy .icon { height: 64px; width: 64px; }
     .grid2.app { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
-    .bilder { margin: 0; padding-left: 0; }
+    /* Der Innenabstand hält die gedrehten Ecken in der Reihe: eine Reihe,
+       die seitlich scrollt, schneidet auch oben, unten und links ab. */
+    /* Rechts reicht die Reihe über den Satzspiegel hinaus bis kurz vor den
+       Bildrand (20 px Luft, auch für eine Bildlaufleiste): bei 1440 px
+       stehen so drei Bilder ganz da statt zweieinhalb. */
+    .bilder { margin: 0 calc(-1 * max(16px, (100vw - 72rem) / 2)) 0 -16px; padding: 20px 16px 26px; scroll-padding: 0 16px; }
     .shot { width: 220px; }
     .wisch { display: none; }
+    .pfeile { display: flex; }
     .grid2.ueber { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; }
     .jan .bild { aspect-ratio: 3 / 4; }
     .zitat { padding: 32px; }
