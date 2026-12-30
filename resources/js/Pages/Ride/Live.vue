@@ -7,7 +7,7 @@
  */
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { clock } from '@/Composables/useFormat';
 import { locate, totalSeconds } from '@/ride/timeline';
 import { useRideLive } from '@/ride/useRideLive';
@@ -39,10 +39,16 @@ const done = computed(() => live.value?.phase === 'done');
  * einer Sekunde), meldet der Server noch den alten Stand; der würde die Knöpfe
  * zurückdrehen, und „Schwerer“ wäre in dieser Sekunde gesperrt (30.12.2026).
  */
-const expected = ref(null);
+const expected = shallowRef(null); // flach: „pending“ ändert sich im computed, ohne neu auszulösen
 const phase = computed(() => {
     const e = expected.value;
     const now = live.value?.phase;
+    // Hat der Server sie einmal bestätigt, gilt wieder nur er (eine Pause am Laptop kommt sofort durch).
+    if (e && (now === e.phase || !e.pending)) {
+        e.pending = false;
+
+        return now;
+    }
     if (e && now !== e.phase && Date.now() - e.at < 4000 && ['riding', 'paused'].includes(now)) return e.phase;
 
     return now;
@@ -121,7 +127,6 @@ const change = computed(() => {
 
 /* ---------- Steuern ---------- */
 
-const sending = ref('');
 const commandError = ref('');
 let queue = Promise.resolve();
 
@@ -133,16 +138,13 @@ function send(action) {
 }
 
 async function post(action) {
-    sending.value = action;
     commandError.value = '';
     try {
         await axios.post(props.urls.command, { action });
-        if (action === 'pause') expected.value = { phase: 'paused', at: Date.now() };
-        if (action === 'resume') expected.value = { phase: 'riding', at: Date.now() };
+        if (action === 'pause') expected.value = { phase: 'paused', at: Date.now(), pending: true };
+        if (action === 'resume') expected.value = { phase: 'riding', at: Date.now(), pending: true };
     } catch (e) {
         commandError.value = e.response?.data?.message ?? 'Der Laptop hat den Befehl nicht bekommen.';
-    } finally {
-        sending.value = '';
     }
 }
 
