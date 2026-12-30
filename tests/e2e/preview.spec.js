@@ -527,6 +527,70 @@ test('Vorschau: die Woche als Story trägt die orange Marke', async ({ page, isM
     expect(problems).toEqual([]);
 });
 
+/**
+ * Texte, die ihre Box abschneidet: Elemente mit eigenem Text, die breiter
+ * sind, als sie zeigen. Nur für Vorlesende gedachte Texte zählen nicht.
+ */
+async function clippedTexts(scope) {
+    return scope.evaluate((root) => [...root.querySelectorAll('*')]
+        .filter((el) => !el.closest('.sr-only') && el.getClientRects().length > 0)
+        .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+        .filter((el) => getComputedStyle(el).overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.textContent.trim().slice(0, 60)));
+}
+
+// Jan, 30.12.2026, vor dem großen Update: bei 320 px waren im mutigen Stand
+// Texte abgeschnitten („/km · Läu…“, „Lena · m…“) und „45 / min“ umbrochen.
+test('Vorschau: bei 320 px ist am Telefon nichts abgeschnitten', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Die Breite gibt es nur am Telefon.');
+    await page.setViewportSize({ width: 320, height: 640 });
+    const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+    await page.goto('/statistics');
+    const volume = page.getByTestId('bold-stats-volume');
+    await expect(volume).toBeVisible();
+    await expect(volume.getByText('/km · Läufe')).toBeVisible();
+    expect(await clippedTexts(volume)).toEqual([]);
+    expect(await sideways()).toBeLessThanOrEqual(1);
+
+    await page.goto('/freunde');
+    const upcoming = page.getByTestId('bold-upcoming').first();
+    await expect(upcoming).toBeVisible();
+    expect(await clippedTexts(upcoming)).toEqual([]);
+    const meetup = page.getByRole('link', { name: /Lockere Runde am See/ }).filter({ visible: true }).first();
+    await expect(meetup).toBeVisible();
+    expect(await clippedTexts(meetup)).toEqual([]);
+    expect(await sideways()).toBeLessThanOrEqual(1);
+
+    await page.goto('/activities');
+    const row = page.locator('a[href*="/activities/"]').filter({ visible: true }).first();
+    await expect(row).toBeVisible();
+    expect(await clippedTexts(row)).toEqual([]);
+    expect(await sideways()).toBeLessThanOrEqual(1);
+
+    // „Mit Einheit verbinden“: Zahl und Einheit bleiben in einer Zeile.
+    await row.click();
+    await page.waitForURL(/\/activities\/\d+/);
+    const link = page.getByRole('button', { name: /Verbinden/ }).filter({ visible: true }).first();
+    await expect(link).toBeVisible();
+    const broken = await link.evaluate((el) => {
+        const found = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            for (const m of node.textContent.matchAll(/\d[\d,.]*\s(min|km)/g)) {
+                const range = document.createRange();
+                range.setStart(node, m.index);
+                range.setEnd(node, m.index + m[0].length);
+                const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+                if (tops.size > 1) found.push(m[0]);
+            }
+        }
+        return found;
+    });
+    expect(broken).toEqual([]);
+    expect(await sideways()).toBeLessThanOrEqual(1);
+});
+
 test.describe('Vorschau: Onboarding', () => {
     test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -550,6 +614,22 @@ test.describe('Vorschau: Onboarding', () => {
 
         await expect(page.locator('[data-bold-onboarding="welcome"]')).toBeVisible();
         await expect(page.getByText('2 Minuten')).toBeVisible();
+
+        // Am kleinsten Telefon steht „Los geht’s“ ohne Scrollen im Bild
+        // (Jan, 30.12.2026: bei 320 px lag der Knopf unter dem Bildrand).
+        const usual = page.viewportSize();
+        for (const size of [{ width: 320, height: 568 }, { width: 320, height: 640 }]) {
+            await page.setViewportSize(size);
+            const go = page.getByRole('button', { name: 'Los geht’s' });
+            await expect.poll(async () => {
+                const box = await go.boundingBox();
+                return box ? Math.round(box.y + box.height) : Infinity;
+            }, { message: `„Los geht’s“ im Bild bei ${size.width}×${size.height}` }).toBeLessThanOrEqual(size.height);
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+        }
+        await page.setViewportSize(usual);
+
         await page.getByRole('button', { name: 'Los geht’s' }).click();
 
         await expect(page.locator('[data-bold-onboarding="goal"]')).toBeVisible();
@@ -569,6 +649,10 @@ test.describe('Vorschau: Onboarding', () => {
         await expect(page.getByRole('heading', { name: 'Wer coacht dich?' })).toBeVisible();
         await expect(page.getByTestId('bold-coach-active')).toBeVisible();
         await expect(page.locator('[data-bold-next]')).toHaveText(/Plan erstellen/);
+
+        // Bei 320 px steht der Schwerpunkt jedes Coaches ganz da („Motivator“).
+        await page.setViewportSize({ width: 320, height: 640 });
+        expect(await clippedTexts(page.locator('[data-bold-onboarding]'))).toEqual([]);
     });
     // Triathlon (geschlossene Beta) im mutigen Design, seit 24.12.2026. Der
     // Test dreht `auth.triathlon` in der Antwort um und bleibt im Ziel-Schritt:

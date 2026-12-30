@@ -34,7 +34,7 @@ const facts = computed(() => [
             <Face :user="card.user" class="h-10 w-10 text-[14px]" />
         </Link>
         <div class="min-w-0 flex-1">
-            <p class="truncate text-[16px] font-black leading-tight text-ink">{{ card.user.first }} · {{ when(card.date) }}</p>
+            <p class="text-[16px] font-black leading-tight text-ink" lang="de" style="hyphens: auto; overflow-wrap: anywhere">{{ card.user.first }} · <span class="whitespace-nowrap">{{ when(card.date) }}</span></p>
             <p class="mt-0.5 text-[13px] font-bold leading-snug text-ink-3" lang="de" style="hyphens: auto">{{ facts }}</p>
         </div>
         <button v-if="!card.cheered" type="button"

@@ -366,7 +366,7 @@ const appExtras = ['Widgets', 'Live Activity', 'Apple Watch', 'Apple Health'];
         <section id="neu" class="kap">
             <div class="wrap">
                 <div v-reveal class="lp-up">
-                    <p class="marke" data-km="15" style="--c: rgb(var(--z-bike))">km 15 · Neu im Dezember</p>
+                    <p class="marke" data-km="15" style="--c: rgb(var(--z-bike))">km 15 · Dein Training</p>
                     <h2><span>Dein Training.</span><span class="umriss">Ein Griff.</span></h2>
                     <p class="text breit">
                         Unter „Ich“ liegt alles, was dein Plan von dir wissen muss: deine Woche als Ring, jede

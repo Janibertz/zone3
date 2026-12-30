@@ -232,10 +232,13 @@ function toggle(week) {
 
 function when(a) {
     const d = new Date(a.start_date);
-    const day = d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'short' });
-    const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
-    return `${day} · ${time}`;
+    return {
+        day: d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'short' }),
+        // Unter 360 px passt der ausgeschriebene Wochentag nicht neben die Zahlen.
+        short: d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }),
+        time: d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+    };
 }
 
 /** Rechts groß: die Strecke, ohne Strecke die Zeit. */
@@ -339,7 +342,7 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate text-[17px] text-ink">{{ a.display_name }}</span>
-                                <span class="block truncate text-[13px] text-ink-3">{{ when(a) }}</span>
+                                <span class="block text-[13px] text-ink-3"><span class="whitespace-nowrap max-[359px]:hidden">{{ when(a).day }} ·</span><span class="whitespace-nowrap min-[360px]:hidden">{{ when(a).short }} ·</span>{{ ' ' }}<span class="whitespace-nowrap">{{ when(a).time }}</span></span>
                             </span>
                             <span class="shrink-0 text-right">
                                 <span class="block font-rounded text-[17px] font-bold tabular-nums text-ink">{{ primary(a) }}</span>
@@ -366,7 +369,7 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
                                     class="flex min-w-0 items-center gap-3 py-2.5 pl-[58px] pr-4 transition-colors duration-150 active:bg-surface-2">
                                     <span class="min-w-0 flex-1">
                                         <span class="block truncate text-[15px] text-ink-2">{{ a.display_name }}</span>
-                                        <span class="block truncate text-[13px] text-ink-3">{{ when(a) }}</span>
+                                        <span class="block text-[13px] text-ink-3"><span class="whitespace-nowrap max-[359px]:hidden">{{ when(a).day }} ·</span><span class="whitespace-nowrap min-[360px]:hidden">{{ when(a).short }} ·</span>{{ ' ' }}<span class="whitespace-nowrap">{{ when(a).time }}</span></span>
                                     </span>
                                     <span class="shrink-0 text-right">
                                         <span class="block font-rounded text-[15px] font-semibold tabular-nums text-ink-2">{{ primary(a) }}</span>

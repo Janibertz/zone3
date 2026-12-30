@@ -230,7 +230,7 @@ const intro = computed(() => {
                                 <button type="button" class="text-[15px] font-semibold text-accent" @click="planning = true">Lauf planen</button>
                             </div>
                             <div v-if="meetups.length" class="space-y-3">
-                                <MeetupCard v-for="c in meetups" :key="c.id" :card="c" />
+                                <MeetupCard v-for="c in meetups" :key="c.id" :card="c" :wrap="fresh" />
                             </div>
                             <p v-else class="rounded-card bg-surface px-4 py-3 text-[15px] text-ink-2">
                                 Lade Freunde zu einem Lauf ein: mit Treffpunkt auf der Karte und einem Tempo, das für alle locker ist.

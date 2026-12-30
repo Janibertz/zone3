@@ -64,8 +64,8 @@ function nextLine(p) {
                 </component>
                 <div class="min-w-0 flex-1">
                     <p class="flex items-baseline justify-between gap-2 text-[15px] font-black leading-tight">
-                        <span class="truncate">{{ p.me ? 'Du' : p.first }}<span v-if="p.founder" class="text-[12px] font-extrabold opacity-70"> · {{ p.me ? 'gegründet' : 'Gründer' }}</span></span>
-                        <span class="shrink-0 font-rounded">{{ p.total ? `${p.done} von ${p.total}` : 'ohne Plan' }}</span>
+                        <span class="min-w-0 [overflow-wrap:anywhere]">{{ p.me ? 'Du' : p.first }}<template v-if="p.founder">{{ ' ' }}<span class="whitespace-nowrap text-[12px] font-extrabold opacity-70">· {{ p.me ? 'gegründet' : 'Gründer' }}</span></template></span>
+                        <span class="shrink-0 whitespace-nowrap font-rounded">{{ p.total ? `${p.done} von ${p.total}` : 'ohne Plan' }}</span>
                     </p>
                     <div v-if="p.total" class="mt-1.5 flex gap-1" aria-hidden="true">
                         <span v-for="i in p.total" :key="i" class="h-2.5 flex-1 rounded-full" :class="i <= p.done ? 'bg-[#0B0B12]' : 'bg-[#0B0B12]/25'" />
@@ -91,7 +91,7 @@ function nextLine(p) {
         <Face v-if="chat.last" :user="chat.last.author" class="h-10 w-10 shrink-0 text-[14px]" />
         <span class="min-w-0 flex-1">
             <span class="block text-[11px] font-black uppercase tracking-[0.08em] text-ink-3">Chat<template v-if="chat.last"> · {{ agoLabel(chat.last.at) }}</template></span>
-            <span v-if="chat.last" class="block truncate text-[15px] font-bold text-ink">{{ chat.last.author.me ? 'Du' : chat.last.author.first }}: {{ chat.last.text }}</span>
+            <span v-if="chat.last" class="line-clamp-2 text-[15px] font-bold leading-snug text-ink [overflow-wrap:anywhere]">{{ chat.last.author.me ? 'Du' : chat.last.author.first }}: {{ chat.last.text }}</span>
             <span v-else class="block text-[15px] font-bold text-ink-2">Noch keine Nachrichten. Schreib die erste.</span>
         </span>
         <span v-if="unread" class="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-danger px-1.5 text-[13px] font-black text-white" :aria-label="`${unread} neu`">{{ unread }}</span>

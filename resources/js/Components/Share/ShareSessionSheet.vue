@@ -319,7 +319,7 @@ const resultLine = computed(() => {
                             <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-3A3.5 3.5 0 0 0 7 18.5V20M15 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 12v-1a3 3 0 0 0-2.25-2.9M16.5 5.2a3 3 0 0 1 0 5.6M3 20v-1a3 3 0 0 1 2.25-2.9M7.5 5.2a3 3 0 0 0 0 5.6" /></svg>
                         </span>
                         <UserAvatar v-else :user="p.user" size="lg" class="!h-14 !w-14" />
-                        <span class="line-clamp-2 text-center text-[12px] leading-tight text-ink">{{ p.name }}</span>
+                        <span class="line-clamp-2 w-full text-center text-[12px] leading-tight text-ink hyphens-auto [overflow-wrap:anywhere]" lang="de">{{ p.name }}</span>
                     </button>
                 </div>
             </section>

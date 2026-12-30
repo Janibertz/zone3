@@ -662,9 +662,9 @@ const bar = computed(() => {
              Fragen, mehr kommt nicht. -->
         <div v-if="stepKey === 'welcome' && bold" data-bold-onboarding="welcome" class="fixed inset-0 z-20 overflow-y-auto bg-accent text-[#0B0B12]">
             <img src="/images/moments/bestzeit.jpg" alt="" aria-hidden="true"
-                class="pointer-events-none absolute inset-x-0 top-0 h-[calc(44vh+140px)] max-h-[520px] w-full object-cover object-[30%_center]" />
+                class="onb-photo-img pointer-events-none absolute inset-x-0 top-0 w-full object-cover object-[30%_center]" />
             <div class="relative flex min-h-full flex-col">
-                <div class="h-[44vh] max-h-[380px] shrink-0" />
+                <div class="onb-photo shrink-0" />
                 <div class="relative flex flex-1 flex-col bg-accent px-[22px] pb-[max(env(safe-area-inset-bottom),18px)] pt-[96px]"
                     style="clip-path: polygon(0 70px, 100% 0, 100% 100%, 0 100%);">
                     <span class="absolute right-5 top-[44px] rotate-[8deg] rounded-[10px] bg-sport-long px-3 py-1.5 text-[14px] font-black text-[#0B0B12] motion-reduce:rotate-0">2 Minuten</span>
@@ -1311,11 +1311,11 @@ const bar = computed(() => {
                             </span>
                         </button>
                         <button v-for="coach in otherCoaches" :key="coach.id" type="button" role="radio" aria-checked="false"
-                            class="flex min-w-0 flex-col items-center gap-1.5 rounded-[22px] border-b-[5px] bg-surface p-3 text-center transition active:scale-[0.96]"
+                            class="flex min-w-0 flex-col items-center gap-1.5 rounded-[22px] border-b-[5px] bg-surface p-3 text-center transition active:scale-[0.96] max-[359px]:px-1.5"
                             :class="coachTone(coach).edge" @click="selectedCoachId = coach.id">
                             <CoachAvatar :coach="coach" class="h-12 w-12 text-[15px]" />
                             <span class="block max-w-full truncate text-[15px] font-black">{{ coach.name }}</span>
-                            <span class="block max-w-full truncate text-[10px] font-extrabold uppercase tracking-[0.04em] text-ink-3">{{ SPECIALTY[coach.specialty] ?? coach.specialty }}</span>
+                            <span class="block max-w-full text-[10px] font-extrabold uppercase leading-tight tracking-[0.04em] text-ink-3 hyphens-auto max-[359px]:tracking-normal" lang="de">{{ SPECIALTY[coach.specialty] ?? coach.specialty }}</span>
                         </button>
                     </div>
                     <div v-if="activeCoach?.intro || say('coach')" class="flex items-start gap-2.5">
@@ -1385,6 +1385,21 @@ const bar = computed(() => {
 </template>
 
 <style>
+/* Mutiger Start: das Foto nimmt 44 % der Höhe (höchstens 380 px), auf einem
+   kurzen Bildschirm (320 × 568, iPhone SE) nur so viel, dass „Los geht’s“ ohne
+   Scrollen im Bild steht. 440 px braucht die Farbfläche darunter mit Titel in
+   drei Zeilen, Text, Knopf und Abständen. */
+[data-bold-onboarding="welcome"] {
+    --onb-photo: max(110px, min(44vh, 380px, calc(100vh - 440px)));
+}
+@supports (height: 100dvh) {
+    [data-bold-onboarding="welcome"] {
+        --onb-photo: max(110px, min(44vh, 380px, calc(100dvh - 440px)));
+    }
+}
+[data-bold-onboarding="welcome"] .onb-photo { height: var(--onb-photo); }
+[data-bold-onboarding="welcome"] .onb-photo-img { height: calc(var(--onb-photo) + 140px); }
+
 /* Mutiges Onboarding, Schritt „Uhr“: jede Verbindung ist eine eigene Karte. */
 [data-bold-onboarding="connect"] .z-group {
     display: flex;

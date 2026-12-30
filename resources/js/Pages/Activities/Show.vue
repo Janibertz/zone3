@@ -81,7 +81,7 @@ const linkLine = (s) => {
     if (s.day_part) parts.push(s.day_part);
     if (s.distance_km) parts.push(`${fmtNum(s.distance_km, s.distance_km % 1 ? 1 : 0)} km`);
     if (s.duration_min) parts.push(`${s.duration_min} min`);
-    return parts.join(' · ');
+    return parts;
 };
 const linkMessage = computed(() => {
     if (!linkTarget.value) return '';
@@ -1079,7 +1079,7 @@ const DESK_MAP_PADDING = { top: 56, bottom: 72, left: 56, right: 56 };
                                 <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="sessionType(s.type).dot" aria-hidden="true" />
                                 <span class="min-w-0 flex-1">
                                     <span class="block truncate text-[17px] text-ink">{{ s.title }}</span>
-                                    <span class="block text-[13px] text-ink-3">{{ linkLine(s) }}</span>
+                                    <span class="block text-[13px] text-ink-3"><template v-for="(part, i) in linkLine(s)" :key="i"><span class="whitespace-nowrap">{{ part }}{{ i < linkLine(s).length - 1 ? ' ·' : '' }}</span>{{ ' ' }}</template></span>
                                 </span>
                                 <span class="shrink-0 text-[15px] text-accent">Verbinden</span>
                             </button>

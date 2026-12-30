@@ -319,15 +319,15 @@ const goalLine = computed(() => {
                             <div class="grid gap-3" :class="sports.run.pace && fine ? 'grid-cols-4' : 'grid-cols-3'">
                                 <div v-if="hasPlan && impact">
                                     <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-3">{{ impact.race ? 'Langer Lauf vor dem Rennen' : 'Längster Lauf' }}</p>
-                                    <p class="mt-1 font-rounded text-[22px] font-extrabold text-ink">{{ fmtNum(impact.longest_km) }}<span class="ml-0.5 text-[14px] font-semibold text-ink-3">km</span></p>
+                                    <p class="mt-1 whitespace-nowrap font-rounded text-[22px] font-extrabold text-ink">{{ fmtNum(impact.longest_km) }}<span class="ml-0.5 text-[14px] font-semibold text-ink-3">km</span></p>
                                 </div>
                                 <div v-if="hasPlan && counts">
                                     <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Harte Einheiten</p>
-                                    <p class="mt-1 font-rounded text-[22px] font-extrabold text-ink">{{ counts.hard }}<span class="ml-0.5 text-[14px] font-semibold text-ink-3">pro Woche</span></p>
+                                    <p class="mt-1 font-rounded text-[22px] font-extrabold text-ink">{{ counts.hard }}<span class="ml-0.5 whitespace-nowrap text-[14px] font-semibold text-ink-3 max-[359px]:ml-0 max-[359px]:block max-[359px]:text-[13px]">pro Woche</span></p>
                                 </div>
                                 <div v-if="hasPlan && counts">
                                     <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Läufe</p>
-                                    <p class="mt-1 font-rounded text-[22px] font-extrabold text-ink">{{ counts.runs }}<span class="ml-0.5 text-[14px] font-semibold text-ink-3">pro Woche</span></p>
+                                    <p class="mt-1 font-rounded text-[22px] font-extrabold text-ink">{{ counts.runs }}<span class="ml-0.5 whitespace-nowrap text-[14px] font-semibold text-ink-3 max-[359px]:ml-0 max-[359px]:block max-[359px]:text-[13px]">pro Woche</span></p>
                                 </div>
                                 <div v-if="!hasPlan" class="col-span-3">
                                     <p class="text-[15px] text-ink-2">{{ live.summary }}</p>

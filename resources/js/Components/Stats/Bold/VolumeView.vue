@@ -114,20 +114,20 @@ const shortDate = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE
             </section>
 
             <div class="grid grid-cols-3 gap-2.5">
-                <div class="min-w-0 rounded-[22px] bg-surface p-3.5">
+                <div class="min-w-0 rounded-[22px] bg-surface p-3.5 max-[359px]:px-2.5">
                     <p class="text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">Zeit</p>
                     <p class="mt-1.5 whitespace-nowrap font-rounded text-[30px] font-black leading-none tracking-[-0.04em] text-ink max-[359px]:text-[24px]">{{ time.value }}</p>
                     <p class="mt-1 text-[12px] font-extrabold text-ink-3">{{ time.unit === 'h' ? 'Stunden' : 'Minuten' }}</p>
                 </div>
-                <div class="min-w-0 rounded-[22px] bg-surface p-3.5">
+                <div class="min-w-0 rounded-[22px] bg-surface p-3.5 max-[359px]:px-2.5">
                     <p class="text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">Einheiten</p>
                     <p class="mt-1.5 whitespace-nowrap font-rounded text-[30px] font-black leading-none tracking-[-0.04em] text-ink max-[359px]:text-[24px]">{{ fmtNum(current.count, 0) }}</p>
-                    <p class="mt-1 truncate text-[12px] font-extrabold text-ink-3">{{ countUnit }}</p>
+                    <p class="mt-1 text-[12px] font-extrabold leading-tight text-ink-3 hyphens-auto" lang="de">{{ countUnit }}</p>
                 </div>
-                <div class="min-w-0 rounded-[22px] bg-surface p-3.5">
+                <div class="min-w-0 rounded-[22px] bg-surface p-3.5 max-[359px]:px-2.5">
                     <p class="text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-3">{{ sport === 'ride' ? 'Ø Tempo' : 'Ø Pace' }}</p>
                     <p class="mt-1.5 whitespace-nowrap font-rounded text-[30px] font-black leading-none tracking-[-0.04em] text-ink max-[359px]:text-[24px]">{{ speed?.value ?? '–' }}</p>
-                    <p class="mt-1 truncate text-[12px] font-extrabold text-ink-3">{{ speed ? speed.unit : ' ' }}<template v-if="speed && sport === 'all'"> · Läufe</template></p>
+                    <p class="mt-1 text-[12px] font-extrabold leading-tight text-ink-3">{{ speed ? speed.unit : ' ' }}<template v-if="speed && sport === 'all'"> · Läufe</template></p>
                 </div>
             </div>
 

@@ -72,6 +72,8 @@ test('Die Startseite zeigt einem Gast ohne Zeitpunkt den alten Stand', async ({ 
 
         await expect(page.locator('[data-landing-bold]')).toHaveCount(0);
         await expect(page.locator('.lp.dark')).toHaveCount(1);
+        // Der alte Stand behält seine Kapitelmarke.
+        await expect(page.getByText('km 15 · Neu im Dezember')).toHaveCount(1);
         await expectEssentials(page);
         await expectNoSidewaysScroll(page, `alt ${width}`);
     }
@@ -113,6 +115,9 @@ for (const scheme of ['light', 'dark']) {
 
             await expect(page.getByText('14,5 von 42,5 km')).toBeAttached();
             await expect(page.getByText('Bereit: niedrig')).toBeAttached();
+            // Die Kapitelmarke nennt das Kapitel, keinen Monat (Jan, 30.12.2026).
+            await expect(bold.getByText('km 15 · Dein Training', { exact: true })).toHaveCount(1);
+            await expect(bold.getByText('Neu im Dezember')).toHaveCount(0);
 
             await expectEssentials(page);
             await expectNoSidewaysScroll(page, `${name} ${width}`);

@@ -43,7 +43,7 @@ function updated(card) {
             <Link :href="route('friends.index')" class="text-[15px] font-semibold text-accent" :class="bold ? '!font-extrabold' : ''">Alle</Link>
         </div>
         <div class="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-3 lg:gap-5">
-            <MeetupCard v-for="c in friends.meetups ?? []" :key="`m-${c.id}`" :card="c" />
+            <MeetupCard v-for="c in friends.meetups ?? []" :key="`m-${c.id}`" :card="c" :wrap="bold" />
             <CrewCard v-for="c in friends.crews ?? []" :key="`c-${c.id}`" :card="c" compact />
             <UpcomingCard v-for="c in next" :key="`n-${c.user.id}-${c.date}`" :card="c" @cheer="cheering = $event" />
             <template v-if="bold">

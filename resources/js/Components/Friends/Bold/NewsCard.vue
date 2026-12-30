@@ -28,7 +28,7 @@ function sessionId(item) {
                     @click="item.kind === 'comment' && emit('open', sessionId(item))">
                     <span class="min-w-0 flex-1">
                         <span class="block text-[16px] font-black leading-snug">{{ item.line }}</span>
-                        <span v-if="item.quote" class="block truncate text-[13px] font-bold opacity-70">{{ item.quote }}</span>
+                        <span v-if="item.quote" class="line-clamp-2 text-[13px] font-bold leading-snug opacity-70 [overflow-wrap:anywhere]">{{ item.quote }}</span>
                     </span>
                     <span class="flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full bg-[#0B0B12] px-1.5 text-[12px] font-black leading-none text-white">{{ item.count }}</span>
                 </component>
