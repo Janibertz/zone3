@@ -1,7 +1,7 @@
 // „Mit Details“ beim Teilen (Jan, 30.12.2026): ein Bild in drei Schritten,
-// nur in der Vorschau. Das Testkonto hat die Vorschau aus; der Test dreht
-// `auth.preview` in der Antwort des Servers um und gibt dem Lauf Runden und
-// eine Strecke, damit es Grafiken gibt. Konto und Datenbank bleiben, wie sie sind.
+// seit 30.12.2026 für alle (Jan: „Freischalten für alle!“). Der Test gibt dem
+// Lauf in der Antwort des Servers Runden und eine Strecke, damit es Grafiken
+// gibt. Konto und Datenbank bleiben, wie sie sind.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 
@@ -78,11 +78,11 @@ async function openShare(page) {
         async () => await page.getByTestId('share-run-sheet').isVisible());
 }
 
-test('Ohne Vorschau gibt es „Mit Details“ nicht', async ({ page }) => {
+test('„Mit Details“ steht auch ohne Vorschau da', async ({ page }) => {
     await rewrite(page, { preview: false });
     await openShare(page);
     await expect(page.getByAltText('Vorschau des Story-Bilds')).toBeVisible();
-    await expect(page.getByTestId('detail-tile')).toHaveCount(0);
+    await expect(page.getByTestId('detail-tile')).toHaveCount(1);
 });
 
 /** Das fertige Bild aus der Vorschau als Datei ablegen (nur mit SHOT_DETAIL). */

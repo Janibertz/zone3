@@ -333,10 +333,6 @@ class BigUpdateTest extends TestCase
             // Die Zeile „Punkte“ unter Ich: Punkte hängen an ihrem eigenen Schalter.
             'Pages/More.vue',
             'Composables/usePreview.js',
-            // Bild „Mit Details“ (30.12.2026) ist eine neue Funktion, kein Design:
-            // sie bleibt auch nach dem großen Update hinter der Vorschau.
-            'Components/Share/ShareRunSheet.vue',
-            'Components/Share/ShareSessionSheet.vue',
         ];
 
         $found = [];

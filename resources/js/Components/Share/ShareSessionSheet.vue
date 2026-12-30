@@ -26,7 +26,6 @@ import { isNativeApp } from '@/Composables/useNativeApp';
 import { clock, pace as fmtPace } from '@/Composables/useFormat';
 import DetailStoryWizard from '@/Components/Share/DetailStoryWizard.vue';
 import DetailTileArt from '@/Components/Share/DetailTileArt.vue';
-import { usePreview } from '@/Composables/usePreview';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
 const storyBold = useBold();
@@ -62,9 +61,8 @@ watch(() => [props.show, props.sessionId], ([open]) => { if (open && props.sessi
 const card = computed(() => data.value?.session ?? null);
 const done = computed(() => data.value?.status === 'completed');
 
-// „Mit Details“ nur für eine erledigte Einheit mit Aktivität, erst in der Vorschau (Jan, 30.12.2026).
-const previewOn = usePreview();
-const detailOn = computed(() => previewOn.value && done.value && !!data.value?.activity_id);
+// „Mit Details“ nur für eine erledigte Einheit mit Aktivität, für alle (Jan, 30.12.2026).
+const detailOn = computed(() => done.value && !!data.value?.activity_id);
 const detailOpen = ref(false);
 const detailSource = ref(null);
 const detailFailed = ref(false);

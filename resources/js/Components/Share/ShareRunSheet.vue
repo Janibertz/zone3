@@ -20,7 +20,6 @@ import { isNativeApp } from '@/Composables/useNativeApp';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import DetailStoryWizard from '@/Components/Share/DetailStoryWizard.vue';
 import DetailTileArt from '@/Components/Share/DetailTileArt.vue';
-import { usePreview } from '@/Composables/usePreview';
 
 // Mutige Farben im Bild nur in der Vorschau (Jan, 23.12.2026).
 const storyBold = useBold();
@@ -36,9 +35,8 @@ const props = defineProps({
     detail: { type: Object, default: null },
 });
 
-// „Mit Details“ erst in der Vorschau (Jan, 30.12.2026).
-const preview_ = usePreview();
-const withDetails = computed(() => preview_.value && !!props.detail);
+// „Mit Details“ für alle (Jan, 30.12.2026).
+const withDetails = computed(() => !!props.detail);
 const wizardOpen = ref(false);
 const emit = defineEmits(['close', 'crew']);
 
