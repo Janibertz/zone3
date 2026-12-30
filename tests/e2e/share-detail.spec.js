@@ -52,7 +52,7 @@ const LAPS = Array.from({ length: 9 }, (_, i) => ({
 }));
 const POLYLINE = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
 
-/** Antwort der Aktivitätsseite umschreiben: Vorschau an, Runden und Strecke dazu. */
+/** Antwort der Aktivitätsseite umschreiben: Runden und Strecke dazu (Vorschau nur auf Wunsch). */
 async function rewrite(page, { preview }) {
     await page.route((u) => /^\/activities\/\d+$/.test(u.pathname), async (route) => {
         const response = await route.fetch();
@@ -99,7 +99,7 @@ async function runWizard(page, info, suffix) {
     const shot = async (name) => {
         if (SHOTS && info.project.name === 'iphone') await page.screenshot({ path: `${SHOTS}/${name}${suffix}.png` });
     };
-    await rewrite(page, { preview: true });
+    await rewrite(page, { preview: false });
     await openShare(page);
     await page.getByTestId('detail-tile').click();
 
@@ -173,7 +173,7 @@ test('„Mit Details“ im Dunkeln', async ({ page }, info) => {
 });
 
 test('„Auswahl merken“ startet das nächste Bild so', async ({ page }) => {
-    await rewrite(page, { preview: true });
+    await rewrite(page, { preview: false });
     await openShare(page);
     await page.getByTestId('detail-tile').click();
     const wizard = page.getByTestId('detail-wizard');

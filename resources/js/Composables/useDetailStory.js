@@ -93,8 +93,9 @@ function titleLayout(ctx, value, maxW, start, min) {
     return { size: min, lines };
 }
 function wrapLines(ctx, value, maxW, size) {
-    // Zahl und Einheit bleiben zusammen („10 min“ bricht nie zwischen 10 und min).
-    const glued = String(value ?? '').replace(/(\d)\s+(min|km|m|s|h|W|km\/h)(?=\s|$)/g, '$1\u00A0$2');
+    // Zahl und Einheit bleiben zusammen („10 min“, „3 × 10“ brechen nie auseinander).
+    const glued = String(value ?? '').replace(/(\d)\s+(min|km|m|s|h|W|km\/h)(?=\s|$)/g, '$1\u00A0$2')
+        .replace(/(\d)\s*×\s*(\d)/g, '$1\u00A0×\u00A0$2');
     const words = glued.split(/[ \t\n]+/).filter(Boolean);
     const out = [];
     let line = '';
