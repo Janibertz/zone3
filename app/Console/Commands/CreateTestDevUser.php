@@ -156,6 +156,7 @@ class CreateTestDevUser extends Command
 
         $this->friend($user);
         $this->ride($user);
+        $this->thresholdHistory($user);
         $this->workouts($user);
         $this->newAccount();
         $this->pointsAccount();
@@ -208,6 +209,30 @@ class CreateTestDevUser extends Command
                 'estimated_distance_km'  => $metres > 0 ? round($metres / 1000, 2) : null,
                 'estimated_duration_min' => $seconds > 0 ? (int) ceil($seconds / 60) : null,
             ]);
+        }
+    }
+
+    /**
+     * Schwelle im Verlauf (Statistik → Form, 30.12.2026): sechs Messungen
+     * über fünf Monate, die letzte = die Schwelle des Profils (4:45), dazu der
+     * heutige Stand der geltenden Schwelle.
+     */
+    private function thresholdHistory(User $user): void
+    {
+        $paces = [[150, 5.05], [120, 4.98], [100, 4.92], [60, 4.85], [30, 4.80], [3, 4.75]];
+        $history = array_map(fn ($p) => [
+            'date'           => CarbonImmutable::today()->subDays($p[0])->format('d.m.Y'),
+            'pace'           => $p[1],
+            'pace_formatted' => \App\Services\PaceFormat::fromMinutes($p[1]),
+            'confidence'     => 'medium',
+        ], $paces);
+
+        $profile = \App\Models\RunnerProfile::where('user_id', $user->id)->first();
+        $profile?->forceFill(['threshold_pace_history' => $history])->save();
+
+        \App\Models\ThresholdSnapshot::where('user_id', $user->id)->delete();
+        if ($profile) {
+            \App\Services\Run\ThresholdTrend::record($profile->refresh());
         }
     }
 

@@ -92,6 +92,10 @@ Schedule::command('coach:prune-memories')->dailyAt('04:50');
 // plan:auto-update, damit ein Neubau um 05:00 denselben Stand sieht.
 Schedule::command('paces:refresh')->dailyAt('04:55');
 
+// Verlauf der geltenden Schwelle (Statistik → Form): je Konto ein Eintrag,
+// wenn sie sich geändert hat. Nach paces:refresh, derselbe Stand des VDOT.
+Schedule::command('threshold:snapshot')->dailyAt('04:58');
+
 // Coach Stufe 4 (Lernen): Einstellungsvorschläge aus Mustern montags, umgesetzt
 // Sonntag vor plan:write-week (19:00) und nachts als Netz.
 Schedule::command('coach:setting-proposals')->weeklyOn(1, '09:00');

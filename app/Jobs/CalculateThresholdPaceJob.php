@@ -22,6 +22,14 @@ class CalculateThresholdPaceJob implements ShouldQueue
     /** Mehr Aenderung auf einen Schlag ist kein Formzuwachs, sondern ein Ausreisser. */
     private const MAX_JUMP = 0.08;
 
+    /**
+     * Obergrenze des Verlaufs, nur gegen Wildwuchs. Bis 30.12.2026 blieben
+     * die letzten 30 Messungen — bei Jan waren das fünf Monate, und die
+     * Statistik „Schwelle im Verlauf“ zeigt bis ein Jahr. Gerechnet wird
+     * höchstens einmal pro Woche (plus Sync von Hand); 400 reichen für Jahre.
+     */
+    public const HISTORY_MAX = 400;
+
     /** Ab dieser Aenderung lohnt es, die Zielpaces im Plan neu schreiben zu lassen. */
     private const REPLAN_THRESHOLD = 0.015;
 
@@ -118,7 +126,7 @@ class CalculateThresholdPaceJob implements ShouldQueue
 
         $profile->threshold_speed              = $thresholdPace;
         $profile->threshold_pace_calculated_at = now();
-        $profile->threshold_pace_history       = array_slice($history, -30);
+        $profile->threshold_pace_history       = array_slice($history, -self::HISTORY_MAX);
         $profile->pace_zones                   = $profile->calculatePaceZones();
         $profile->threshold_pace_calculating   = false;
         $profile->save();
@@ -164,6 +172,13 @@ class CalculateThresholdPaceJob implements ShouldQueue
         // Push nennt deshalb die geltende Schwelle mit Herkunft und kommt
         // nur, wenn sich diese ändert.
         $shown = $profile->thresholdDisplay();
+
+        // Verlauf der geltenden Schwelle (Statistik → Form), nur bei Änderung.
+        try {
+            \App\Services\Run\ThresholdTrend::record($profile);
+        } catch (\Throwable $e) {
+            Log::warning('Schwelle merken fehlgeschlagen', ['user_id' => $this->userId, 'error' => $e->getMessage()]);
+        }
 
         if ($shown && $shown['pace'] !== $shownBefore && $user->push_notifications_enabled && $user->notify_threshold_pace) {
             $webPush->sendToUser($user, 'Schwellenpace aktualisiert 🏃', self::pushBody($shown, $result['confidence']), '/profile');

@@ -386,6 +386,33 @@ test('Vorschau: Statistik zeigt am Telefon die Farbfläche mit dem Umfang und di
     expect(overflow).toBeLessThanOrEqual(1);
 });
 
+// Schwelle im Verlauf (30.12.2026): das Testkonto hat sechs Messungen über
+// fünf Monate (`CreateTestDevUser::thresholdHistory()`).
+test('Vorschau: Statistik → Form zeigt die Schwelle im Verlauf mit Zeitraum', async ({ page }) => {
+    await page.goto('/statistics?tab=form');
+
+    const card = page.locator('[data-threshold-trend]').filter({ visible: true });
+    await expect(card).toHaveCount(1);
+    await expect(card.locator('[data-trend-range="6"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.locator('[data-trend-sticker]')).toBeVisible();
+    await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(6);
+
+    // Drei Monate: nur die Messungen der letzten drei Monate.
+    await card.locator('[data-trend-range="3"]').click();
+    await expect(card.locator('[data-trend-range="3"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(3);
+
+    // Ein Tipp auf einen Punkt nennt Datum und Pace.
+    await card.locator('[data-trend-point="measurement"]').last().click();
+    await expect(card.locator('[data-trend-tip]')).toContainText('4:45');
+
+    await card.locator('[data-trend-range="12"]').click();
+    await expect(card.locator('[data-trend-point="measurement"]')).toHaveCount(6);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+});
+
 test('Vorschau: Workouts stehen am Telefon als Farbkarten je Sportart', async ({ page, isMobile }) => {
     await page.goto('/workouts');
 

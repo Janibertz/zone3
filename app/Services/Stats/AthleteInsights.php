@@ -54,6 +54,9 @@ class AthleteInsights
                 'calculating'   => (bool) $profile?->threshold_pace_calculating,
                 'zones'         => $profile?->pace_zones,
                 'history'       => $profile?->threshold_pace_history ?? [],
+                // Karte „Schwelle im Verlauf“ (30.12.2026): Messungen, Bestzeiten,
+                // geltende Schwelle, bis ein Jahr zurück.
+                'trend'         => \App\Services\Run\ThresholdTrend::forUser($user),
                 // Dieselbe Quelle wie auf der Planseite, aus dem VDOT.
                 'predictions'   => $profile?->threshold_speed && $vdot ? $this->predictions->standardDistances($vdot) : null,
                 'can_sync'      => (bool) $user->stravaAccount,

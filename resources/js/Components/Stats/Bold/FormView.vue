@@ -8,6 +8,7 @@
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { zoneRangeShort } from '@/Composables/usePaceZones';
+import ThresholdTrend from './ThresholdTrend.vue';
 
 const props = defineProps({
     load:  { type: Object, default: null },
@@ -65,17 +66,6 @@ function sync() {
     syncing.value = true;
     router.post('/strava/sync', {}, { onFinish: () => { syncing.value = false; } });
 }
-
-const history = computed(() => {
-    const list = props.tempo.history ?? [];
-    if (list.length < 2) return null;
-
-    return {
-        first: list[0],
-        last: list[list.length - 1],
-        fastest: list.reduce((a, b) => (b.pace < a.pace ? b : a)),
-    };
-});
 </script>
 
 <template>
@@ -150,7 +140,7 @@ const history = computed(() => {
                 <p v-if="zoneText" class="mt-2 text-[13px] font-extrabold text-ink" data-testid="bold-zone-range">{{ pickedZone.toUpperCase() }} · {{ zoneText }}</p>
             </template>
 
-            <template v-if="tempo.display?.sources?.length || history">
+            <template v-if="tempo.display?.sources?.length">
                 <button type="button" class="mt-2 flex h-11 items-center gap-1.5 text-[13px] font-extrabold text-ink-2 active:opacity-60" :aria-expanded="open" @click="open = !open">
                     <svg class="h-4 w-4 transition-transform duration-200 ease-in-out-strong" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" /></svg>
                     {{ open ? 'Weniger' : 'Woher die Schwelle kommt' }}
@@ -171,14 +161,13 @@ const history = computed(() => {
                         Die VO2max der Uhr zählt nur, solange es keine Messung gibt
                         und deine Läufe nicht deutlich weniger zeigen.
                     </p>
-                    <div v-if="history" class="grid grid-cols-3 text-[13px] tabular-nums">
-                        <p class="text-ink-3">{{ String(history.first.date ?? '').slice(0, 6) }}<br><span class="font-extrabold text-ink">{{ history.first.pace_formatted }}</span></p>
-                        <p class="text-center text-ink-3">Schnellste<br><span class="font-extrabold text-ink">{{ history.fastest.pace_formatted }}</span></p>
-                        <p class="text-right text-ink-3">{{ String(history.last.date ?? '').slice(0, 6) }}<br><span class="font-extrabold text-ink">{{ history.last.pace_formatted }}</span></p>
-                    </div>
                 </div>
             </template>
         </section>
+
+        <!-- Schwelle im Verlauf (30.12.2026): Messungen, Bestzeiten, geltende Schwelle. -->
+        <ThresholdTrend v-if="tempo.trend && (tempo.trend.now || tempo.trend.measurements?.length || tempo.trend.bests?.length)"
+            :trend="tempo.trend" :label="tempo.display?.label ?? null" />
 
         <template v-if="tempo.predictions">
             <h2 class="text-[22px] font-black tracking-[-0.03em] text-ink">Prognosen</h2>
