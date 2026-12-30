@@ -197,8 +197,8 @@ function blaettern(richtung) {
     // zum Rand: sonst bewegt der letzte Klick die Reihe nur um ein paar Pixel.
     const ende = el.scrollWidth - el.clientWidth;
     let ziel = el.scrollLeft + richtung * bilderJeSeite * schritt;
-    if (ende - ziel < schritt / 2) ziel = ende;
-    if (ziel < schritt / 2) ziel = 0;
+    if (richtung > 0 && ende - ziel < schritt / 2) ziel = ende;
+    if (richtung < 0 && ziel < schritt / 2) ziel = 0;
     el.scrollTo({ left: ziel, behavior: ruhig ? 'auto' : 'smooth' });
 }
 

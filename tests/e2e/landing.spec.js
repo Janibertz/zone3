@@ -160,7 +160,10 @@ for (const scheme of ['light', 'dark']) {
 test('Die App-Bilder der mutigen Startseite lassen sich am Desktop mit Pfeilen durchblättern', async ({ page, isMobile }) => {
     await turnBoldOn(page);
 
-    for (const width of widths(isMobile)) {
+    // Am Desktop auch die Ränder: 900 px (ein Bild je Schritt) und 2800 px,
+    // wo nur ein kleiner Rest zu blättern bleibt (dort tat der Pfeil nichts).
+    const all = isMobile ? widths(isMobile) : [...new Set([900, ...widths(isMobile), 2800])];
+    for (const width of all) {
         await page.setViewportSize({ width, height: isMobile ? 760 : 900 });
         await page.goto('/');
         await expect(page.locator('[data-landing-bold]')).toHaveCount(1);
