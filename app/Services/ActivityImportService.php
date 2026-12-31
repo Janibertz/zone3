@@ -6,6 +6,7 @@ use App\Jobs\CalculateThresholdPaceJob;
 use App\Jobs\GenerateSessionReviewJob;
 use App\Jobs\RegeneratePlanJob;
 use App\Models\Activity;
+use App\Models\IgnoredActivity;
 use App\Models\RunnerProfile;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
@@ -126,15 +127,27 @@ class ActivityImportService
 
         if ($source === Activity::SOURCE_RIDE) {
             $recordings = $this->matcher->findRecordingsOf($userId, $attributes);
+            // Am Edge ging es viel länger weiter: seine Zeile bleibt, wie sie ist.
+            if ($whole = $recordings->first(fn ($r) => $this->matcher->outlasts($r, $attributes))) {
+                return $whole;
+            }
             if ($recordings->isNotEmpty()) {
                 return $this->becomeRide($recordings, $externalId, $attributes);
             }
         }
 
-        $twin = $this->matcher->findOwnRide($userId, $source, $attributes)
-            ?? $this->matcher->findTwin($userId, $source, $attributes, $otherId);
+        $ride = $this->matcher->findOwnRide($userId, $source, $attributes);
+        if ($ride && $this->matcher->outlasts($attributes, $ride)) {
+            return $this->giveWayTo($ride, $source, $externalId, $attributes);
+        }
+
+        $twin = $ride ?? $this->matcher->findTwin($userId, $source, $attributes, $otherId);
 
         if ($twin) {
+            // Eine zweite Datei derselben Fahrt: die erste Kennung kommt nicht wieder.
+            if ($twin->{$column} && (int) $twin->{$column} !== $externalId) {
+                IgnoredActivity::firstOrCreate(['user_id' => $userId, 'source' => $source, 'external_id' => $twin->{$column}]);
+            }
             $twin->{$column} = $externalId;
             $this->fillEmpty($twin, $attributes);
             $twin->save();
@@ -175,8 +188,8 @@ class ActivityImportService
      * mit ihrem Ziel in Watt tragen.
      *
      * Weitere Aufzeichnungen derselben Zeit (am Edge gestoppt und neu
-     * gestartet) fallen weg, ihre Einheiten stehen wieder offen. Ohne
-     * Grabstein: kommt eine erneut, hängt sie sich an die Fahrt.
+     * gestartet) fallen weg, ihre Einheiten stehen wieder offen. Mit
+     * Grabstein, damit keine zurückkommt, auch wenn die Fahrt gelöscht wird.
      *
      * @param  \Illuminate\Support\Collection<int, Activity>  $recordings  die längste zuerst
      */
@@ -187,8 +200,12 @@ class ActivityImportService
             $ids  = [];
 
             foreach ($recordings as $other) {
-                foreach (Activity::ID_COLUMNS as $column) {
-                    $ids[$column] ??= $other->{$column};
+                foreach (Activity::ID_COLUMNS as $from => $column) {
+                    if ($other->{$column} && $ride->{$column} === null && ! isset($ids[$column])) {
+                        $ids[$column] = $other->{$column};
+                    } elseif ($other->{$column}) {
+                        IgnoredActivity::firstOrCreate(['user_id' => $other->user_id, 'source' => $from, 'external_id' => $other->{$column}]);
+                    }
                 }
                 app(ActivityDeletionService::class)->unlink($other);
                 $other->delete();
@@ -207,6 +224,48 @@ class ActivityImportService
 
             return $ride;
         });
+    }
+
+    /**
+     * Die Fahrt aus Zone3 Ride war nur ein Stück: am Laptop riss die
+     * Verbindung ab, am Edge ging es weiter. Dann gelten dessen Zahlen, sonst
+     * fehlte der größte Teil des Trainings. Bleibt eine Zeile.
+     */
+    private function giveWayTo(Activity $ride, string $source, int $externalId, array $attributes): Activity
+    {
+        Log::info('Fahrt aus Zone3 Ride geht in der längeren Aufzeichnung auf', [
+            'user_id' => $ride->user_id, 'activity_id' => $ride->id, 'recorded_by' => $source,
+        ]);
+
+        $ride->stream()->delete();
+        $ride->fill($attributes + [
+            'laps' => null, 'average_watts' => null, 'weighted_average_watts' => null,
+        ]);
+        $ride->ride_start = null;
+        $ride->source     = $source;
+        $ride->{Activity::ID_COLUMNS[$source]} = $externalId;
+        $ride->save();
+
+        $this->alignRideSessions($ride);
+
+        return $ride;
+    }
+
+    /**
+     * Die Einheiten einer Fahrt ihren Zahlen angleichen, nachdem Zone3 Ride
+     * und ein anderes Gerät zusammengelegt wurden. Eine Koppel behält ihre Art.
+     */
+    public function alignRideSessions(Activity $activity): void
+    {
+        foreach (TrainingSession::where('activity_id', $activity->id)->get() as $session) {
+            if (! in_array($session->sport_type, TrainingSession::BIKE_SPORTS, true)) {
+                continue;
+            }
+            $session->update([
+                'duration_min' => (int) round($activity->moving_time / 60),
+                'sport_type'   => $activity->type,
+            ] + ($session->was_unplanned ? ['title' => $activity->display_name] : []));
+        }
     }
 
     /**
@@ -490,6 +549,7 @@ class ActivityImportService
         $update = [
             'planned_snapshot' => $session->planned_snapshot ?? [
                 'type'         => $session->type,
+                'sport_type'   => $session->sport_type,
                 'title'        => $session->title,
                 'distance_km'  => $session->distance_km,
                 'duration_min' => $session->duration_min,

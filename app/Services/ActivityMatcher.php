@@ -32,6 +32,13 @@ class ActivityMatcher
     public const RIDE_OVERLAP = 0.5;
 
     /**
+     * Läuft die andere Aufzeichnung so viel länger als die Fahrt weiter (und
+     * mehr als die Fahrt selbst dauerte), gelten ihre Zahlen: am Laptop riss
+     * die Verbindung ab, am Edge ging es weiter.
+     */
+    public const RIDE_REST_SECONDS = 1200;
+
+    /**
      * @param  array  $attributes  die Werte der neuen Aktivität (start_date, type, distance, moving_time)
      * @param  int|null  $otherId  die ID der anderen Quelle, wenn die neue Aktivität sie selbst nennt
      */
@@ -104,7 +111,7 @@ class ActivityMatcher
             return null;
         }
 
-        return $this->overlapping($attributes, Activity::where('user_id', $userId)->where('source', Activity::SOURCE_RIDE))->first();
+        return $this->overlapping($attributes, Activity::where('user_id', $userId)->where('source', Activity::SOURCE_RIDE), ride: false)->first();
     }
 
     /**
@@ -118,7 +125,17 @@ class ActivityMatcher
     public function findRecordingsOf(int $userId, array $ride): Collection
     {
         return $this->overlapping($ride, Activity::where('user_id', $userId)
-            ->whereNull(Activity::ID_COLUMNS[Activity::SOURCE_RIDE]));
+            ->whereNull(Activity::ID_COLUMNS[Activity::SOURCE_RIDE]), ride: true);
+    }
+
+    /** Ist die andere Aufzeichnung das eigentliche Training und die Fahrt nur ein Stück davon? */
+    public function outlasts(array|Activity $recording, array|Activity $ride): bool
+    {
+        [$start, $length] = self::window($recording);
+        [$from, $seconds] = self::window($ride, ride: true);
+        $rest = $length - max(0, min($start + $length, $from + $seconds) - max($start, $from));
+
+        return $rest > max(self::RIDE_REST_SECONDS, $seconds);
     }
 
     /**
@@ -127,21 +144,19 @@ class ActivityMatcher
      *
      * @return Collection<int, Activity>
      */
-    private function overlapping(array $attributes, Builder $query): Collection
+    private function overlapping(array $attributes, Builder $query, bool $ride): Collection
     {
         if (empty($attributes['start_date'])) {
             return collect();
         }
 
         $start  = Carbon::parse($attributes['start_date'])->setTimezone(config('app.timezone'));
-        $from   = $start->getTimestamp();
-        $length = self::seconds($attributes['elapsed_time'] ?? null, $attributes['moving_time'] ?? null);
+        [$from, $length] = self::window($attributes, $ride);
         $family = Activity::sportFamily($attributes['type'] ?? null);
 
-        $shared = function (Activity $candidate) use ($from, $length): int {
-            $other       = $candidate->start_date->getTimestamp();
-            $otherLength = self::seconds($candidate->elapsed_time, $candidate->moving_time);
-            $time        = min($from + $length, $other + $otherLength) - max($from, $other);
+        $shared = function (Activity $candidate) use ($from, $length, $ride): int {
+            [$other, $otherLength] = self::window($candidate, ! $ride);
+            $time = min($from + $length, $other + $otherLength) - max($from, $other);
 
             return $time >= min($length, $otherLength) * self::RIDE_OVERLAP ? max(0, $time) : 0;
         };
@@ -155,10 +170,23 @@ class ActivityMatcher
             ->values();
     }
 
-    /** Dauer nach der Uhr; mindestens eine Sekunde, damit eine leere nie überall passt. */
-    private static function seconds(mixed $elapsed, mixed $moving): int
+    /**
+     * Beginn und Länge nach der Uhr. Eine Uhr, die nach dem Training
+     * weiterlief (Strava: 90 min gefahren, 10 h vergangen), gilt nur so lange,
+     * wie gefahren wurde — sonst läge sie über allem, was am Tag noch kommt.
+     *
+     * @return array{int, int}
+     */
+    private static function window(array|Activity $a, bool $ride = false): array
     {
-        return max(1, (int) $elapsed, (int) $moving);
+        $elapsed = (int) ($a['elapsed_time'] ?? 0);
+        $moving  = (int) ($a['moving_time'] ?? 0);
+
+        if (! $ride && $moving > 0 && $elapsed > 2 * $moving) {
+            $elapsed = $moving;
+        }
+
+        return [Carbon::parse($a['start_date'])->getTimestamp(), max(1, $elapsed, $moving)];
     }
 
     /** Gleiche Strecke, ohne GPS (Laufband, Kraft) gleiche Dauer. */

@@ -24,7 +24,7 @@ class ActivityStreamStore
         }
 
         $existing = ActivityStream::where('activity_id', $activity->id)->first();
-        if ($existing && $existing->source !== $source && $source !== Activity::SOURCE_RIDE) {
+        if ($existing && $existing->source !== $source && ! ($source === Activity::SOURCE_RIDE && $activity->ride_start !== null)) {
             return;
         }
 

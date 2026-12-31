@@ -509,6 +509,8 @@ class RideTest extends TestCase
         $this->assertSame(1, Activity::count());
         $this->assertSame('completed', $this->session->fresh()->status);
         $this->assertSame('planned', $other->fresh()->status);
+        // Bleibt eine Einheit für Zwift und ROUVY.
+        $this->assertSame('VirtualRide', $other->fresh()->sport_type);
     }
 
     public function test_two_recordings_of_one_ride_become_one_activity(): void
@@ -539,6 +541,78 @@ class RideTest extends TestCase
             $this->fromGarmin($id, $attributes);
         }
         $check();
+    }
+
+    /** Am Laptop riss die Verbindung ab, am Edge ging es weiter: 45 min statt 11. */
+    private function longEdge(): array
+    {
+        return $this->edge(['moving_time' => 2700, 'elapsed_time' => 2700, 'distance' => 21000.0]);
+    }
+
+    public function test_a_much_longer_recording_keeps_its_numbers_when_it_came_first(): void
+    {
+        $edge = $this->fromGarmin(9120, $this->longEdge());
+        $ride = $this->ride();
+
+        foreach ([1, 2] as $attempt) {
+            $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $ride)->assertOk()
+                ->assertJsonPath('activity_id', $edge->id);
+        }
+
+        $this->assertLongEdge(9120);
+    }
+
+    public function test_a_much_longer_recording_replaces_the_numbers_of_a_short_ride(): void
+    {
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+        $this->fromGarmin(9121, $this->longEdge());
+        $this->fromGarmin(9121, $this->longEdge());
+
+        $this->assertLongEdge(9121);
+        $this->actingAs($this->user)->get(route('activities.show', Activity::sole()->id))->assertOk();
+    }
+
+    private function assertLongEdge(int $id): void
+    {
+        $activity = Activity::sole();
+        $this->assertSame(Activity::SOURCE_GARMIN, $activity->source);
+        $this->assertSame($id, (int) $activity->garmin_activity_id);
+        $this->assertSame(2700, (int) $activity->moving_time);
+        $this->assertEquals(21000, $activity->distance);
+        $this->assertNull($activity->ride_start);
+        $this->assertSame(Activity::SOURCE_GARMIN, ActivityStream::sole()->source);
+
+        $session = TrainingSession::where('user_id', $this->user->id)->sole();
+        $this->assertSame($this->session->id, $session->id);
+        $this->assertSame('completed', $session->status);
+        $this->assertSame(45, (int) $session->duration_min);
+    }
+
+    public function test_a_watch_left_running_since_the_morning_is_another_training(): void
+    {
+        // 90 min draußen gefahren, die Uhr lief bis zum Abend weiter.
+        $this->fromGarmin(9122, $this->edge([
+            'start_date' => Carbon::parse('2026-12-23 08:00:00')->utc(), 'distance' => 40000.0,
+            'moving_time' => 5400, 'elapsed_time' => 36900,
+        ]));
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $this->assertSame(2, Activity::count());
+        $this->assertEquals(40000, Activity::where('source', Activity::SOURCE_GARMIN)->sole()->distance);
+    }
+
+    public function test_no_part_of_a_deleted_ride_comes_back(): void
+    {
+        $this->fromGarmin(9130, $this->edge(['moving_time' => 440, 'elapsed_time' => 440]));
+        $this->fromGarmin(9131, $this->edge(['start_date' => Carbon::parse('2026-12-23 17:44:00')->utc(), 'moving_time' => 420, 'elapsed_time' => 420]));
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+        $this->fromGarmin(9132, $this->edge(['start_date' => Carbon::parse('2026-12-23 17:50:00')->utc(), 'moving_time' => 70, 'elapsed_time' => 70]));
+
+        app(\App\Services\ActivityDeletionService::class)->delete(Activity::sole());
+
+        foreach ([9130, 9131, 9132] as $id) {
+            $this->assertTrue(\App\Models\IgnoredActivity::blocks($this->user->id, Activity::SOURCE_GARMIN, $id), (string) $id);
+        }
     }
 
     public function test_the_coach_message_about_the_edge_recording_is_written_again(): void

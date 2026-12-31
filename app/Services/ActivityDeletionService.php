@@ -109,6 +109,9 @@ class ActivityDeletionService
             'was_unplanned'    => false,
 
             'type'         => $snapshot['type']         ?? $session->type,
+            // Der Import trägt die Sportart der Uhr ein (Ride statt VirtualRide);
+            // Schnappschüsse von vor dem 31.12.2026 kennen das Feld nicht.
+            'sport_type'   => array_key_exists('sport_type', $snapshot ?? []) ? $snapshot['sport_type'] : $session->sport_type,
             'title'        => $snapshot['title']        ?? $session->title,
             'distance_km'  => $snapshot['distance_km']  ?? $session->distance_km,
             'duration_min' => $snapshot['duration_min'] ?? $session->duration_min,
