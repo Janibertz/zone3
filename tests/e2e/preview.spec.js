@@ -222,7 +222,7 @@ test('Vorschau: der Monat zeigt am Telefon Farbfelder je Tag, am Desktop in voll
 
     // Ein anderer Tag des Monats lässt sich antippen, die Ansicht darunter wechselt zu ihm.
     // Nur Tage mit Farbe: am Monatsende gibt es keinen kommenden mehr, am Anfang keinen erledigten.
-    const dayTitle = page.locator('section h2').filter({ visible: true }).last();
+    const dayTitle = page.getByTestId('month-day-title');
     const before = await dayTitle.textContent();
     const other = month.locator('button:is([data-state="done"], [data-state="open"]):not([aria-pressed="true"])').first();
     const label = await other.getAttribute('aria-label');

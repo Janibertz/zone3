@@ -417,7 +417,7 @@ const LEGEND = [
                 <!-- ── Gewählter Tag ────────────────────────────── -->
                 <section v-if="selected" class="min-w-0 lg:shrink-0" :class="desk ? 'lg:sticky lg:top-6 lg:w-[380px] xl:w-[420px]' : 'lg:w-[360px]'">
                     <div class="mb-2.5 flex items-baseline justify-between gap-3">
-                        <h2 :class="fresh ? 'text-[20px] font-black tracking-[-0.03em] text-ink' : 'text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink'">{{ selectedTitle }}</h2>
+                        <h2 data-testid="month-day-title" :class="fresh ? 'text-[20px] font-black tracking-[-0.03em] text-ink' : 'text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink'">{{ selectedTitle }}</h2>
                         <span v-if="selected.isToday" class="shrink-0 text-[13px]" :class="fresh ? 'font-extrabold text-ink-3' : 'font-semibold text-accent'">Heute</span>
                     </div>
 
