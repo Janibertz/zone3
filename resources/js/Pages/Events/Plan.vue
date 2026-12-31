@@ -679,8 +679,9 @@ function formatDate(dateStr) {
 }
 const isToday  = (d) => d === today;
 
-// A session can be skipped (swipe → "Kein Training") only while planned and not the race day.
-const canSkip = (s) => !s.planless && s.status === 'planned' && s.planned_date !== props.event.event_date;
+// A session can be skipped (swipe → "Kein Training") only while planned and
+// never a race (Jan, 31.12.2026: auch kein anderes Rennen als das Zielrennen).
+const canSkip = (s) => !s.planless && s.status === 'planned' && s.type !== 'race_prep' && s.planned_date !== props.event.event_date;
 
 // Verschieben (lange druecken + ziehen) und Loeschen (wischen) — dieselbe
 // Regel wie SessionScheduleService::canChange(): geplant, kein Ruhetag, kein Rennen.
@@ -2301,7 +2302,7 @@ const lapHeightPct = computed(() => {
                 <template v-if="detailSession.type !== 'rest'">
                     <ActionTiles v-if="detailTiles.length" class="mt-[22px]" :tiles="detailTiles" @pick="pickDetailTile" />
                     <div class="mt-2 divide-y divide-line overflow-hidden rounded-[20px] bg-surface-2">
-                        <button v-if="detailSession.status === 'planned' && !isPastEvent && !detailIsStrength" type="button"
+                        <button v-if="detailSession.status === 'planned' && !isPastEvent && !detailIsStrength && !isRaceSession" type="button"
                             class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[16px] text-ink transition-colors active:bg-surface-3"
                             @click="switchFromDetail(openWorkoutPicker)">
                             Eigenes Workout einsetzen
@@ -2309,7 +2310,7 @@ const lapHeightPct = computed(() => {
                         </button>
                         <SaveAsWorkoutRow v-if="isRunSession(detailSession) && detailSession.type !== 'race_prep'"
                             :session-id="detailSession.id" :steps="detailSession.steps?.length ? detailSession.steps : aiSteps" />
-                        <button v-if="detailSession.status === 'planned' && detailSession.planned_date !== event.event_date" type="button"
+                        <button v-if="detailSession.status === 'planned' && !isRaceSession" type="button"
                             class="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-[16px] text-ink transition-colors active:bg-surface-3"
                             @click="switchFromDetail(openSkipModal)">
                             {{ detailSession.planned_date === today ? 'Kein Training heute' : 'Kein Training' }}

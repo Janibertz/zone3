@@ -195,8 +195,10 @@ class TodayView
             'badge'        => $badge,
             'details_href' => $href,
             'sheet'        => $sheet,
-            // Eine andere Einheit eintauschen: nur die offene Einheit vorn, wenn ein Plan läuft.
-            'swap'         => $main && $kind === self::KIND_PLAN && $planned && ! $rest && (bool) $slide['id'],
+            // Eine andere Einheit eintauschen: nur die offene Einheit vorn, wenn ein
+            // Plan läuft, nie ein Rennen (Jan, 31.12.2026).
+            'swap'         => $main && $kind === self::KIND_PLAN && $planned && ! $rest
+                && $slide['type'] !== 'race_prep' && (bool) $slide['id'],
         ];
     }
 

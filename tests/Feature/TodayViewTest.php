@@ -411,4 +411,15 @@ class TodayViewTest extends TestCase
             $this->assertStringNotContainsString($gone, $vue, "{$gone} gehört auf den Server (TodayView).");
         }
     }
+
+    /** Ein Rennen lässt sich auf Heute nicht gegen ein Workout tauschen (Jan, 31.12.2026). */
+    public function test_a_race_today_offers_no_swap(): void
+    {
+        [$user, $plan] = $this->athlete();
+        $this->unit($user, $plan, self::TODAY, 'race_prep', 'planned', ['title' => 'Silvesterlauf', 'intensity' => 'high', 'distance_km' => 5]);
+
+        $t = $this->today($user->fresh());
+        $this->assertSame('Silvesterlauf', $t['hero']['slides'][0]['title']);
+        $this->assertFalse($t['hero']['slides'][0]['swap']);
+    }
 }
