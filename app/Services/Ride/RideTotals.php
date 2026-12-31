@@ -16,9 +16,9 @@ use App\Models\Activity;
 class RideTotals
 {
     /** Diese Felder übernimmt eine Fahrt von einer viel längeren Aufzeichnung. */
-    public const FIELDS = ['moving_time', 'elapsed_time', 'distance', 'average_speed', 'average_heartrate', 'max_heartrate'];
+    public const FIELDS = ['moving_time', 'elapsed_time', 'distance', 'average_speed', 'average_heartrate'];
 
-    /** Erst wenn so viel (Sekunden) in keiner Fahrt aus Zone3 Ride steckt. */
+    /** Erst wenn so viel (gefahrene Sekunden) über die Fahrt hinausgeht. */
     public const REST_SECONDS = 1200;
 
     /**
@@ -55,6 +55,12 @@ class RideTotals
         $own = self::own($ride->laps);
 
         return $own !== null && (int) $ride->moving_time > $own['moving_time'] + 60;
+    }
+
+    /** Wie lange die Leistung der Fahrt gemessen wurde — nie die übernommene Dauer. */
+    public static function measuredSeconds(Activity $activity): int
+    {
+        return (int) (self::own($activity->laps)['moving_time'] ?? $activity->moving_time ?? 0);
     }
 
     /** Die Summen einer Aufzeichnung, ohne leere Felder. */

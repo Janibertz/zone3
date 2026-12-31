@@ -202,7 +202,7 @@ class ActivityImportService
         return \Illuminate\Support\Facades\DB::transaction(function () use ($recordings, $rideStart, $attributes) {
             // Bleibt eine viel länger als die Fahrt, zählt ihre Dauer.
             $longest = $recordings->sortByDesc('moving_time')->first();
-            $totals  = $this->matcher->secondsOutsideRides($longest->user_id, $longest, $attributes) > RideTotals::REST_SECONDS
+            $totals  = $this->matcher->secondsBeyondRide($longest->user_id, $longest, $attributes) > RideTotals::REST_SECONDS
                 ? RideTotals::of($longest)
                 : [];
 
@@ -238,7 +238,7 @@ class ActivityImportService
 
     /**
      * Welche Summen gelten, wenn ein anderes Gerät mitschrieb: läuft es viel
-     * länger weiter als alle Fahrten aus Zone3 Ride zusammen, seine — sonst
+     * länger weiter als die Fahrt aus Zone3 Ride, seine — sonst
      * die der Fahrt. `$settle` nimmt Übernommenes auch wieder zurück (Garmins
      * Details nennen nach der Zusammenfassung die wirklich gefahrene Zeit).
      */
@@ -248,7 +248,7 @@ class ActivityImportService
             return;
         }
 
-        $rest = $this->matcher->secondsOutsideRides($ride->user_id, $recording);
+        $rest = $this->matcher->secondsBeyondRide($ride->user_id, $recording);
 
         if ($rest > RideTotals::REST_SECONDS) {
             $ride->fill(RideTotals::of($recording));

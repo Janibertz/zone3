@@ -144,7 +144,7 @@ class RideController extends Controller
                 'heartrate' => $activity->average_heartrate ? (int) round($activity->average_heartrate) : null,
                 'np'        => $np ? (int) $np : null,
                 'watts'     => $activity->average_watts ? (int) round($activity->average_watts) : null,
-                'tss'       => $if ? (int) round($activity->moving_time / 3600 * $if ** 2 * 100) : null,
+                'tss'       => $if ? (int) round(\App\Services\Ride\RideTotals::measuredSeconds($activity) / 3600 * $if ** 2 * 100) : null,
             ],
         ]);
     }

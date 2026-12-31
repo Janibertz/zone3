@@ -32,6 +32,9 @@ class ActivityMatcher
     /** Zone3 Ride: so viel der kürzeren Aufzeichnung muss zur selben Zeit laufen. */
     public const RIDE_OVERLAP = 0.5;
 
+    /** Stand die Uhr länger still als so (Sekunden), lief sie nach dem Training weiter. */
+    private const LEFT_RUNNING_SECONDS = 7200;
+
     /**
      * @param  array  $attributes  die Werte der neuen Aktivität (start_date, type, distance, moving_time)
      * @param  int|null  $otherId  die ID der anderen Quelle, wenn die neue Aktivität sie selbst nennt
@@ -123,12 +126,16 @@ class ActivityMatcher
     }
 
     /**
-     * Wie viele Sekunden einer Aufzeichnung stecken in KEINER Fahrt aus Zone3
-     * Ride? Zwei Einheiten hintereinander, der Edge lief durch: fast keine.
+     * Wie viele gefahrene Sekunden einer Aufzeichnung gehen über die Fahrt aus
+     * Zone3 Ride hinaus? Gezählt wird Bewegungszeit: ein Edge, der nach dem
+     * Training nur weiterlief, bringt nichts dazu.
+     *
+     * Liegen zwei Fahrten in der Aufzeichnung (der Edge lief durch), gilt 0:
+     * ihre Summen gehören keiner von beiden allein.
      *
      * @param  array|null  $new  eine Fahrt, die gerade erst gespeichert wird
      */
-    public function secondsOutsideRides(int $userId, array|Activity $recording, ?array $new = null): int
+    public function secondsBeyondRide(int $userId, array|Activity $recording, ?array $new = null): int
     {
         [$start, $length] = self::window($recording);
         $begin = Carbon::createFromTimestamp($start, config('app.timezone'));
@@ -142,7 +149,12 @@ class ActivityMatcher
             $rides->push(self::window($new, ride: true));
         }
 
-        return $length - (int) $rides->sum(fn ($w) => max(0, min($start + $length, $w[0] + $w[1]) - max($start, $w[0])));
+        $shared = $rides->map(fn ($w) => min($start + $length, $w[0] + $w[1]) - max($start, $w[0]))->filter(fn ($s) => $s > 0);
+        if ($shared->count() !== 1) {
+            return 0;
+        }
+
+        return (int) (($recording['moving_time'] ?? 0) ?: $length) - (int) $shared->first();
     }
 
     /**
@@ -192,7 +204,7 @@ class ActivityMatcher
         $elapsed = (int) ($own['elapsed_time'] ?? $a['elapsed_time'] ?? 0);
         $moving  = (int) ($own['moving_time'] ?? $a['moving_time'] ?? 0);
 
-        if (! $ride && $moving > 0 && $elapsed > 2 * $moving) {
+        if (! $ride && $moving > 0 && $elapsed > 2 * $moving && $elapsed - $moving > self::LEFT_RUNNING_SECONDS) {
             $elapsed = $moving;
         }
 

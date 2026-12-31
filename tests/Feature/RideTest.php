@@ -625,6 +625,10 @@ class RideTest extends TestCase
         $this->assertSame([660, 660], $totals());
         $this->assertSame(2, ActivityStream::where('source', Activity::SOURCE_RIDE)->count());
         $this->assertSame('completed', $second->fresh()->status);
+
+        // Garmin schickt dieselbe Aktivität noch einmal: jede behält ihre Zeit.
+        $this->fromGarmin(9150, $edge);
+        $this->assertSame([660, 660], $totals());
     }
 
     public function test_an_edge_after_two_back_to_back_rides_changes_neither(): void
@@ -635,9 +639,61 @@ class RideTest extends TestCase
         $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $first)->assertOk();
         $this->actingAs($this->user)->postJson(route('ride.finish', $second->id), ['started_at' => $first['started_at'] + 780] + $first)->assertOk();
 
-        $this->fromGarmin(9151, $this->edge(['moving_time' => 2000, 'elapsed_time' => 2000]));
+        $this->fromGarmin(9151, $this->edge(['moving_time' => 4200, 'elapsed_time' => 4200]));
+        $this->fromGarmin(9151, $this->edge(['moving_time' => 1400, 'elapsed_time' => 4200]));
 
         $this->assertSame([660, 660], Activity::pluck('moving_time')->map(fn ($t) => (int) $t)->all());
+    }
+
+    public function test_an_edge_started_early_and_forgotten_is_still_the_same_ride(): void
+    {
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+        $this->fromGarmin(9160, $this->edge([
+            'start_date' => Carbon::parse('2026-12-23 17:32:00')->utc(), 'moving_time' => 680, 'elapsed_time' => 4000,
+        ]));
+
+        $this->assertSame(660, (int) Activity::sole()->moving_time);
+    }
+
+    public function test_the_ftp_hint_never_uses_the_time_of_the_edge(): void
+    {
+        $this->fromGarmin(9161, $this->longEdge());
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride(array_fill(0, 6, 300)))->assertOk();
+
+        $this->assertSame(2700, (int) Activity::sole()->moving_time);
+        $check = app(\App\Services\Bike\FtpCheck::class);
+        $this->assertNull($check->forActivity(Activity::sole(), 250));
+        $this->assertNull($check->suggestionFor($this->user->fresh()));
+    }
+
+    /** Der echte Weg: Garmins Zusammenfassung, dann die Details, dann beides noch einmal. */
+    public function test_summary_and_details_from_garmin_keep_one_ride(): void
+    {
+        \App\Models\GarminConnection::create([
+            'user_id' => $this->user->id, 'garmin_user_id' => 'g-edge', 'access_token' => 'a', 'refresh_token' => 'r',
+            'access_token_expires_at' => now()->addHours(20), 'permissions' => [\App\Models\GarminConnection::ACTIVITY], 'ai_consent_at' => now(),
+        ]);
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $start   = Carbon::parse('2026-12-23 17:38:00')->getTimestamp();
+        $summary = [
+            'userId' => 'g-edge', 'activityId' => 9170, 'summaryId' => '9170', 'activityType' => 'INDOOR_CYCLING', 'activityName' => 'Indoor',
+            'startTimeInSeconds' => $start, 'durationInSeconds' => 3000, 'distanceInMeters' => 9000, 'deviceName' => 'Edge 540',
+        ];
+        $details = ['userId' => 'g-edge', 'activityId' => 9170, 'summaryId' => '9170-detail', 'summary' => $summary, 'samples' => array_map(
+            fn ($i) => ['startTimeInSeconds' => $start + $i * 10, 'movingDurationInSeconds' => min(700, $i * 10), 'timerDurationInSeconds' => $i * 10,
+                'totalDistanceInMeters' => min(700, $i * 10) * 8, 'speedMetersPerSecond' => 8, 'heartRate' => 140], range(0, 300))];
+
+        $importer = app(\App\Services\Garmin\GarminActivityImporter::class);
+        foreach ([['activities' => [$summary]], ['activityDetails' => [$details]], ['activities' => [$summary]]] as $push) {
+            $importer->import($push);
+        }
+
+        $ride = Activity::sole();
+        $this->assertSame(Activity::SOURCE_RIDE, $ride->source);
+        $this->assertSame(9170, (int) $ride->garmin_activity_id);
+        $this->assertSame(660, (int) $ride->moving_time);
+        $this->assertSame(1, TrainingSession::where('user_id', $this->user->id)->count());
     }
 
     public function test_a_watch_left_running_since_the_morning_is_another_training(): void

@@ -3,6 +3,7 @@
 namespace App\Services\Bike;
 
 use App\Models\Activity;
+use App\Services\Ride\RideTotals;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 
@@ -52,7 +53,7 @@ class FtpCheck
             return null;
         }
 
-        $minutes = ($activity->moving_time ?? 0) / 60;
+        $minutes = RideTotals::measuredSeconds($activity) / 60;
         $power   = $activity->weighted_average_watts ?: $activity->average_watts;
 
         if ($minutes < self::MIN_MINUTES || ! $power) {
@@ -98,7 +99,7 @@ class FtpCheck
             ->whereIn('type', self::RIDE_TYPES)
             ->where('start_date', '>=', CarbonImmutable::today()->subDays(self::LOOKBACK_DAYS))
             ->where('moving_time', '>=', self::MIN_MINUTES * 60)
-            ->get(Activity::SUMMARY_COLUMNS);
+            ->get([...Activity::SUMMARY_COLUMNS, 'laps']);
 
         foreach ($rides as $ride) {
             $estimate = $this->estimate($ride);
