@@ -453,6 +453,9 @@ class WorkoutController extends Controller
         if ($session->status !== 'planned') {
             return back()->with('error', 'Diese Einheit ist schon abgeschlossen.');
         }
+        if ($session->type === 'race_prep') {
+            return back()->with('error', 'Ein Rennen lässt sich nicht tauschen.');
+        }
 
         if ($workout->isBike() && ! self::bikeMayReplace($session)) {
             return back()->with('error', 'Rad ersetzt nur einen lockeren Lauf.');

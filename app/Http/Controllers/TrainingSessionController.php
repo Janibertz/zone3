@@ -269,6 +269,13 @@ class TrainingSessionController extends Controller
             'reason' => 'nullable|string|max:200',
         ]);
 
+        // Ein Rennen lässt man nur aus, wenn man krank oder verletzt ist
+        // (Jan, 31.12.2026: „Kein Training“ ist bei Rennen ausgeblendet, das
+        // Tagesform-Banner bietet es bei Krankheit weiter an).
+        if ($session->type === 'race_prep' && ! preg_match('/krank|verletzt/i', (string) $request->reason)) {
+            return response()->json(['error' => 'Ein Rennen lässt sich nur wegen Krankheit oder Verletzung auslassen.'], 422);
+        }
+
         $wasMissed = $session->status === TrainingSession::STATUS_MISSED;
 
         $session->update([
@@ -604,6 +611,8 @@ class TrainingSessionController extends Controller
     {
         abort_if($session->user_id !== Auth::id(), 403);
         abort_if($session->status !== 'planned', 422);
+        // Ein Rennen tauscht man nicht gegen ein Workout (Jan, 31.12.2026).
+        abort_if($session->type === 'race_prep', 422);
 
         $request->validate([
             'workout_id' => 'required|integer|exists:workouts,id',
