@@ -63,6 +63,11 @@ class RideFitFile
             return null;
         }
 
+        // Nur die Fahrt selbst: übernommene Summen gehören nicht zu ihren Messpunkten.
+        if (RideTotals::borrowed($activity)) {
+            $activity = (clone $activity)->fill(RideTotals::own($activity->laps));
+        }
+
         $t0   = (int) $activity->ride_start;
         $last = $t0 + (int) end($data['t']);
         $end  = max($last, $t0 + (int) $activity->elapsed_time);

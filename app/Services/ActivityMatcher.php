@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Activity;
+use App\Services\Ride\RideTotals;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -30,13 +31,6 @@ class ActivityMatcher
 
     /** Zone3 Ride: so viel der kürzeren Aufzeichnung muss zur selben Zeit laufen. */
     public const RIDE_OVERLAP = 0.5;
-
-    /**
-     * Läuft die andere Aufzeichnung so viel länger als die Fahrt weiter (und
-     * mehr als die Fahrt selbst dauerte), gelten ihre Zahlen: am Laptop riss
-     * die Verbindung ab, am Edge ging es weiter.
-     */
-    public const RIDE_REST_SECONDS = 1200;
 
     /**
      * @param  array  $attributes  die Werte der neuen Aktivität (start_date, type, distance, moving_time)
@@ -128,14 +122,27 @@ class ActivityMatcher
             ->whereNull(Activity::ID_COLUMNS[Activity::SOURCE_RIDE]), ride: true);
     }
 
-    /** Ist die andere Aufzeichnung das eigentliche Training und die Fahrt nur ein Stück davon? */
-    public function outlasts(array|Activity $recording, array|Activity $ride): bool
+    /**
+     * Wie viele Sekunden einer Aufzeichnung stecken in KEINER Fahrt aus Zone3
+     * Ride? Zwei Einheiten hintereinander, der Edge lief durch: fast keine.
+     *
+     * @param  array|null  $new  eine Fahrt, die gerade erst gespeichert wird
+     */
+    public function secondsOutsideRides(int $userId, array|Activity $recording, ?array $new = null): int
     {
         [$start, $length] = self::window($recording);
-        [$from, $seconds] = self::window($ride, ride: true);
-        $rest = $length - max(0, min($start + $length, $from + $seconds) - max($start, $from));
+        $begin = Carbon::createFromTimestamp($start, config('app.timezone'));
 
-        return $rest > max(self::RIDE_REST_SECONDS, $seconds);
+        $rides = Activity::where('user_id', $userId)
+            ->where('source', Activity::SOURCE_RIDE)
+            ->whereBetween('start_date', [$begin->copy()->subDay(), $begin->copy()->addSeconds($length)])
+            ->get()
+            ->map(fn (Activity $ride) => self::window($ride, ride: true));
+        if ($new) {
+            $rides->push(self::window($new, ride: true));
+        }
+
+        return $length - (int) $rides->sum(fn ($w) => max(0, min($start + $length, $w[0] + $w[1]) - max($start, $w[0])));
     }
 
     /**
@@ -179,8 +186,11 @@ class ActivityMatcher
      */
     private static function window(array|Activity $a, bool $ride = false): array
     {
-        $elapsed = (int) ($a['elapsed_time'] ?? 0);
-        $moving  = (int) ($a['moving_time'] ?? 0);
+        // Eine Fahrt zählt mit ihrer eigenen Länge, auch wenn sie gerade die
+        // Summen einer längeren Aufzeichnung trägt.
+        $own     = $ride ? RideTotals::own($a['laps'] ?? null) : null;
+        $elapsed = (int) ($own['elapsed_time'] ?? $a['elapsed_time'] ?? 0);
+        $moving  = (int) ($own['moving_time'] ?? $a['moving_time'] ?? 0);
 
         if (! $ride && $moving > 0 && $elapsed > 2 * $moving) {
             $elapsed = $moving;

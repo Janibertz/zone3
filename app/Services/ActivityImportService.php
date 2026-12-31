@@ -11,6 +11,7 @@ use App\Models\RunnerProfile;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\Ride\RideTotals;
 use App\Services\Run\ActivityStreamStore;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -117,30 +118,30 @@ class ActivityImportService
             if ($existing->strength_sets_edited_at) {
                 unset($attributes['strength_sets']);
             }
+            // Dieselbe Fahrt noch einmal geschickt: übernommene Summen bleiben.
+            if ($source === Activity::SOURCE_RIDE && RideTotals::borrowed($existing)) {
+                $attributes = array_diff_key($attributes, array_flip(RideTotals::FIELDS));
+            }
             $existing->source === $source
                 ? $existing->fill($attributes)
                 : $this->fillEmpty($existing, $attributes);
             $existing->save();
+            if ($existing->source === Activity::SOURCE_RIDE && $source !== Activity::SOURCE_RIDE) {
+                $this->shareTotals($existing, $attributes, settle: true);
+            }
 
             return $existing;
         }
 
         if ($source === Activity::SOURCE_RIDE) {
             $recordings = $this->matcher->findRecordingsOf($userId, $attributes);
-            // Am Edge ging es viel länger weiter: seine Zeile bleibt, wie sie ist.
-            if ($whole = $recordings->first(fn ($r) => $this->matcher->outlasts($r, $attributes))) {
-                return $whole;
-            }
+            $this->returnBorrowedTotals($userId, $attributes);
             if ($recordings->isNotEmpty()) {
                 return $this->becomeRide($recordings, $externalId, $attributes);
             }
         }
 
         $ride = $this->matcher->findOwnRide($userId, $source, $attributes);
-        if ($ride && $this->matcher->outlasts($attributes, $ride)) {
-            return $this->giveWayTo($ride, $source, $externalId, $attributes);
-        }
-
         $twin = $ride ?? $this->matcher->findTwin($userId, $source, $attributes, $otherId);
 
         if ($twin) {
@@ -151,6 +152,9 @@ class ActivityImportService
             $twin->{$column} = $externalId;
             $this->fillEmpty($twin, $attributes);
             $twin->save();
+            if ($ride) {
+                $this->shareTotals($ride, $attributes);
+            }
 
             Log::info('Aktivitaet aus zweiter Quelle angehaengt', [
                 'user_id'     => $userId,
@@ -196,6 +200,12 @@ class ActivityImportService
     private function becomeRide(\Illuminate\Support\Collection $recordings, int $rideStart, array $attributes): Activity
     {
         return \Illuminate\Support\Facades\DB::transaction(function () use ($recordings, $rideStart, $attributes) {
+            // Bleibt eine viel länger als die Fahrt, zählt ihre Dauer.
+            $longest = $recordings->sortByDesc('moving_time')->first();
+            $totals  = $this->matcher->secondsOutsideRides($longest->user_id, $longest, $attributes) > RideTotals::REST_SECONDS
+                ? RideTotals::of($longest)
+                : [];
+
             $ride = $recordings->shift();
             $ids  = [];
 
@@ -217,7 +227,7 @@ class ActivityImportService
             ]);
 
             $this->fillEmpty($ride, $ids);
-            $ride->fill(array_filter($attributes, fn ($value) => $value !== null));
+            $ride->fill($totals + array_filter($attributes, fn ($value) => $value !== null));
             $ride->ride_start = $rideStart;
             $ride->source     = Activity::SOURCE_RIDE;
             $ride->save();
@@ -227,28 +237,50 @@ class ActivityImportService
     }
 
     /**
-     * Die Fahrt aus Zone3 Ride war nur ein Stück: am Laptop riss die
-     * Verbindung ab, am Edge ging es weiter. Dann gelten dessen Zahlen, sonst
-     * fehlte der größte Teil des Trainings. Bleibt eine Zeile.
+     * Welche Summen gelten, wenn ein anderes Gerät mitschrieb: läuft es viel
+     * länger weiter als alle Fahrten aus Zone3 Ride zusammen, seine — sonst
+     * die der Fahrt. `$settle` nimmt Übernommenes auch wieder zurück (Garmins
+     * Details nennen nach der Zusammenfassung die wirklich gefahrene Zeit).
      */
-    private function giveWayTo(Activity $ride, string $source, int $externalId, array $attributes): Activity
+    private function shareTotals(Activity $ride, array $recording, bool $settle = false): void
     {
-        Log::info('Fahrt aus Zone3 Ride geht in der längeren Aufzeichnung auf', [
-            'user_id' => $ride->user_id, 'activity_id' => $ride->id, 'recorded_by' => $source,
-        ]);
+        if (empty($recording['start_date']) || empty($recording['moving_time'])) {
+            return;
+        }
 
-        $ride->stream()->delete();
-        $ride->fill($attributes + [
-            'laps' => null, 'average_watts' => null, 'weighted_average_watts' => null,
-        ]);
-        $ride->ride_start = null;
-        $ride->source     = $source;
-        $ride->{Activity::ID_COLUMNS[$source]} = $externalId;
-        $ride->save();
+        $rest = $this->matcher->secondsOutsideRides($ride->user_id, $recording);
 
-        $this->alignRideSessions($ride);
+        if ($rest > RideTotals::REST_SECONDS) {
+            $ride->fill(RideTotals::of($recording));
+        } elseif ($settle && RideTotals::borrowed($ride)) {
+            $ride->fill(RideTotals::own($ride->laps));
+        }
 
-        return $ride;
+        if ($ride->isDirty(RideTotals::FIELDS)) {
+            $ride->save();
+            $this->alignRideSessions($ride);
+        }
+    }
+
+    /**
+     * Eine weitere Fahrt aus Zone3 Ride beginnt in der Zeit, die eine frühere
+     * nur vom durchlaufenden Edge übernommen hatte: die frühere bekommt ihre
+     * eigenen Summen zurück, sonst zählte die Zeit doppelt.
+     */
+    private function returnBorrowedTotals(int $userId, array $ride): void
+    {
+        $start = \Carbon\Carbon::parse($ride['start_date']);
+
+        Activity::where('user_id', $userId)
+            ->where('source', Activity::SOURCE_RIDE)
+            ->whereBetween('start_date', [$start->copy()->subDay(), $start])
+            ->get()
+            ->filter(fn (Activity $a) => RideTotals::borrowed($a)
+                && $a->start_date->copy()->addSeconds((int) $a->elapsed_time)->gt($start))
+            ->each(function (Activity $a) {
+                $a->fill(RideTotals::own($a->laps))->save();
+                $this->alignRideSessions($a);
+            });
     }
 
     /**
