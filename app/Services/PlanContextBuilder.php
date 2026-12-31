@@ -718,11 +718,16 @@ class PlanContextBuilder
     {
         $none = ['prognosis_min' => null, 'prognosis_pace' => null];
 
-        if (($e->sport ?? Event::SPORT_RUN) !== Event::SPORT_RUN) {
+        // Backyard laeuft im Rundentakt, ein Tempo aus dem VDOT passt nicht.
+        if (($e->sport ?? Event::SPORT_RUN) !== Event::SPORT_RUN || $e->isBackyard()) {
             return $none;
         }
 
-        $p = $forecast->forVdot($vdot, $e->race_distance, $e->race_km);
+        // Beim Ziel ohne Rennen ist race_distance die Distanz der Leiter
+        // (10 km), gelaufen wird der 5-km-Test (race_km).
+        $p = $e->isOpen()
+            ? $forecast->forVdot($vdot, null, $e->race_km)
+            : $forecast->forVdot($vdot, $e->race_distance, $e->race_km);
 
         if (! $p) {
             return $none;

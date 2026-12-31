@@ -530,6 +530,29 @@ class RaceDayInPlanTest extends TestCase
         $this->assertSame(18, $onRaceDay['duration_min']);
     }
 
+    /** Der 5-km-Test eines Ziels ohne Rennen rechnet mit 5 km, nicht mit der 10-km-Leiter. */
+    public function test_the_open_goal_test_is_predicted_for_five_km(): void
+    {
+        $user = User::factory()->create(['onboarding_completed_at' => now()]);
+        \App\Models\RunnerProfile::create(['user_id' => $user->id, 'threshold_speed' => 4.35]);
+
+        $goal = Event::create(array_merge(Event::openAttributes('maintain', null, true), [
+            'user_id' => $user->id, 'event_date' => now()->addDays(3),
+        ]));
+        $this->assertSame('10km', $goal->race_distance);
+
+        $builder = app(\App\Services\PlanContextBuilder::class);
+        $method  = new \ReflectionMethod($builder, 'races');
+        $races   = $method->invoke($builder, $user->fresh(), $goal, CarbonImmutable::now()->addDays(14));
+        $entry   = $races[$goal->event_date->format('Y-m-d')];
+
+        $expected = app(\App\Services\RacePredictionService::class)
+            ->forVdot($user->fresh()->runnerProfile->vdot(), null, 5.0);
+
+        $this->assertSame((int) round($expected['total_sec'] / 60), $entry['prognosis_min']);
+        $this->assertSame($expected['pace'], $entry['prognosis_pace']);
+    }
+
     /** Ein Triathlon bekommt keine Laufprognose als Renndauer. */
     public function test_a_triathlon_race_carries_no_running_prognosis(): void
     {
