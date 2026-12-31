@@ -1,3 +1,7 @@
+// Auch die Tests selbst rechnen in Berliner Zeit (die CI läuft in UTC; sonst ist dort
+// zwischen 23 und 24 Uhr UTC schon der nächste Berliner Tag).
+process.env.TZ = 'Europe/Berlin';
+
 // Browser-Smoke-Tests (tests/e2e, seit 15.11.2026). Jede Kernseite einmal am
 // iPhone und am Desktop: lädt sie ohne Serverfehler, ohne JS-Fehler in der
 // Konsole, und steht das Wichtigste da? Vorbereiten mit tests/e2e/setup.sh.

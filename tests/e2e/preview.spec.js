@@ -216,14 +216,19 @@ test('Vorschau: der Monat zeigt am Telefon Farbfelder je Tag, am Desktop in voll
     // Heute ist gewählt. Steht heute eine Einheit an, ist das Feld ganz in ihrer Farbe; am Ruhetag
     // des Testplans (freitags, 25.12.2026 rot in der CI) ist es leer. Farbfelder gibt es im Monat immer.
     await expect(month.locator('button[aria-pressed="true"]')).toHaveAttribute('data-state', /^(done|empty)$/);
-    await expect(month.locator('button[data-state="done"]').first()).toBeVisible();
+    // Am Monatsende gibt es keinen kommenden Tag mehr, am Monatsanfang keinen erledigten (31.12.2026 rot).
+    await expect(month.locator('button[data-state="done"], button[data-state="open"]').first()).toBeVisible();
     await expect(page.getByTestId('bold-month-day').first()).toBeVisible();
 
-    // Ein anderer Tag lässt sich antippen, die Karte darunter wechselt.
-    const open = month.locator('button[data-state="open"]').first();
-    await open.click();
-    await expect(open).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('bold-month-day').first()).toBeVisible();
+    // Ein anderer Tag des Monats lässt sich antippen, die Ansicht darunter wechselt zu ihm.
+    // Nur Tage mit Farbe: am Monatsende gibt es keinen kommenden mehr, am Anfang keinen erledigten.
+    const dayTitle = page.locator('section h2').filter({ visible: true }).last();
+    const before = await dayTitle.textContent();
+    const other = month.locator('button:is([data-state="done"], [data-state="open"]):not([aria-pressed="true"])').first();
+    const label = await other.getAttribute('aria-label');
+    await other.click();
+    await expect(month.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(dayTitle).not.toHaveText(before);
 });
 
 test('Vorschau: Rennen zeigt am Telefon die blaue Fläche mit Countdown, am Desktop in voller Breite', async ({ page, isMobile }) => {
@@ -602,7 +607,10 @@ test('Vorschau: bei 320 px ist am Telefon nichts abgeschnitten', async ({ page, 
     await page.goto('/statistics');
     const volume = page.getByTestId('bold-stats-volume');
     await expect(volume).toBeVisible();
-    await expect(volume.getByText('/km · Läufe')).toBeVisible();
+    // Die Läufe des Testkontos liegen 1, 3 und 6 Tage zurück: am Monatsersten ist der
+    // Monat (die Vorgabe) noch leer und zeigt kein Tempo (01.01.2027 rot).
+    const firstOfMonth = new Date().toLocaleString('de-DE', { day: 'numeric', timeZone: 'Europe/Berlin' }) === '1';
+    if (!firstOfMonth) await expect(volume.getByText('/km · Läufe')).toBeVisible();
     expect(await clippedTexts(volume)).toEqual([]);
     expect(await sideways()).toBeLessThanOrEqual(1);
 
