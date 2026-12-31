@@ -28,6 +28,8 @@ return new class extends Migration
         $session->distance_km  = 5;
         $session->duration_min = 28;
         $session->pace_target  = '5:30';
+        // Jans Pacer-Wunsch soll keine Neuberechnung mehr umwerfen.
+        $session->pinned_at    = now();
         $session->save();
     }
 
