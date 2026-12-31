@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Activity;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Ist diese Aktivität schon da, nur aus der anderen Quelle?
@@ -25,6 +26,9 @@ class ActivityMatcher
 
     /** Distanz (ohne Distanz: Dauer) höchstens so weit auseinander. */
     public const AMOUNT_TOLERANCE = 0.05;
+
+    /** Zone3 Ride: so viel der kürzeren Aufzeichnung muss zur selben Zeit laufen. */
+    public const RIDE_OVERLAP = 0.5;
 
     /**
      * @param  array  $attributes  die Werte der neuen Aktivität (start_date, type, distance, moving_time)
@@ -80,9 +84,13 @@ class ActivityMatcher
     }
 
     /**
-     * Die eigene Fahrt aus Zone3 Ride, die als FIT-Datei bei einem anderen
-     * Dienst lag und von dort zurückkommt. Die Datei trägt den Start der
-     * Fahrt auf die Sekunde, also braucht es keine Schätzung.
+     * Die eigene Fahrt aus Zone3 Ride, die ein anderes Gerät mitgeschrieben
+     * hat (Edge am Lenker) oder die als FIT-Datei von einem anderen Dienst
+     * zurückkommt.
+     *
+     * Verglichen wird die ZEIT, nie die Strecke: auf der Rolle rechnet jedes
+     * Gerät seine eigene, und der Edge wird von Hand gestartet und gestoppt.
+     * Zwei Fahrten desselben Menschen zur selben Zeit gibt es nicht.
      *
      * Anders als bei findTwin() darf die Zeile schon eine ID dieser Quelle
      * tragen: wer die Fahrt drüben löscht und die Datei neu importiert,
@@ -91,18 +99,66 @@ class ActivityMatcher
      */
     public function findOwnRide(int $userId, string $source, array $attributes): ?Activity
     {
-        if ($source === Activity::SOURCE_RIDE || empty($attributes['start_date'])) {
+        if ($source === Activity::SOURCE_RIDE) {
             return null;
         }
 
-        $start  = Carbon::parse($attributes['start_date'])->getTimestamp();
+        return $this->overlapping($attributes, Activity::where('user_id', $userId)->where('source', Activity::SOURCE_RIDE));
+    }
+
+    /**
+     * Die andere Reihenfolge: der Edge war schneller als der Laptop, seine
+     * Aufzeichnung steht schon da, wenn die Fahrt aus Zone3 Ride gespeichert
+     * wird.
+     */
+    public function findRecordingOf(int $userId, array $ride): ?Activity
+    {
+        return $this->overlapping($ride, Activity::where('user_id', $userId)
+            ->whereNull(Activity::ID_COLUMNS[Activity::SOURCE_RIDE]));
+    }
+
+    /** Die Aktivität derselben Sportfamilie, die am längsten zur selben Zeit lief. */
+    private function overlapping(array $attributes, Builder $query): ?Activity
+    {
+        if (empty($attributes['start_date'])) {
+            return null;
+        }
+
+        $start  = Carbon::parse($attributes['start_date'])->setTimezone(config('app.timezone'));
+        $from   = $start->getTimestamp();
+        $length = self::seconds($attributes['elapsed_time'] ?? null, $attributes['moving_time'] ?? null);
         $family = Activity::sportFamily($attributes['type'] ?? null);
 
-        return Activity::where('user_id', $userId)
-            ->where('source', Activity::SOURCE_RIDE)
-            ->whereBetween('ride_start', [$start - 2, $start + 2])
-            ->get()
-            ->first(fn (Activity $ride) => Activity::sportFamily($ride->type) === $family);
+        $best    = null;
+        $longest = 0;
+
+        $candidates = $query->whereBetween('start_date', [
+            $start->copy()->subDay(),
+            $start->copy()->addSeconds($length),
+        ])->get();
+
+        foreach ($candidates as $candidate) {
+            if (Activity::sportFamily($candidate->type) !== $family) {
+                continue;
+            }
+
+            $other       = $candidate->start_date->getTimestamp();
+            $otherLength = self::seconds($candidate->elapsed_time, $candidate->moving_time);
+            $shared      = min($from + $length, $other + $otherLength) - max($from, $other);
+
+            if ($shared >= min($length, $otherLength) * self::RIDE_OVERLAP && $shared > $longest) {
+                $best    = $candidate;
+                $longest = $shared;
+            }
+        }
+
+        return $best;
+    }
+
+    /** Dauer nach der Uhr; mindestens eine Sekunde, damit eine leere nie überall passt. */
+    private static function seconds(mixed $elapsed, mixed $moving): int
+    {
+        return max(1, (int) $elapsed, (int) $moving);
     }
 
     /** Gleiche Strecke, ohne GPS (Laufband, Kraft) gleiche Dauer. */

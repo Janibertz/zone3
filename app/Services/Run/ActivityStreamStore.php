@@ -8,7 +8,9 @@ use App\Models\ActivityStream;
 /**
  * Legt die Messpunkte einer Aktivität ab. Wie bei den Zahlen gilt die
  * Quelle, die die Reihe zuerst geliefert hat: eine zweite Uhr-Quelle
- * ersetzt sie nicht, dieselbe Quelle frischt sie auf.
+ * ersetzt sie nicht, dieselbe Quelle frischt sie auf. Nur die Fahrt aus
+ * Zone3 Ride ersetzt jede andere, wie bei den Zahlen: Soll/Ist und
+ * Fahrpunkte rechnen mit ihrer Zeitachse.
  */
 class ActivityStreamStore
 {
@@ -22,7 +24,7 @@ class ActivityStreamStore
         }
 
         $existing = ActivityStream::where('activity_id', $activity->id)->first();
-        if ($existing && $existing->source !== $source) {
+        if ($existing && $existing->source !== $source && $source !== Activity::SOURCE_RIDE) {
             return;
         }
 

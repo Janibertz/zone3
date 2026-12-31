@@ -423,6 +423,117 @@ class RideTest extends TestCase
         $this->assertSame(Activity::SOURCE_RIDE, $ride->fresh()->source);
     }
 
+    /** Was der Edge am Lenker von derselben Fahrt schickt: andere Startzeit, andere Strecke. */
+    private function edge(array $overrides = []): array
+    {
+        return array_merge([
+            'name'          => 'Indoor-Radfahren',
+            'type'          => 'Ride',
+            'start_date'    => Carbon::parse('2026-12-23 17:36:30')->utc(),
+            'distance'      => 3100.0,
+            'moving_time'   => 930,
+            'elapsed_time'  => 930,
+            'average_speed' => 3.3,
+            'device_name'   => 'Edge 540',
+            'laps'          => [['index' => 1, 'elapsed_time' => 930, 'moving_time' => 930, 'distance' => 3100]],
+            \App\Services\Run\ActivityStreamStore::KEY => ['t' => [0, 2, 4], 'd' => [0, 6, 12], 'v' => [3, 3, 3], 'hr' => [100, 101, 102]],
+        ], $overrides);
+    }
+
+    private function fromGarmin(int $id, array $attributes): Activity
+    {
+        $import   = app(\App\Services\ActivityImportService::class);
+        $activity = $import->store($this->user->id, Activity::SOURCE_GARMIN, $id, $attributes);
+        if ($activity->wasRecentlyCreated) {
+            $import->processNew($activity, null, notify: false);
+        }
+
+        return $activity;
+    }
+
+    public function test_a_recording_from_the_edge_joins_the_ride(): void
+    {
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+        $ride = Activity::sole();
+
+        // 3,5 min früher gestartet und nur halb so weit: trotzdem dieselbe Fahrt.
+        $this->assertSame($ride->id, $this->fromGarmin(9101, $this->edge())->id);
+
+        $fresh = Activity::sole();
+        $this->assertSame(9101, (int) $fresh->garmin_activity_id);
+        $this->assertSame(Activity::SOURCE_RIDE, $fresh->source);
+        $this->assertEquals($ride->distance, $fresh->distance);
+        $this->assertSame(Activity::SOURCE_RIDE, ActivityStream::sole()->source);
+        $this->assertSame(1, TrainingSession::where('user_id', $this->user->id)->count());
+    }
+
+    public function test_an_edge_that_was_faster_than_the_laptop_becomes_the_ride(): void
+    {
+        $edge = $this->fromGarmin(9102, $this->edge());
+        $this->assertSame('completed', $this->session->fresh()->status);
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk()
+            ->assertJsonPath('activity_id', $edge->id)
+            ->assertJsonPath('execution.method', 'ride')
+            ->assertJsonPath('execution.score', 100);
+
+        $activity = Activity::sole();
+        $this->assertSame(Activity::SOURCE_RIDE, $activity->source);
+        $this->assertSame(9102, (int) $activity->garmin_activity_id);
+        $this->assertSame('VirtualRide', $activity->type);
+        $this->assertSame(660, (int) $activity->moving_time);
+        $this->assertNotEmpty(ActivityStream::sole()->data['w']);
+
+        $session = TrainingSession::where('user_id', $this->user->id)->sole();
+        $this->assertSame($activity->id, $session->activity_id);
+        $this->assertSame('VirtualRide', $session->sport_type);
+        $this->assertSame(11, (int) $session->duration_min);
+
+        // Garmin schickt die Details nach: es bleibt die Fahrt aus Zone3.
+        $this->fromGarmin(9102, $this->edge());
+        $this->assertSame(1, Activity::count());
+        $this->assertSame(660, (int) $activity->fresh()->moving_time);
+        $this->assertSame(Activity::SOURCE_RIDE, ActivityStream::sole()->source);
+    }
+
+    public function test_an_edge_that_completed_another_session_gives_it_back(): void
+    {
+        $other = $this->bikeSession(['title' => 'Locker rollen', 'sort_order' => 0]);
+        $this->session->update(['sort_order' => 1]);
+
+        $this->fromGarmin(9103, $this->edge());
+        $this->assertSame('completed', $other->fresh()->status);
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $this->assertSame(1, Activity::count());
+        $this->assertSame('completed', $this->session->fresh()->status);
+        $this->assertSame('planned', $other->fresh()->status);
+    }
+
+    public function test_what_did_not_run_at_the_same_time_stays_its_own_activity(): void
+    {
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        // Vormittags draußen gefahren, direkt danach noch eine Runde, und ein Lauf zur selben Zeit.
+        $this->fromGarmin(9104, $this->edge(['start_date' => Carbon::parse('2026-12-23 09:00:00')->utc()]));
+        $this->fromGarmin(9105, $this->edge(['start_date' => Carbon::parse('2026-12-23 17:50:30')->utc()]));
+        $this->fromGarmin(9106, $this->edge(['type' => 'Run']));
+
+        $this->assertSame(4, Activity::count());
+        $this->assertNull(Activity::where('source', Activity::SOURCE_RIDE)->sole()->garmin_activity_id);
+    }
+
+    public function test_someone_elses_recording_is_never_touched(): void
+    {
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        app(\App\Services\ActivityImportService::class)
+            ->store(User::factory()->onboarded()->create()->id, Activity::SOURCE_GARMIN, 9107, $this->edge());
+
+        $this->assertSame(2, Activity::count());
+    }
+
     public function test_the_fit_file_belongs_to_the_rider_and_only_to_rides(): void
     {
         $response = $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();

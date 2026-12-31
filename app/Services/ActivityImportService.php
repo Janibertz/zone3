@@ -124,6 +124,22 @@ class ActivityImportService
             return $existing;
         }
 
+        // Der Edge am Lenker war schneller als der Laptop: seine Zeile wird
+        // zur Fahrt. Die Zahlen aus Zone3 Ride gelten, weil nur sie die
+        // Abschnitte mit ihrem Ziel in Watt tragen.
+        if ($source === Activity::SOURCE_RIDE && $recording = $this->matcher->findRecordingOf($userId, $attributes)) {
+            Log::info('Aufzeichnung eines anderen Geräts wird zur Fahrt aus Zone3 Ride', [
+                'user_id' => $userId, 'activity_id' => $recording->id, 'recorded_by' => $recording->source,
+            ]);
+
+            $recording->fill(array_filter($attributes, fn ($value) => $value !== null));
+            $recording->{$column} = $externalId;
+            $recording->source    = $source;
+            $recording->save();
+
+            return $recording;
+        }
+
         $twin = $this->matcher->findOwnRide($userId, $source, $attributes)
             ?? $this->matcher->findTwin($userId, $source, $attributes, $otherId);
 

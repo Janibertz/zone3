@@ -83,6 +83,12 @@ class RideRecorder
         $session->refresh();
         if ($session->isOpen() && $session->activity_id === null) {
             $this->import->linkToSession($activity, $session);
+        } elseif ($session->activity_id === $activity->id && in_array($session->sport_type, TrainingSession::BIKE_SPORTS, true)) {
+            // Der Edge hatte die Einheit schon erledigt, mit seiner Dauer.
+            $session->update([
+                'duration_min' => (int) round($activity->moving_time / 60),
+                'sport_type'   => $activity->type,
+            ]);
         }
 
         if ($activity->wasRecentlyCreated) {
