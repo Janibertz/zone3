@@ -958,8 +958,10 @@ class WeeklyPatternService
                         // der Zonenpace —, obwohl unter Events 20 Minuten
                         // stehen. Das Modell pacte den 5er daraufhin im
                         // Marathontempo.
-                        $target  = (int) ($slot['race']['target_min'] ?? 0);
-                        $minutes = $target > 0 ? $target : (int) round($raceKm * $paceSec / 60);
+                        // Ohne Zielzeit die Prognose aus der Form, erst
+                        // danach die grobe Schaetzung aus der Planungspace.
+                        $minutes = self::raceMinutes($slot['race'])
+                            ?? (int) round($raceKm * $paceSec / 60);
                         $km      = $raceKm;
                     } else {
                         $minutes = (int) ($slot['max_min'] ?: $days[$date]['budget_min']);
@@ -2644,11 +2646,15 @@ class WeeklyPatternService
                         ? ' — daran richtet sich die Renn-Strategie aus, NICHT am Renntempo des Zielrennens.'
                         : '.';
 
-                    $goal = ! empty($race['target_min'])
-                        ? " ZIELZEIT: {$race['target_min']} min"
+                    $goal = match (true) {
+                        ! empty($race['target_min']) => " ZIELZEIT: {$race['target_min']} min"
                             . (! empty($race['target_pace']) ? " ({$race['target_pace']} min/km)" : '')
-                            . $notMarathonPace
-                        : '';
+                            . $notMarathonPace,
+                        ! empty($race['prognosis_min']) => " Keine Zielzeit eingetragen; Prognose aus der Form: {$race['prognosis_min']} min"
+                            . (! empty($race['prognosis_pace']) ? " ({$race['prognosis_pace']} min/km)" : '')
+                            . '. Die Dauer setzt das System.',
+                        default => '',
+                    };
 
                     $goalRace = ! empty($race['is_goal'])
                         ? ' Das ist das ZIELRENNEN dieses Plans.'
@@ -2831,5 +2837,22 @@ class WeeklyPatternService
             . "- Erfinde KEINE zusätzlichen harten Einheiten und verschiebe KEINE Termine.\n"
             . ($bikes !== [] ? "- RADEINHEITEN (Zwift) setzt das System selbst ein — gib keine Radeinheit zurueck. Ersetzt das Rad einen Lauf, gib an diesem Tag auch keinen Lauf zurueck; die Kilometer fehlen bewusst im Laufumfang: gleiche sie NICHT an anderen Tagen aus. Kommt das Rad zusaetzlich, schreibst du den Lauf des Tages wie sonst. Ein Radintervall ist eine harte Einheit — plane den Tag danach entsprechend locker.\n" : '')
             . "- FESTE TERMINE sind auswärtige Einheiten (Laufclub, Vereinstraining). Ihr Inhalt steht NICHT fest und wechselt wöchentlich. Schreibe dort KEINE erfundene Struktur hinein: kurzer title mit dem Namen des Termins, und eine description, die sagt, dass der Inhalt vor Ort vorgegeben wird. Setze pace_target=null. Plane an diesem Tag nichts Zusätzliches und ziehe die Einheit bei der Wochenbelastung mit ein.";
+    }
+
+    /**
+     * Wie lange ein Rennen dauert: die eingetragene Zielzeit, sonst die
+     * Prognose aus der heutigen Form. Null, wenn beides fehlt.
+     */
+    public static function raceMinutes(array $race): ?int
+    {
+        foreach (['target_min', 'prognosis_min'] as $key) {
+            $min = (int) ($race[$key] ?? 0);
+
+            if ($min > 0) {
+                return $min;
+            }
+        }
+
+        return null;
     }
 }

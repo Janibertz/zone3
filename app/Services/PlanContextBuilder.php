@@ -676,6 +676,12 @@ class PlanContextBuilder
      */
     private function races(User $user, Event $event, CarbonImmutable $windowTo): array
     {
+        // Ohne Zielzeit gilt die Prognose aus der heutigen Form (31.12.2026:
+        // am Silvesterlauf ohne Zielzeit standen sonst 60 min, weil das
+        // Modell das Tagesfenster als Dauer nahm).
+        $vdot     = $user->runnerProfile?->vdot();
+        $forecast = app(\App\Services\RacePredictionService::class);
+
         return Event::where('user_id', $user->id)
             ->whereDate('event_date', '>=', now()->toDateString())
             ->whereDate('event_date', '<=', $windowTo->toDateString())
@@ -697,6 +703,10 @@ class PlanContextBuilder
                     ? PaceFormat::target($e->target_pace_seconds)
                     : null,
                 'is_goal'    => $e->id === $event->id,
+                'prognosis_min' => ($p = $forecast->forVdot($vdot, $e->race_distance, $e->race_km))
+                    ? max(1, (int) round($p['total_sec'] / 60))
+                    : null,
+                'prognosis_pace' => $p['pace'] ?? null,
             ]])
             ->all();
     }

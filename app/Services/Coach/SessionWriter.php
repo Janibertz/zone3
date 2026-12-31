@@ -20,7 +20,7 @@ class SessionWriter
             'long_run'        => 'Langer Lauf',
             'progressive_run' => 'Progressiver Lauf',
             'test_run'        => 'Testlauf',
-            'race_prep'       => 'Rennvorbereitung',
+            'race_prep'       => 'Rennen',
             'rest'            => 'Ruhetag',
         ][$type] ?? 'Training';
     }

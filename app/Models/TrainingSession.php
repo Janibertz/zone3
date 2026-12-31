@@ -25,7 +25,7 @@ class TrainingSession extends Model
         'long_run'          => 'Langer Lauf',
         'progressive_run'   => 'Progressiver Lauf',
         'test_run'          => 'Testlauf',
-        'race_prep'         => 'Rennvorbereitung',
+        'race_prep'         => 'Rennen',
         'back_to_back_long' => 'Back-to-Back Longrun',
         'time_on_feet'      => 'Time on Feet',
         'night_run'         => 'Nachtlauf',

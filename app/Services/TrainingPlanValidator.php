@@ -68,6 +68,7 @@ class TrainingPlanValidator
         $sessions = $this->enforceDailyBudget($sessions, $days);
         $sessions = $this->restoreMissingSlots($sessions, $days);
         $sessions = $this->insertBikeSessions($sessions, $days);
+        $sessions = $this->enforceRaceDurations($sessions, $days);
         // Ein eingesetzter Notnagel muss ebenfalls noch ins Tagesbudget
         // passen; erst danach entscheiden wir, ob ein kurzer Lauf überhaupt
         // einen Trainingsreiz ergibt.
@@ -1136,8 +1137,8 @@ class TrainingPlanValidator
             $km   = (float) ($race['km'] ?? 0);
 
             // Zielzeit vor Slot-Schaetzung vor Standarddauer.
-            $duration = (int) ($race['target_min'] ?? 0)
-                ?: (int) ($slot['target_min'] ?? $minutes);
+            $duration = WeeklyPatternService::raceMinutes($race)
+                ?? (int) ($slot['target_min'] ?? $minutes);
 
             return [
                 'date'         => $date,
@@ -1254,5 +1255,46 @@ class TrainingPlanValidator
     private function note(string $message): void
     {
         $this->report[] = $message;
+    }
+
+    /**
+     * Ein Rennen dauert, was das Gerüst sagt (Zielzeit, sonst Prognose,
+     * sonst Schätzung), nicht, was das Modell schreibt. Am 31.12.2026 stand
+     * am Silvesterlauf ohne Zielzeit „5 km, 60 min" — das Modell hatte das
+     * Tagesfenster genommen. Ohne Zielzeit kommt das Tempo aus der Prognose.
+     */
+    private function enforceRaceDurations(array $sessions, array $days): array
+    {
+        foreach ($sessions as &$s) {
+            if (($s['type'] ?? null) !== 'race_prep') {
+                continue;
+            }
+
+            $slot = collect($days[$s['date']]['slots'] ?? [])->first(fn ($sl) => ! empty($sl['race']));
+
+            if (! $slot) {
+                continue;
+            }
+
+            $race    = $slot['race'];
+            $minutes = WeeklyPatternService::raceMinutes($race) ?? (int) ($slot['target_min'] ?? 0);
+
+            if ($minutes > 0 && (int) ($s['duration_min'] ?? 0) !== $minutes) {
+                $this->note("{$s['date']}: Renndauer {$s['duration_min']} min → {$minutes} min (Zielzeit oder Prognose)");
+                $s['duration_min'] = $minutes;
+            }
+
+            $km = (float) ($race['km'] ?? 0);
+            if ($km > 0) {
+                $s['distance_km'] = round($km, 1);
+            }
+
+            $pace = $race['target_pace'] ?? $race['prognosis_pace'] ?? null;
+            if ($pace) {
+                $s['pace_target'] = $pace;
+            }
+        }
+
+        return $sessions;
     }
 }

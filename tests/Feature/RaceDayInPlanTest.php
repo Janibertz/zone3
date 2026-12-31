@@ -334,6 +334,70 @@ class RaceDayInPlanTest extends TestCase
     }
 
     /**
+     * Silvesterlauf, 31.12.2026: 5 km ohne Zielzeit, im Plan standen 60 min,
+     * weil das Modell das Tagesfenster als Dauer nahm. Ohne Zielzeit gilt die
+     * Prognose aus der Form, und die setzt der Code, nicht das Modell.
+     */
+    public function test_without_a_target_time_the_prognosis_sets_the_duration(): void
+    {
+        $race  = '2026-08-21';
+        $event = $this->event();
+
+        $skeleton = $this->buildWithVolume($event, [
+            $race => [
+                'date' => $race, 'name' => 'Silvesterlauf', 'km' => 5.0, 'priority' => 'C',
+                'prognosis_min' => 21, 'prognosis_pace' => '4:08',
+            ],
+        ], $this->availability(60));
+
+        $slot = collect($skeleton['days'][$race]['slots'])->firstWhere('type', 'race_prep');
+        $this->assertSame(21, $slot['target_min'], 'Die Prognose, nicht die Planungspace');
+
+        // Das Modell schreibt das Tagesfenster als Dauer, wie am 27.12.
+        $result = app(TrainingPlanValidator::class)->validate([
+            ['date' => $race, 'type' => 'race_prep', 'title' => 'Silvesterlauf', 'description' => 'Locker angehen.',
+             'distance_km' => 5, 'duration_min' => 60, 'intensity' => 'high'],
+        ], $skeleton, $event->event_date->toDateString());
+
+        $onRaceDay = collect($result['sessions'])->firstWhere('type', 'race_prep');
+
+        $this->assertSame(21, $onRaceDay['duration_min'], 'Nicht die 60 min des Tagesfensters');
+        $this->assertSame('4:08', $onRaceDay['pace_target']);
+        $this->assertEqualsWithDelta(5.0, $onRaceDay['distance_km'], 0.1);
+    }
+
+    /** Eine Zielzeit schlägt die Prognose, auch wenn das Modell etwas anderes schreibt. */
+    public function test_the_target_time_beats_the_prognosis_and_the_model(): void
+    {
+        $race  = '2026-08-21';
+        $event = $this->event();
+
+        $skeleton = $this->buildWithVolume($event, [
+            $race => [
+                'date' => $race, 'name' => '5er', 'km' => 5.0, 'priority' => 'B',
+                'target_min' => 20, 'target_pace' => '4:00',
+                'prognosis_min' => 22, 'prognosis_pace' => '4:24',
+            ],
+        ]);
+
+        $result = app(TrainingPlanValidator::class)->validate([
+            ['date' => $race, 'type' => 'race_prep', 'title' => '5er', 'description' => '',
+             'distance_km' => 5, 'duration_min' => 45, 'intensity' => 'high'],
+        ], $skeleton, $event->event_date->toDateString());
+
+        $onRaceDay = collect($result['sessions'])->firstWhere('type', 'race_prep');
+
+        $this->assertSame(20, $onRaceDay['duration_min']);
+        $this->assertSame('4:00', $onRaceDay['pace_target']);
+    }
+
+    /** In der App heißt ein Renntag „Rennen“, wie im Widget. */
+    public function test_a_race_day_is_labelled_race(): void
+    {
+        $this->assertSame('Rennen', \App\Models\TrainingSession::TYPE_LABELS['race_prep']);
+    }
+
+    /**
      * Ein Marathon dauert so lange, wie er dauert.
      *
      * Das Wochenraster sagte fuer Sonntag „max. 180 min", und der Validator
@@ -412,5 +476,49 @@ class RaceDayInPlanTest extends TestCase
         $this->assertEqualsWithDelta(21.0975, $make('half_marathon')->race_km, 0.01);
         $this->assertEqualsWithDelta(42.195, $make('marathon')->race_km, 0.01);
         $this->assertEqualsWithDelta(24.6, $make('custom', 24.6)->race_km, 0.01);
+    }
+
+    /**
+     * Die Prognose kommt aus der heutigen Form, nur für ein Rennen ohne
+     * Zielzeit zählt sie (Silvesterlauf, 31.12.2026).
+     */
+    public function test_a_race_without_target_time_carries_the_form_prognosis(): void
+    {
+        $user = User::factory()->create(['onboarding_completed_at' => now()]);
+        \App\Models\RunnerProfile::create(['user_id' => $user->id, 'threshold_speed' => 4.35]);
+
+        $race = Event::create([
+            'user_id' => $user->id, 'name' => 'Silvesterlauf', 'event_date' => now()->addDays(3),
+            'race_distance' => '5km', 'priority' => 'C',
+        ]);
+
+        $builder = app(\App\Services\PlanContextBuilder::class);
+        $method  = new \ReflectionMethod($builder, 'races');
+        $races   = $method->invoke($builder, $user->fresh(), $race, CarbonImmutable::now()->addDays(14));
+        $entry   = $races[$race->event_date->format('Y-m-d')];
+
+        $expected = app(\App\Services\RacePredictionService::class)
+            ->forVdot($user->fresh()->runnerProfile->vdot(), '5km');
+
+        $this->assertNull($entry['target_min']);
+        $this->assertSame((int) round($expected['total_sec'] / 60), $entry['prognosis_min']);
+        $this->assertSame($expected['pace'], $entry['prognosis_pace']);
+        $this->assertLessThan(30, $entry['prognosis_min'], 'Ein 5er dauert keine Stunde');
+    }
+
+    /** Die einmalige Korrektur vom 31.12.2026 trifft nur genau diese Einheit. */
+    public function test_the_silvester_fix_only_touches_the_one_session(): void
+    {
+        $migration = require database_path('migrations/2026_12_31_060000_fix_silvester_race_session.php');
+
+        $user  = User::factory()->create();
+        $other = \App\Models\TrainingSession::create([
+            'user_id' => $user->id, 'planned_date' => '2026-12-31', 'type' => 'race_prep',
+            'title' => 'Anderes Rennen', 'status' => 'planned', 'intensity' => 'high', 'duration_min' => 60, 'distance_km' => 5,
+        ]);
+
+        $migration->up();
+
+        $this->assertSame(60, (int) $other->fresh()->duration_min, 'Fremde Einheiten bleiben');
     }
 }

@@ -69,7 +69,7 @@ class CoachChatService
         }
 
         // Training distribution
-        $typeMap = ['easy_run'=>'Lockere Läufe','tempo_run'=>'Tempoläufe','interval'=>'Intervalle','long_run'=>'Lange Läufe','progressive_run'=>'Progressive Läufe','test_run'=>'Testläufe','race_prep'=>'Rennvorbereitung'];
+        $typeMap = ['easy_run'=>'Lockere Läufe','tempo_run'=>'Tempoläufe','interval'=>'Intervalle','long_run'=>'Lange Läufe','progressive_run'=>'Progressive Läufe','test_run'=>'Testläufe','race_prep'=>'Rennen'];
         $byType  = \App\Models\TrainingSession::where('user_id',$user->id)->where('status','completed')->where('planned_date','>=',now()->subDays(30)->toDateString())->selectRaw('type, count(*) as cnt')->groupBy('type')->pluck('cnt','type')->toArray();
         $distLines = array_map(fn($t,$c) => ($typeMap[$t]??$t).': '.$c.'×', array_keys($byType), $byType);
 
