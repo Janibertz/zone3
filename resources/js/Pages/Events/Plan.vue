@@ -399,8 +399,9 @@ async function confirmSkip() {
         });
         updateSessionInList(res.data.session);
         skipModal.value = false;
-    } catch {
-        errorMsg.value = 'Fehler beim Überspringen.';
+    } catch (e) {
+        errorMsg.value = e?.response?.data?.error ?? 'Fehler beim Überspringen.';
+        skipModal.value = false;
     } finally {
         skipLoading.value = false;
     }
@@ -925,6 +926,10 @@ onMounted(() => {
 
 
 const skipReasons = ['Keine Zeit', 'Krank', 'Verletzt', 'Erschöpft', 'Sonstiges'];
+// Ein Rennen lässt man nur wegen Krankheit oder Verletzung aus (Jan, 31.12.2026);
+// der Server lehnt alles andere ab.
+const skipIsRace = computed(() => skipSession.value?.type === 'race_prep');
+const skipReasonChoices = computed(() => skipIsRace.value ? ['Krank', 'Verletzt'] : skipReasons);
 
 // ── Session detail modal ──────────────────────────────────────────────────────
 const detailSession      = ref(null);
@@ -1251,8 +1256,10 @@ const workoutTypeLabel = {
     yard_simulation:   'Yard-Simulation',
     night_run:         'Nachtlauf',
     strength:          'Kraft',
-    core:              'Core',
-    mobility:          'Mobility',
+    core:              'Rumpf',
+    mobility:          'Mobilität',
+    bike:              'Rad',
+    swim:              'Schwimmen',
 };
 
 // ── Race Prediction ───────────────────────────────────────────────────────────
@@ -2005,18 +2012,19 @@ const lapHeightPct = computed(() => {
              KEIN TRAINING
              ══════════════════════════════════════════════════════ -->
         <AppSheet dialog :show="skipModal" title="Kein Training" :subtitle="skipSession?.title" @close="skipModal = false">
-            <p class="z-label">Grund (optional)</p>
+            <p class="z-label">{{ skipIsRace ? 'Grund' : 'Grund (optional)' }}</p>
             <div class="flex flex-wrap gap-2">
-                <button v-for="r in skipReasons" :key="r" @click="skipReason = r"
+                <button v-for="r in skipReasonChoices" :key="r" @click="skipReason = r"
                     class="rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors active:scale-95"
                     :class="skipReason === r ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2 hover:bg-surface-3'">
                     {{ r }}
                 </button>
             </div>
-            <p class="z-hint">Der Grund fließt in die nächste Planberechnung ein.</p>
+            <p v-if="skipIsRace" class="z-hint">Ein Rennen lässt du nur aus, wenn du krank oder verletzt bist.</p>
+            <p v-else class="z-hint">Der Grund fließt in die nächste Planberechnung ein.</p>
 
             <template #footer>
-                <AppButton block :loading="skipLoading" @click="confirmSkip">Einheit auslassen</AppButton>
+                <AppButton block :loading="skipLoading" :disabled="skipIsRace && !['Krank', 'Verletzt'].includes(skipReason)" @click="confirmSkip">{{ skipIsRace ? 'Rennen auslassen' : 'Einheit auslassen' }}</AppButton>
             </template>
         </AppSheet>
 
