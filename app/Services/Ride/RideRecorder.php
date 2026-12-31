@@ -2,6 +2,7 @@
 
 namespace App\Services\Ride;
 
+use App\Jobs\GenerateSessionReviewJob;
 use App\Models\Activity;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -73,6 +74,8 @@ class RideRecorder
         $test = FtpTest::is($session) ? FtpTest::evaluate($segments, $ride['laps'], $samples) : null;
 
         $activity = $this->import->store($user->id, Activity::SOURCE_RIDE, $start->getTimestamp(), $attributes);
+        // Der Edge am Lenker war schneller, seine Zeile ist gerade zur Fahrt geworden.
+        $takenOver = ! $activity->wasRecentlyCreated && $activity->wasChanged('ride_start');
 
         // Genau diese Einheit wurde gefahren — nicht die, die der Abgleich
         // nach Sportart am Tag fände.
@@ -91,6 +94,10 @@ class RideRecorder
             ]);
         }
 
+        if ($takenOver) {
+            $this->reviewAgain($activity);
+        }
+
         if ($activity->wasRecentlyCreated) {
             // Der Athlet sitzt noch auf dem Rad: keine Push „Neue Aktivität“.
             $this->import->processNew($activity, null, notify: false);
@@ -98,6 +105,18 @@ class RideRecorder
         }
 
         return $activity;
+    }
+
+    /**
+     * Die Coach-Nachricht zur Aufzeichnung des Edge kannte weder die
+     * Abschnitte noch das Ergebnis eines FTP-Tests: sie wird neu geschrieben.
+     */
+    private function reviewAgain(Activity $activity): void
+    {
+        foreach (TrainingSession::where('activity_id', $activity->id)->where('status', 'completed')->get() as $session) {
+            $session->update(['coach_review' => null, 'review_question' => null, 'review_options' => null, 'reviewed_at' => null]);
+            GenerateSessionReviewJob::dispatch($session->id)->delay(now()->addSeconds(20));
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Activity;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /**
  * Ist diese Aktivität schon da, nur aus der anderen Quelle?
@@ -103,25 +104,33 @@ class ActivityMatcher
             return null;
         }
 
-        return $this->overlapping($attributes, Activity::where('user_id', $userId)->where('source', Activity::SOURCE_RIDE));
+        return $this->overlapping($attributes, Activity::where('user_id', $userId)->where('source', Activity::SOURCE_RIDE))->first();
     }
 
     /**
      * Die andere Reihenfolge: der Edge war schneller als der Laptop, seine
      * Aufzeichnung steht schon da, wenn die Fahrt aus Zone3 Ride gespeichert
-     * wird.
+     * wird. Es können mehrere sein (am Edge gestoppt, gespeichert, neu
+     * gestartet; oder zwei Uhren) — die längste zuerst.
+     *
+     * @return Collection<int, Activity>
      */
-    public function findRecordingOf(int $userId, array $ride): ?Activity
+    public function findRecordingsOf(int $userId, array $ride): Collection
     {
         return $this->overlapping($ride, Activity::where('user_id', $userId)
             ->whereNull(Activity::ID_COLUMNS[Activity::SOURCE_RIDE]));
     }
 
-    /** Die Aktivität derselben Sportfamilie, die am längsten zur selben Zeit lief. */
-    private function overlapping(array $attributes, Builder $query): ?Activity
+    /**
+     * Die Aktivitäten derselben Sportfamilie, die zur selben Zeit liefen; die
+     * mit der längsten gemeinsamen Zeit zuerst.
+     *
+     * @return Collection<int, Activity>
+     */
+    private function overlapping(array $attributes, Builder $query): Collection
     {
         if (empty($attributes['start_date'])) {
-            return null;
+            return collect();
         }
 
         $start  = Carbon::parse($attributes['start_date'])->setTimezone(config('app.timezone'));
@@ -129,30 +138,21 @@ class ActivityMatcher
         $length = self::seconds($attributes['elapsed_time'] ?? null, $attributes['moving_time'] ?? null);
         $family = Activity::sportFamily($attributes['type'] ?? null);
 
-        $best    = null;
-        $longest = 0;
-
-        $candidates = $query->whereBetween('start_date', [
-            $start->copy()->subDay(),
-            $start->copy()->addSeconds($length),
-        ])->get();
-
-        foreach ($candidates as $candidate) {
-            if (Activity::sportFamily($candidate->type) !== $family) {
-                continue;
-            }
-
+        $shared = function (Activity $candidate) use ($from, $length): int {
             $other       = $candidate->start_date->getTimestamp();
             $otherLength = self::seconds($candidate->elapsed_time, $candidate->moving_time);
-            $shared      = min($from + $length, $other + $otherLength) - max($from, $other);
+            $time        = min($from + $length, $other + $otherLength) - max($from, $other);
 
-            if ($shared >= min($length, $otherLength) * self::RIDE_OVERLAP && $shared > $longest) {
-                $best    = $candidate;
-                $longest = $shared;
-            }
-        }
+            return $time >= min($length, $otherLength) * self::RIDE_OVERLAP ? max(0, $time) : 0;
+        };
 
-        return $best;
+        return $query->whereBetween('start_date', [
+            $start->copy()->subDay(),
+            $start->copy()->addSeconds($length),
+        ])->orderBy('id')->get()
+            ->filter(fn (Activity $a) => Activity::sportFamily($a->type) === $family && $shared($a) > 0)
+            ->sortByDesc($shared)
+            ->values();
     }
 
     /** Dauer nach der Uhr; mindestens eine Sekunde, damit eine leere nie überall passt. */

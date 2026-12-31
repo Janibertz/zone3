@@ -29,9 +29,13 @@ class RideController extends Controller
         abort_unless($user->hasRide(), 404);
         abort_unless($session->hasBikeSteps(), 404);
 
-        // Schon gefahren: die Fahrt zeigt die Aktivitätsseite.
-        if (! $session->isOpen() && $session->activity_id) {
-            return redirect()->route('activities.show', $session->activity_id);
+        // Schon gefahren: die Fahrt zeigt die Aktivitätsseite. Hat nur ein
+        // anderes Gerät mitgeschrieben (Edge am Lenker), kann die Fahrt aus
+        // Zone3 Ride noch ungespeichert im Browser liegen: das weiß nur die
+        // Seite, sie geht sonst selbst weiter.
+        $done = ! $session->isOpen() ? $session->activity : null;
+        if ($done?->ride_start !== null) {
+            return redirect()->route('activities.show', $done->id);
         }
 
         $known    = RidePlan::ftp($user);
@@ -60,6 +64,7 @@ class RideController extends Controller
                 'text' => $session->description,
             ] : null,
             'refusal'  => RidePlan::refusal($user, $session),
+            'recorded' => $done ? route('activities.show', $done->id) : null,
             'coach'    => $user->coach?->only(['name', 'slug']),
             // Der Simulator fährt die Einheit ohne Trainer ab: zum Ansehen
             // und für die Browser-Tests. In der Produktion nur für Admins,

@@ -485,6 +485,8 @@ const scoreOpen = ref(false);
 /** Woher die Daten kommen, als Wort für den Kopf der Rundenkarte. */
 const sourceName = computed(() => {
     const a = props.activity;
+    // Zuerst die eigene Fahrt: der Edge am Lenker hängt nur seine ID an.
+    if (a.from_ride) return 'Zone3 Ride';
     if (a.garmin_activity_id) return 'Garmin';
     if (a.coros_label_id) return 'COROS';
     if (a.from_polar) return 'Polar';
@@ -724,7 +726,7 @@ const DESK_MAP_PADDING = { top: 56, bottom: 72, left: 56, right: 56 };
                                         <h2 class="text-[20px] font-black tracking-[-0.03em] text-ink">Verlauf</h2>
                                         <span v-if="comparison" class="text-[13px] text-ink-3">gestrichelt: {{ comparison.date }}</span>
                                     </div>
-                                    <ActivityChart :chart="chart" :windows="execution?.windows" :comparison="comparison" />
+                                    <ActivityChart :chart="chart" :windows="execution?.windows" :power-windows="powerWindows" :comparison="comparison" />
                                 </section>
                             </div>
 
@@ -732,7 +734,7 @@ const DESK_MAP_PADDING = { top: 56, bottom: 72, left: 56, right: 56 };
                                 <LapBars v-if="namedLaps" named title="Runden" note="nach deinem Ablauf"
                                     :rows="namedLaps" :active="pickedLap" @pick="pickLap" />
                                 <LapBars v-else-if="execution" named title="Blöcke" :rows="blockRows" :active="pickedBlock" @pick="pickBlock" />
-                                <LapBars v-if="hasLaps && !namedLaps" title="Runden" :note="isCycling ? 'km/h' : 'Pace'"
+                                <LapBars v-if="hasLaps && !namedLaps" title="Runden" :note="lapsByPower ? 'Watt' : isCycling ? 'km/h' : 'Pace'"
                                     :rows="numberedLaps" :active="pickedBlock === null ? pickedLap : null" @pick="pickLap" />
 
                                 <ZoneBand v-if="zoneShare" :zones="zoneShare" />
@@ -1071,7 +1073,7 @@ const DESK_MAP_PADDING = { top: 56, bottom: 72, left: 56, right: 56 };
                                 </span>
                                 <span class="min-w-0 flex-1">
                                     <span class="block text-[17px] text-ink">In Garmin Connect ansehen</span>
-                                    <span v-if="activity.device_name && activity.device_name !== 'unknown'" class="block text-[13px] text-ink-3">Aufgezeichnet mit {{ activity.device_name }}</span>
+                                    <span v-if="!activity.from_ride && activity.device_name && activity.device_name !== 'unknown'" class="block text-[13px] text-ink-3">Aufgezeichnet mit {{ activity.device_name }}</span>
                                 </span>
                                 <svg class="h-4 w-4 shrink-0 text-ink-3/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
                             </a>

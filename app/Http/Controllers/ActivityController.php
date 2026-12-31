@@ -172,6 +172,7 @@ class ActivityController extends Controller
                 'from_whoop'           => $activity->whoop_start !== null,
                 'from_suunto'          => $activity->suunto_start !== null,
                 'intervals_activity_id' => $activity->intervals_activity_id,
+                'from_ride'            => $activity->ride_start !== null,
                 'from_rouvy'           => $activity->rouvy_start !== null,
                 // Fahrt aus Zone3 Ride: als FIT-Datei für andere Trainings-Apps.
                 'ride_fit_url'         => \App\Services\Ride\RideFitFile::available($activity) ? route('activities.ride-fit', $activity->id) : null,

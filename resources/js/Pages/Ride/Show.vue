@@ -33,6 +33,8 @@ const props = defineProps({
     ftpKnown:  { type: Boolean, default: true },
     test:      { type: Object, default: null },
     refusal:   { type: String, default: null },
+    // Ein anderes Gerät hat die Einheit schon erledigt: dorthin, wenn hier nichts mehr liegt.
+    recorded:  { type: String, default: null },
     coach:     { type: Object, default: null },
     simulator: { type: Object, default: () => ({ allowed: false, saves: false }) },
     urls:      { type: Object, required: true },
@@ -173,6 +175,7 @@ function saveLeftover() {
 function dropLeftover() {
     dropBackup(props.session.id);
     leftover.value = null;
+    if (props.recorded) router.visit(props.recorded, { replace: true });
 }
 
 /* ---------- Live-Ansicht am iPhone ---------- */
@@ -415,6 +418,7 @@ watch(() => position.value.left, (left) => {
 
 onMounted(() => {
     leftover.value = readBackup(props.session.id);
+    if (props.recorded && !leftover.value) router.visit(props.recorded, { replace: true });
     window.addEventListener('beforeunload', warnBeforeLeaving);
     window.addEventListener('keydown', onKey);
     knownDevices().then((found) => Object.assign(known, found));
@@ -475,7 +479,7 @@ const DEVICE_STATE = { off: 'Verbinden', connecting: 'Sucht …', connected: 'Ve
             </section>
 
             <!-- Geht hier nicht -->
-            <section v-if="refusal" class="mt-4 rounded-[22px] bg-[#17171D] p-4" data-ride-refusal>
+            <section v-if="refusal && !(recorded && leftover)" class="mt-4 rounded-[22px] bg-[#17171D] p-4" data-ride-refusal>
                 <p class="text-[16px] font-bold">{{ refusal }}</p>
                 <a v-if="!ftp" :href="urls.ftp" class="mt-3 inline-flex min-h-[44px] items-center rounded-[14px] bg-[#FF9F0A] px-4 text-[15px] font-extrabold text-[#1A1200]">
                     FTP eintragen

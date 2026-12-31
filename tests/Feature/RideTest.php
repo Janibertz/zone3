@@ -511,6 +511,61 @@ class RideTest extends TestCase
         $this->assertSame('planned', $other->fresh()->status);
     }
 
+    public function test_two_recordings_of_one_ride_become_one_activity(): void
+    {
+        // Am Edge nach 5 min gestoppt, gespeichert, neu gestartet.
+        $first  = $this->edge(['start_date' => Carbon::parse('2026-12-23 17:39:00')->utc(), 'moving_time' => 300, 'elapsed_time' => 300]);
+        $second = $this->edge(['start_date' => Carbon::parse('2026-12-23 17:44:30')->utc(), 'moving_time' => 390, 'elapsed_time' => 390]);
+        $this->fromGarmin(9110, $first);
+        $this->fromGarmin(9111, $second);
+        $this->assertSame(2, Activity::count());
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $check = function () {
+            $ride    = Activity::sole();
+            $session = TrainingSession::where('user_id', $this->user->id)->sole();
+            $this->assertSame(660, (int) $ride->moving_time);
+            $this->assertSame($this->session->id, $session->id);
+            $this->assertSame($ride->id, $session->activity_id);
+            $this->assertSame('completed', $session->status);
+            $this->assertSame(11, (int) $session->duration_min);
+            $this->assertSame(1, ActivityStream::count());
+        };
+        $check();
+
+        // Garmin schickt beide noch einmal, in beliebiger Reihenfolge.
+        foreach ([[9110, $first], [9111, $second], [9110, $first]] as [$id, $attributes]) {
+            $this->fromGarmin($id, $attributes);
+        }
+        $check();
+    }
+
+    public function test_the_coach_message_about_the_edge_recording_is_written_again(): void
+    {
+        $this->fromGarmin(9112, $this->edge());
+        $this->session->fresh()->update(['coach_review' => 'Zur Aufzeichnung.', 'reviewed_at' => now()]);
+        Queue::fake();
+
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+
+        $this->assertNull($this->session->fresh()->reviewed_at);
+        Queue::assertPushed(\App\Jobs\GenerateSessionReviewJob::class, 1);
+
+        // Dieselbe Fahrt noch einmal geschickt: keine zweite Nachricht.
+        $this->session->fresh()->update(['coach_review' => 'Zur Fahrt.', 'reviewed_at' => now()]);
+        $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
+        $this->assertSame('Zur Fahrt.', $this->session->fresh()->coach_review);
+    }
+
+    public function test_an_unsaved_ride_stays_reachable_when_the_edge_was_faster(): void
+    {
+        $edge = $this->fromGarmin(9113, $this->edge());
+
+        $this->actingAs($this->user)->get(route('ride.show', $this->session->id))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('recorded', route('activities.show', $edge->id)));
+    }
+
     public function test_what_did_not_run_at_the_same_time_stays_its_own_activity(): void
     {
         $this->actingAs($this->user)->postJson(route('ride.finish', $this->session->id), $this->ride())->assertOk();
