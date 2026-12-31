@@ -1256,8 +1256,8 @@ const workoutTypeLabel = {
     yard_simulation:   'Yard-Simulation',
     night_run:         'Nachtlauf',
     strength:          'Kraft',
-    core:              'Rumpf',
-    mobility:          'Mobilität',
+    core:              'Core',
+    mobility:          'Mobility',
     bike:              'Rad',
     swim:              'Schwimmen',
 };
@@ -2024,7 +2024,7 @@ const lapHeightPct = computed(() => {
             <p v-else class="z-hint">Der Grund fließt in die nächste Planberechnung ein.</p>
 
             <template #footer>
-                <AppButton block :loading="skipLoading" :disabled="skipIsRace && !['Krank', 'Verletzt'].includes(skipReason)" @click="confirmSkip">{{ skipIsRace ? 'Rennen auslassen' : 'Einheit auslassen' }}</AppButton>
+                <AppButton block :loading="skipLoading" :disabled="skipIsRace && !skipReasonChoices.includes(skipReason)" @click="confirmSkip">{{ skipIsRace ? 'Rennen auslassen' : 'Einheit auslassen' }}</AppButton>
             </template>
         </AppSheet>
 

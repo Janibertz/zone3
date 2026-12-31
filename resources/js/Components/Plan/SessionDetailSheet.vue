@@ -43,6 +43,8 @@ const emit = defineEmits(['close', 'changed']);
 const page = usePage();
 const STRENGTH = ['strength', 'core', 'mobility'];
 const SKIP_REASONS = ['Keine Zeit', 'Krank', 'Verletzt', 'Erschöpft', 'Sonstiges'];
+// Ein Rennen lässt der Server nur wegen Krankheit oder Verletzung aus (31.12.2026).
+const RACE_SKIP_REASONS = ['Krank', 'Verletzt'];
 
 const session = ref(null);
 const steps = ref(null);
@@ -204,6 +206,8 @@ async function confirmMove() {
 
 const skipOpen = ref(false);
 const skipReason = ref('');
+const skipIsRace = computed(() => session.value?.type === 'race_prep');
+const skipReasons = computed(() => skipIsRace.value ? RACE_SKIP_REASONS : SKIP_REASONS);
 function openSkip() {
     actionError.value = '';
     skipReason.value = '';
@@ -216,8 +220,9 @@ async function confirmSkip() {
         await axios.patch(route('training-sessions.skip', session.value.id), { reason: skipReason.value });
         skipOpen.value = false;
         done();
-    } catch {
-        actionError.value = 'Auslassen hat nicht geklappt.';
+    } catch (e) {
+        actionError.value = e?.response?.data?.error ?? 'Auslassen hat nicht geklappt.';
+        skipOpen.value = false;
     } finally {
         busy.value = false;
     }
@@ -426,16 +431,17 @@ function onStrengthUpdated(updated) {
     </AppSheet>
 
     <AppSheet dialog :show="skipOpen" :title="missed ? 'Bewusst ausgelassen' : 'Kein Training'" :subtitle="session?.title" @close="skipOpen = false">
-        <p class="z-label">Grund (optional)</p>
+        <p class="z-label">{{ skipIsRace ? 'Grund' : 'Grund (optional)' }}</p>
         <div class="flex flex-wrap gap-2">
-            <button v-for="r in SKIP_REASONS" :key="r" type="button" @click="skipReason = skipReason === r ? '' : r"
+            <button v-for="r in skipReasons" :key="r" type="button" @click="skipReason = skipReason === r ? '' : r"
                 class="rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors active:scale-95"
                 :class="skipReason === r ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2'">
                 {{ r }}
             </button>
         </div>
+        <p v-if="skipIsRace" class="mt-3 text-[13px] text-ink-3">Ein Rennen lässt du nur aus, wenn du krank oder verletzt bist.</p>
         <template #footer>
-            <AppButton block :loading="busy" @click="confirmSkip">{{ missed ? 'Als ausgelassen eintragen' : 'Einheit auslassen' }}</AppButton>
+            <AppButton block :loading="busy" :disabled="skipIsRace && !skipReasons.includes(skipReason)" @click="confirmSkip">{{ missed ? 'Als ausgelassen eintragen' : 'Einheit auslassen' }}</AppButton>
         </template>
     </AppSheet>
 
