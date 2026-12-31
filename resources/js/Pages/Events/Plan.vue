@@ -1098,7 +1098,9 @@ async function saveRating() {
 const isRaceSession = computed(() => {
     const s = detailSession.value;
     if (!s) return false;
-    return s.type === 'race' || s.planned_date === props.event.event_date;
+    // Jedes Rennen (auch ein anderes als das Zielrennen) geht nie auf die Uhr
+    // und hat keinen Ablauf (GarminWorkoutBuilder::supports, SKIP_TYPES).
+    return s.type === 'race' || s.type === 'race_prep' || s.planned_date === props.event.event_date;
 });
 
 const detailIsStrength = computed(() => isStrengthType(detailSession.value?.type));

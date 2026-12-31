@@ -506,6 +506,69 @@ class RaceDayInPlanTest extends TestCase
         $this->assertLessThan(30, $entry['prognosis_min'], 'Ein 5er dauert keine Stunde');
     }
 
+    /** Ein schneller 5er (Prognose unter 20 min) bleibt ein Rennen, kein Ruhetag. */
+    public function test_a_fast_short_race_is_not_turned_into_a_rest_day(): void
+    {
+        $race  = '2026-08-21';
+        $event = $this->event();
+
+        $skeleton = $this->buildWithVolume($event, [
+            $race => [
+                'date' => $race, 'name' => 'Silvesterlauf', 'km' => 5.0, 'priority' => 'C',
+                'prognosis_min' => 18, 'prognosis_pace' => '3:36',
+            ],
+        ], $this->availability(60));
+
+        $result = app(TrainingPlanValidator::class)->validate([
+            ['date' => $race, 'type' => 'race_prep', 'title' => 'Silvesterlauf', 'description' => '',
+             'distance_km' => 5, 'duration_min' => 60, 'intensity' => 'high'],
+        ], $skeleton, $event->event_date->toDateString());
+
+        $onRaceDay = collect($result['sessions'])->where('date', $race)->firstWhere('type', 'race_prep');
+
+        $this->assertNotNull($onRaceDay, 'Das Rennen darf nicht zum Ruhetag werden');
+        $this->assertSame(18, $onRaceDay['duration_min']);
+    }
+
+    /** Ein Triathlon bekommt keine Laufprognose als Renndauer. */
+    public function test_a_triathlon_race_carries_no_running_prognosis(): void
+    {
+        $user = User::factory()->create(['onboarding_completed_at' => now()]);
+        \App\Models\RunnerProfile::create(['user_id' => $user->id, 'threshold_speed' => 4.35]);
+
+        $race = Event::create([
+            'user_id' => $user->id, 'name' => 'Sprint', 'event_date' => now()->addDays(3),
+            'race_distance' => 'tri_sprint', 'priority' => 'A', 'sport' => 'triathlon',
+        ]);
+
+        $builder = app(\App\Services\PlanContextBuilder::class);
+        $method  = new \ReflectionMethod($builder, 'races');
+        $races   = $method->invoke($builder, $user->fresh(), $race, CarbonImmutable::now()->addDays(14));
+        $entry   = $races[$race->event_date->format('Y-m-d')];
+
+        $this->assertNull($entry['prognosis_min']);
+        $this->assertNull($entry['prognosis_pace']);
+    }
+
+    /** Den Triathlon-Renntag (system-Slot) fasst die Renndauer-Regel nicht an. */
+    public function test_the_race_duration_rule_leaves_a_system_race_slot_alone(): void
+    {
+        $validator = app(TrainingPlanValidator::class);
+        $method    = new \ReflectionMethod($validator, 'enforceRaceDurations');
+
+        $days = ['2026-08-21' => ['slots' => [[
+            'type' => 'race_prep', 'system' => 'race',
+            'race' => ['km' => 5.0, 'prognosis_min' => 20, 'prognosis_pace' => '4:00'],
+        ]]]];
+        $sessions = [['date' => '2026-08-21', 'type' => 'race_prep', 'duration_min' => 80, 'distance_km' => 0]];
+
+        $out = $method->invoke($validator, $sessions, $days);
+
+        $this->assertSame(80, $out[0]['duration_min']);
+        $this->assertSame(0, $out[0]['distance_km']);
+        $this->assertArrayNotHasKey('pace_target', $out[0]);
+    }
+
     /** Die einmalige Korrektur vom 31.12.2026 trifft nur genau diese Einheit. */
     public function test_the_silvester_fix_only_touches_the_one_session(): void
     {

@@ -703,12 +703,35 @@ class PlanContextBuilder
                     ? PaceFormat::target($e->target_pace_seconds)
                     : null,
                 'is_goal'    => $e->id === $event->id,
-                'prognosis_min' => ($p = $forecast->forVdot($vdot, $e->race_distance, $e->race_km))
-                    ? max(1, (int) round($p['total_sec'] / 60))
-                    : null,
-                'prognosis_pace' => $p['pace'] ?? null,
+                // Ohne Zielzeit die Prognose aus der Form, nur fuer Laufrennen:
+                // beim Triathlon ist race_km nur die Laufstrecke.
+                ...$this->racePrognosis($e, $vdot, $forecast),
             ]])
             ->all();
+    }
+
+    /**
+     * Prognose aus der heutigen Form fuer ein Laufrennen ohne eigene Dauer.
+     * Triathlon und Hyrox bekommen keine (deren Dauer rechnet ihr Gerüst).
+     */
+    private function racePrognosis(Event $e, ?float $vdot, \App\Services\RacePredictionService $forecast): array
+    {
+        $none = ['prognosis_min' => null, 'prognosis_pace' => null];
+
+        if (($e->sport ?? Event::SPORT_RUN) !== Event::SPORT_RUN) {
+            return $none;
+        }
+
+        $p = $forecast->forVdot($vdot, $e->race_distance, $e->race_km);
+
+        if (! $p) {
+            return $none;
+        }
+
+        return [
+            'prognosis_min'  => max(1, (int) round($p['total_sec'] / 60)),
+            'prognosis_pace' => $p['pace'] ?? null,
+        ];
     }
 
     /**

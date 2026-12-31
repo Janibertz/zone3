@@ -991,7 +991,8 @@ class TrainingPlanValidator
         $seenRest = [];
 
         foreach ($sessions as &$s) {
-            if (! in_array($s['type'] ?? '', self::RUN_TYPES, true)) {
+            // Ein Rennen dauert, was es dauert, auch ein schneller 5er.
+            if (! in_array($s['type'] ?? '', self::RUN_TYPES, true) || ($s['type'] ?? '') === 'race_prep') {
                 continue;
             }
 
@@ -1272,7 +1273,8 @@ class TrainingPlanValidator
 
             $slot = collect($days[$s['date']]['slots'] ?? [])->first(fn ($sl) => ! empty($sl['race']));
 
-            if (! $slot) {
+            // Den Triathlon-Renntag baut der Code selbst (system-Slot).
+            if (! $slot || ! empty($slot['system'])) {
                 continue;
             }
 
