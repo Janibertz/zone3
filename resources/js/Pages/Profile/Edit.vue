@@ -7,7 +7,6 @@ import { Head, useForm, usePage, Link, router } from '@inertiajs/vue3';
 import InputError from '@/Components/InputError.vue';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
-import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import AppleHealthCard from '@/Components/Settings/AppleHealthCard.vue';
 import HealthConnectCard from '@/Components/Settings/HealthConnectCard.vue';
@@ -16,11 +15,15 @@ import WhoopConnection from '@/Components/Settings/WhoopConnection.vue';
 import SuuntoConnection from '@/Components/Settings/SuuntoConnection.vue';
 import IntervalsConnection from '@/Components/Settings/IntervalsConnection.vue';
 import RouvyConnection from '@/Components/Settings/RouvyConnection.vue';
+import GarminConnection from '@/Components/Settings/GarminConnection.vue';
+import CorosConnection from '@/Components/Settings/CorosConnection.vue';
+import StravaConnection from '@/Components/Settings/StravaConnection.vue';
 import AppleWatchCard from '@/Components/Settings/AppleWatchCard.vue';
-import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
+import ActivitySourcePicker from '@/Components/Settings/ActivitySourcePicker.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import BackLink from '@/Components/UI/BackLink.vue';
 import { useNewNav } from '@/Composables/useNewNav';
+import { useCalendarFeed, useTelegramLink } from '@/Composables/useMessaging';
 import FormGroup from '@/Components/UI/FormGroup.vue';
 import FormRow from '@/Components/UI/FormRow.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
@@ -91,10 +94,14 @@ const heroStats = computed(() => [
     { label: 'Ø Pace',       value: props.athleteStats?.avg_pace   ?? '–' },
 ]);
 
+// Navigation, Teil 2 (01.01.2027, nur in der Vorschau): jede Seite heißt wie
+// die Zeile, die sie öffnet, und das Profil hat keine Übersicht mehr — der
+// Server leitet /profile ohne Abschnitt nach Einstellungen um.
+const single = navPreview.value && !!startSection;
 const tabs = [
-    { key: 'personal',      label: 'Persönlich',         hint: () => user.value?.name },
-    { key: 'coach',         label: 'Mein Coach',         short: 'Coach',         hint: () => savedCoachName.value },
-    { key: 'notifications', label: 'Benachrichtigungen', short: 'Mitteilungen', hint: () => null },
+    { key: 'personal',      label: navPreview.value ? 'Persönliche Daten' : 'Persönlich', hint: () => user.value?.name },
+    { key: 'coach',         label: navPreview.value ? 'Coach' : 'Mein Coach', short: 'Coach', hint: () => savedCoachName.value },
+    { key: 'notifications', label: navPreview.value ? 'Mitteilungen' : 'Benachrichtigungen', short: 'Mitteilungen', hint: () => null },
     { key: 'connections',   label: 'Verbindungen',       hint: () => connectionsHint() },
     { key: 'security',      label: 'Sicherheit',         hint: () => null },
     { key: 'account',       label: 'Konto',              hint: () => null },
@@ -422,128 +429,9 @@ const confirmStravaDisconnect = ref(false);
 const stravaDisconnectForm = useForm({});
 const disconnectStrava = () => { stravaDisconnectForm.delete(route('strava.disconnect'), { onSuccess: () => { confirmStravaDisconnect.value = false; } }); };
 
-// ── Telegram ─────────────────────────────────────────────────────────────────
-// Verbinden öffnet den Bot mit einem Einmal-Code (Inertia::location auf t.me).
-const telegramForm = useForm({});
-const linkTelegram   = () => telegramForm.post(route('telegram.link'));
-const unlinkTelegram = () => telegramForm.delete(route('telegram.unlink'), { preserveScroll: true });
-
-// ── Kalender-Abo ─────────────────────────────────────────────────────────────
-// Die URL ist geheim: wer sie hat, sieht den Plan. Neu erzeugen macht die alte tot.
-const calendarForm   = useForm({});
-const calendarCopied = ref(false);
-const confirmCalendarRenew = ref(false);
-const createCalendarFeed = () => calendarForm.post(route('calendar-feed.store'), {
-    preserveScroll: true,
-    onSuccess: () => { confirmCalendarRenew.value = false; },
-});
-const removeCalendarFeed = () => calendarForm.delete(route('calendar-feed.destroy'), { preserveScroll: true });
-const copyCalendarUrl = async () => {
-    try {
-        await navigator.clipboard.writeText(props.calendarFeed.url);
-        calendarCopied.value = true;
-        setTimeout(() => { calendarCopied.value = false; }, 2000);
-    } catch {
-        window.prompt('Adresse kopieren:', props.calendarFeed.url);
-    }
-};
-
-// ── Garmin-Verbindung (OAuth) ────────────────────────────────────────────────
-const showGarminForm = ref(false);
-
-// Die Einwilligung ist Pflicht: Garmin verlangt sie für die KI-Auswertung.
-const garminConsent        = ref(false);
-const garminOAuthBusy      = ref(false);
-
-const garminOfficialConnection = computed(() => props.garminOfficial?.connection ?? null);
-const garminLinked = computed(() => !!garminOfficialConnection.value);
-const garminGranted = computed(() => {
-    const c = garminOfficialConnection.value;
-    if (!c) return '';
-    return [c.activities && 'Aktivitäten', c.health && 'Erholungswerte', c.workouts && 'Workouts'].filter(Boolean).join(', ');
-});
-
-function connectGarminOfficial() {
-    if (!garminConsent.value) return;
-    garminOAuthBusy.value = true;
-    router.post(route('garmin.connect'), { ai_consent: true }, {
-        onFinish: () => { garminOAuthBusy.value = false; },
-    });
-}
-
-// Plan automatisch auf die Uhr (Training API, die nächsten 7 Tage).
-const garminWorkoutSync = ref(props.garminOfficial?.workoutSync ?? true);
-function toggleGarminWorkoutSync() {
-    const enabled = !garminWorkoutSync.value;
-    garminWorkoutSync.value = enabled;
-    router.patch(route('profile.garmin-workout-sync'), { enabled }, {
-        preserveScroll: true,
-        onError: () => { garminWorkoutSync.value = !enabled; },
-    });
-}
-
-function disconnectGarminOfficial() {
-    garminOAuthBusy.value = true;
-    router.delete(route('garmin.connection.destroy'), {
-        preserveScroll: true,
-        onFinish: () => { garminOAuthBusy.value = false; },
-    });
-}
-
-// ── COROS (MCP): nur Workouts auf die Uhr, heute und morgen ─────────────────
-const corosConnection = computed(() => props.coros?.connection ?? null);
-const corosBusy = ref(false);
-const corosWorkoutSync = ref(props.coros?.connection?.workout_sync ?? true);
-// Daten von COROS nur mit Einwilligung (COROS-Bedingung). Beim Verbinden
-// freiwillig — ohne Haken gehen nur Workouts auf die Uhr.
-const corosConsent = ref(false);
-const corosReadsData = ref(props.coros?.connection?.reads_data ?? false);
-watch(() => props.coros?.connection?.reads_data, (v) => { corosReadsData.value = !!v; });
-function connectCoros() {
-    corosBusy.value = true;
-    router.post(route('coros.connect'), { ai_consent: corosConsent.value }, { onFinish: () => { corosBusy.value = false; } });
-}
-function toggleCorosDataImport() {
-    const enabled = !corosReadsData.value;
-    corosReadsData.value = enabled;
-    router.patch(route('coros.data-import'), { enabled, ai_consent: enabled }, {
-        preserveScroll: true,
-        onError: () => { corosReadsData.value = !enabled; },
-    });
-}
-function disconnectCoros() {
-    corosBusy.value = true;
-    router.delete(route('coros.connection.destroy'), {
-        preserveScroll: true,
-        onFinish: () => { corosBusy.value = false; },
-    });
-}
-function toggleCorosWorkoutSync() {
-    const enabled = !corosWorkoutSync.value;
-    corosWorkoutSync.value = enabled;
-    router.patch(route('coros.workout-sync'), { enabled }, {
-        preserveScroll: true,
-        onError: () => { corosWorkoutSync.value = !enabled; },
-    });
-}
-
-// ── Aktivitäten kommen von ───────────────────────────────────────────────────
-// Eine Quelle pro Athlet. Wählbar nur, wenn mindestens zwei liefern können
-// (Strava verbunden, Garmin mit Freigabe, COROS, Apple Health oder Health Connect mit Einwilligung).
-const activitySourceOptions = computed(() => [
-    { value: 'strava', label: 'Strava' }, { value: 'garmin', label: 'Garmin' }, { value: 'coros', label: 'COROS' },
-    { value: 'suunto', label: 'Suunto' }, { value: 'polar', label: 'Polar' }, { value: 'whoop', label: 'WHOOP' }, { value: 'apple', label: 'Apple' },
-    { value: 'health_connect', label: 'Health Connect' },
-].filter((o) => (props.activitySource?.usable ?? []).includes(o.value)));
-const activitySourceChoosable = computed(() => (props.activitySource?.usable ?? []).length > 1);
-const activitySourceValue = ref(props.activitySource?.current ?? 'strava');
-watch(activitySourceValue, (source, previous) => {
-    if (source === props.activitySource?.current) return;
-    router.patch(route('profile.activity-source'), { source }, {
-        preserveScroll: true,
-        onError: () => { activitySourceValue.value = previous; },
-    });
-});
+// ── Telegram und Kalender-Abo ────────────────────────────────────────────────
+const { telegramForm, linkTelegram, unlinkTelegram } = useTelegramLink();
+const { calendarForm, calendarCopied, confirmCalendarRenew, createCalendarFeed, removeCalendarFeed, copyCalendarUrl } = useCalendarFeed(() => props.calendarFeed);
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 // Die Formularfelder der App liegen in app.css (.z-input) — hier nur der Verweis.
@@ -551,7 +439,7 @@ const inputClass = 'z-input';
 </script>
 
 <template>
-    <Head title="Profil" />
+    <Head :title="single ? activeTabLabel : 'Profil'" />
     <AuthenticatedLayout>
         <!--
             Redesign 29.10.2026: das Profil war die letzte Seite in der alten
@@ -563,8 +451,8 @@ const inputClass = 'z-input';
         -->
         <div class="min-h-screen bg-canvas">
             <!-- Kopf: Telefon im Abschnitt mit Zurück, sonst „Profil" -->
-            <header v-if="sectionOpen" class="px-4 pb-2 pt-2 lg:hidden">
-                <div v-if="requestedSection && navPreview" class="mb-1"><BackLink :href="cameFrom.href" :label="cameFrom.label" /></div>
+            <header v-if="sectionOpen" class="px-4 pb-2 pt-2" :class="single ? 'mx-auto max-w-3xl lg:px-8 lg:pt-6' : 'lg:hidden'">
+                <div v-if="single" class="mb-1"><BackLink :href="cameFrom.href" :label="cameFrom.label" /></div>
                 <button v-else type="button"
                     class="-ml-2 mb-1 inline-flex items-center gap-0.5 rounded-field px-2 py-1 text-[17px] text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-[0.97]"
                     @click="requestedSection ? router.visit(cameFrom.href) : (sectionOpen = false)">
@@ -573,12 +461,12 @@ const inputClass = 'z-input';
                 </button>
                 <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em] text-ink">{{ activeTabLabel }}</h1>
             </header>
-            <PageHeader width="max-w-3xl" title="Profil" :class="sectionOpen ? 'hidden lg:block' : ''" />
+            <PageHeader v-if="!single" width="max-w-3xl" title="Profil" :class="sectionOpen ? 'hidden lg:block' : ''" />
 
             <div class="mx-auto max-w-3xl space-y-7 px-4 pb-10 pt-3 lg:px-8">
 
                 <!-- ══ Athlet ══ -->
-                <section :class="sectionOpen ? 'hidden lg:block' : ''">
+                <section v-if="!single" :class="sectionOpen ? 'hidden lg:block' : ''">
                     <div class="rounded-card bg-surface p-4">
                         <div class="flex items-center gap-4">
                             <button type="button" @click="triggerAvatarUpload"
@@ -613,7 +501,7 @@ const inputClass = 'z-input';
                 </section>
 
                 <!-- ══ Bestzeiten ══ -->
-                <FormGroup v-if="hasAnyPr" title="Bestzeiten" footer="Aus deinen Läufen. Tippe auf eine Zeit für den Lauf."
+                <FormGroup v-if="hasAnyPr && !single" title="Bestzeiten" footer="Aus deinen Läufen. Tippe auf eine Zeit für den Lauf."
                     :class="sectionOpen ? 'hidden lg:block' : ''">
                     <Link v-for="dist in prDistances" :key="dist.key"
                         :href="`/activities/${dist.entries[0].activity_id}`"
@@ -662,7 +550,7 @@ const inputClass = 'z-input';
                     Sieben Abschnitte in einer Segmentleiste waren gequetscht
                     (Befund N19); als umbrechende Pillen stehen die vollen Namen.
                 -->
-                <div class="hidden flex-wrap gap-2 lg:flex" role="tablist" aria-label="Abschnitte">
+                <div v-if="!single" class="hidden flex-wrap gap-2 lg:flex" role="tablist" aria-label="Abschnitte">
                     <button v-for="tab in tabs" :key="tab.key" type="button" role="tab"
                         :aria-selected="activeTab === tab.key"
                         class="h-9 rounded-full px-4 text-[15px] font-semibold transition"
@@ -682,7 +570,7 @@ const inputClass = 'z-input';
 
                         <!-- Profilbild am Telefon: die Profil-Übersicht mit dem großen Bild
                              sieht dort niemand, weil jede Zeile direkt in einen Abschnitt führt. -->
-                        <div class="flex flex-col items-center gap-2 lg:hidden">
+                        <div class="flex flex-col items-center gap-2" :class="single ? '' : 'lg:hidden'">
                             <button type="button" @click="triggerAvatarUpload"
                                 class="relative flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-full bg-accent transition active:scale-[0.97]"
                                 aria-label="Profilbild ändern">
@@ -798,89 +686,10 @@ const inputClass = 'z-input';
                     <!-- ── VERBINDUNGEN ── -->
                     <template v-else-if="activeTab === 'connections'">
                         <FormGroup title="Dienste">
-                            <!-- Garmin (Anker für die Kacheln auf der Mehr-Seite) -->
-                            <div id="conn-garmin" class="flex min-h-[60px] scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] items-center gap-3 px-4 py-2">
-                                <span class="min-w-0 flex-1">
-                                    <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="garmin" :height="18" /></span>
-                                    <span class="block text-[13px] leading-snug"
-                                        :class="garminOfficialConnection && !garminGranted ? 'text-warn-ink' : 'text-ink-3'">
-                                        <template v-if="!props.garminOfficial.available">Auf diesem Server nicht eingerichtet</template>
-                                        <template v-else-if="garminOfficialConnection && garminGranted">Verbunden · {{ garminGranted }}</template>
-                                        <template v-else-if="garminOfficialConnection">Verbunden, aber keine Daten freigegeben</template>
-                                        <template v-else>Nicht verbunden</template>
-                                    </span>
-                                </span>
-                                <template v-if="props.garminOfficial.available">
-                                    <button v-if="garminOfficialConnection" type="button" :disabled="garminOAuthBusy" class="shrink-0 text-[17px] text-danger active:opacity-60 disabled:opacity-40" @click="disconnectGarminOfficial">
-                                        {{ garminOAuthBusy ? 'Trenne …' : 'Trennen' }}
-                                    </button>
-                                    <button v-else type="button" class="shrink-0 text-[17px] text-accent active:opacity-60" @click="showGarminForm = !showGarminForm">Verbinden</button>
-                                </template>
-                            </div>
-                            <div v-if="props.garminOfficial.available && showGarminForm && !garminOfficialConnection" class="space-y-3 px-4 py-3">
-                                <label class="flex items-start gap-3 text-[15px] leading-snug text-ink-2">
-                                    <input v-model="garminConsent" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded-md border-line-strong text-accent focus:ring-accent/40" />
-                                    <span>
-                                        Ich willige ein, dass Zone3 meine Garmin-Daten für Plan, Auswertungen und Coach an OpenAI übermittelt.
-                                        Die Daten werden nicht zum Training von KI-Modellen verwendet. Widerruf jederzeit durch Trennen.
-                                        <Link :href="route('privacy')" class="text-accent">Datenschutz</Link>
-                                    </span>
-                                </label>
-                                <AppButton block :disabled="!garminConsent" :loading="garminOAuthBusy" @click="connectGarminOfficial">Weiter zu Garmin</AppButton>
-                                <p class="text-[13px] leading-snug text-ink-3">
-                                    Die Anmeldung läuft direkt bei Garmin, Zone3 sieht dein Passwort nie. Aktiviere dort alle Freigaben, sonst kommen keine Daten an.
-                                </p>
-                            </div>
-                            <FormRow v-if="garminOfficialConnection?.workouts" label="Plan auf die Uhr"
-                                hint="Die Läufe der nächsten 7 Tage stehen im Garmin-Kalender und ziehen nach, wenn sich der Plan ändert. Vereinstermine und Rad nicht.">
-                                <Toggle :model-value="garminWorkoutSync" label="Plan automatisch auf die Uhr" @update:model-value="toggleGarminWorkoutSync" />
-                            </FormRow>
-                            <p v-if="garminOfficialConnection && (!garminGranted || garminOfficialConnection.refresh_error)" class="px-4 py-3 text-[13px] leading-snug"
-                                :class="garminOfficialConnection.refresh_error ? 'text-danger' : 'text-ink-3'">
-                                <template v-if="garminOfficialConnection.refresh_error">Garmin nimmt die Verbindung nicht mehr an. Bitte trennen und neu verbinden.</template>
-                                <template v-else>Garmin hat Zone3 keine Daten freigegeben. In der Garmin Connect App unter Einstellungen → Verbundene Apps → Zone3 die Schalter einschalten, oder hier trennen und beim erneuten Verbinden alle Freigaben aktivieren.</template>
-                            </p>
-                            <p v-if="props.garminOfficial.status" class="px-4 py-3 text-[13px]"
-                                :class="props.garminOfficial.status.type === 'error' ? 'text-danger' : 'text-success-ink'">{{ props.garminOfficial.status.message }}</p>
+                            <GarminConnection :garmin="props.garminOfficial" />
 
                             <!-- COROS (MCP): Workouts auf die Uhr, mit Einwilligung Erholungswerte. -->
-                            <template v-if="props.coros.available">
-                                <div id="conn-coros" class="flex min-h-[60px] scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] items-center gap-3 px-4 py-2">
-                                    <span class="min-w-0 flex-1">
-                                        <span class="flex min-h-[24px] items-center pb-0.5"><PartnerLogo brand="coros" :height="18" /></span>
-                                        <span class="block text-[13px] leading-snug" :class="corosConnection?.refresh_error ? 'text-danger' : 'text-ink-3'">
-                                            <template v-if="corosConnection?.refresh_error">COROS nimmt die Verbindung nicht mehr an</template>
-                                            <template v-else-if="corosConnection">Verbunden · Workouts auf die Uhr<template v-if="corosReadsData"> · Aktivitäten und Erholung</template></template>
-                                            <template v-else>Nicht verbunden</template>
-                                        </span>
-                                    </span>
-                                    <button v-if="corosConnection" type="button" :disabled="corosBusy" class="shrink-0 text-[17px] text-danger active:opacity-60 disabled:opacity-40" @click="disconnectCoros">
-                                        {{ corosBusy ? 'Trenne …' : 'Trennen' }}
-                                    </button>
-                                    <button v-else type="button" :disabled="corosBusy" class="shrink-0 text-[17px] text-accent active:opacity-60 disabled:opacity-40" @click="connectCoros">Verbinden</button>
-                                </div>
-                                <FormRow v-if="corosConnection" label="Plan auf die Uhr"
-                                    hint="Die Läufe von heute und morgen stehen im COROS-Trainingskalender. Ändert sich der Plan, zieht die Einheit nach; fällt sie weg, steht dort „Entfällt“ (löschen kann Zone3 in COROS nicht). Vereinstermine, Rad und Kraft nicht.">
-                                    <Toggle :model-value="corosWorkoutSync" label="Plan automatisch auf die COROS-Uhr" @update:model-value="toggleCorosWorkoutSync" />
-                                </FormRow>
-                                <FormRow v-if="corosConnection" label="Daten übernehmen"
-                                    hint="Aktivitäten (alle 15 Minuten) sowie Schlaf, HRV, Ruhepuls, Stress, Schritte und VO2max (stündlich) von COROS. Mit dem Einschalten willigst du ein, dass Zone3 diese Daten für Plan, Auswertungen und Coach an OpenAI übermittelt; sie werden nicht zum Training von KI-Modellen verwendet. Ausschalten widerruft und löscht die übernommenen Aktivitäten und Werte.">
-                                    <Toggle :model-value="corosReadsData" label="Daten von COROS übernehmen" @update:model-value="toggleCorosDataImport" />
-                                </FormRow>
-                                <div v-if="!corosConnection" class="space-y-2 px-4 pb-3">
-                                    <label class="flex items-start gap-3 text-[15px] leading-snug text-ink-2">
-                                        <input v-model="corosConsent" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded-md border-line-strong text-accent focus:ring-accent/40" />
-                                        <span>
-                                            Auch Daten übernehmen: Ich willige ein, dass Zone3 meine COROS-Daten (Aktivitäten, Schlaf, HRV, Ruhepuls) für Plan, Auswertungen und Coach an OpenAI übermittelt.
-                                            Nicht zum Training von KI-Modellen. Widerruf jederzeit im Profil.
-                                            <Link :href="route('privacy')" class="text-accent">Datenschutz</Link>
-                                        </span>
-                                    </label>
-                                    <p class="text-[13px] leading-snug text-ink-3">Die Anmeldung läuft direkt bei COROS. Ohne Haken schreibt Zone3 nur deine Läufe in den COROS-Kalender.</p>
-                                </div>
-                                <p v-if="props.coros.status" class="px-4 py-3 text-[13px]"
-                                    :class="props.coros.status.type === 'error' ? 'text-danger' : 'text-success-ink'">{{ props.coros.status.message }}</p>
-                            </template>
+                            <CorosConnection :coros="props.coros" />
 
                             <!-- Suunto: Trainings und Erholung lesen, Läufe als Guides auf die Uhr. -->
                             <SuuntoConnection v-if="props.suunto?.available" :connection="props.suunto.connection" :status="props.suunto.status" allow-disconnect />
@@ -912,17 +721,7 @@ const inputClass = 'z-input';
                             <AppleWatchCard v-if="iosApp && props.appleWatch" :state="props.appleWatch" />
 
                             <!-- Strava: nur nach Freischaltung durch einen Admin (Jan, 03.11.2026). -->
-                            <div v-if="stravaOffered" id="conn-strava" class="flex min-h-[60px] scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] items-center gap-3 px-4 py-2">
-                                <span class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-warn text-white">
-                                    <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" /></svg>
-                                </span>
-                                <span class="min-w-0 flex-1">
-                                    <span class="block text-[17px] text-ink">Strava</span>
-                                    <span class="block truncate text-[13px] text-ink-3">{{ props.stravaConnected ? `Verbunden als ${props.stravaAccount?.username ?? '–'}` : 'Nicht verbunden' }}</span>
-                                </span>
-                                <button v-if="props.stravaConnected" type="button" class="shrink-0 text-[17px] text-danger active:opacity-60" @click="confirmStravaDisconnect = true">Trennen</button>
-                                <a v-else href="/strava/connect" class="shrink-0 text-[17px] text-accent active:opacity-60">Verbinden</a>
-                            </div>
+                            <StravaConnection v-if="stravaOffered" :connected="props.stravaConnected" :account="props.stravaAccount" @disconnect="confirmStravaDisconnect = true" />
 
                             <!-- Telegram -->
                             <div v-if="props.telegram.available" class="flex min-h-[60px] items-center gap-3 px-4 py-2">
@@ -964,10 +763,7 @@ const inputClass = 'z-input';
                             </template>
                         </FormGroup>
 
-                        <FormGroup v-if="activitySourceChoosable" title="Aktivitäten kommen von" plain
-                            footer="Neue Läufe kommen nur aus dieser Quelle, damit nichts doppelt im Plan steht. Lädt die Uhr zu beiden hoch, wird dieselbe Einheit zusammengeführt.">
-                            <SegmentedControl v-model="activitySourceValue" :options="activitySourceOptions" />
-                        </FormGroup>
+                        <ActivitySourcePicker :source="props.activitySource" />
                     </template>
 
                     <!-- ── SICHERHEIT ── -->

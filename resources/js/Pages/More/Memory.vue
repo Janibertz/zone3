@@ -8,6 +8,7 @@ import AppSheet from '@/Components/UI/AppSheet.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
 import SwipeRow from '@/Components/SwipeRow.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
+import { useNewNav } from '@/Composables/useNewNav';
 
 /**
  * „Was der Coach sich merkt“ (Stufe 3, Jans Go 30.11.2026): jeder Eintrag
@@ -26,6 +27,10 @@ const props = defineProps({
 });
 
 const coachName = computed(() => props.coach || 'Dein Coach');
+
+// Navigation, Teil 2: die Seite heißt wie die Zeile unter „Ich“.
+const nav = useNewNav();
+const pageTitle = computed(() => (nav.value ? `Was ${props.coach || 'der Coach'} sich merkt` : 'Gedächtnis'));
 
 const ORDER = ['beschwerde', 'voruebergehend', 'vorliebe', 'lebensumstand', 'motivation', 'alt'];
 const fine = useFinePointer();
@@ -112,11 +117,11 @@ function forgetAll() {
 </script>
 
 <template>
-    <Head title="Was der Coach sich merkt" />
+    <Head :title="nav ? pageTitle : 'Was der Coach sich merkt'" />
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <PageHeader width="max-w-2xl" title="Gedächtnis" :back="route('more')">
+            <PageHeader width="max-w-2xl" :title="pageTitle" :back="route('more')">
                 <template #action>
                     <AppButton variant="plain" @click="openNew">Neu</AppButton>
                 </template>

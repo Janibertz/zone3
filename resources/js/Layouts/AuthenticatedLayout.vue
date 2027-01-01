@@ -406,7 +406,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
                     <p class="mb-1.5 text-[13px] font-semibold text-ink-3">Darstellung</p>
                     <SegmentedControl :model-value="theme" :options="themeOptions" @update:model-value="setTheme" />
                 </div>
-                <Link :href="route('profile.edit')" class="flex items-center gap-3 rounded-[10px] px-2 py-1.5 transition-colors hover:bg-surface-2">
+                <Link :href="navPreview ? route('more.settings') : route('profile.edit')" class="flex items-center gap-3 rounded-[10px] px-2 py-1.5 transition-colors hover:bg-surface-2">
                     <UserAvatar :user="user" size="md" />
                     <div class="min-w-0 flex-1">
                         <p class="truncate text-sm font-semibold text-ink">{{ user.name }}</p>

@@ -33,6 +33,18 @@ const KEY = 'zone3-back';
  * Die Namen der Seiten, so wie sie im Knopf stehen. Eine Stelle für alle
  * Köpfe. Was hier fehlt, heißt wie sein `<Head title>`.
  */
+// Navigation, Teil 2: eine Seite je Gerät und je Abschnitt des Profils,
+// benannt wie die Zeile, die sie öffnet.
+const DEVICE_NAMES = {
+    garmin: 'Garmin', coros: 'COROS', suunto: 'Suunto', polar: 'Polar', whoop: 'WHOOP',
+    apple: 'Apple Watch und Health', 'health-connect': 'Health Connect', strava: 'Strava',
+    intervals: 'intervals.icu', rouvy: 'ROUVY', telegram: 'Telegram', kalender: 'Kalender-Abo', fit: 'FIT-Datei',
+};
+const PROFILE_NAMES = {
+    personal: 'Persönliche Daten', coach: 'Coach', notifications: 'Mitteilungen',
+    connections: 'Verbindungen', security: 'Sicherheit', account: 'Konto',
+};
+
 const PAGE_NAMES = [
     [/^\/dashboard$/, 'Heute'],
     [/^\/plan$/, 'Plan'],
@@ -46,6 +58,7 @@ const PAGE_NAMES = [
     [/^\/mehr\/einstellungen$/, 'Einstellungen'],
     [/^\/mehr\/hilfe$/, 'Hilfe & Feedback'],
     [/^\/mehr\/geraete$/, 'Geräte & Apps'],
+    [/^\/mehr\/geraete\/[a-z-]+$/, (q, path) => DEVICE_NAMES[path.split('/').pop()] ?? 'Geräte & Apps'],
     [/^\/mehr\/gedaechtnis$/, 'Gedächtnis'],
     [/^\/mehr\/einladen$/, 'Freunde einladen'],
     [/^\/mehr\/punkte$/, 'Punkte'],
@@ -65,7 +78,7 @@ const PAGE_NAMES = [
     [/^\/freunde\/crew\/\d+$/, 'Crew'],
     [/^\/support\/tickets$/, 'Nachricht schreiben'],
     [/^\/livetrack$/, 'Live-Verfolgung'],
-    [/^\/profile$/, 'Profil'],
+    [/^\/profile$/, (q) => PROFILE_NAMES[q.get('section')] ?? 'Profil'],
 ];
 
 /** Name einer App-Seite aus ihrer Adresse, sonst null. */
@@ -78,7 +91,7 @@ export function nameForUrl(href) {
     }
     if (url.origin !== window.location.origin) return null;
     for (const [pattern, name] of PAGE_NAMES) {
-        if (pattern.test(url.pathname)) return typeof name === 'function' ? name(url.searchParams) : name;
+        if (pattern.test(url.pathname)) return typeof name === 'function' ? name(url.searchParams, url.pathname) : name;
     }
 
     return null;

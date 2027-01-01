@@ -92,7 +92,13 @@ const devicesValue = computed(() => {
 
 const count = (n) => (n ? String(n) : '');
 
+// Navigation, Teil 1 (Vorschau): Freunde erreicht man nur über Heute.
+const navPreview = useNewNav();
+const trainingTitle = computed(() => (navPreview.value ? 'Dein Training' : 'Training'));
+
 const training = computed(() => [
+    // Navigation, Teil 2 (Vorschau, Jan: „Training nur unter Ich“): die Woche steht hier statt unter Einstellungen.
+    ...(navPreview.value ? [{ name: 'Deine Woche', href: route('more.week') }] : []),
     { name: 'Coach', href: route('profile.edit', { section: 'coach' }), value: s.value.coach ?? '' },
     // null = Notausgang (altes Textfeld), dann gibt es die Seite nicht.
     ...(s.value.memories !== null && s.value.memories !== undefined
@@ -103,8 +109,6 @@ const training = computed(() => [
     ...(page.props.auth?.points ? [{ name: 'Punkte', href: route('more.points'), foot: 'So gibt es Punkte' }] : []),
 ]);
 
-// Navigation, Teil 1 (Vorschau): Freunde erreicht man nur über Heute.
-const navPreview = useNewNav();
 
 const zone3 = computed(() => [
     ...(page.props.auth?.friends && !navPreview.value ? [{ name: 'Freunde', href: route('friends.index'), foot: 'Timeline, Anfeuern, Bestenliste' }] : []),
@@ -146,7 +150,7 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
                         <span class="text-xl text-[#FF7A1A]">›</span>
                     </Link>
                     <div data-testid="bold-me-rows-desk" class="grid grid-cols-3 items-stretch gap-4">
-                        <RowGroup inset title="Training" :rows="training" />
+                        <RowGroup inset :title="trainingTitle" :rows="training" />
                         <RowGroup inset title="Zone3" :rows="zone3" />
                         <RowGroup inset title="App" :rows="isAdmin ? [...app, ...admin] : app" />
                     </div>
@@ -249,7 +253,7 @@ const admin = [{ name: 'Admin-Bereich', href: route('admin.dashboard') }];
                 </template>
 
                 <template v-if="!desk">
-                <RowGroup title="Training" :rows="training" />
+                <RowGroup :title="trainingTitle" :rows="training" />
                 <RowGroup title="Zone3" :rows="zone3" />
                 <RowGroup :rows="app" />
                 <RowGroup v-if="isAdmin" :rows="admin" />

@@ -55,7 +55,7 @@ class StravaController extends Controller
     public function callback(Request $request, StravaService $strava): RedirectResponse
     {
         $back = $request->user()->onboarding_completed_at
-            ? redirect()->route('profile.edit', ['section' => 'connections'])
+            ? $this->toSettings($request)
             : redirect()->route('onboarding');
 
         // Einmal benutzbar: der Eintrag ist nach dem ersten Rückweg weg.
@@ -119,8 +119,19 @@ class StravaController extends Controller
             $account->delete();
         }
 
-        return redirect()->route('profile.edit')
+        return ($user->seesPreview() ? redirect()->route('more.device', 'strava') : redirect()->route('profile.edit'))
             ->with('status', 'strava-disconnected');
+    }
+
+    /**
+     * Zurück nach dem Verbinden: mit Vorschau auf die Seite „Strava“ unter
+     * Geräte & Apps (Navigation, Teil 2), sonst ins Profil wie bisher.
+     */
+    private function toSettings(Request $request): RedirectResponse
+    {
+        return $request->user()->seesPreview()
+            ? redirect()->route('more.device', 'strava')
+            : redirect()->route('profile.edit', ['section' => 'connections']);
     }
 
     /**

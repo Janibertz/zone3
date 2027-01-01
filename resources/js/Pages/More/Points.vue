@@ -1,5 +1,7 @@
 <script setup>
 import BackLink from '@/Components/UI/BackLink.vue';
+import PointsTabs from '@/Components/Points/PointsTabs.vue';
+import { useNewNav } from '@/Composables/useNewNav';
 /**
  * „So gibt es Punkte“ (Paket P1, Mockup Board 4). Nur mit Vorschau. Dunkel
  * wie im Mockup, unabhängig von der Darstellung: die Punkte-Welt (Karte,
@@ -18,14 +20,18 @@ const props = defineProps({
 });
 
 const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+
+// Navigation, Teil 2: mit Vorschau Reiter statt Zurück-Kette.
+const nav = useNewNav();
 </script>
 
 <template>
-    <Head title="So gibt es Punkte" />
+    <Head :title="nav ? 'Punkte' : 'So gibt es Punkte'" />
     <AuthenticatedLayout dark>
         <div class="min-h-screen bg-[#0B0B12] text-white" data-points-page>
             <div class="mx-auto flex max-w-xl flex-col gap-3.5 px-4 pb-10 pt-4 lg:pt-10">
-                <BackLink :href="route('more')" label="Ich" tone="inherit" class="text-[#FF7A1A]">
+                <PointsTabs v-if="nav" active="points" />
+                <BackLink v-else :href="route('more')" label="Ich" tone="inherit" class="text-[#FF7A1A]">
                     <Link :href="route('more')" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
                         <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
                         Ich
@@ -34,7 +40,7 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
 
                 <div class="px-1">
                     <div class="text-[13px] font-extrabold text-[#A8A8B8]">ICH · PUNKTE</div>
-                    <h1 class="text-[34px] font-black leading-[1.05] tracking-[-.035em]">So gibt es Punkte</h1>
+                    <component :is="nav ? 'h2' : 'h1'" class="font-black leading-[1.05] tracking-[-.035em]" :class="nav ? 'text-[26px]' : 'text-[34px]'">So gibt es Punkte</component>
                     <p class="mt-1.5 text-[15px] text-[#A8A8B8]">Für Dranbleiben, nicht für Kilometer. Wer mehr läuft als geplant, bekommt nicht mehr.</p>
                 </div>
 

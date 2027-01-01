@@ -1,5 +1,7 @@
 <script setup>
 import BackLink from '@/Components/UI/BackLink.vue';
+import PointsTabs from '@/Components/Points/PointsTabs.vue';
+import { useNewNav } from '@/Composables/useNewNav';
 /**
  * Shop (Paket P2, Mockup „Shop“). Nur mit Vorschau. Gekauft wird mit
  * Punkten, die Stufe bleibt; was nur zu verdienen ist, steht unten.
@@ -70,6 +72,9 @@ const buy = async (o) => {
         busy.value = '';
     }
 };
+
+// Navigation, Teil 2: mit Vorschau Reiter statt Zurück-Kette.
+const nav = useNewNav();
 </script>
 
 <template>
@@ -77,7 +82,8 @@ const buy = async (o) => {
     <AuthenticatedLayout dark>
         <div class="min-h-screen bg-[#0B0B12] text-white" data-avatar-shop>
             <div class="mx-auto flex max-w-xl flex-col gap-3.5 px-4 pb-10 pt-4 lg:pt-10">
-                <BackLink :href="route('more.points')" label="Punkte" tone="inherit" class="text-[#FF7A1A]">
+                <PointsTabs v-if="nav" active="shop" />
+                <BackLink v-else :href="route('more.points')" label="Punkte" tone="inherit" class="text-[#FF7A1A]">
                     <Link :href="route('more.points')" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
                         <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
                         Punkte
@@ -87,7 +93,7 @@ const buy = async (o) => {
                 <div class="flex items-center justify-between px-1">
                     <div>
                         <div class="text-[13px] font-extrabold text-[#A8A8B8]">ICH · AVATAR</div>
-                        <h1 class="text-[34px] font-black leading-[1.05] tracking-[-.035em]">Shop</h1>
+                        <component :is="nav ? 'h2' : 'h1'" class="font-black leading-[1.05] tracking-[-.035em]" :class="nav ? 'text-[26px]' : 'text-[34px]'">Shop</component>
                     </div>
                     <div class="rounded-[18px] bg-[#C6F432] px-3.5 py-2 text-[15px] font-black text-[#0B0B12]" data-shop-balance>{{ fmtNum(summary.balance, 0) }} Punkte</div>
                 </div>

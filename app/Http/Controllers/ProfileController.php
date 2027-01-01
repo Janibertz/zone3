@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\Activity;
 use App\Models\Coach;
+use App\Services\Account\ConnectionProps;
 use App\Services\BestEffortService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +28,17 @@ class ProfileController extends Controller
         }
 
         $user = $request->user();
+
+        // Navigation, Teil 2 (01.01.2027, nur in der Vorschau): die
+        // Profil-Übersicht gibt es nicht mehr, Verbindungen stehen unter
+        // „Ich → Geräte & Apps“, jedes Gerät auf seiner eigenen Seite.
+        // Adressen bleiben: alte Links, Rückwege der Anbieter und ihre
+        // Rückmeldung (`*_status`) landen hier und werden weitergereicht.
+        if ($user->seesPreview() && ($to = $this->previewTarget($request))) {
+            session()->reflash();
+
+            return redirect()->to($to);
+        }
 
         // Athletenzahlen — ausschliesslich Laeufe.
         //
@@ -56,78 +68,10 @@ class ProfileController extends Controller
         $user->runnerProfile?->settlePendingTrainingModel();
 
         return Inertia::render('Profile/Edit', [
+            ...ConnectionProps::for($user),
             'mustVerifyEmail'  => $user instanceof MustVerifyEmail,
             'status'           => session('status'),
             'hasPassword'      => (bool) ($user->has_password ?? true),
-            'stravaConnected'  => (bool) $user->stravaAccount,
-            // Offizielle Garmin-Verbindung. `available` ist false, solange
-            // GARMIN_CLIENT_ID/SECRET fehlen — dann bleibt nur der alte Login.
-            'garminOfficial'   => [
-                'available'  => app(\App\Services\Garmin\GarminClient::class)->configured(),
-                'connection' => $user->garminConnection?->summary(),
-                'status'     => session('garmin_status'),
-                'workoutSync'=> (bool) ($user->garmin_workout_sync ?? true),
-            ],
-            // COROS ueber MCP — nur Workouts auf die Uhr. Ausgeblendet, solange
-            // COROS_ENABLED nicht gesetzt ist.
-            'coros'            => [
-                'available'  => app(\App\Services\Coros\CorosClient::class)->enabled(),
-                'connection' => $user->corosConnection?->summary(),
-                'status'     => session('coros_status'),
-            ],
-            // Polar AccessLink: Trainings, Schlaf, Nightly Recharge, VO2max.
-            'polar'            => [
-                'available'  => app(\App\Services\Polar\PolarClient::class)->configured(),
-                'connection' => $user->polarConnection?->summary(),
-                'status'     => session('polar_status'),
-            ],
-            // WHOOP: Trainings, Schlaf, Recovery (HRV, Ruhepuls, SpO2).
-            'whoop'            => [
-                'available'  => app(\App\Services\Whoop\WhoopClient::class)->configured(),
-                'connection' => $user->whoopConnection?->summary(),
-                'status'     => session('whoop_status'),
-            ],
-            // Suunto: Trainings, Schlaf, HRV, Ressourcen; Läufe als Guides auf die Uhr.
-            'suunto'           => [
-                'available'  => app(\App\Services\Suunto\SuuntoClient::class)->availableFor($user),
-                'connection' => $user->suuntoConnection?->summary(),
-                'status'     => session('suunto_status'),
-            ],
-            // intervals.icu: nur die Brücke zu Zwift.
-            'intervals'        => [
-                'available'  => app(\App\Services\Intervals\IntervalsClient::class)->configured(),
-                'connection' => $user->intervalsConnection?->summary(),
-                'status'     => session('intervals_status'),
-            ],
-            // ROUVY: Radeinheiten in die Bibliothek, Fahrten zurück.
-            'rouvy'            => [
-                'available'  => app(\App\Services\Rouvy\RouvyClient::class)->configured(),
-                'connection' => $user->rouvyConnection?->summary(),
-                'status'     => session('rouvy_status'),
-            ],
-            // Apple Health aus der iOS-App: Einwilligung und wer Vorrang hat.
-            'appleHealth'      => [
-                'consent_at'    => $user->apple_health_consent_at?->toIso8601String(),
-                'watch_metrics' => $user->receivesWatchHealthMetrics(),
-                'synced_at'     => $user->apple_health_synced_at?->toIso8601String(),
-            ],
-            // Health Connect aus der Android-App: dieselbe Form.
-            'healthConnect'    => [
-                'consent_at'    => $user->health_connect_consent_at?->toIso8601String(),
-                'watch_metrics' => $user->receivesWatchHealthMetrics(),
-                'synced_at'     => $user->health_connect_synced_at?->toIso8601String(),
-            ],
-            // Apple Watch per WorkoutKit aus der iOS-App (null mit Garmin).
-            'appleWatch'       => \App\Http\Controllers\AppleWatchController::state($user),
-            // Woher Aktivitäten kommen. Wählbar nur, wenn beide liefern können.
-            'activitySource'   => [
-                'current' => $user->activitySource(),
-                'usable'  => $user->usableActivitySources(),
-            ],
-            'stravaAccount'    => $user->stravaAccount ? [
-                'username'       => $user->stravaAccount->username,
-                'last_synced_at' => $user->stravaAccount->last_synced_at,
-            ] : null,
             'notificationSettings' => [
                 'push_enabled'            => (bool) $user->push_notifications_enabled,
                 'wellbeing_reminder_time' => $user->wellbeing_reminder_time ?? '08:00',
@@ -137,16 +81,6 @@ class ProfileController extends Controller
                 'notify_coach_checkins'   => (bool) ($user->notify_coach_checkins ?? true),
             ],
             'vapidPublicKey' => config('services.webpush.public_key'),
-            'telegram' => [
-                'available' => app(\App\Services\TelegramClient::class)->configured(),
-                'linked'    => $user->hasTelegram(),
-                'linked_at' => $user->telegram_linked_at?->toIso8601String(),
-            ],
-            // Kalender-Abo: webcal:// öffnet auf dem iPhone direkt den Abo-Dialog.
-            'calendarFeed' => $user->calendar_token ? [
-                'url'    => $url = route('calendar-feed.show', $user->calendar_token),
-                'webcal' => preg_replace('#^https?://#', 'webcal://', $url),
-            ] : null,
             'coaches'   => Coach::all(['id', 'name', 'slug', 'specialty', 'tagline', 'description', 'avatar_color', 'avatar_initials']),
             // Steht unter der Coach-Wahl: der Coach ändert den Ton, nicht den Plan.
             'coachNote' => \App\Services\Coach\CoachVoice::NOTE,
@@ -171,6 +105,33 @@ class ProfileController extends Controller
         ]);
     }
 
+    /**
+     * Wohin `/profile` mit Vorschau führt, oder null = die Seite bleibt.
+     * Ein Rückweg eines Anbieters (Rückmeldung in der Sitzung) gewinnt.
+     */
+    private function previewTarget(Request $request): ?string
+    {
+        if ($provider = ConnectionProps::flashedProvider()) {
+            return route('more.device', $provider);
+        }
+
+        $section = $request->query('section');
+        if ($section === 'connections') {
+            return route('more.devices');
+        }
+        if ($section === null && ! session()->has('status')) {
+            return route('more.settings');
+        }
+
+        return null;
+    }
+
+    /** Nach dem Sichern zurück auf den Abschnitt, mit Vorschau ausdrücklich. */
+    private function backToSection(Request $request, string $section): RedirectResponse
+    {
+        return Redirect::route('profile.edit', $request->user()->seesPreview() ? ['section' => $section] : []);
+    }
+
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
         $request->user()->fill($request->validated());
@@ -181,7 +142,7 @@ class ProfileController extends Controller
 
         $request->user()->save();
 
-        return Redirect::route('profile.edit')->with('status', 'profile-information-updated');
+        return $this->backToSection($request, 'personal')->with('status', 'profile-information-updated');
     }
 
     public function updateAvatar(Request $request): RedirectResponse
@@ -200,7 +161,7 @@ class ProfileController extends Controller
         $path = $request->file('avatar')->store('avatars', 'public');
         $user->update(['avatar' => $path]);
 
-        return Redirect::route('profile.edit')->with('status', 'avatar-updated');
+        return $this->backToSection($request, 'personal')->with('status', 'avatar-updated');
     }
 
     /**
@@ -250,7 +211,7 @@ class ProfileController extends Controller
 
         $request->user()->update(['coach_id' => $request->coach_id]);
 
-        return Redirect::route('profile.edit')->with('status', 'coach-updated');
+        return $this->backToSection($request, 'coach')->with('status', 'coach-updated');
     }
 
     /**

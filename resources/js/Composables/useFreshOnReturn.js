@@ -34,6 +34,11 @@ export const READ_PAGES = [
     'Activities/Show',
     'Statistics',
     'More',
+    // Navigation, Teil 2: nach dem Verbinden in Safari oder Telegram
+    // zurück, zeigt die Geräteseite den neuen Stand.
+    'More/Devices',
+    'More/Device',
+    'More/DeviceTelegram',
 ];
 
 function berlinDay() {

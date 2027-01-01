@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { useNewNav } from '@/Composables/useNewNav';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import SettingsSearch from '@/Components/Training/SettingsSearch.vue';
 import { fmtNum } from '@/Composables/useFormat';
@@ -54,6 +55,10 @@ const trainDays = computed(() => (props.overview.days ?? []).filter(d => d.avail
 const R = 36;
 const C = 2 * Math.PI * R;
 const dash = computed(() => `${(C * trainDays.value) / 7} ${C}`);
+
+// Navigation, Teil 2 (Vorschau): die Pille „Einstellungen“ fällt weg, die Zeile
+// unten bleibt — ein Weg statt zwei.
+const nav = useNewNav();
 </script>
 
 <template>
@@ -61,7 +66,7 @@ const dash = computed(() => `${(C * trainDays.value) / 7} ${C}`);
         <div class="flex items-center gap-3">
             <h1 class="mr-auto text-[52px] font-black leading-none tracking-[-0.05em] text-ink">Ich</h1>
             <div class="w-[340px] max-w-[40%]"><SettingsSearch :values="search" bold /></div>
-            <Link :href="route('more.settings')"
+            <Link v-if="!nav" :href="route('more.settings')"
                 class="flex h-12 shrink-0 items-center rounded-full bg-surface px-5 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97]">
                 Einstellungen
             </Link>

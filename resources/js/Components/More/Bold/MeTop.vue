@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { useNewNav } from '@/Composables/useNewNav';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import SettingsSearch from '@/Components/Training/SettingsSearch.vue';
 import { fmtNum } from '@/Composables/useFormat';
@@ -43,13 +44,17 @@ const goalLine = computed(() => {
     return g.open || !g.name ? `${days} · ${g.line}` : `${days} bis ${g.name}`;
 });
 const month = computed(() => props.summary.month);
+
+// Navigation, Teil 2 (Vorschau): die Pille „Einstellungen“ fällt weg, die Zeile
+// unten bleibt — ein Weg statt zwei.
+const nav = useNewNav();
 </script>
 
 <template>
     <div data-testid="bold-me" class="flex flex-col gap-3.5">
         <div class="flex items-end justify-between gap-3">
             <h1 class="text-[38px] font-black leading-none tracking-[-0.045em] text-ink">Ich</h1>
-            <Link :href="route('more.settings')"
+            <Link v-if="!nav" :href="route('more.settings')"
                 class="flex h-11 shrink-0 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97]">
                 Einstellungen
             </Link>

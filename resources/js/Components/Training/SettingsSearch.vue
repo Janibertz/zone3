@@ -2,6 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { POPULAR, searchSettings } from '@/Composables/useSettingsSearch';
+import { useNewNav } from '@/Composables/useNewNav';
 
 /**
  * Die Suche auf „Ich“ (Mockup „Suche“). Zu: ein Feld wie ein iOS-Suchfeld.
@@ -18,7 +19,8 @@ const open = ref(false);
 const query = ref('');
 const input = ref(null);
 
-const results = computed(() => searchSettings(query.value, props.values));
+const nav = useNewNav();
+const results = computed(() => searchSettings(query.value, props.values, { nav: nav.value }));
 
 async function show() {
     open.value = true;

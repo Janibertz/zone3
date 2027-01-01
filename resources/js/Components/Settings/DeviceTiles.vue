@@ -29,9 +29,16 @@ const props = defineProps({
     apple:       { type: Boolean, default: null },   // null = nicht angeboten (Browser)
     appleDetail: { type: String,  default: '' },
     healthConnect: { type: Boolean, default: null }, // null = nicht angeboten (nur Android-App)
+    // Navigation, Teil 2 (01.01.2027, nur in der Vorschau): jede Kachel führt
+    // auf die eigene Seite des Geräts statt in den Abschnitt des Profils.
+    pages:       { type: Boolean, default: false },
 });
 
 const connections = (anchor) => route('profile.edit', { section: 'connections' }) + '#' + anchor;
+
+const withPage = (tile) => (props.pages
+    ? { ...tile, href: route('more.device', { provider: tile.key === 'file' ? 'fit' : tile.key }), ...(tile.key === 'file' ? { detail: 'Hochladen' } : {}) }
+    : tile);
 
 const tiles = computed(() => [
     { key: 'garmin', logo: 22, name: 'GARMIN', track: 'tracking-[0.08em]', art: 'round', on: props.garmin, href: connections('conn-garmin') },
@@ -45,7 +52,7 @@ const tiles = computed(() => [
     ...(props.healthConnect !== null ? [{ key: 'health-connect', logo: 26, name: 'Health Connect', track: '', art: 'pulse', on: props.healthConnect, href: connections('conn-health-connect') }] : []),
     ...(props.strava !== null ? [{ key: 'strava', name: 'STRAVA', track: 'tracking-[0.1em]', art: 'phone', on: props.strava, href: connections('conn-strava') }] : []),
     { key: 'file', name: 'FIT-Datei', track: '', art: 'file', on: null, detail: 'Zwift & Co. hochladen', href: route('activities.index') },
-]);
+].map(withPage));
 </script>
 
 <template>
@@ -54,6 +61,7 @@ const tiles = computed(() => [
             v-for="t in tiles"
             :key="t.key"
             :href="t.href"
+            :data-device-tile="t.key"
             class="flex flex-col items-center gap-2.5 rounded-[18px] bg-surface px-3 pb-3.5 pt-4 transition active:scale-[0.98] active:bg-surface-2"
             :class="t.on ? 'ring-[1.5px] ring-inset ring-success/60' : ''"
         >

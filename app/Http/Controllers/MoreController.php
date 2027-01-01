@@ -165,9 +165,69 @@ class MoreController extends Controller
      */
     public function devices()
     {
+        $user = Auth::user();
+
         return Inertia::render('More/Devices', [
-            'devices' => $this->deviceStatus(Auth::user()),
+            'devices' => $this->deviceStatus($user),
+            // Navigation, Teil 2: Telegram und Kalender-Abo stehen als Zeilen
+            // unter den Kacheln (nur mit Vorschau gezeigt).
+            'messaging' => [
+                'telegram_available' => app(\App\Services\TelegramClient::class)->configured(),
+                'telegram'           => $user->hasTelegram(),
+                'calendar'           => (bool) $user->calendar_token,
+            ],
+            'activitySource' => $user->seesPreview() ? [
+                'current' => $user->activitySource(),
+                'usable'  => $user->usableActivitySources(),
+            ] : null,
         ]);
+    }
+
+    /**
+     * Die Geräte und Dienste mit eigener Seite unter „Geräte & Apps“
+     * (Navigation, Teil 2, 01.01.2027). Schlüssel = Adresse, Wert = Name.
+     */
+    public const DEVICES = [
+        'garmin'         => 'Garmin',
+        'coros'          => 'COROS',
+        'suunto'         => 'Suunto',
+        'polar'          => 'Polar',
+        'whoop'          => 'WHOOP',
+        'intervals'      => 'intervals.icu',
+        'rouvy'          => 'ROUVY',
+        'apple'          => 'Apple Watch und Health',
+        'health-connect' => 'Health Connect',
+        'strava'         => 'Strava',
+    ];
+
+    /**
+     * Eine Geräteseite: Stand, Freigaben, „Plan auf die Uhr“, Trennen und
+     * „Aktivitäten kommen von“. Nur mit Vorschau; ohne steht das alles im
+     * Profil unter Verbindungen. Verbinden und Trennen laufen über die
+     * Routen der Anbieter, die auf `/profile` zurückführen und von dort mit
+     * ihrer Rückmeldung hierher weitergereicht werden.
+     */
+    public function device(string $provider)
+    {
+        $user = Auth::user();
+        abort_unless($user->seesPreview(), 404);
+
+        $props = \App\Services\Account\ConnectionProps::for($user);
+
+        return match ($provider) {
+            'telegram' => Inertia::render('More/DeviceTelegram', [
+                'telegram' => $props['telegram'],
+                'briefing' => substr((string) ($user->wellbeing_reminder_time ?? '08:00'), 0, 5),
+                'coach'    => $user->coach?->name,
+            ]),
+            'kalender' => Inertia::render('More/DeviceCalendar', [
+                'calendarFeed' => $props['calendarFeed'],
+            ]),
+            'fit'      => Inertia::render('More/DeviceFit'),
+            default    => array_key_exists($provider, self::DEVICES)
+                ? Inertia::render('More/Device', [...$props, 'provider' => $provider, 'name' => self::DEVICES[$provider]])
+                : abort(404),
+        };
     }
 
     /** „Freunde einladen“: der eigene Link und wer schon darüber kam. */

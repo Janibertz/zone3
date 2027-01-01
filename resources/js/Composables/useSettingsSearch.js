@@ -67,14 +67,18 @@ export const SETTINGS = [
     { key: 'devices',   name: 'Uhr verbinden', group: 'Geräte & Apps', color: APP, href: () => route('more.devices'),
       words: 'uhr garmin coros polar suunto whoop apple watch health strava verbinden geräte' },
     { key: 'coach',     name: 'Coach', group: 'Einstellungen', color: APP, href: () => route('profile.edit', { section: 'coach' }), value: 'coach',
+      nav: { group: 'Dein Training' },
       words: 'coach trainer alex sara max lasse persönlichkeit' },
     { key: 'memory',    name: 'Was der Coach sich merkt', group: 'Training', color: APP, href: () => route('more.memory'),
+      nav: { group: 'Dein Training' },
       words: 'gedächtnis merken notizen coach erinnerung' },
     { key: 'notifications', name: 'Mitteilungen', group: 'Einstellungen', color: APP, href: profile('notifications'),
       words: 'mitteilungen push benachrichtigung erinnerung uhrzeit tagesform' },
     { key: 'telegram',  name: 'Telegram', group: 'Einstellungen', color: APP, href: profile('connections'), value: 'telegram',
+      nav: { group: 'Geräte & Apps', href: () => route('more.device', { provider: 'telegram' }) },
       words: 'telegram messenger chat bot' },
     { key: 'calendar',  name: 'Kalender-Abo', group: 'Einstellungen', color: APP, href: profile('connections'), value: 'calendar',
+      nav: { group: 'Geräte & Apps', href: () => route('more.device', { provider: 'kalender' }) },
       words: 'kalender abo ical google outlook' },
     { key: 'personal',  name: 'Name, Alter, E-Mail', group: 'Einstellungen', color: APP, href: profile('personal'),
       words: 'name alter geburtstag email e-mail profilbild foto gewicht persönlich' },
@@ -101,17 +105,21 @@ export function normalize(text) {
  * Treffer in der Reihenfolge: Name beginnt mit der Eingabe, Name enthält sie,
  * sonst eines der Suchwörter. Jedes Wort der Eingabe muss passen.
  */
-export function searchSettings(query, values = {}) {
+export function searchSettings(query, values = {}, { nav = false } = {}) {
     const words = normalize(query).split(/\s+/).filter(Boolean);
     if (!words.length) return [];
 
     return SETTINGS
+        // Navigation, Teil 2 (nur in der Vorschau): Telegram und Kalender-Abo
+        // stehen unter Geräte & Apps, Coach und Gedächtnis unter „Dein Training“.
+        .map((s) => (nav && s.nav ? { ...s, ...s.nav } : s))
         .map((s) => {
             const name = normalize(s.name);
             const hay = `${name} ${normalize(s.group)} ${normalize(s.words)}`;
             if (!words.every((w) => hay.includes(w))) return null;
             const rank = name.startsWith(words[0]) ? 0 : name.includes(words[0]) ? 1 : 2;
-            return { ...s, rank, href: s.href(), current: s.value ? values[s.value] ?? null : null };
+            const { nav: _nav, ...rest } = s;
+            return { ...rest, rank, href: rest.href(), current: s.value ? values[s.value] ?? null : null };
         })
         .filter(Boolean)
         .sort((a, b) => a.rank - b.rank)

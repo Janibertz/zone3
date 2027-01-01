@@ -48,7 +48,7 @@ const STATIC_ASSETS = [
  * Fremdes. Gespeichert wird je Adresse die Seite (HTML) und die
  * Inertia-Antwort (JSON), beide mit der Zeit, zu der sie geladen wurden.
  */
-const PAGE_PATHS = /^\/(dashboard|plan|calendar|activities(\/\d+)?|mehr(\/(einstellungen|hilfe|laufen|woche|kraft|rad|schwimmen))?|statistics|events(\/\d+\/plan)?)$/;
+const PAGE_PATHS = /^\/(dashboard|plan|calendar|activities(\/\d+)?|mehr(\/(einstellungen|hilfe|laufen|woche|kraft|rad|schwimmen|geraete(\/[a-z-]+)?))?|statistics|events(\/\d+\/plan)?)$/;
 const JSON_PATHS = /^\/(api\/wellbeing\/today|training-sessions\/\d+(\/steps)?)$/;
 const MAX_PAGES = 80;
 const MAINTENANCE = 'X-Zone3-Maintenance';

@@ -43,6 +43,11 @@ class SuuntoController extends Controller
 
     public function entry(Request $request): RedirectResponse
     {
+        // Mit Vorschau die Seite „Suunto“ unter Geräte & Apps (Navigation, Teil 2).
+        if ($request->user()?->seesPreview()) {
+            return redirect()->route('more.device', 'suunto');
+        }
+
         return redirect()->to(route('profile.edit', ['section' => 'connections']) . '#conn-suunto');
     }
 

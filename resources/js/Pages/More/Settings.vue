@@ -7,6 +7,7 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import RowGroup from '@/Components/More/RowGroup.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import { useDarkMode } from '@/Composables/useDarkMode';
+import { useNewNav } from '@/Composables/useNewNav';
 
 /**
  * „Einstellungen“ hinter einer Zeile auf „Ich“ (Design-Prüfung Dezember
@@ -20,6 +21,10 @@ const props = defineProps({
 });
 
 const s = computed(() => props.summary);
+
+// Navigation, Teil 2 (01.01.2027, nur in der Vorschau, Jan: „Einstellungen nur
+// Einmaliges“): Training steht unter Ich, Telegram und Kalender unter Geräte & Apps.
+const nav = useNewNav();
 
 const { theme, setTheme } = useDarkMode();
 const themeOptions = [
@@ -51,11 +56,11 @@ const connections = computed(() => [
     { name: 'Kalender-Abo', href: profile('connections'), value: s.value.calendar ? 'an' : 'aus' },
 ]);
 
-const account = [
+const account = computed(() => [
     { name: 'Persönliche Daten', href: profile('personal'), foot: 'Profilbild, Name, Wohnort' },
     { name: 'Sicherheit', href: profile('security') },
-    { name: 'Konto', href: profile('account') },
-];
+    { name: 'Konto', href: profile('account'), ...(nav.value ? { foot: 'Konto löschen' } : {}) },
+]);
 </script>
 
 <template>
@@ -66,9 +71,9 @@ const account = [
             <PageHeader width="max-w-2xl" title="Einstellungen" :back="route('more')" />
 
             <div class="mx-auto max-w-2xl space-y-7 px-4 pb-8 pt-3 lg:px-8">
-                <RowGroup title="Training" :rows="training" />
+                <RowGroup v-if="!nav" title="Training" :rows="training" />
                 <RowGroup title="App" :rows="app" />
-                <RowGroup title="Verbindungen" :rows="connections" />
+                <RowGroup v-if="!nav" title="Verbindungen" :rows="connections" />
                 <RowGroup title="Konto" :rows="account" />
 
                 <section>
@@ -76,6 +81,8 @@ const account = [
                     <SegmentedControl :model-value="theme" :options="themeOptions" @update:model-value="setTheme" />
                     <p class="mx-4 mt-1.5 text-[13px] text-ink-3">„Automatisch“ folgt der Einstellung deines Geräts.</p>
                 </section>
+
+                <p v-if="nav" class="mx-4 text-[13px] text-ink-3" data-settings-hint>Dein Training stellst du unter Ich ein, Uhren, Telegram und Kalender unter Geräte & Apps.</p>
 
                 <div class="overflow-hidden rounded-card bg-surface">
                     <Link :href="route('logout')" method="post" as="button" @click="clearWidget"

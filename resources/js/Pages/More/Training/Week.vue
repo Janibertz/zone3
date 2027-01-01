@@ -14,6 +14,7 @@ import SavedToast from '@/Components/Training/SavedToast.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { fmtNum } from '@/Composables/useFormat';
+import { useNewNav } from '@/Composables/useNewNav';
 import {
     DAY_KEYS, DAY_LONG, PART_KINDS, FIXED_TYPES, STEP_MINUTES, MIN_MINUTES, MAX_MINUTES,
     minutesLabel, hoursClock, toPayload, cloneGrid, changeTitle,
@@ -28,6 +29,9 @@ import {
  * Mit Plan zeigt „Vorschau ansehen“ vorher gegen nachher bis zum Rennen,
  * erst „Übernehmen“ sichert. Ohne Plan sichert „Sichern“ direkt.
  */
+// Navigation, Teil 2: die Seite heißt wie die Zeile, die sie öffnet.
+const nav = useNewNav();
+
 const props = defineProps({
     overview:  { type: Object, required: true },
     grid:      { type: Object, required: true },
@@ -287,6 +291,7 @@ const goalLine = computed(() => {
                     </button>
                 </div>
 
+                <h1 v-if="nav" class="mt-3 text-[34px] font-black leading-[1.05] tracking-[-0.035em] text-ink">Deine Woche</h1>
                 <div class="mt-3 lg:flex lg:items-end lg:justify-between">
                     <p class="flex items-baseline gap-2">
                         <span class="font-rounded text-[64px] font-extrabold leading-none tracking-[-0.035em] text-ink">{{ hoursClock(totalMin) }}</span>

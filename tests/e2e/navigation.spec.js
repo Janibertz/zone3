@@ -257,8 +257,107 @@ test.describe('mit Vorschau', () => {
         await expect(backLink(page)).toHaveText(/Ich/);
         await page.goto('/workouts');
         await expect(backLink(page)).toHaveText(/Ich/);
+        // Navigation, Teil 2: Punkte ist eine Seite mit Reitern, Zurück führt
+        // von jedem Reiter nach „Ich“.
         await page.goto('/mehr/shop');
-        await expect(backLink(page)).toHaveText(/Punkte/);
+        await expect(backLink(page)).toHaveText(/Ich/);
+    });
+
+    // ---- Navigation, Teil 2 (01.01.2027) -------------------------------
+
+    /** Zeile einer Liste antippen und prüfen, dass die Seite so heißt. */
+    async function rowLeadsTo(page, from, row, heading, back) {
+        await page.goto(from);
+        const link = page.getByRole('link', { name: row }).filter({ visible: true }).first();
+        await tapUntil(page, () => link, async () => new URL(page.url()).pathname !== from);
+        await expect(page.getByRole('heading', { level: 1, name: heading }).filter({ visible: true }).first()).toBeVisible();
+        if (back) await expect(backLink(page)).toHaveText(back);
+    }
+
+    test('Jede Zeile unter Ich öffnet eine Seite mit ihrem Namen', async ({ page }) => {
+        await page.goto('/mehr');
+        const training = page.getByRole('navigation', { name: 'Dein Training' }).filter({ visible: true }).first();
+        await expect(training).toBeVisible();
+        await expect(page.getByRole('link', { name: /^Einstellungen/ }).filter({ visible: true })).toHaveCount(1);
+
+        for (const [row, heading] of [
+            [/^Deine Woche/, /Deine Woche/],
+            [/^Coach/, /^Coach$/],
+            [/sich merkt/, /sich merkt/],
+            [/^Workouts/, /Workouts/],
+        ]) {
+            await rowLeadsTo(page, '/mehr', row, heading, /Ich/);
+        }
+        await page.screenshot({ path: test.info().outputPath('ich-dein-training.png') });
+    });
+
+    test('Einstellungen haben nur Einmaliges, jede Zeile heißt wie ihre Seite', async ({ page }) => {
+        await page.goto('/mehr/einstellungen');
+        await expect(page.locator('[data-settings-hint]').filter({ visible: true })).toBeVisible();
+        for (const gone of ['Telegram', 'Kalender-Abo', 'Laufen und Tempo']) {
+            await expect(page.getByRole('link', { name: new RegExp(`^${gone}`) }).filter({ visible: true })).toHaveCount(0);
+        }
+        await page.screenshot({ path: test.info().outputPath('einstellungen.png') });
+
+        for (const [row, heading] of [
+            [/^Mitteilungen/, /^Mitteilungen$/],
+            [/^Persönliche Daten/, /^Persönliche Daten$/],
+            [/^Sicherheit/, /^Sicherheit$/],
+            [/^Konto/, /^Konto$/],
+        ]) {
+            await rowLeadsTo(page, '/mehr/einstellungen', row, heading, /Einstellungen/);
+        }
+    });
+
+    test('Die Profil-Übersicht gibt es nicht mehr', async ({ page }) => {
+        await page.goto('/profile');
+        await expect(page).toHaveURL(/\/mehr\/einstellungen$/);
+    });
+
+    test('Geräte & Apps: Kachel öffnet die Seite des Geräts, Telegram und Kalender darunter', async ({ page }) => {
+        await page.goto('/mehr/geraete');
+        const messaging = page.locator('[data-devices-messaging]').filter({ visible: true });
+        await expect(messaging.getByRole('link', { name: /^Kalender-Abo/ })).toBeVisible();
+        // Telegram steht nur da, wenn der Server einen Bot hat; env.sh leert den Schlüssel.
+        const telegram = (await messaging.getByRole('link', { name: /^Telegram/ }).count()) > 0;
+        await page.screenshot({ path: test.info().outputPath('geraete.png') });
+
+        const tile = page.locator('[data-device-tile="garmin"]').filter({ visible: true }).first();
+        await tapUntil(page, () => tile, async () => /\/mehr\/geraete\/garmin$/.test(page.url()));
+        await expect(page.locator('[data-device-page="garmin"]')).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: 'Garmin' }).filter({ visible: true })).toBeVisible();
+        await expect(backLink(page)).toHaveText(/Geräte & Apps/);
+        await page.screenshot({ path: test.info().outputPath('geraet-garmin.png') });
+        await backLink(page).click();
+        await expect(page).toHaveURL(/\/mehr\/geraete$/);
+
+        if (telegram) {
+            await rowLeadsTo(page, '/mehr/geraete', /^Telegram/, /^Telegram$/, /Geräte & Apps/);
+        }
+        await rowLeadsTo(page, '/mehr/geraete', /^Kalender-Abo/, /^Kalender-Abo$/, /Geräte & Apps/);
+
+        const fit = page.locator('[data-device-tile="file"]').filter({ visible: true }).first();
+        await page.goto('/mehr/geraete');
+        await tapUntil(page, () => fit, async () => /\/mehr\/geraete\/fit$/.test(page.url()));
+        await expect(page.locator('[data-fit-upload]')).toBeVisible();
+    });
+
+    test('Punkte ist eine Seite mit Reitern, Zurück führt immer nach Ich', async ({ page }) => {
+        await page.goto('/mehr');
+        const row = page.getByRole('link', { name: /^Punkte/ }).filter({ visible: true }).first();
+        await tapUntil(page, () => row, async () => /\/mehr\/punkte/.test(page.url()));
+        const tabs = page.getByRole('navigation', { name: 'Punkte' }).filter({ visible: true }).first();
+        await expect(page.getByRole('heading', { level: 1, name: 'Punkte' }).filter({ visible: true })).toBeVisible();
+        await page.screenshot({ path: test.info().outputPath('punkte-reiter.png') });
+
+        for (const [tab, path] of [['Studio', /\/mehr\/avatar/], ['Shop', /\/mehr\/shop/], ['Raum', /\/mehr\/raum/], ['Platz', /\/mehr\/platz/], ['Punkte', /\/mehr\/punkte/]]) {
+            await tapUntil(page, () => tabs.getByRole('link', { name: tab, exact: true }), async () => path.test(page.url()));
+            await expect(tabs.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page');
+            await expect(backLink(page)).toHaveText(/Ich/);
+            await expect(activeTab(page)).toHaveText('Ich');
+        }
+        await backLink(page).click();
+        await expect(page).toHaveURL(/\/mehr$/);
     });
 });
 
@@ -286,5 +385,17 @@ test.describe('ohne Vorschau', () => {
             async () => /\/support\/tickets/.test(page.url()));
         expect(await page.evaluate(() => window.history.state?.zone3Entry ?? null)).toBeNull();
         expect(await page.evaluate(() => sessionStorage.getItem('zone3-back'))).toBeNull();
+
+        // Navigation, Teil 2 gilt nur mit Vorschau: Profil-Übersicht, keine
+        // Geräteseiten, Punkte ohne Reiter.
+        await page.goto('/profile');
+        await expect(page).toHaveURL(/\/profile$/);
+        const device = await page.request.get('/mehr/geraete/garmin');
+        expect(device.status()).toBe(404);
+        await page.goto('/mehr/einstellungen');
+        await expect(page.getByRole('link', { name: /^Telegram/ }).filter({ visible: true }).first()).toBeVisible();
+        await expect(page.locator('[data-settings-hint]')).toHaveCount(0);
+        await page.goto('/mehr/geraete');
+        await expect(page.locator('[data-devices-messaging]')).toHaveCount(0);
     });
 });

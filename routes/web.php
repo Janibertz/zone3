@@ -509,6 +509,8 @@ Route::post('/api/return-to-run/dismiss', [\App\Http\Controllers\ReturnToRunCont
 Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/mehr', \App\Http\Controllers\MoreController::class)->name('more');
     Route::get('/mehr/geraete', [\App\Http\Controllers\MoreController::class, 'devices'])->name('more.devices');
+    Route::get('/mehr/geraete/{provider}', [\App\Http\Controllers\MoreController::class, 'device'])
+        ->where('provider', '[a-z-]+')->name('more.device');
     Route::get('/mehr/einstellungen', [\App\Http\Controllers\MoreController::class, 'settings'])->name('more.settings');
     Route::get('/mehr/hilfe', [\App\Http\Controllers\MoreController::class, 'help'])->name('more.help');
     // Punkte, Paket P1 (23.12.2026), nur mit Vorschau.
