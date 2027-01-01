@@ -384,7 +384,7 @@ class GarminWorkoutSyncTest extends TestCase
         $this->actingAs($this->user->fresh())
             ->postJson(route('training-sessions.send-to-garmin', $session), ['email' => 'a@b.de', 'password' => 'x'])
             ->assertStatus(422)
-            ->assertJsonFragment(['error' => 'Garmin ist nicht verbunden. Bitte im Profil unter Verbindungen verbinden.']);
+            ->assertJsonFragment(['error' => 'Garmin ist nicht verbunden. Verbinden kannst du es unter Ich → Geräte & Apps.']);
 
         Http::assertNothingSent();
     }

@@ -52,7 +52,7 @@ const emit = defineEmits(['close', 'send']);
             </div>
 
             <p v-else class="text-[15px] leading-relaxed text-ink-2">
-                Verbinde zuerst Garmin im Profil unter „Verbindungen“. Danach stehen deine Läufe von selbst im Garmin-Kalender.
+                Verbinde zuerst Garmin unter Ich → Geräte &amp; Apps. Danach stehen deine Läufe von selbst im Garmin-Kalender.
             </p>
         </template>
 

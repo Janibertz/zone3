@@ -226,7 +226,7 @@ const empfaenger = [
                     gelöscht.
                 </p>
                 <p class="mt-3">
-                    Trennen kannst du die Verbindung in Zone3 unter <strong class="text-ink">Profil → Verbindungen</strong>
+                    Trennen kannst du die Verbindung in Zone3 unter <strong class="text-ink">Ich → Geräte &amp; Apps</strong>
                     oder bei Strava unter <strong class="text-ink">Einstellungen → Meine Apps → Zone3 → Zugriff widerrufen</strong>.
                     Danach ruft Zone3 keine neuen Daten mehr ab.
                 </p>
@@ -246,7 +246,7 @@ const empfaenger = [
                     oder Verbesserung von KI-Modellen verwendet.
                 </p>
                 <p class="mt-3">
-                    Trennen kannst du die Verbindung in Zone3 unter <strong class="text-ink">Profil → Verbindungen</strong>
+                    Trennen kannst du die Verbindung in Zone3 unter <strong class="text-ink">Ich → Geräte &amp; Apps</strong>
                     oder in Garmin Connect in den Einstellungen unter den verbundenen Apps. Beim Trennen löscht Zone3
                     deinen Garmin-Zugang und alle gespeicherten Erholungswerte. Bereits übernommene Aktivitäten bleiben
                     als Teil deiner Trainingshistorie stehen, weil erledigte Einheiten und deine Bewertungen daran
@@ -318,7 +318,7 @@ const empfaenger = [
                     Herzfrequenz und Strecke; welche davon, entscheidest du im Dialog von iOS. Zyklusdaten, Gewicht
                     und alle anderen Arten liest Zone3 nie. Solange du nicht zusätzlich einwilligst, bleiben die Werte
                     auf deinem iPhone und werden nur in der App angezeigt. Mit deiner Einwilligung (unter
-                    <strong class="text-ink">Profil → Verbindungen → Apple Health</strong>) schickt die App sie beim
+                    <strong class="text-ink">Ich → Geräte &amp; Apps → Apple Watch</strong>) schickt die App sie beim
                     Öffnen an Zone3; sie werden wie die Garmin-Daten für Plan, Auswertungen und Coach verwendet und
                     dafür an OpenAI übermittelt (Abschnitt 7). Trainings übernimmt Zone3 nur, wenn Apple Health deine
                     Quelle für Aktivitäten ist. Daten aus Apple Health werden nicht für Werbung genutzt, nicht verkauft
@@ -332,7 +332,7 @@ const empfaenger = [
                     Ruhepuls, VO2max, Blutsauerstoff, Atemfrequenz und deine Trainings mit Herzfrequenz und Strecke,
                     höchstens 30 Tage zurück; welche davon, entscheidest du im Dialog von Android. Zone3 schreibt nichts
                     in Health Connect. Ohne deine zusätzliche Einwilligung (unter
-                    <strong class="text-ink">Profil → Verbindungen → Health Connect</strong>) bleiben die Werte auf
+                    <strong class="text-ink">Ich → Geräte &amp; Apps → Health Connect</strong>) bleiben die Werte auf
                     deinem Telefon; mit ihr schickt die App sie beim Öffnen an Zone3, und sie werden wie die Daten aus
                     Apple Health verwendet und an OpenAI übermittelt (Abschnitt 7). Trainings übernimmt Zone3 nur, wenn
                     Health Connect deine Quelle für Aktivitäten ist. Daten aus Health Connect werden nicht für Werbung
@@ -402,7 +402,7 @@ const empfaenger = [
                     bevor Zone3 sie zum ersten Mal schickt: im Onboarding bei der Wahl des Coachs, bei älteren Konten
                     einmal beim nächsten Öffnen. Ohne diese Einwilligung kann Zone3 keinen Plan und keinen Coach
                     anbieten. Widerrufen kannst du sie, indem du dein Konto unter
-                    <strong class="text-ink">Profil → Konto</strong> löschst oder eine formlose E-Mail an
+                    <strong class="text-ink">Ich → Einstellungen → Konto</strong> löschst oder eine formlose E-Mail an
                     <a :href="`mailto:${MAIL}`" class="text-accent">{{ MAIL }}</a> schreibst.
                 </p>
                 <p class="mt-3">
@@ -413,39 +413,39 @@ const empfaenger = [
                 <p class="mt-3">
                     Daten von Garmin gehen nur mit deiner <strong class="text-ink">ausdrücklichen Einwilligung</strong>
                     an OpenAI, die du beim Verbinden von Garmin erteilst. Du kannst sie jederzeit widerrufen, indem du
-                    Garmin unter <strong class="text-ink">Profil → Verbindungen</strong> trennst oder eine formlose
+                    Garmin unter <strong class="text-ink">Ich → Geräte &amp; Apps</strong> trennst oder eine formlose
                     E-Mail an <a :href="`mailto:${MAIL}`" class="text-accent">{{ MAIL }}</a> schreibst. Danach gehen
                     keine Garmin-Daten mehr an OpenAI.
                 </p>
                 <p class="mt-3">
                     Für Daten von COROS gilt dasselbe: sie gehen nur mit deiner Einwilligung an OpenAI, die du beim
-                    Verbinden oder unter <strong class="text-ink">Profil → Verbindungen → COROS → Daten übernehmen</strong>
+                    Verbinden oder unter <strong class="text-ink">Ich → Geräte &amp; Apps → COROS → Daten übernehmen</strong>
                     erteilst. Ausschalten widerruft sie und löscht die übernommenen Aktivitäten und Werte.
                 </p>
                 <p class="mt-3">
                     Daten von Suunto gehen nur mit der Einwilligung an OpenAI, die du beim Verbinden erteilst. Trennen
-                    unter <strong class="text-ink">Profil → Verbindungen → Suunto</strong> widerruft sie und löscht die übernommenen Daten.
+                    unter <strong class="text-ink">Ich → Geräte &amp; Apps → Suunto</strong> widerruft sie und löscht die übernommenen Daten.
                 </p>
                 <p class="mt-3">
                     Daten von Polar gehen nur mit der Einwilligung an OpenAI, die du beim Verbinden erteilst. Trennen
-                    unter <strong class="text-ink">Profil → Verbindungen → Polar</strong> widerruft sie und löscht die übernommenen Daten.
+                    unter <strong class="text-ink">Ich → Geräte &amp; Apps → Polar</strong> widerruft sie und löscht die übernommenen Daten.
                 </p>
                 <p class="mt-3">
                     Für Daten von WHOOP gilt dasselbe: sie gehen nur mit der Einwilligung an OpenAI, die du beim
-                    Verbinden erteilst. Trennen unter <strong class="text-ink">Profil → Verbindungen → WHOOP</strong>
+                    Verbinden erteilst. Trennen unter <strong class="text-ink">Ich → Geräte &amp; Apps → WHOOP</strong>
                     widerruft sie und löscht die übernommenen Daten.
                 </p>
                 <p class="mt-3">
                     Fahrten von intervals.icu gehen nur mit der Einwilligung an OpenAI, die du beim Verbinden
-                    erteilst. Trennen unter <strong class="text-ink">Profil → Verbindungen → intervals.icu</strong> widerruft sie.
+                    erteilst. Trennen unter <strong class="text-ink">Ich → Geräte &amp; Apps → intervals.icu</strong> widerruft sie.
                 </p>
                 <p class="mt-3">
-                    Für Fahrten von ROUVY gilt dasselbe. Trennen unter <strong class="text-ink">Profil → Verbindungen → ROUVY</strong> widerruft die Einwilligung.
+                    Für Fahrten von ROUVY gilt dasselbe. Trennen unter <strong class="text-ink">Ich → Geräte &amp; Apps → ROUVY</strong> widerruft die Einwilligung.
                 </p>
                 <p class="mt-3">
                     Daten aus Apple Health gehen ebenfalls nur mit deiner gesonderten Einwilligung an OpenAI
-                    (<strong class="text-ink">Profil → Verbindungen → Apple Health</strong>), Daten aus Health Connect ebenso
-                    (<strong class="text-ink">Profil → Verbindungen → Health Connect</strong>). „Übertragung beenden“ widerruft sie.
+                    (<strong class="text-ink">Ich → Geräte &amp; Apps → Apple Watch</strong>), Daten aus Health Connect ebenso
+                    (<strong class="text-ink">Ich → Geräte &amp; Apps → Health Connect</strong>). „Übertragung beenden“ widerruft sie.
                 </p>
             </section>
 
@@ -475,7 +475,7 @@ const empfaenger = [
                     Coach-Nachrichten und das Gedächtnis des Coachs kannst du selbst löschen.
                 </p>
                 <p class="mt-3">
-                    Löschst du dein Konto unter <strong class="text-ink">Profil → Konto löschen</strong>, werden alle
+                    Löschst du dein Konto unter <strong class="text-ink">Ich → Einstellungen → Konto</strong>, werden alle
                     zugehörigen Daten sofort und endgültig gelöscht, einschließlich der Protokolle der KI-Anfragen.
                     Server-Logs bewahren wir nur kurz zur Fehlersuche auf.
                 </p>

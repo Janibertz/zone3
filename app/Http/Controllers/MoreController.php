@@ -53,6 +53,8 @@ class MoreController extends Controller
                 // Gedächtnis des Coaches: Anzahl der aktiven Einträge.
                 'memories'    => \App\Services\Coach\CoachMemory::active($user)->count(),
                 'devices'     => $this->deviceStatus($user),
+                // Das Jahr, das „Rückblick“ öffnet (WrappedService::defaultYear()).
+                'wrapped_year' => app(\App\Services\WrappedService::class)->defaultYear($user),
             ],
         ]);
     }

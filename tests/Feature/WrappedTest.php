@@ -259,6 +259,45 @@ class WrappedTest extends TestCase
         $this->assertNull(app(WrappedService::class)->tile($user->fresh()));
     }
 
+    /**
+     * Die Zeile „Rückblick“ unter „Ich“ nennt dasselbe Jahr, das die Seite
+     * ohne Angabe öffnet (01.01.2027: dort stand 2027, geöffnet wurde 2026).
+     */
+    public function test_ich_names_the_year_the_review_opens(): void
+    {
+        $user = User::factory()->onboarded()->create();
+        $this->add($user, 'Run', '2026-05-03 08:00:00', 10000, 3000);
+
+        $sameYear = function (int $year) use ($user) {
+            $this->actingAs($user)->get(route('more'))
+                ->assertInertia(fn ($page) => $page->where('summary.wrapped_year', $year));
+            $this->actingAs($user)->get(route('wrapped.index'))
+                ->assertInertia(fn ($page) => $page->where('initialStats.year', $year));
+        };
+
+        Carbon::setTestNow('2027-01-01 10:00:00');
+        $sameYear(2026);
+
+        // Auch mit einer ersten Einheit im neuen Jahr bleibt der Januar beim
+        // abgelaufenen Jahr, wie die Karte auf Heute.
+        $this->add($user, 'Run', '2027-01-01 09:00:00', 5000, 1500);
+        $sameYear(2026);
+
+        Carbon::setTestNow('2027-06-15 10:00:00');
+        $sameYear(2027);
+    }
+
+    public function test_ich_names_the_current_year_without_training(): void
+    {
+        $user = User::factory()->onboarded()->create();
+
+        Carbon::setTestNow('2027-01-05 10:00:00');
+        $this->actingAs($user)->get(route('more'))
+            ->assertInertia(fn ($page) => $page->where('summary.wrapped_year', 2027));
+        $this->actingAs($user)->get(route('wrapped.index'))
+            ->assertInertia(fn ($page) => $page->where('initialStats.year', 2027));
+    }
+
     public function test_the_coach_sentence_comes_from_a_post_and_is_read_as_json(): void
     {
         config(['services.openai.api_key' => 'test-key']);

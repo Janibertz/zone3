@@ -106,7 +106,7 @@ const inApp = isIosApp();
                         enden auch Punkte und Teile.
                     </li>
                     <li>
-                        Du kannst dein Konto jederzeit unter <strong class="text-ink">Profil → Konto löschen</strong>
+                        Du kannst dein Konto jederzeit unter <strong class="text-ink">Ich → Einstellungen → Konto</strong>
                         löschen. Damit endet die Nutzung.
                     </li>
                 </ul>

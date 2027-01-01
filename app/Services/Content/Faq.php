@@ -106,11 +106,11 @@ class Faq
                     ['q' => 'Kommen die Einheiten auf meine Uhr?',
                      'a' => 'Bei Garmin automatisch für die nächsten sieben Tage, bei COROS für heute und morgen' . ($suunto ? ', bei Suunto als SuuntoPlus Guides für die nächsten sieben Tage' : '') . ', auf der Apple Watch über die iPhone-App. Radeinheiten landen über intervals.icu in Zwift, ROUVY oder MyWhoosh. Polar liefert nur Daten an Zone3, Einheiten kann Zone3 dort nicht hinschicken.'],
                     ['q' => 'Wie kommen meine Radeinheiten in Zwift, ROUVY oder MyWhoosh?',
-                     'a' => 'Über intervals.icu, das alle drei Apps beliefert. So geht es: 1. Leg dir ein kostenloses Konto bei <a href="https://intervals.icu" target="_blank" rel="noopener noreferrer">intervals.icu</a> an. 2. Verbinde dort in den Einstellungen deine Rad-App und schalte das Hochladen geplanter Workouts ein. 3. Verbinde in Zone3 unter <a href="/profile?section=connections">Profil → Verbindungen</a> intervals.icu, dort steht auch die Anleitung. Ab dann legt Zone3 jede Radeinheit sieben Tage voraus in deinen intervals-Kalender, und du findest sie in deiner Rad-App bei den Workouts des Tages. Nach der Fahrt kommt sie zurück und hakt die Einheit ab.'],
+                     'a' => 'Über intervals.icu, das alle drei Apps beliefert. So geht es: 1. Leg dir ein kostenloses Konto bei <a href="https://intervals.icu" target="_blank" rel="noopener noreferrer">intervals.icu</a> an. 2. Verbinde dort in den Einstellungen deine Rad-App und schalte das Hochladen geplanter Workouts ein. 3. Verbinde in Zone3 unter <a href="/mehr/geraete">Ich → Geräte &amp; Apps</a> intervals.icu, dort steht auch die Anleitung. Ab dann legt Zone3 jede Radeinheit sieben Tage voraus in deinen intervals-Kalender, und du findest sie in deiner Rad-App bei den Workouts des Tages. Nach der Fahrt kommt sie zurück und hakt die Einheit ab.'],
                     // ROUVY direkt erst, wenn die App bei ROUVY eingerichtet ist.
                     ...(app(\App\Services\Rouvy\RouvyClient::class)->configured() ? [
                         ['q' => 'Geht ROUVY auch ohne intervals.icu?',
-                         'a' => 'Ja. Verbinde ROUVY unter <a href="/profile?section=connections">Profil → Verbindungen</a> direkt. Zone3 legt dann jede Radeinheit sieben Tage voraus in deine ROUVY-Workouts, mit dem Tag, an dem sie geplant ist. Nach der Fahrt kommt sie zurück und hakt die Einheit ab.'],
+                         'a' => 'Ja. Verbinde ROUVY unter <a href="/mehr/geraete">Ich → Geräte &amp; Apps</a> direkt. Zone3 legt dann jede Radeinheit sieben Tage voraus in deine ROUVY-Workouts, mit dem Tag, an dem sie geplant ist. Nach der Fahrt kommt sie zurück und hakt die Einheit ab.'],
                     ] : []),
                 ],
             ],
@@ -131,9 +131,9 @@ class Faq
                     ['q' => 'Verkauft Zone3 Daten oder zeigt Werbung?',
                      'a' => 'Nein. Keine Werbung, kein Verkauf von Daten, keine Tracking- oder Analysedienste. Andere Nutzer sehen deine Trainings nicht, außer du teilst selbst etwas, etwa einen Live-Tracking-Link oder ein Workout.'],
                     ['q' => 'Wie trenne ich eine Uhr oder nehme meine Einwilligung zurück?',
-                     'a' => 'Unter Profil → Verbindungen trennst du jede Verbindung mit einem Tipp. Damit endet auch deine Einwilligung, und Zone3 löscht die Erholungswerte, die von dort kamen. Ob übernommene Trainings bleiben, hängt vom Anbieter ab, das steht in der <a href="/privacy">Datenschutzerklärung</a>.'],
+                     'a' => 'Unter Ich → Geräte & Apps tippst du die Uhr oder App an und trennst sie mit einem Tipp. Damit endet auch deine Einwilligung, und Zone3 löscht die Erholungswerte, die von dort kamen. Ob übernommene Trainings bleiben, hängt vom Anbieter ab, das steht in der <a href="/privacy">Datenschutzerklärung</a>.'],
                     ['q' => 'Wie lösche ich mein Konto?',
-                     'a' => 'Unter Profil → Konto → Konto löschen. Alle deine Daten werden sofort und endgültig gelöscht, auch die Protokolle der KI-Anfragen. Verbundene Uhren meldet Zone3 vorher ab. Übrig bleibt nur eine Zeile ohne Namen und Mail: wann gelöscht wurde, von wem, und dein Grund, falls du freiwillig einen angibst.'],
+                     'a' => 'Unter Ich → Einstellungen → Konto → Konto löschen. Alle deine Daten werden sofort und endgültig gelöscht, auch die Protokolle der KI-Anfragen. Verbundene Uhren meldet Zone3 vorher ab. Übrig bleibt nur eine Zeile ohne Namen und Mail: wann gelöscht wurde, von wem, und dein Grund, falls du freiwillig einen angibst.'],
                 ],
             ],
         ];

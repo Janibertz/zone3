@@ -92,7 +92,7 @@ class TelegramWebhookController extends Controller
         $user = User::where('telegram_chat_id', $chatId)->first();
 
         if (! $user) {
-            $this->telegram->sendMessage($chatId, 'Dieser Chat ist noch mit keinem Zone3-Konto verbunden. Öffne Zone3 → Profil → Verbindungen → Telegram und tippe auf „Verbinden“.');
+            $this->telegram->sendMessage($chatId, 'Dieser Chat ist noch mit keinem Zone3-Konto verbunden. Öffne Zone3 → Ich → Einstellungen → Telegram und tippe auf „Verbinden“.');
 
             return;
         }
@@ -218,7 +218,7 @@ class TelegramWebhookController extends Controller
         if (! $user) {
             $this->telegram->sendMessage($chatId, User::where('telegram_chat_id', $chatId)->exists()
                 ? 'Du bist schon verbunden. ' . self::HELP
-                : 'Der Link ist abgelaufen oder ungültig. Öffne Zone3 → Profil → Verbindungen → Telegram und tippe erneut auf „Verbinden“.');
+                : 'Der Link ist abgelaufen oder ungültig. Öffne Zone3 → Ich → Einstellungen → Telegram und tippe erneut auf „Verbinden“.');
 
             return;
         }

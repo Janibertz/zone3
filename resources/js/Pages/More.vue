@@ -110,7 +110,7 @@ const zone3 = computed(() => [
     ...(page.props.auth?.friends && !navPreview.value ? [{ name: 'Freunde', href: route('friends.index'), foot: 'Timeline, Anfeuern, Bestenliste' }] : []),
     { name: 'Freunde einladen', href: route('more.invite'), foot: page.props.auth?.friends ? 'Neue Leute zu Zone3 holen' : undefined },
     ...(showDonate ? [{ name: 'Zone3 unterstützen', href: DONATE_URL, value: 'Ko-fi', foot: 'Hilft bei KI- und Serverkosten', external: true, newTab: true }] : []),
-    { name: 'Rückblick', href: route('wrapped.index'), value: String(new Date().getFullYear()) },
+    { name: 'Rückblick', href: route('wrapped.index', { jahr: s.value.wrapped_year }), value: String(s.value.wrapped_year) },
 ]);
 
 const app = computed(() => [

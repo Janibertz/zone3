@@ -557,7 +557,7 @@ class TrainingSessionController extends Controller
         abort_if($session->user_id !== Auth::id(), 403);
 
         if (! Auth::user()->sendsWorkoutsViaGarminApi()) {
-            return response()->json(['error' => 'Garmin ist nicht verbunden. Bitte im Profil unter Verbindungen verbinden.'], 422);
+            return response()->json(['error' => 'Garmin ist nicht verbunden. Verbinden kannst du es unter Ich → Geräte & Apps.'], 422);
         }
 
         return $this->sendViaTrainingApi($session);

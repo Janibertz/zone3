@@ -23,9 +23,8 @@ class WrappedController extends Controller
             'monat' => 'nullable|integer|min:1|max:12',
         ]);
 
-        // Ohne Angabe das jüngste Jahr mit Training; im Januar ist das meist
-        // noch das vorige (Heute führt mit ?jahr= hierher).
-        $year  = $data['jahr'] ?? ($periods['years'][0] ?? (int) now()->year);
+        // Ohne Angabe dasselbe Jahr, das „Ich“ nennt (`defaultYear()`).
+        $year  = $data['jahr'] ?? $this->wrapped->defaultYear($user, $periods);
         $month = isset($data['monat'], $data['jahr']) ? (int) $data['monat'] : null;
         $coach = $user->coach;
 

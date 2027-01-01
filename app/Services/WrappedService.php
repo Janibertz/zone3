@@ -187,6 +187,25 @@ class WrappedService
         return $has ? $year : null;
     }
 
+    /**
+     * Das Jahr, das der Rückblick ohne Angabe öffnet, und das die Zeile
+     * „Rückblick“ unter „Ich“ nennt (eine Stelle, 01.01.2027: die Zeile rechnete
+     * im Browser das laufende Jahr, die Seite öffnete das vorige). Im Januar
+     * das abgelaufene Jahr, wenn es dort Training gab (wie die Karte auf
+     * Heute), sonst das jüngste Jahr mit Training, ohne Training das laufende.
+     */
+    public function defaultYear(User $user, ?array $periods = null): int
+    {
+        $years    = ($periods ?? $this->availablePeriods($user))['years'];
+        $previous = (int) now()->year - 1;
+
+        if (now()->month === 1 && in_array($previous, $years, true)) {
+            return $previous;
+        }
+
+        return (int) ($years[0] ?? now()->year);
+    }
+
     /** Jahre und abgeschlossene Monate mit Training, für die Auswahl oben. */
     public function availablePeriods(User $user): array
     {
