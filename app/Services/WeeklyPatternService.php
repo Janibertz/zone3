@@ -596,19 +596,18 @@ class WeeklyPatternService
 
         // Vor dem ersten Lauf steht nichts (Jan, 01.01.2027: Onboarding um
         // 21 Uhr, der Kennenlernlauf rückte auf morgen, und heute Abend
-        // standen VO2-Intervalle im Plan). Gilt nur, wenn der Tag gerade
-        // erst gewählt wurde; ein stehender Kennenlernlauf lässt seine
-        // Vortage, wie sie sind.
-        if (isset($intro['from'])) {
-            foreach ($days as $key => $day) {
-                if ($key >= $date) {
-                    break;
-                }
-                if ($day['available'] && ! $day['finalized'] && empty($day['fixed']) && $day['slots'] === []) {
-                    $days[$key]['available']  = false;
-                    $days[$key]['budget_min'] = 0;
-                    $days[$key]['second_min'] = 0;
-                }
+        // standen VO2-Intervalle im Plan). Auch bei jeder Neuberechnung,
+        // solange der Kennenlernlauf noch offen im Plan steht (`on`): sonst
+        // brachte „Plan aktualisieren“ am selben Abend die Intervalle zurück.
+        // `on` gibt es nur in der ersten Woche des ersten Plans.
+        foreach ($days as $key => $day) {
+            if ($key >= $date) {
+                break;
+            }
+            if ($day['available'] && ! $day['finalized'] && empty($day['fixed']) && $day['slots'] === []) {
+                $days[$key]['available']  = false;
+                $days[$key]['budget_min'] = 0;
+                $days[$key]['second_min'] = 0;
             }
         }
     }

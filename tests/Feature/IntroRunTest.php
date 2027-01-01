@@ -202,6 +202,22 @@ class IntroRunTest extends TestCase
         $this->assertFalse($days[self::TODAY]['available']);
     }
 
+    /** „Plan aktualisieren“ am selben Abend: heute bleibt leer (Prüfer, 01.01.2027). */
+    public function test_a_rebuild_the_same_evening_keeps_today_empty(): void
+    {
+        [$user, $event] = $this->athlete();
+        $this->at(self::TODAY . ' 21:00:00');
+        $this->fakeModel($user, $event);
+        dispatch_sync(new GenerateEventTrainingPlanJob($event->id, $user->id));
+        $this->assertSame(self::TOMORROW, $this->intro($user)->planned_date->toDateString());
+
+        // Jede Neuberechnung danach baut das Gerüst mit dem stehenden Lauf.
+        $this->at(self::TODAY . ' 21:30:00');
+        $days = $this->skeleton($user, $event)['days'];
+        $this->assertSame([self::TOMORROW], array_keys($this->introDays(['days' => $days])));
+        $this->assertSame([], $days[self::TODAY]['slots']);
+    }
+
     public function test_a_run_already_done_today_leaves_today_without_a_plan(): void
     {
         [$user, $event] = $this->athlete();
