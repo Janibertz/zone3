@@ -12,9 +12,18 @@ import { DISTANCES, vdotFromPerformance, plausible, predict } from '@/Composable
  * ab, speichert nichts.
  */
 
-// Vorgabe wie im Mockup: 10 km in 56:10.
+// Jede Strecke beginnt mit einer ungefähren Durchschnittszeit von
+// Hobbyläufern, damit sofort etwas dasteht (Jan, 01.01.2027). Der Wechsel
+// der Strecke setzt ihre Zeit; eine eigene Zeit tippt man darüber.
+const DEFAULT_TIMES = { '5km': '30:00', '10km': '56:10', half_marathon: '2:05:00', marathon: '4:20:00' };
+
 const dist = ref('10km');
-const time = ref('56:10');
+const time = ref(DEFAULT_TIMES['10km']);
+
+function pick(key) {
+    dist.value = key;
+    time.value = DEFAULT_TIMES[key];
+}
 
 const picked = computed(() => DISTANCES.find((d) => d.key === dist.value));
 
@@ -45,11 +54,11 @@ const result = computed(() => {
                 :class="{ on: dist === d.key }"
                 :aria-pressed="dist === d.key"
                 :data-calc-distance="d.key"
-                @click="dist = d.key"
+                @click="pick(d.key)"
             >{{ d.short }}</button>
         </div>
         <label class="eingabe">
-                <small>Deine {{ keepUnits(picked.label) }}</small>
+                <small>Deine Zeit über {{ keepUnits(picked.label) }}</small>
                 <input
                     :value="time"
                     inputmode="numeric"
@@ -68,7 +77,7 @@ const result = computed(() => {
             </div>
         </div>
         <p v-if="result.implausible" class="klein warn">Diese Zeit passt nicht zur Strecke. Prüfe Distanz und Zeit.</p>
-        <p class="klein">Beispiel: so rechnet Zone3 aus einer Bestzeit. Deine eigene trägst du beim Start ein.</p>
+        <p class="klein">Vorausgefüllt ist eine ungefähre Durchschnittszeit. Tipp deine eigene Bestzeit ein.</p>
     </div>
 </template>
 
@@ -78,13 +87,14 @@ const result = computed(() => {
 .calc { min-width: 0; }
 .seg { display: flex; gap: 4px; margin: 2px 0 10px; border-radius: 999px; padding: 4px; background: rgb(var(--z-surface-2)); }
 .seg button {
-    flex: 1; min-width: 0; height: 40px; border-radius: 999px;
+    flex: 1 1 auto; min-width: 0; padding: 0 8px; height: 40px; border-radius: 999px;
     font-size: 14px; font-weight: 800; white-space: nowrap; color: inherit;
     transition: background-color .2s cubic-bezier(0.23, 1, 0.32, 1);
 }
 .seg button.on { background: rgb(var(--z-tempo)); color: rgb(var(--z-on-accent)); }
 .seg button:focus-visible { outline: 3px solid rgb(var(--z-accent)); outline-offset: 2px; }
-@media (max-width: 359px) { .seg { gap: 2px; } .seg button { font-size: 12px; letter-spacing: -0.02em; } }
+@media (max-width: 389px) { .seg button { font-size: 13px; letter-spacing: -0.02em; } }
+@media (max-width: 359px) { .seg { gap: 2px; } .seg button { padding: 0 6px; font-size: 12px; letter-spacing: -0.02em; } }
 .eingabe { display: block; background: rgb(var(--z-surface-2)); border-radius: 16px; padding: 12px; cursor: text; }
 .eingabe:focus-within { box-shadow: inset 0 0 0 2px rgb(var(--z-accent)); }
 .heute { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: rgb(var(--z-ink-3)); margin: 14px 0 6px; }
@@ -94,7 +104,8 @@ const result = computed(() => {
 .rechnung b { display: block; font-size: 20px; font-weight: 900; letter-spacing: -.03em; line-height: 1.2; }
 .eingabe input { display: block; font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.2; }
 .rechnung .kurz { display: none; }
-@media (max-width: 379px) { .rechnung .lang { display: none; } .rechnung .kurz { display: inline; } }
+@media (max-width: 419px) { .rechnung .lang { display: none; } .rechnung .kurz { display: inline; } }
+@media (max-width: 389px) { .rechnung b { font-size: 18px; } }
 @media (max-width: 359px) { .rechnung { gap: 6px; } .rechnung > * { padding: 9px 7px 10px; } .rechnung b { font-size: 17px; } }
 .eingabe input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; outline: none; font-family: inherit; }
 .eingabe input:focus { box-shadow: none; }

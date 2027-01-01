@@ -197,7 +197,7 @@ test('Die vier Kacheln wechseln die Antwort, die Wahl geht als Quelle an die Anm
     }
 });
 
-test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit den Halbmarathon', async ({ page, isMobile }) => {
+test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit die drei anderen Strecken', async ({ page, isMobile }) => {
     await turnBoldOn(page);
 
     for (const width of widths(isMobile)) {
@@ -208,8 +208,15 @@ test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit den Halbm
 
         const calc = picker.locator('[data-landing-calc]');
         await expect(calc).toBeVisible();
-        await calc.locator('[data-calc-distance="10km"]').click();
+        // Vorausgefüllt: je Strecke eine ungefähre Durchschnittszeit (Jan, 01.01.2027).
         const time = calc.locator('[data-calc-time]');
+        await expect(time).toHaveValue('56:10');
+        await expect(calc.locator('[data-calc-row="half_marathon"] [data-calc-result]')).not.toHaveText('–');
+        await calc.locator('[data-calc-distance="marathon"]').click();
+        await expect(time).toHaveValue('4:20:00');
+        await expect(calc.locator('[data-calc-row="10km"] [data-calc-result]')).not.toHaveText('–');
+        await calc.locator('[data-calc-distance="10km"]').click();
+        await expect(time).toHaveValue('56:10');
         await time.fill('');
         await time.pressSequentially('5000');
         await expect(time).toHaveValue('50:00');
