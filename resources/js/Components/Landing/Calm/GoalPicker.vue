@@ -1,12 +1,13 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { keepUnits } from '@/Composables/useFormat';
 import QuickCalculator from '@/Components/Landing/Calm/QuickCalculator.vue';
 
 /**
  * „Was hast du vor?“ auf der ruhigen Startseite (Jan, 01.01.2027, Mockup
  * „Ruhige Startseite“): vier Kacheln, je eine Antwort darunter. Die Antwort
  * verspricht nur, was der Plan tut (Einsteiger vier Wochen locker,
- * Kennenlernlauf 30 min, 80/20 in Minuten, jede vierte Woche leichter,
+ * Kennenlernlauf im ersten Plan, 80/20 in Minuten, jede vierte Woche leichter,
  * Leiter vom Renntag rückwärts, Backyard).
  *
  * Gewählt ist anfangs „Anfangen“; gezählt wird erst ein Tipp. Die Wahl geht
@@ -19,11 +20,11 @@ const GOALS = {
     anfangen: {
         title: 'Anfangen', hint: 'Ganz neu oder nach einer Pause', c: 'easy',
         h: 'Erst locker. Dann mehr.',
-        p: 'Läufst du noch gar nicht oder nur wenig, sind die ersten vier Wochen nur lockere Läufe. Dein erster Lauf: 30 Minuten zum Kennenlernen. Danach wächst der Plan mit dir, an den Tagen, die du frei hast.',
+        p: 'Läufst du noch gar nicht oder nur wenig, gibt es die ersten vier Wochen nur lockere Läufe. Dein erster Plan beginnt mit einem kurzen Lauf zum Kennenlernen. Danach wächst der Plan mit dir, an den Tagen, die du frei hast.',
         mini: [0, 30, 0, 35, 0, 0, 45], b: 'So anfangen',
     },
     schneller: {
-        title: 'Schneller werden', hint: '5 km bis Halbmarathon', c: 'tempo',
+        title: 'Schneller werden', hint: '5\u00A0km bis Halbmarathon', c: 'tempo',
         h: 'Dein Tempo, nicht ein Tempo.',
         p: 'Aus einer Bestzeit oder deinen Läufen rechnet Zone3 deine Tempi. 80 % locker, 20 % hart, in Minuten gezählt. Jede vierte Woche ist leichter.',
         calc: true, b: 'Mit diesem Ziel starten',
@@ -74,13 +75,13 @@ const startHref = computed(() => `${route('login')}?ref=start-${shown.value}`);
                 @click="pick(key)"
             >
                 <i class="pt" />
-                <span><b>{{ g.title }}</b><br /><small>{{ g.hint }}</small></span>
+                <span><b>{{ g.title }}</b><br /><small>{{ keepUnits(g.hint) }}</small></span>
             </button>
         </div>
         <div :key="shown" class="antwort" :style="{ '--c': `var(--z-${answer.c})` }" :data-goal-answer="shown" aria-live="polite">
             <div>
                 <h3>{{ answer.h }}</h3>
-                <p>{{ answer.p }}</p>
+                <p>{{ keepUnits(answer.p) }}</p>
             </div>
             <div class="rechts">
                 <div v-if="bars.length" class="mini" aria-hidden="true">
@@ -103,7 +104,7 @@ const startHref = computed(() => `${route('login')}?ref=start-${shown.value}`);
     background: rgb(var(--z-surface)); color: rgb(var(--z-ink)); font: inherit;
     transition: transform .25s cubic-bezier(0.23, 1, 0.32, 1), background-color .25s cubic-bezier(0.23, 1, 0.32, 1);
 }
-.tile b { font-size: 20px; font-weight: 900; letter-spacing: -.03em; line-height: 1.05; hyphens: auto; }
+.tile b { font-size: 20px; font-weight: 900; letter-spacing: -.03em; line-height: 1.05; hyphens: manual; overflow-wrap: normal; word-break: normal; }
 .tile small { font-size: 13px; line-height: 1.3; color: rgb(var(--z-ink-3)); font-weight: 600; }
 .tile .pt { width: 14px; height: 14px; border-radius: 5px; background: rgb(var(--c)); }
 .tile.on { background: rgb(var(--c)); color: rgb(var(--z-on-accent)); transform: rotate(-1.5deg) scale(1.02); }

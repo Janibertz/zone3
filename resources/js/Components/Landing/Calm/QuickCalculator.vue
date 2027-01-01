@@ -84,7 +84,7 @@ const result = computed(() => {
 .rechnung > * { flex: 1; min-width: 0; background: rgb(var(--z-surface-2)); border-radius: 16px; padding: 12px; }
 .rechnung label { cursor: text; }
 .rechnung label:focus-within { box-shadow: inset 0 0 0 2px rgb(var(--z-accent)); }
-.rechnung small { display: block; font-size: 12px; font-weight: 700; color: rgb(var(--z-ink-3)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rechnung small { display: block; font-size: 12px; font-weight: 700; line-height: 1.25; color: rgb(var(--z-ink-3)); overflow-wrap: normal; }
 .rechnung b, .rechnung input { display: block; font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.2; }
 .rechnung input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; outline: none; font-family: inherit; }
 .rechnung input:focus { box-shadow: none; }

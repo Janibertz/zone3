@@ -40,6 +40,9 @@ const showDonate = !isNativeApp();
 const showApp = !isNativeApp();
 
 const uhren = computed(() => (props.suunto ? 'Garmin, COROS, Suunto' : 'Garmin, COROS'));
+// Nur, was die App kann: Polar liest nur, die Apple Watch gibt es nur in der iPhone-App.
+const watchNames = computed(() => (props.suunto ? 'Garmin, COROS, Suunto und die Apple Watch (in der iPhone-App)' : 'Garmin, COROS und die Apple Watch (in der iPhone-App)'));
+const watchNamesOr = computed(() => (props.suunto ? 'Garmin, COROS, Suunto oder Apple Watch' : 'Garmin, COROS oder Apple Watch'));
 const kontakt = 'mailto:jan.anders@zone3.run?subject=' + encodeURIComponent('Frage zu Zone3');
 
 // Der Knopf oben führt direkt zur Anmeldung. Die gewählte Kachel zählt nur
@@ -49,7 +52,7 @@ const startHref = computed(() => route('login') + (picked.value ? `?ref=start-${
 
 // Der Sticker im Aufmacher wechselt das Ziel; bei „Bewegung reduzieren“ steht er.
 const ZIELE = [
-    ['deine ersten 5 km', 'easy'],
+    ['deine ersten 5\u00A0km', 'easy'],
     ['dein Comeback', 'swim'],
     ['den Halbmarathon unter 2:00', 'tempo'],
     ['deinen ersten Marathon', 'race'],
@@ -88,7 +91,7 @@ onBeforeUnmount(() => clearInterval(timer));
                         <i>Für</i><span :key="ziel" class="w">{{ ZIELE[ziel][0] }}</span>
                     </span>
                     <h1>Lauf los<span class="dot">.</span><br /><span class="o">Wir planen</span><br />den Rest.</h1>
-                    <p class="lead">Zone3 baut dir einen Trainingsplan, der in deine Woche passt, und legt jede Einheit auf deine Uhr.</p>
+                    <p class="lead">Zone3 baut dir einen Trainingsplan, der in deine Woche passt, und legt deine Läufe auf deine Uhr.</p>
                     <div class="act">
                         <Link v-if="user" :href="route('dashboard')" class="btn">Zum Dashboard</Link>
                         <a v-else :href="startHref" class="btn" data-landing-cta>Kostenlos starten</a>
@@ -133,7 +136,7 @@ onBeforeUnmount(() => clearInterval(timer));
                     <div v-reveal class="schritt lp-up" style="transition-delay: .08s">
                         <span class="n" aria-hidden="true">2</span>
                         <h3>Uhr verbinden</h3>
-                        <p>Zone3 holt deine Läufe und legt den Plan zurück auf die Uhr.</p>
+                        <p>Zone3 holt deine Läufe von der Uhr. {{ watchNames }} bekommen den Plan zurück.</p>
                         <div class="logos">
                             <PartnerLogo brand="garmin" :height="20" />
                             <PartnerLogo brand="coros" :height="18" />
@@ -146,7 +149,7 @@ onBeforeUnmount(() => clearInterval(timer));
                     <div v-reveal class="schritt lp-up" style="transition-delay: .16s">
                         <span class="n" aria-hidden="true">3</span>
                         <h3>Morgens loslaufen</h3>
-                        <p>Du siehst, was heute dran ist. Die Einheit steht schon auf der Uhr.</p>
+                        <p>Du siehst, was heute dran ist. Mit {{ watchNamesOr }} steht die Einheit schon auf der Uhr.</p>
                         <div class="karte" aria-hidden="true">
                             <div class="f" style="background-image: url(/images/moments/feld.jpg)" />
                             <span class="stk">Liegt auf deiner Uhr</span>
@@ -175,8 +178,8 @@ onBeforeUnmount(() => clearInterval(timer));
                 </div>
                 <div v-reveal class="chat lp-up" aria-hidden="true">
                     <div class="kopf"><i>A</i>Alex, dein Coach</div>
-                    <p class="er">Nur 5:40 h Schlaf und deine HRV liegt unter deinem Normalbereich. Magst du heute lieber locker laufen?</p>
-                    <div class="vor"><small>Vorschlag für heute</small><s>5 × 800 m</s><b>35 min locker</b></div>
+                    <p class="er">Nur 5:40&nbsp;h Schlaf und deine HRV liegt unter deinem Normalbereich. Magst du heute lieber locker laufen?</p>
+                    <div class="vor"><small>Vorschlag für heute</small><s>5&nbsp;×&nbsp;800&nbsp;m</s><b>35&nbsp;min locker</b></div>
                     <p class="ich">Ja, passt. Die Intervalle dann Freitag?</p>
                     <p class="sys">Plan angepasst · Freitag</p>
                 </div>
@@ -196,7 +199,7 @@ onBeforeUnmount(() => clearInterval(timer));
                         <div class="in">Freunde sehen deine nächste Einheit, wenn du es erlaubst, und feuern dich vorher an. Verabredet euch zum Lauf oder gründet eine Crew mit gemeinsamem Wochenziel. Es zählt Plantreue, nicht Tempo.</div>
                     </details>
                     <details style="--c: var(--z-bike)">
-                        <summary><i class="pt" />Rad, Schwimmen und Kraft</summary>
+                        <summary><i class="pt" />Rad und Kraft</summary>
                         <div class="in">Lockere Radeinheiten und Kraft kommen in den Plan, wenn du willst. Radeinheiten gehen an Zwift oder ROUVY, Kraft mit Bildern zu jeder Übung.</div>
                     </details>
                     <details v-if="showApp" style="--c: var(--z-strength)">
@@ -207,7 +210,7 @@ onBeforeUnmount(() => clearInterval(timer));
                         <summary><i class="pt" />Alle Verbindungen</summary>
                         <div class="in">
                             <ul>
-                                <li><b>{{ uhren }}</b> · Läufe, Schlaf, HRV, Plan auf die Uhr</li>
+                                <li><b>{{ uhren }}</b> · Läufe, Schlaf, HRV; die Läufe des Plans auf die Uhr</li>
                                 <li><b>Polar</b> · Läufe, Schlaf, HRV</li>
                                 <li><b>Apple Watch und Apple Health</b> · in der iPhone-App</li>
                                 <li v-if="rouvyDirect"><b>Zwift, ROUVY, MyWhoosh</b> · Radeinheiten, auch über intervals.icu</li>
@@ -419,7 +422,7 @@ details .in li b { color: rgb(var(--z-ink)); }
 .los h2 { font-size: 96px; margin: 0; }
 .los p { font-size: 18px; color: rgb(255 255 255 / .85); margin: 10px auto 26px; max-width: 22em; }
 .los .act { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.los small { display: block; margin-top: 18px; font-size: 13px; color: rgb(255 255 255 / .6); }
+.los small { display: inline-block; margin-top: 18px; font-size: 13px; color: rgb(255 255 255 / .85); background: rgb(var(--night) / .6); border-radius: 999px; padding: 6px 14px; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
 .los small a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 /* Fuß */
