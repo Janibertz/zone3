@@ -136,7 +136,7 @@ onBeforeUnmount(() => clearInterval(timer));
                     <div v-reveal class="schritt lp-up" style="transition-delay: .08s">
                         <span class="n" aria-hidden="true">2</span>
                         <h3>Uhr verbinden</h3>
-                        <p>Zone3 holt deine Läufe von der Uhr. {{ watchNames }} bekommen den Plan zurück.</p>
+                        <p>Zone3 holt deine Läufe von der Uhr. {{ watchNames }} bekommen deine Einheiten zurück.</p>
                         <div class="logos">
                             <PartnerLogo brand="garmin" :height="20" />
                             <PartnerLogo brand="coros" :height="18" />
@@ -362,10 +362,10 @@ p.t { font-size: 17px; line-height: 1.5; color: rgb(var(--z-ink-2)); max-width: 
 .logos .nm { font-weight: 900; font-size: 15px; letter-spacing: .12em; }
 .logos .nm2 { font-weight: 800; font-size: 15px; }
 .logos .ohne { font-size: 13px; font-weight: 700; color: rgb(var(--z-ink-3)); border: 2px dashed rgb(var(--z-border)); border-radius: 999px; padding: 4px 10px; }
-.karte { position: relative; margin-top: 16px; border-radius: 22px; overflow: hidden; background: rgb(var(--z-tempo)); color: rgb(var(--night)); }
+.karte { position: relative; margin-top: 16px; border-radius: 22px; overflow: hidden; background: rgb(var(--z-easy)); color: rgb(var(--night)); }
 .karte .f { height: 110px; background: rgb(var(--night)) center / cover; }
-.karte .fl { position: relative; padding: 14px 16px 16px; clip-path: polygon(0 14px, 100% 0, 100% 100%, 0 100%); margin-top: -14px; background: rgb(var(--z-tempo)); }
-.karte .art { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; opacity: .7; padding-top: 8px; }
+.karte .fl { position: relative; padding: 14px 16px 16px; clip-path: polygon(0 14px, 100% 0, 100% 100%, 0 100%); margin-top: -14px; background: rgb(var(--z-easy)); }
+.karte .art { color: rgb(var(--night)); font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; opacity: .7; padding-top: 8px; }
 .karte h4 { font-size: 22px; font-weight: 900; letter-spacing: -.03em; }
 .karte .z { display: flex; gap: 18px; margin-top: 8px; }
 .karte .z b { font-size: 26px; font-weight: 900; letter-spacing: -.03em; }
