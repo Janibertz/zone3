@@ -213,12 +213,26 @@ test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit den Halbm
         await time.fill('');
         await time.pressSequentially('5000');
         await expect(time).toHaveValue('50:00');
-        await expect(calc.locator('[data-calc-result]')).toHaveText('1:50:52');
+        // Die drei anderen Strecken, nie die eingegebene (Jan, 01.01.2027).
+        await expect(calc.locator('[data-calc-row="5km"] [data-calc-result]')).toHaveText('24:06');
+        await expect(calc.locator('[data-calc-row="half_marathon"] [data-calc-result]')).toHaveText('1:50:52');
+        await expect(calc.locator('[data-calc-row="marathon"] [data-calc-result]')).toHaveText('3:49:34');
+        await expect(calc.locator('[data-calc-row="10km"]')).toHaveCount(0);
+
+        // Mit einer Halbmarathon-Zeit steht der Halbmarathon nicht als Ergebnis da.
+        await calc.locator('[data-calc-distance="half_marathon"]').click();
+        await time.fill('');
+        await time.pressSequentially('15000');
+        await expect(time).toHaveValue('1:50:00');
+        await expect(calc.locator('[data-calc-row="half_marathon"]')).toHaveCount(0);
+        await expect(calc.locator('[data-calc-row="10km"] [data-calc-result]')).toHaveText('49:37');
+        await expect(calc.locator('[data-calc-row="marathon"] [data-calc-result]')).toHaveText('3:47:50');
+        await calc.locator('[data-calc-distance="10km"]').click();
 
         // Eine Zeit, die zur Strecke nicht passt, gibt einen Hinweis statt einer Zahl.
         await time.fill('');
         await time.pressSequentially('200');
-        await expect(calc.locator('[data-calc-result]')).toHaveText('–');
+        await expect(calc.locator('[data-calc-result]').first()).toHaveText('–');
         await expect(calc).toContainText('Diese Zeit passt nicht zur Strecke');
 
         await expectNoSidewaysScroll(page, `Rechner bei ${width} px`);

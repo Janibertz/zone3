@@ -1,12 +1,13 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { clock, clockInput } from '@/Composables/useFormat';
+import { clock, clockInput, keepUnits } from '@/Composables/useFormat';
 import { DISTANCES, vdotFromPerformance, plausible, predict } from '@/Composables/useVdot';
 
 /**
  * Der Rechner in der Kachel „Schneller werden“ (Jan, 01.01.2027: „Rechner
- * nicht oben, sondern in der Kachel“). Aus einer Bestzeit der Halbmarathon
- * heute, über `useVdot.js` (dieselbe Formel wie `Vdot.php` und
+ * nicht oben, sondern in der Kachel“). Aus einer Bestzeit die drei ANDEREN
+ * Strecken heute (Jan, 01.01.2027: beim Halbmarathon die eigene Zeit zurück
+ * macht keinen Sinn), über `useVdot.js` (dieselbe Formel wie `Vdot.php` und
  * `RacePredictionService::forVdot`). Rechnet nur im Browser, schickt nichts
  * ab, speichert nichts.
  */
@@ -22,12 +23,15 @@ function seconds(text) {
     return parts.reduce((sum, p) => sum * 60 + p, 0);
 }
 
+const others = computed(() => DISTANCES.filter((d) => d.key !== dist.value));
+
 const result = computed(() => {
     const total = seconds(time.value);
-    if (!picked.value || total <= 0) return { text: '–' };
+    const empty = others.value.map((d) => ({ ...d, text: '–' }));
+    if (!picked.value || total <= 0) return { rows: empty };
     const vdot = vdotFromPerformance(picked.value.km * 1000, total);
-    if (!plausible(vdot)) return { text: '–', implausible: true };
-    return { text: clock(predict(vdot, 'half_marathon').total_sec) };
+    if (!plausible(vdot)) return { rows: empty, implausible: true };
+    return { rows: others.value.map((d) => ({ ...d, text: clock(predict(vdot, d.key).total_sec) })) };
 });
 </script>
 
@@ -44,9 +48,8 @@ const result = computed(() => {
                 @click="dist = d.key"
             >{{ d.short }}</button>
         </div>
-        <div class="rechnung">
-            <label>
-                <small>Deine {{ picked.label }}</small>
+        <label class="eingabe">
+                <small>Deine {{ keepUnits(picked.label) }}</small>
                 <input
                     :value="time"
                     inputmode="numeric"
@@ -56,10 +59,12 @@ const result = computed(() => {
                     data-calc-time
                     @input="time = clockInput($event, 3)"
                 />
-            </label>
-            <div aria-live="polite">
-                <small>Halbmarathon heute</small>
-                <b class="num nw" data-calc-result>{{ result.text }}</b>
+        </label>
+        <p class="heute">Damit heute drin</p>
+        <div class="rechnung" aria-live="polite">
+            <div v-for="r in result.rows" :key="r.key" :data-calc-row="r.key">
+                <small><span class="lang">{{ keepUnits(r.label) }}</span><span class="kurz">{{ keepUnits(r.short) }}</span></small>
+                <b class="num nw" data-calc-result>{{ r.text }}</b>
             </div>
         </div>
         <p v-if="result.implausible" class="klein warn">Diese Zeit passt nicht zur Strecke. Prüfe Distanz und Zeit.</p>
@@ -80,14 +85,19 @@ const result = computed(() => {
 .seg button.on { background: rgb(var(--z-tempo)); color: rgb(var(--z-on-accent)); }
 .seg button:focus-visible { outline: 3px solid rgb(var(--z-accent)); outline-offset: 2px; }
 @media (max-width: 359px) { .seg { gap: 2px; } .seg button { font-size: 12px; letter-spacing: -0.02em; } }
-.rechnung { display: flex; gap: 10px; margin: 2px 0 16px; }
-.rechnung > * { flex: 1; min-width: 0; background: rgb(var(--z-surface-2)); border-radius: 16px; padding: 12px; }
-.rechnung label { cursor: text; }
-.rechnung label:focus-within { box-shadow: inset 0 0 0 2px rgb(var(--z-accent)); }
-.rechnung small { display: block; font-size: 12px; font-weight: 700; line-height: 1.25; color: rgb(var(--z-ink-3)); overflow-wrap: normal; }
-.rechnung b, .rechnung input { display: block; font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.2; }
-.rechnung input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; outline: none; font-family: inherit; }
-.rechnung input:focus { box-shadow: none; }
+.eingabe { display: block; background: rgb(var(--z-surface-2)); border-radius: 16px; padding: 12px; cursor: text; }
+.eingabe:focus-within { box-shadow: inset 0 0 0 2px rgb(var(--z-accent)); }
+.heute { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: rgb(var(--z-ink-3)); margin: 14px 0 6px; }
+.rechnung { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
+.rechnung > * { min-width: 0; background: rgb(var(--z-surface-2)); border-radius: 16px; padding: 10px 10px 12px; }
+.eingabe small, .rechnung small { display: block; font-size: 12px; font-weight: 700; line-height: 1.25; color: rgb(var(--z-ink-3)); overflow-wrap: normal; }
+.rechnung b { display: block; font-size: 20px; font-weight: 900; letter-spacing: -.03em; line-height: 1.2; }
+.eingabe input { display: block; font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.2; }
+.rechnung .kurz { display: none; }
+@media (max-width: 379px) { .rechnung .lang { display: none; } .rechnung .kurz { display: inline; } }
+@media (max-width: 359px) { .rechnung { gap: 6px; } .rechnung > * { padding: 9px 7px 10px; } .rechnung b { font-size: 17px; } }
+.eingabe input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; outline: none; font-family: inherit; }
+.eingabe input:focus { box-shadow: none; }
 .klein { font-size: 13px; color: rgb(var(--z-ink-3)); margin: -6px 0 14px; line-height: 1.4; }
 .klein.warn { color: rgb(var(--z-interval)); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .seg button { transition: none; } }
