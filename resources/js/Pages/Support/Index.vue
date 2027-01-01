@@ -6,10 +6,15 @@ import PageHeader from '@/Components/UI/PageHeader.vue';
 import FormGroup from '@/Components/UI/FormGroup.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
+import { useNewNav } from '@/Composables/useNewNav';
 
 const props = defineProps({ tickets: Array });
 
 const page  = usePage();
+// Navigation, Teil 1 (Vorschau): die Seite heißt wie die Zeile, die zu ihr
+// führt, und hat einen Weg zurück zu „Hilfe & Feedback“.
+const preview = useNewNav();
+const title = computed(() => (preview.value ? 'Nachricht schreiben' : 'Hilfe & Feedback'));
 const flash = computed(() => page.props.flash ?? {});
 
 const showForm = ref(props.tickets.length === 0);
@@ -41,10 +46,10 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Hilfe & Feedback" />
+    <Head :title="title" />
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <PageHeader width="max-w-3xl" title="Hilfe & Feedback">
+            <PageHeader width="max-w-3xl" :title="title" :back="preview ? route('more.help') : null" back-label="Hilfe & Feedback">
                 <template v-if="!showForm" #action>
                     <AppButton variant="plain" @click="showForm = true">Neu</AppButton>
                 </template>

@@ -1,12 +1,15 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import BackLink from '@/Components/UI/BackLink.vue';
+import { useNewNav } from '@/Composables/useNewNav';
 
 /**
  * Large-title page header, the app-like counterpart to the old
  * `<template #header>` bar. `back` turns the title into a detail-view
  * header with a back affordance.
  */
-defineProps({
+const props = defineProps({
     title:    { type: String, required: true },
     subtitle: { type: String, default: null },
     /** Kleine Zeile ÜBER dem Titel, z. B. das Datum — wie in Health. */
@@ -14,12 +17,22 @@ defineProps({
     /** Route URL for the back chevron. Omit for top-level pages. */
     back:     { type: String, default: null },
     /**
+     * Name der Elternseite im Knopf („‹ Ich“). Ohne kommt er aus der
+     * Adresse (`useBackTarget`). Nur mit Vorschau.
+     */
+    backLabel: { type: String, default: null },
+    /**
      * Dieselbe Breite wie der Inhalt darunter (z. B. 'max-w-3xl'). Am
      * Desktop stand der Titel sonst am linken Rand und die Liste mittig
      * daneben (29.10.2026).
      */
     width:    { type: String, default: null },
 });
+
+// Navigation, Teil 1: mit Vorschau „‹ {Zielseite}“ statt „‹ Zurück“, und
+// Zurück geht dorthin, woher man kam. Der Admin bleibt, wie er ist.
+const preview = useNewNav();
+const named = computed(() => preview.value && !route().current('admin.*'));
 </script>
 
 <template>
@@ -31,8 +44,11 @@ defineProps({
             Zurueck-Link wird oft getippt — ohne Rueckmeldung tippt man ein
             zweites Mal.
         -->
+        <div v-if="back && named" class="mb-1">
+            <BackLink :href="back" :label="backLabel" />
+        </div>
         <Link
-            v-if="back"
+            v-else-if="back"
             :href="back"
             class="-ml-2 mb-1 inline-flex items-center gap-0.5 rounded-field px-2 py-1 text-[17px] text-accent transition-[opacity,transform] duration-150 ease-out-strong hover:opacity-70 active:scale-[0.97]"
         >

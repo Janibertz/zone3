@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -33,7 +34,9 @@ function scheduleTest() {
     <AuthenticatedLayout>
         <div class="min-h-screen bg-[#0B0B12] pb-12 text-white">
             <div class="mx-auto flex max-w-md flex-col px-[18px] pt-4 lg:pt-10">
-                <Link :href="route('more')" class="tri-k self-start text-[#A1A1AA] active:opacity-60">‹ Ich · Dein Training</Link>
+                <BackLink :href="route('more')" label="Ich" tone="inherit" class="self-start text-[#FF7A1A]">
+                    <Link :href="route('more')" class="tri-k self-start text-[#A1A1AA] active:opacity-60">‹ Ich · Dein Training</Link>
+                </BackLink>
                 <h1 class="mb-[18px] mt-1.5 text-[38px] font-black leading-[0.95] tracking-[-0.045em]">Deine drei<br>Motoren</h1>
 
                 <!-- Schwimmen -->

@@ -506,6 +506,24 @@ class CreateTestDevUser extends Command
         // „Schwelle im Verlauf“ wird nur für Konten mit dem mutigen Design
         // gerechnet; Paula hat die Vorschau, also prüft der Browser-Test sie hier.
         $this->thresholdHistory($user);
+
+        $this->recoveryValues($user);
+    }
+
+    /**
+     * Navigation, Teil 1 (01.01.2027): Paula hat Erholungswerte (Apple
+     * Health), damit „Körper“ auf Heute Kacheln hat, die zur Erholung führen.
+     * Der Browser-Test `navigation.spec.js` geht diesen Weg. Nur Werte, die
+     * auch Apple liefert; keine Uhr, kein Abruf.
+     */
+    private function recoveryValues(User $user): void
+    {
+        $user->forceFill(['apple_health_consent_at' => now()])->save();
+        for ($d = 13; $d >= 0; $d--) {
+            \App\Models\GarminDailyMetric::rowFor($user->id, CarbonImmutable::today()->subDays($d)->toDateString(), 'apple')->fill([
+                'hrv' => 48 + ($d % 5), 'resting_hr' => 52 + ($d % 3), 'sleep_hours' => 7.2 + ($d % 4) / 10,
+            ])->save();
+        }
     }
 
     /**

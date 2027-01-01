@@ -7,6 +7,8 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 import { listenForAppLinks } from './Composables/useNativeApp';
+import { startBackTracking } from './Composables/useBackTarget';
+import { startSheetHistory } from './Composables/useSheetHistory';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -51,6 +53,11 @@ async function resolveWithRetry(name) {
 
 // iOS-App: Rückwege von Garmin, COROS und Strava (Universal Links).
 listenForAppLinks();
+
+// Navigation, Teil 1: woher man kam (für Zurück) und Blätter im Verlauf.
+// Vor Inertia anmelden, damit ein Zurück bei offenem Blatt zuerst hier ankommt.
+startBackTracking();
+startSheetHistory();
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,

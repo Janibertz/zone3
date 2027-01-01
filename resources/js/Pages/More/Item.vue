@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 /**
  * Ein Teil verbessern (Paket P3, Mockup „Upgrade“). Nur mit Vorschau. Vier
  * Stufen vom Einsteiger zum Profi, darunter, was mit der Stufe des Athleten
@@ -73,10 +74,12 @@ const upgrade = async (s) => {
     <AuthenticatedLayout dark>
         <div class="min-h-screen bg-[#0B0B12] text-white" data-item-page>
             <div class="mx-auto flex max-w-xl flex-col gap-4 px-4 pb-10 pt-4 lg:pt-10">
-                <Link :href="route('more.avatar', { sport: item.sport })" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
-                    <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
-                    Avatar-Studio
-                </Link>
+                <BackLink :href="route('more.avatar', { sport: item.sport })" label="Studio" tone="inherit" class="text-[#FF7A1A]">
+                    <Link :href="route('more.avatar', { sport: item.sport })" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
+                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+                        Avatar-Studio
+                    </Link>
+                </BackLink>
 
                 <div class="flex items-end justify-between gap-2 px-1">
                     <div class="min-w-0">

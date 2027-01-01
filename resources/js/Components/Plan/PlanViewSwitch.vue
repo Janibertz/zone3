@@ -1,5 +1,7 @@
 <script setup>
+import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { useNewNav } from '@/Composables/useNewNav';
 
 /**
  * „Woche | Monat“ im Plan-Tab (Design-Prüfung Dezember 2026, Mockup „Plan
@@ -12,16 +14,22 @@ import { Link } from '@inertiajs/vue3';
  * weil Telegram, Mitteilungen und Lesezeichen dorthin zeigen.
  */
 defineProps({
-    /** Welche Ansicht gerade offen ist: `week` oder `month`. */
+    /** Welche Ansicht gerade offen ist: `week`, `month` oder `races`. */
     active: { type: String, required: true },
     /** Mutiges Design (Vorschau, Telefon): Pille, die aktive Ansicht dunkel. */
     bold:   { type: Boolean, default: false },
 });
 
-const views = [
+/**
+ * Navigation, Teil 1 (Vorschau, Jan 31.12.2026): die Rennen gehören zum
+ * Plan, also „Woche | Monat | Rennen“ statt einer Pille „Rennen“ daneben.
+ */
+const preview = useNewNav();
+const views = computed(() => [
     { key: 'week',  label: 'Woche', routeName: 'plan.home' },
     { key: 'month', label: 'Monat', routeName: 'calendar' },
-];
+    ...(preview.value ? [{ key: 'races', label: 'Rennen', routeName: 'events.index' }] : []),
+]);
 </script>
 
 <template>

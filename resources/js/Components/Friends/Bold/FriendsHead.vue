@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 import { Link } from '@inertiajs/vue3';
 
 /**
@@ -22,9 +23,11 @@ const TABS = [
 
 <template>
     <header class="px-4 pt-2" data-testid="bold-friends-head">
-        <Link :href="route('dashboard')" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink active:opacity-60" aria-label="Zurück zu Heute">
-            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7" /></svg>
-        </Link>
+        <BackLink :href="route('dashboard')" label="Heute" tone="accent" class="-mb-2">
+            <Link :href="route('dashboard')" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink active:opacity-60" aria-label="Zurück zu Heute">
+                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7" /></svg>
+            </Link>
+        </BackLink>
         <div class="mt-3 flex items-end justify-between gap-3">
             <h1 class="text-[38px] font-black leading-none tracking-[-0.045em] text-ink">Freunde</h1>
             <Link :href="route('friends.index', { tab: 'freunde' })"

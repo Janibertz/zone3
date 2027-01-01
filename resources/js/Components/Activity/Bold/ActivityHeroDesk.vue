@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 /**
  * Der Kopf einer Aktivität am Desktop und am iPad (Board „Aktivität ·
  * Desktop“, Jan 24.12.2026): eine runde Fläche in der Farbe der Einheit,
@@ -31,9 +32,11 @@ const sticker = (n) => (n >= 80 ? '#C6F432' : n >= 60 ? '#FFC21A' : '#FF4D6D');
     <header data-testid="bold-activity-hero-desk" class="relative isolate rounded-[36px] px-8 pb-7 pt-5"
         :style="{ backgroundColor: color, color: ink }">
         <div class="flex h-11 items-center justify-between">
-            <Link :href="backHref" aria-label="Zurück" class="-ml-2 flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90">
-                <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-            </Link>
+            <BackLink :href="backHref" label="" tone="inherit">
+                <Link :href="backHref" aria-label="Zurück" class="-ml-2 flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90">
+                    <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                </Link>
+            </BackLink>
             <button type="button" class="flex h-11 items-center rounded-full bg-[#0B0B12] px-5 text-[14px] font-black text-white transition-transform active:scale-95" @click="$emit('share')">Teilen</button>
         </div>
 

@@ -4,6 +4,8 @@ import { router, Link, Head, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { activityType, activityTone, ACTIVITY_FILTERS, GROUPS } from '@/Composables/useActivityTypes';
 import { useBold } from '@/Composables/useBold';
+import { useNewNav } from '@/Composables/useNewNav';
+import ActivitiesViewSwitch from '@/Components/Activities/ActivitiesViewSwitch.vue';
 import { fmtNum, clock, speedOf, distanceOf } from '@/Composables/useFormat';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
@@ -272,6 +274,9 @@ const subtitle = computed(() => {
     return `${fmtNum(n, 0)} ${n === 1 ? 'Einheit' : 'Einheiten'}`;
 });
 
+// Navigation, Teil 1 (Vorschau): „Liste | Statistik“ unter dem Titel.
+const preview = useNewNav();
+
 const filtered = computed(() => sport.value !== 'training' || !!search.value);
 </script>
 
@@ -299,6 +304,10 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
                     </div>
                 </template>
             </PageHeader>
+
+            <div v-if="preview" class="mx-auto max-w-3xl px-4 pb-1 pt-1 lg:px-8">
+                <ActivitiesViewSwitch active="list" class="lg:max-w-[320px]" />
+            </div>
 
             <div class="mx-auto max-w-3xl space-y-6 px-4 pb-8 pt-3 lg:px-8">
                 <p v-if="uploadError" role="alert" class="rounded-field bg-danger-soft px-3 py-2 text-[15px] text-danger-ink">{{ uploadError }}</p>

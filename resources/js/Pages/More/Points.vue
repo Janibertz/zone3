@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 /**
  * „So gibt es Punkte“ (Paket P1, Mockup Board 4). Nur mit Vorschau. Dunkel
  * wie im Mockup, unabhängig von der Darstellung: die Punkte-Welt (Karte,
@@ -24,10 +25,12 @@ const dayLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE'
     <AuthenticatedLayout dark>
         <div class="min-h-screen bg-[#0B0B12] text-white" data-points-page>
             <div class="mx-auto flex max-w-xl flex-col gap-3.5 px-4 pb-10 pt-4 lg:pt-10">
-                <Link :href="route('more')" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
-                    <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
-                    Ich
-                </Link>
+                <BackLink :href="route('more')" label="Ich" tone="inherit" class="text-[#FF7A1A]">
+                    <Link :href="route('more')" class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
+                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+                        Ich
+                    </Link>
+                </BackLink>
 
                 <div class="px-1">
                     <div class="text-[13px] font-extrabold text-[#A8A8B8]">ICH · PUNKTE</div>

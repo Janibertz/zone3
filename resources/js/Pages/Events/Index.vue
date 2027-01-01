@@ -13,6 +13,8 @@ import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
 import RaceHero from '@/Components/Events/Bold/RaceHero.vue';
 import RaceRow from '@/Components/Events/Bold/RaceRow.vue';
 import { useBold } from '@/Composables/useBold';
+import { useNewNav } from '@/Composables/useNewNav';
+import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import { fmtNum, clock } from '@/Composables/useFormat';
 import { Head, Link, useForm, router, usePage } from '@inertiajs/vue3';
@@ -273,6 +275,13 @@ const bold = computed(() => newLook.value && belowLg.value);
 const desk = computed(() => newLook.value && !belowLg.value);
 const fresh = computed(() => bold.value || desk.value);
 
+// Navigation, Teil 1 (Vorschau): die Rennen sind die dritte Ansicht des
+// Plan-Tabs. Oben steht derselbe Kopf wie auf Woche und Monat, das Foto
+// reicht nicht mehr unter die Statusleiste, und es gibt kein Zurück.
+const preview = useNewNav();
+const inPlanTab = computed(() => preview.value && fresh.value);
+const planEvent = computed(() => props.events.find(e => e.id === props.active_plan_event_id) ?? null);
+
 const shortDate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }).replace('.,', '');
 
 const boldEyebrow = computed(() => {
@@ -341,11 +350,12 @@ watch(() => form.race_distance, (val) => {
 <template>
     <Head title="Rennen" />
 
-    <AuthenticatedLayout :immersive="bold" :wide="desk">
+    <AuthenticatedLayout :immersive="bold && !inPlanTab" :wide="desk">
+        <PlanTabHeader v-if="inPlanTab" :event="planEvent" active="races" class="bg-canvas" :class="desk ? 'pb-2' : 'pb-3'" />
         <!-- ══ Mutiges Design, Paket 6: nur in der Vorschau; ab `lg` zwei Spalten (Runde 2) ══ -->
         <div v-if="fresh" class="min-h-screen bg-canvas pb-8" :class="desk ? 'grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-6 px-8 pt-8' : ''" :data-testid="desk ? 'bold-races-desk' : null">
             <RaceHero :event="featured" :class="desk ? 'overflow-hidden rounded-[36px]' : ''" :eyebrow="boldEyebrow" :count="boldCount" :stats="boldStats" :line="boldLine"
-                :back-href="route('plan.home')" @create="openCreate()" @open="openDetail(featured)" />
+                :back-href="inPlanTab ? null : route('plan.home')" :in-tab="inPlanTab" @create="openCreate()" @open="openDetail(featured)" />
 
             <div class="flex flex-col gap-3" :class="desk ? '' : 'px-[18px] pt-[18px]'">
                 <div v-if="status === 'event-created' || status === 'event-updated'"

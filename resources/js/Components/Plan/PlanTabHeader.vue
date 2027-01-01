@@ -4,6 +4,7 @@ import { Link } from '@inertiajs/vue3';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import PlanViewSwitch from '@/Components/Plan/PlanViewSwitch.vue';
 import { useBold } from '@/Composables/useBold';
+import { useNewNav } from '@/Composables/useNewNav';
 
 /**
  * Der Kopf des Plan-Tabs (Design-Prüfung Dezember 2026, Mockup „Plan Woche
@@ -19,6 +20,8 @@ import { useBold } from '@/Composables/useBold';
  * einer Zeile (Board „Desktop · Plan“, 24.12.2026).
  */
 const newLook = useBold();
+// Navigation, Teil 1: „Rennen“ steht im Schalter, die Pille fällt weg.
+const preview = useNewNav();
 
 const props = defineProps({
     /**
@@ -27,7 +30,7 @@ const props = defineProps({
      * der Kopf selbst, damit Woche und Monat dasselbe sagen.
      */
     event:  { type: Object, default: null },
-    /** `week` oder `month`. */
+    /** `week`, `month` oder (Vorschau) `races`. */
     active: { type: String, required: true },
     /** Dieselbe Breite wie der Inhalt darunter, siehe `PageHeader`. */
     width:  { type: String, default: null },
@@ -59,13 +62,13 @@ const eyebrow = computed(() => {
                 </div>
                 <div class="flex shrink-0 items-center gap-1 lg:order-3 lg:flex-row-reverse lg:gap-2.5">
                     <slot name="action" />
-                    <Link :href="route('events.index')"
+                    <Link v-if="!preview" :href="route('events.index')"
                         class="flex h-11 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97] lg:px-5">
                         Rennen
                     </Link>
                 </div>
             </div>
-            <PlanViewSwitch :active="active" bold class="lg:order-2 lg:w-[220px] lg:shrink-0" />
+            <PlanViewSwitch :active="active" bold class="lg:order-2 lg:shrink-0" :class="preview ? 'lg:w-[320px]' : 'lg:w-[220px]'" />
         </div>
         <div v-else>
         <PageHeader :eyebrow="eyebrow" title="Plan" :width="width">

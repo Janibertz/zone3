@@ -17,6 +17,7 @@ import MeTop from '@/Components/More/Bold/MeTop.vue';
 import MeTopDesk from '@/Components/More/Bold/MeTopDesk.vue';
 import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
+import { useNewNav } from '@/Composables/useNewNav';
 
 // App Store (Guideline 2.2): in der iOS-App ist von keiner Beta die Rede.
 const inApp = isIosApp();
@@ -102,8 +103,11 @@ const training = computed(() => [
     ...(page.props.auth?.points ? [{ name: 'Punkte', href: route('more.points'), foot: 'So gibt es Punkte' }] : []),
 ]);
 
+// Navigation, Teil 1 (Vorschau): Freunde erreicht man nur über Heute.
+const navPreview = useNewNav();
+
 const zone3 = computed(() => [
-    ...(page.props.auth?.friends ? [{ name: 'Freunde', href: route('friends.index'), foot: 'Timeline, Anfeuern, Bestenliste' }] : []),
+    ...(page.props.auth?.friends && !navPreview.value ? [{ name: 'Freunde', href: route('friends.index'), foot: 'Timeline, Anfeuern, Bestenliste' }] : []),
     { name: 'Freunde einladen', href: route('more.invite'), foot: page.props.auth?.friends ? 'Neue Leute zu Zone3 holen' : undefined },
     ...(showDonate ? [{ name: 'Zone3 unterstützen', href: DONATE_URL, value: 'Ko-fi', foot: 'Hilft bei KI- und Serverkosten', external: true, newTab: true }] : []),
     { name: 'Rückblick', href: route('wrapped.index'), value: String(new Date().getFullYear()) },

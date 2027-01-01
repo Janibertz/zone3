@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import axios from 'axios';
@@ -275,10 +276,12 @@ const goalLine = computed(() => {
             <div class="mx-auto max-w-md px-4 pt-3 lg:max-w-6xl lg:px-8 lg:pt-8">
                 <!-- Kopf -->
                 <div class="flex items-center justify-between">
-                    <Link :href="route('more')" class="-ml-1 inline-flex items-center gap-0.5 rounded-field px-1 py-1 text-[17px] text-accent active:scale-[0.97]">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                        Ich<span class="hidden text-ink-3 lg:inline">&nbsp;›&nbsp;<span class="text-ink">Dein Training</span></span>
-                    </Link>
+                    <BackLink :href="route('more')" label="Ich" tone="accent">
+                        <Link :href="route('more')" class="-ml-1 inline-flex items-center gap-0.5 rounded-field px-1 py-1 text-[17px] text-accent active:scale-[0.97]">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+                            Ich<span class="hidden text-ink-3 lg:inline">&nbsp;›&nbsp;<span class="text-ink">Dein Training</span></span>
+                        </Link>
+                    </BackLink>
                     <button type="button" class="rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold text-ink-2 active:scale-[0.97]" @click="showRepeat = true">
                         Gilt jede Woche ⓘ
                     </button>

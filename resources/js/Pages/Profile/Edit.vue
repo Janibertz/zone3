@@ -19,6 +19,8 @@ import RouvyConnection from '@/Components/Settings/RouvyConnection.vue';
 import AppleWatchCard from '@/Components/Settings/AppleWatchCard.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
+import BackLink from '@/Components/UI/BackLink.vue';
+import { useNewNav } from '@/Composables/useNewNav';
 import FormGroup from '@/Components/UI/FormGroup.vue';
 import FormRow from '@/Components/UI/FormRow.vue';
 import Toggle from '@/Components/UI/Toggle.vue';
@@ -66,6 +68,7 @@ const SECTION_KEYS = ['personal', 'coach', 'notifications', 'connections', 'secu
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 const requestedSection = query?.get('section') ?? null;
 // Zurück führt dorthin, woher die Zeile kam: „Einstellungen“ hängt `from` an, „Ich“ nicht.
+const navPreview = useNewNav();
 const cameFrom = query?.get('from') === 'einstellungen'
     ? { label: 'Einstellungen', href: route('more.settings') }
     : { label: 'Ich', href: route('more') };
@@ -561,7 +564,8 @@ const inputClass = 'z-input';
         <div class="min-h-screen bg-canvas">
             <!-- Kopf: Telefon im Abschnitt mit Zurück, sonst „Profil" -->
             <header v-if="sectionOpen" class="px-4 pb-2 pt-2 lg:hidden">
-                <button type="button"
+                <div v-if="requestedSection && navPreview" class="mb-1"><BackLink :href="cameFrom.href" :label="cameFrom.label" /></div>
+                <button v-else type="button"
                     class="-ml-2 mb-1 inline-flex items-center gap-0.5 rounded-field px-2 py-1 text-[17px] text-accent transition-[opacity,transform] duration-150 ease-out-strong active:scale-[0.97]"
                     @click="requestedSection ? router.visit(cameFrom.href) : (sectionOpen = false)">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import BackLink from '@/Components/UI/BackLink.vue';
 import { sessionType } from '@/Composables/useSessionTypes';
 import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
@@ -36,9 +37,11 @@ const tone = computed(() => (props.sport && newLook.value && belowLg.value ? ses
     <section class="p-5" :class="tone ? ['rounded-[28px]', tone.dot, tone.on] : 'rounded-[22px] text-white'"
         :style="tone ? null : { background: gradient }" :data-testid="tone ? 'bold-sport-hero' : null">
         <div class="flex items-center justify-between">
-            <Link :href="back" aria-label="Zurück zu Ich"
-                class="flex h-9 w-9 items-center justify-center rounded-full text-[18px] font-semibold active:scale-[0.95]"
-                :class="tone ? 'bg-[#0B0B12]/15' : 'bg-white/20'">✕</Link>
+            <BackLink :href="back" label="Ich" tone="inherit" class="-ml-1">
+                <Link :href="back" aria-label="Zurück zu Ich"
+                    class="flex h-9 w-9 items-center justify-center rounded-full text-[18px] font-semibold active:scale-[0.95]"
+                    :class="tone ? 'bg-[#0B0B12]/15' : 'bg-white/20'">✕</Link>
+            </BackLink>
             <button v-if="on !== null" type="button" role="switch" :aria-checked="on" :aria-label="`${name} im Plan`"
                 class="relative inline-flex h-[31px] w-[51px] shrink-0 rounded-full p-0.5 transition-colors duration-200 ease-out-strong"
                 :class="tone ? (on ? 'bg-[#0B0B12]' : 'bg-[#0B0B12]/25') : (on ? 'bg-white/90' : 'bg-white/25')"

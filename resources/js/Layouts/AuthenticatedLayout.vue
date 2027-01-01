@@ -47,6 +47,7 @@ import { isAndroidApp, isIosApp, isNativeApp, nativePlugin } from '@/Composables
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AppLoader from '@/Components/Loader/AppLoader.vue';
 import { useBold } from '@/Composables/useBold';
+import { useNewNav } from '@/Composables/useNewNav';
 import MaintenanceBanner from '@/Components/Offline/MaintenanceBanner.vue';
 import OfflineLayer from '@/Components/Offline/OfflineLayer.vue';
 import { useOffline } from '@/Composables/useOffline';
@@ -140,18 +141,44 @@ const ME_ROUTES = ['more', 'more.*', 'profile.edit', 'workouts.*', 'statistics.i
 const meIcon = `<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />`;
 const meTab = { label: 'Ich', routeName: 'more', icon: meIcon, also: ME_ROUTES };
 
-const mobileNavItems = computed(() => [
-    // Freunde erreicht man von Heute aus; der Tab bleibt dort aktiv.
-    { ...nav('dashboard'), also: ['friends.*'] },
-    planTab,
-    nav('activities.index'),
-    meTab,
-]);
+// Navigation, Teil 1 (Vorschau, Jan 31.12.2026: „Ich finde mich manchmal
+// sehr schwer in meiner eigenen App zurecht“): jede Seite gehört zu genau
+// einem Tab. Rennen sind eine Ansicht des Plans, Statistik und eine
+// Aktivität gehören zu den Aktivitäten, die Erholung (über „Körper“
+// geöffnet, `von=heute`) zu Heute.
+const navPreview = useNewNav();
+const PREVIEW_ALSO = {
+    dashboard: ['friends.*'],
+    'plan.home': [...planTab.also, 'events.index'],
+    'activities.index': ['activities.show', 'statistics.index'],
+    more: ME_ROUTES.filter(r => r !== 'statistics.index' && r !== 'events.index'),
+};
+
+const mobileNavItems = computed(() => {
+    const items = [
+        // Freunde erreicht man von Heute aus; der Tab bleibt dort aktiv.
+        { ...nav('dashboard'), also: ['friends.*'] },
+        planTab,
+        nav('activities.index'),
+        meTab,
+    ];
+    if (!navPreview.value) return items;
+    return items.map(i => ({ ...i, also: PREVIEW_ALSO[i.routeName] ?? i.also }));
+});
+
+/** Die Erholung, über „Körper“ auf Heute geöffnet. */
+function isRecoveryFromToday() {
+    if (!navPreview.value || !route().current('statistics.index')) return false;
+    const q = new URLSearchParams(window.location.search);
+    return q.get('von') === 'heute' && q.get('tab') === 'erholung';
+}
 
 /** Ist dieser Tab gerade aktiv? Der Plan-Tab auch auf Planseite und Kalender. */
-const isCurrent = (item) => route().current(item.routeName) || (item.also ?? []).some(r => route().current(r));
+const isCurrent = (item) => {
+    if (isRecoveryFromToday()) return item.routeName === 'dashboard';
+    return route().current(item.routeName) || (item.also ?? []).some(r => route().current(r));
+};
 
-/** Die Seitenleiste am Desktop: genau die Tabs, in derselben Reihenfolge. */
 const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, active: isCurrent(i) })));
 </script>
 

@@ -333,6 +333,9 @@ class BigUpdateTest extends TestCase
             // Die Zeile „Punkte“ unter Ich: Punkte hängen an ihrem eigenen Schalter.
             'Pages/More.vue',
             'Composables/usePreview.js',
+            // Navigation, Teil 1 (01.01.2027): kein Design, bleibt auch nach
+            // dem großen Update nur in der Vorschau. Die Seiten fragen `useNewNav()`.
+            'Composables/useNewNav.js',
         ];
 
         $found = [];

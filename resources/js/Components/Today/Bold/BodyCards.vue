@@ -7,6 +7,7 @@
  * alles andere den Verlauf); gerechnet wird in useRecoveryGauges.js.
  */
 import { computed } from 'vue';
+import { useNewNav } from '@/Composables/useNewNav';
 import { router } from '@inertiajs/vue3';
 import { garminGauges, wellbeingGauges, tagesformTile } from '@/Composables/useRecoveryGauges.js';
 
@@ -82,9 +83,12 @@ const cards = computed(() => (watch.value
     ? [card(tagesformTile(props.body.wellbeing), 'tagesform'), ...garminGauges(props.body.metrics).map((t) => card(t, 'history'))]
     : wellbeingGauges(props.body.wellbeing).map((t) => card(t, 'tagesform'))));
 
+const preview = useNewNav();
+
 function open(target) {
     if (target === 'tagesform') emit('tagesform');
-    else router.visit(route('statistics.index', { tab: 'erholung' }));
+    // Navigation, Teil 1 (Vorschau): die Erholung gehört zu Heute (`von=heute`).
+    else router.visit(route('statistics.index', preview.value ? { tab: 'erholung', von: 'heute' } : { tab: 'erholung' }));
 }
 </script>
 

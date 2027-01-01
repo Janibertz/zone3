@@ -10,6 +10,7 @@
  * useRecoveryGauges.js; die Daten kommen aus `AthleteInsights::body()`.
  */
 import { computed } from 'vue';
+import { useNewNav } from '@/Composables/useNewNav';
 import { Link, router } from '@inertiajs/vue3';
 import GaugeTile from '@/Components/UI/GaugeTile.vue';
 import { garminGauges, wellbeingGauges, readinessTile, tagesformTile } from '@/Composables/useRecoveryGauges.js';
@@ -37,7 +38,9 @@ const tiles = computed(() => {
 const COLS = { 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-6', 7: 'lg:grid-cols-7', 8: 'lg:grid-cols-8' };
 const cols = computed(() => COLS[Math.min(8, Math.max(4, tiles.value.length))]);
 
-const historyHref = computed(() => route('statistics.index', { tab: 'erholung' }));
+// Navigation, Teil 1 (Vorschau): die Erholung gehört zu Heute (`von=heute`).
+const preview = useNewNav();
+const historyHref = computed(() => route('statistics.index', preview.value ? { tab: 'erholung', von: 'heute' } : { tab: 'erholung' }));
 
 function open(entry) {
     if (entry.opens === 'tagesform') emit('tagesform');

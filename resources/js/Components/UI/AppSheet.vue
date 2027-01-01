@@ -1,5 +1,7 @@
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { useNewNav } from '@/Composables/useNewNav';
+import { closeSheet, openSheet } from '@/Composables/useSheetHistory';
 
 /**
  * Bottom sheet on mobile, right-hand side panel from `lg` up.
@@ -150,7 +152,28 @@ watch(() => props.show, async (open) => {
     }
 });
 
+// ── Verlauf (Navigation, Teil 1, nur mit Vorschau) ───────────
+// Offen = ein Eintrag im Verlauf; Zurückwischen schließt das Blatt statt
+// die Seite zu verlassen. Ein Blatt ohne Schließen bleibt draußen.
+const preview = useNewNav();
+let historyToken = null;
+
+watch(() => props.show, (open) => {
+    if (open && props.closeable && preview.value && historyToken == null) {
+        historyToken = openSheet(() => {
+            historyToken = null;
+            emit('close');
+        });
+    } else if (!open && historyToken != null) {
+        const token = historyToken;
+        historyToken = null;
+        closeSheet(token);
+    }
+}, { immediate: true });
+
 onUnmounted(() => {
+    if (historyToken != null) closeSheet(historyToken);
+    historyToken = null;
     unlockScroll();
     document.removeEventListener('keydown', onKeydown);
 });

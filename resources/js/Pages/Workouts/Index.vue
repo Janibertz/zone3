@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
@@ -295,9 +296,11 @@ async function submitSchedule() {
         <div class="min-h-screen bg-canvas">
             <!-- Mutiges Design, Paket 6 (nur Vorschau); ab `lg` in voller Breite (Runde 2) -->
             <div v-if="fresh" class="flex flex-col gap-4 px-4 pb-8 pt-2" :class="desk ? 'lg:gap-5 lg:px-8 lg:pt-6' : ''" data-testid="bold-workouts">
-                <Link :href="route('more')" aria-label="Zurück" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink transition-transform active:scale-90">
-                    <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-                </Link>
+                <BackLink :href="route('more')" label="Ich" tone="accent" class="-mb-2">
+                    <Link :href="route('more')" aria-label="Zurück" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink transition-transform active:scale-90">
+                        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                    </Link>
+                </BackLink>
                 <div class="flex items-end justify-between gap-3">
                     <h1 class="font-black leading-none text-ink" :class="desk ? 'text-[52px] tracking-[-0.05em]' : 'text-[38px] tracking-[-0.045em]'">Workouts</h1>
                     <Link :href="route('workouts.create')"

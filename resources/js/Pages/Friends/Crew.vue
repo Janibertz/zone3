@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -91,9 +92,11 @@ const report = () => router.post(route('friends.crews.report', props.crew.id), {
     <AuthenticatedLayout :wide="desk">
         <div class="min-h-screen bg-canvas">
             <header v-if="fresh" class="px-4 pt-2" :class="desk ? 'mx-auto w-full max-w-[1100px] lg:px-8 lg:pt-6' : ''" data-testid="bold-crew-head">
-                <Link :href="route('friends.index', { tab: 'crew' })" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink active:opacity-60" aria-label="Zurück">
-                    <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-                </Link>
+                <BackLink :href="route('friends.index', { tab: 'crew' })" label="Freunde" tone="accent" class="-mb-2">
+                    <Link :href="route('friends.index', { tab: 'crew' })" class="-mb-3.5 -ml-2.5 flex h-11 w-11 items-center justify-center text-ink active:opacity-60" aria-label="Zurück">
+                        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                    </Link>
+                </BackLink>
                 <p class="mt-3 text-[11px] font-black uppercase tracking-[0.08em] text-ink-3">Crew · {{ memberCount(crew.members) }}</p>
                 <div class="mt-1 flex items-end justify-between gap-3">
                     <h1 class="min-w-0 text-[38px] font-black leading-none tracking-[-0.045em] text-ink max-[359px]:text-[32px]" lang="de" style="hyphens: auto">{{ crew.name }}</h1>

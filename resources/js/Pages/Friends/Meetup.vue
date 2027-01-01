@@ -1,4 +1,5 @@
 <script setup>
+import BackLink from '@/Components/UI/BackLink.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
@@ -127,12 +128,14 @@ function removeGuest(guest) {
                     <div v-else class="flex h-28 items-end bg-surface-2 px-4 pb-3 lg:rounded-card">
                         <p class="text-[15px] text-ink-2">Treffpunkt: <span class="font-semibold text-ink">{{ m.place }}</span></p>
                     </div>
-                    <Link :href="route('friends.index')" aria-label="Zurück zu den Freunden"
-                        class="absolute left-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface/90 text-ink shadow-card backdrop-blur transition active:scale-[0.95]">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
-                        </svg>
-                    </Link>
+                    <BackLink :href="route('friends.index')" label="Freunde" tone="inherit" class="absolute left-5 top-3 bg-surface/90 pr-3 text-ink shadow-card backdrop-blur">
+                        <Link :href="route('friends.index')" aria-label="Zurück zu den Freunden"
+                            class="absolute left-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface/90 text-ink shadow-card backdrop-blur transition active:scale-[0.95]">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+                            </svg>
+                        </Link>
+                    </BackLink>
                 </div>
 
                 <div class="space-y-4 px-4 pt-4 lg:px-0">
