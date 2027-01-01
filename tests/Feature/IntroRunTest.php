@@ -188,6 +188,31 @@ class IntroRunTest extends TestCase
         $this->assertSame([self::TOMORROW], array_keys($this->introDays($this->skeleton($user, $event))));
     }
 
+    public function test_nothing_is_planned_before_the_intro_run(): void
+    {
+        // Jan, 01.01.2027: Onboarding um 21 Uhr abgeschlossen, der
+        // Kennenlernlauf rückte auf morgen, und heute Abend standen
+        // VO2-Intervalle im Plan. Vor dem ersten Lauf steht nichts.
+        [$user, $event] = $this->athlete();
+        $this->at(self::TODAY . ' 21:00:00');
+
+        $days = $this->skeleton($user, $event)['days'];
+        $this->assertSame([self::TOMORROW], array_keys($this->introDays(['days' => $days])));
+        $this->assertSame([], $days[self::TODAY]['slots']);
+        $this->assertFalse($days[self::TODAY]['available']);
+    }
+
+    public function test_a_run_already_done_today_leaves_today_without_a_plan(): void
+    {
+        [$user, $event] = $this->athlete();
+        Activity::create([
+            'user_id' => $user->id, 'strava_id' => 4712, 'name' => 'Morgenlauf', 'type' => 'Run',
+            'start_date' => self::TODAY . ' 07:00:00', 'distance' => 6000, 'moving_time' => 2100, 'elapsed_time' => 2100, 'average_speed' => 2.86,
+        ]);
+
+        $this->assertSame([], $this->skeleton($user, $event)['days'][self::TODAY]['slots']);
+    }
+
     public function test_a_run_already_done_today_moves_it_to_tomorrow(): void
     {
         [$user, $event] = $this->athlete();
