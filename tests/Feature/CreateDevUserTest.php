@@ -58,15 +58,56 @@ class CreateDevUserTest extends TestCase
         $this->assertSame(0, AccountDeletion::count());
     }
 
-    public function test_it_never_touches_an_admin_or_the_demo_account(): void
+    public function test_it_only_ever_touches_the_dev_address(): void
     {
-        User::factory()->create(['email' => 'chef@zone3.run', 'is_admin' => true]);
-        $this->artisan('dev:create', ['email' => 'chef@zone3.run', '--reset' => true])->assertFailed();
-        $this->assertTrue(User::where('email', 'chef@zone3.run')->exists());
-
+        $athlete = User::factory()->create(['email' => 'laeufer@example.org']);
         User::factory()->create(['email' => 'demo@zone3.run']);
-        $this->artisan('dev:create', ['email' => 'demo@zone3.run', '--reset' => true])->assertFailed();
-        $this->assertTrue(User::where('email', 'demo@zone3.run')->exists());
+
+        // Keine Adresse als Argument: ein Tippfehler kann kein echtes Konto treffen.
+        $this->expectException(\Symfony\Component\Console\Exception\InvalidArgumentException::class);
+        try {
+            $this->artisan('dev:create', ['email' => 'laeufer@example.org', '--reset' => true]);
+        } finally {
+            $this->assertTrue(User::whereKey($athlete->id)->exists());
+            $this->assertTrue(User::where('email', 'demo@zone3.run')->exists());
+        }
+    }
+
+    public function test_an_admin_on_the_dev_address_is_left_alone(): void
+    {
+        User::factory()->create(['email' => 'dev@zone3.run', 'is_admin' => true]);
+        $this->artisan('dev:create', ['--reset' => true])->assertFailed();
+        $this->assertTrue(User::where('email', 'dev@zone3.run')->where('is_admin', true)->exists());
+    }
+
+    public function test_reset_signs_out_at_every_provider_first(): void
+    {
+        $this->artisan('dev:create')->assertSuccessful();
+        $old = User::where('email', 'dev@zone3.run')->first();
+
+        $services = \Mockery::mock(\App\Services\Account\ConnectedServices::class);
+        $services->shouldReceive('disconnectAll')->once()->withArgs(fn ($u) => $u->id === $old->id);
+        $this->app->instance(\App\Services\Account\ConnectedServices::class, $services);
+
+        $this->artisan('dev:create', ['--reset' => true])->assertSuccessful();
+    }
+
+    public function test_reset_removes_the_profile_picture(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $this->artisan('dev:create')->assertSuccessful();
+        \Illuminate\Support\Facades\Storage::disk('public')->put('avatars/dev.jpg', 'x');
+        User::where('email', 'dev@zone3.run')->update(['avatar' => 'avatars/dev.jpg']);
+
+        $this->artisan('dev:create', ['--reset' => true])->assertSuccessful();
+
+        \Illuminate\Support\Facades\Storage::disk('public')->assertMissing('avatars/dev.jpg');
+    }
+
+    public function test_the_watch_sync_is_off(): void
+    {
+        $this->artisan('dev:create')->assertSuccessful();
+        $this->assertFalse((bool) User::where('email', 'dev@zone3.run')->value('apple_watch_sync'));
     }
 
     public function test_no_mail_goes_to_the_dev_address(): void

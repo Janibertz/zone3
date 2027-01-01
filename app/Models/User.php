@@ -50,13 +50,23 @@ class User extends Authenticatable
      * Konto alles verschwindet. Beide Löschwege (Profil, Admin) laufen über
      * `$user->delete()`, also gehört es hierher.
      */
+    /**
+     * Was beim Löschen eines Kontos ohne Fremdschlüssel liegen bliebe. Auch
+     * `dev:create --reset`, das ohne Modell-Ereignis löscht, ruft das.
+     */
+    public function purgeLoose(): void
+    {
+        AiLog::where('user_id', $this->id)->delete();
+        StravaWebhookEvent::where('user_id', $this->id)->delete();
+        GarminWebhookEvent::where('user_id', $this->id)->delete();
+        if ($this->avatar) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($this->avatar);
+        }
+    }
+
     protected static function booted(): void
     {
-        static::deleting(function (User $user) {
-            AiLog::where('user_id', $user->id)->delete();
-            StravaWebhookEvent::where('user_id', $user->id)->delete();
-            GarminWebhookEvent::where('user_id', $user->id)->delete();
-        });
+        static::deleting(fn (User $user) => $user->purgeLoose());
 
         // Jede Löschung hinterlässt eine Zeile ohne Namen (`AccountDeletion`).
         static::deleted(function (User $user) {

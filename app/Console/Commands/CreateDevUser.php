@@ -2,9 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Models\AiLog;
-use App\Models\GarminWebhookEvent;
-use App\Models\StravaWebhookEvent;
 use App\Models\User;
 use App\Services\Account\ConnectedServices;
 use Illuminate\Console\Command;
@@ -23,6 +20,9 @@ use Illuminate\Support\Str;
  * Browser-Tests (`testdev:create`, nur außerhalb der Produktion).
  *
  *   php artisan dev:create                  # dev@zone3.run, Passwort wird ausgegeben
+ *
+ * Die Adresse ist fest: ein frei wählbares Argument hätte mit `--reset`
+ * jedes Athletenkonto löschen können.
  *   php artisan dev:create --reset          # alles weg, wieder am Anfang, neues Passwort
  *   php artisan dev:create --reset --password=…
  *
@@ -33,13 +33,13 @@ class CreateDevUser extends Command
 {
     public const EMAIL = 'dev@zone3.run';
 
-    protected $signature = 'dev:create {email=dev@zone3.run} {--password= : Sonst wird eins erzeugt} {--reset : Bestehendes Konto löschen und neu anlegen}';
+    protected $signature = 'dev:create {--password= : Sonst wird eins erzeugt} {--reset : Bestehendes Konto löschen und neu anlegen}';
 
     protected $description = 'Konto zum Ausprobieren anlegen (Vorschau an, Onboarding offen)';
 
     public function handle(ConnectedServices $services): int
     {
-        $email    = Str::lower($this->argument('email'));
+        $email    = self::EMAIL;
         $password = $this->option('password') ?: Str::password(16, symbols: false);
         $existing = User::where('email', $email)->first();
 
@@ -53,12 +53,6 @@ class CreateDevUser extends Command
 
             return self::FAILURE;
         }
-        if ($existing && $email === 'demo@zone3.run') {
-            $this->error('Das Demo-Konto für Apple wird hier nicht angefasst.');
-
-            return self::FAILURE;
-        }
-
         if ($existing) {
             $services->disconnectAll($existing);
             $this->quietlyDelete($existing);
@@ -75,12 +69,16 @@ class CreateDevUser extends Command
             'first_plan_at'           => null,
             'ai_coach_consent_at'     => null,
             'coach_id'                => null,
+            // Auf einem iPhone mit dem echten Konto räumte WorkoutKit sonst
+            // dessen Trainings von der Uhr (das Dev-Konto hat keinen Plan).
+            'apple_watch_sync'        => false,
         ])->save();
 
         $this->info("Konto bereit: {$email}");
         $this->line("Passwort: {$password}");
         $this->line('Anmelden über „Schon ein Konto mit Passwort?“ auf /login. Danach steht das Onboarding offen.');
         $this->warn('Keine echte Uhr verbinden, die schon an einem anderen Zone3-Konto hängt: ein Anbieter erlaubt oft nur eine Verbindung.');
+        $this->warn('Am besten im Browser benutzen: in der App auf dem eigenen iPhone gehen die Mitteilungen dieses Geräts an das Dev-Konto.');
 
         return self::SUCCESS;
     }
@@ -92,9 +90,7 @@ class CreateDevUser extends Command
     private function quietlyDelete(User $user): void
     {
         DB::transaction(function () use ($user) {
-            AiLog::where('user_id', $user->id)->delete();
-            StravaWebhookEvent::where('user_id', $user->id)->delete();
-            GarminWebhookEvent::where('user_id', $user->id)->delete();
+            $user->purgeLoose();
             User::whereKey($user->id)->delete();
         });
     }
