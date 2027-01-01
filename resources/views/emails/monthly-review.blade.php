@@ -39,63 +39,43 @@
 
     <div class="content">
       <h1>Dein Rückblick: {{ $periodLabel }}</h1>
-      <p class="sub">Hi {{ $recipientName }}, der Monat ist im Kasten — hier deine Fakten.</p>
+      <p class="sub">Hi {{ $recipientName }}, der Monat ist im Kasten. Hier deine Zahlen.</p>
 
+      @php
+        $sessions = (int) ($stats['totals']['sessions'] ?? 0);
+        $km       = (int) ($stats['totals']['km'] ?? 0);
+        $hours    = (int) ($stats['totals']['hours'] ?? 0);
+      @endphp
       <table class="stat-table" role="presentation">
         <tr>
           <td class="stat" width="33%">
-            <div class="stat-big">{{ number_format($stats['totals']['km'], 1, ',', '.') }}</div>
+            <div class="stat-big">{{ number_format($km, 0, ',', '.') }}</div>
             <div class="stat-label">Kilometer</div>
           </td>
           <td class="stat" width="33%">
-            <div class="stat-big">{{ $stats['totals']['runs'] }}</div>
-            <div class="stat-label">{{ $stats['totals']['runs'] === 1 ? 'Lauf' : 'Läufe' }}</div>
+            <div class="stat-big">{{ $sessions }}</div>
+            <div class="stat-label">{{ $sessions === 1 ? 'Einheit' : 'Einheiten' }}</div>
           </td>
           <td class="stat" width="33%">
-            <div class="stat-big">{{ number_format($stats['totals']['hours'], 1, ',', '.') }}</div>
+            <div class="stat-big">{{ number_format($hours, 0, ',', '.') }}</div>
             <div class="stat-label">Stunden</div>
           </td>
         </tr>
       </table>
 
-      <div class="hl">
-        @if(!empty($stats['longest_run']))
-          <div class="hl-row">
-            <span class="hl-emoji">🦵</span>
-            <span><span class="hl-label">Längster Lauf:</span> <span class="hl-value">{{ $stats['longest_run']['km'] }} km</span> · {{ $stats['longest_run']['name'] }}</span>
-          </div>
-        @endif
-        @if(!empty($stats['fastest_run']))
-          <div class="hl-row">
-            <span class="hl-emoji">⚡</span>
-            <span><span class="hl-label">Schnellste Pace:</span> <span class="hl-value">{{ $stats['fastest_run']['pace'] }} /km</span> · {{ $stats['fastest_run']['km'] }} km</span>
-          </div>
-        @endif
-        @if(!empty($stats['favorite_weekday']))
-          <div class="hl-row">
-            <span class="hl-emoji">📅</span>
-            <span><span class="hl-label">Dein Lauftag:</span> <span class="hl-value">{{ $stats['favorite_weekday']['label'] }}</span> ({{ $stats['favorite_weekday']['count'] }}×)</span>
-          </div>
-        @endif
-        @if(($stats['longest_streak'] ?? 0) > 1)
-          <div class="hl-row">
-            <span class="hl-emoji">📆</span>
-            <span><span class="hl-label">Längste Serie:</span> <span class="hl-value">{{ $stats['longest_streak'] }} Tage</span> am Stück</span>
-          </div>
-        @endif
-        @if(!empty($stats['prs']) && $stats['prs']['count'] > 0)
-          <div class="hl-row">
-            <span class="hl-emoji">🏅</span>
-            <span><span class="hl-label">Neue Rekorde:</span> <span class="hl-value">{{ $stats['prs']['count'] }}</span> · {{ implode(' · ', $stats['prs']['distances']) }}</span>
-          </div>
-        @endif
-        @if(!empty($stats['vs_previous']))
-          <div class="hl-row">
-            <span class="hl-emoji">{{ $stats['vs_previous']['delta_pct'] >= 0 ? '📈' : '📉' }}</span>
-            <span><span class="hl-label">vs. {{ $stats['vs_previous']['prev_label'] }}:</span> <span class="hl-value">{{ $stats['vs_previous']['delta_pct'] >= 0 ? '+' : '' }}{{ $stats['vs_previous']['delta_pct'] }}%</span> km</span>
-          </div>
-        @endif
-      </div>
+      @if(!empty($stats['mix']['headline']))
+        <p style="margin:16px 0 0;">{{ $stats['mix']['headline'] }}</p>
+      @endif
+
+      @if(!empty($stats['top']))
+        <div class="hl">
+          @foreach(array_slice($stats['top'], 0, 4) as $card)
+            <div class="hl-row">
+              <span><span class="hl-label">{{ $card['title'] }}:</span> <span class="hl-value">{{ trim($card['value'] . ' ' . ($card['unit'] ?? '')) }}</span>@if(!empty($card['when'])) · {{ $card['when'] }}@endif</span>
+            </div>
+          @endforeach
+        </div>
+      @endif
 
       <div style="text-align:center;">
         <a href="{{ $reviewUrl }}" class="cta">Vollen Rückblick ansehen →</a>
@@ -105,7 +85,7 @@
     <div class="footer">
       <p>Du erhältst diese E-Mail, weil dein Monatsrückblick aktiviert ist.</p>
       <p><a href="{{ $settingsUrl }}">Monatsrückblick in den Einstellungen deaktivieren</a></p>
-      <p>Zone3 · Dein KI-Lauftraining</p>
+      <p>Zone3 · Dein KI-Coach</p>
     </div>
   </div>
 </div>
