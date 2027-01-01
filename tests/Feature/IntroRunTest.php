@@ -218,6 +218,54 @@ class IntroRunTest extends TestCase
         $this->assertSame([], $days[self::TODAY]['slots']);
     }
 
+    /** Gepinnt (Coach, verschoben) zählt er weiter als Grenze (Prüfer, 01.01.2027). */
+    public function test_a_pinned_intro_run_still_keeps_today_empty(): void
+    {
+        [$user, $event] = $this->athlete();
+        $this->at(self::TODAY . ' 21:00:00');
+        $this->fakeModel($user, $event);
+        dispatch_sync(new GenerateEventTrainingPlanJob($event->id, $user->id));
+        $this->intro($user)->update(['pinned_at' => now()]);
+
+        $this->at(self::TODAY . ' 21:30:00');
+        $this->assertSame([], $this->skeleton($user->fresh(), $event)['days'][self::TODAY]['slots']);
+    }
+
+    /** Passt sein Tag nicht mehr (gesperrt), bleibt heute trotzdem leer. */
+    public function test_a_locked_intro_day_still_keeps_today_empty(): void
+    {
+        [$user, $event] = $this->athlete();
+        $this->at(self::TODAY . ' 21:00:00');
+        $this->fakeModel($user, $event);
+        dispatch_sync(new GenerateEventTrainingPlanJob($event->id, $user->id));
+
+        $weekday = strtolower(\Carbon\Carbon::parse(self::TOMORROW)->englishDayOfWeek);
+        $profile = $user->runnerProfile()->first();
+        $grid = $profile->weekly_availability;
+        $grid[$weekday] = ['available' => false, 'duration_min' => 0];
+        $profile->update(['weekly_availability' => $grid]);
+
+        $this->at(self::TODAY . ' 21:30:00');
+        $this->assertSame([], $this->skeleton($user->fresh(), $event)['days'][self::TODAY]['slots']);
+    }
+
+    /** Was heute schon eigenes steht (Coach, gepinnt), bleibt neben der Sperre stehen. */
+    public function test_a_pinned_session_before_the_intro_run_keeps_its_day(): void
+    {
+        [$user, $event] = $this->athlete();
+        $this->at(self::TODAY . ' 21:00:00');
+        $this->fakeModel($user, $event);
+        dispatch_sync(new GenerateEventTrainingPlanJob($event->id, $user->id));
+        $plan = \App\Models\TrainingPlan::where('user_id', $user->id)->where('is_active', true)->first();
+        TrainingSession::create([
+            'user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $event->id,
+            'planned_date' => self::TODAY, 'type' => 'strength', 'title' => 'Kraft', 'status' => 'planned', 'pinned_at' => now(), 'intensity' => 'low',
+        ]);
+
+        $this->at(self::TODAY . ' 21:30:00');
+        $this->assertTrue($this->skeleton($user->fresh(), $event)['days'][self::TODAY]['available']);
+    }
+
     public function test_a_run_already_done_today_leaves_today_without_a_plan(): void
     {
         [$user, $event] = $this->athlete();

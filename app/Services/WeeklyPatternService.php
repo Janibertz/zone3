@@ -543,7 +543,7 @@ class WeeklyPatternService
      * dessen Budget), darum trägt er sein Ziel schon — das Wochenbudget
      * zieht ihn ab, statt ihn zu strecken.
      *
-     * @param  array{on?: string, from?: string, skip?: list<string>, text?: string}|null  $intro
+     * @param  array{on?: string, from?: string, skip?: list<string>, text?: string, quiet_before?: string, busy?: list<string>}|null  $intro
      */
     private function placeIntroRun(array &$days, ?array $intro, ?int $paceSec): void
     {
@@ -573,10 +573,36 @@ class WeeklyPatternService
             }
         }
 
-        if ($date === null) {
-            return;
+        if ($date !== null) {
+            $this->addIntroSlot($days, $date, $intro, $paceSec);
         }
 
+        // Vor dem ersten Lauf steht nichts (Jan, 01.01.2027: Onboarding um
+        // 21 Uhr, der Kennenlernlauf rückte auf morgen, und heute Abend
+        // standen VO2-Intervalle im Plan). Die Grenze ist der Tag des
+        // Kennenlernlaufs: neu gewählt, stehend oder gepinnt
+        // ({@see IntroRun::forPlan()} liefert `quiet_before`, auch wenn er
+        // nicht mehr ins Gerüst kommt). Tage mit eigenem Inhalt (`busy`),
+        // feste Termine und Rennen bleiben.
+        $quiet = $intro['quiet_before'] ?? $date;
+        if ($quiet === null) {
+            return;
+        }
+        $busy = array_flip($intro['busy'] ?? $intro['skip'] ?? []);
+        foreach ($days as $key => $day) {
+            if ($key >= $quiet) {
+                break;
+            }
+            if ($day['available'] && ! $day['finalized'] && empty($day['fixed']) && $day['slots'] === [] && ! isset($busy[$key])) {
+                $days[$key]['available']  = false;
+                $days[$key]['budget_min'] = 0;
+                $days[$key]['second_min'] = 0;
+            }
+        }
+    }
+
+    private function addIntroSlot(array &$days, string $date, array $intro, ?int $paceSec): void
+    {
         $budget  = (int) $days[$date]['budget_min'];
         $minutes = $budget > 0 ? min(RunWorkouts::INTRO_MINUTES, $budget) : RunWorkouts::INTRO_MINUTES;
 
@@ -593,23 +619,6 @@ class WeeklyPatternService
         }
 
         $days[$date]['slots'][] = $slot;
-
-        // Vor dem ersten Lauf steht nichts (Jan, 01.01.2027: Onboarding um
-        // 21 Uhr, der Kennenlernlauf rückte auf morgen, und heute Abend
-        // standen VO2-Intervalle im Plan). Auch bei jeder Neuberechnung,
-        // solange der Kennenlernlauf noch offen im Plan steht (`on`): sonst
-        // brachte „Plan aktualisieren“ am selben Abend die Intervalle zurück.
-        // `on` gibt es nur in der ersten Woche des ersten Plans.
-        foreach ($days as $key => $day) {
-            if ($key >= $date) {
-                break;
-            }
-            if ($day['available'] && ! $day['finalized'] && empty($day['fixed']) && $day['slots'] === []) {
-                $days[$key]['available']  = false;
-                $days[$key]['budget_min'] = 0;
-                $days[$key]['second_min'] = 0;
-            }
-        }
     }
 
     /**
