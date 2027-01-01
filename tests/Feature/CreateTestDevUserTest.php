@@ -62,6 +62,21 @@ class CreateTestDevUserTest extends TestCase
         $this->assertSame(0, \App\Models\AccountDeletion::count());
     }
 
+    /** Onboarding mit einer Frage je Seite steht nur in der Vorschau: ein zweites leeres Konto, mit Vorschau. */
+    public function test_it_adds_an_empty_account_with_preview_for_the_new_onboarding(): void
+    {
+        $this->seed(CoachSeeder::class);
+
+        $this->artisan('testdev:create')->assertSuccessful();
+
+        $preview = User::where('email', CreateTestDevUser::NEW_PREVIEW_EMAIL)->sole();
+        $this->assertTrue($preview->seesPreview());
+        $this->assertNull($preview->onboarding_completed_at);
+        $this->assertNull($preview->first_plan_at);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check(CreateTestDevUser::NEW_PREVIEW_PASSWORD, $preview->password));
+        $this->assertFalse(User::where('email', CreateTestDevUser::NEW_EMAIL)->sole()->seesPreview());
+    }
+
     public function test_it_refuses_to_run_in_production(): void
     {
         $this->app->detectEnvironment(fn () => 'production');

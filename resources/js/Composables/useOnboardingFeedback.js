@@ -34,44 +34,51 @@ function clockOf(h, m) {
     return h > 0 ? `${h}:${String(m).padStart(2, '0')}` : `${m} Minuten`;
 }
 
-function weeksUntil(date) {
+
+/** Wie viele ganze Wochen bis zum Renntag (null ohne gültiges Datum). */
+export function weeksUntil(date) {
     if (!date) return null;
     const day = new Date(`${date}T12:00:00`);
     return Number.isNaN(day.getTime()) ? null : Math.floor((day - new Date()) / WEEK_MS);
 }
 
-/**
- * Rennen: was die Zielzeit pro Kilometer heißt und wie viel Zeit bleibt.
- * Ohne Datum und ohne Zeit bleibt die Blase weg.
- */
-export function goalFeedback(form, race) {
-    if (!race) return '';
-    const backyard = form.race_distance === 'backyard_ultra';
+/** Was die Zielzeit pro Kilometer heißt; ohne Zielzeit der Satz vom Ankommen. */
+export function targetFeedback(form, race) {
+    if (!race || form.race_distance === 'backyard_ultra') return '';
     const km = race.distance ?? (Number(form.distance_km) || null);
     const weeks = weeksUntil(form.race_date);
-    const parts = [];
-
     const hours = Number(form.target_time_hours) || 0;
     const mins  = Number(form.target_time_minutes) || 0;
     const total = hours * 3600 + mins * 60;
 
-    if (!backyard) {
-        if (km && total > 0) {
-            parts.push(`${clockOf(hours, mins)} ${hours > 0 ? 'heißt' : 'sind'} ${targetPace(total, km)} pro Kilometer.`);
-        } else if (total === 0 && weeks !== null && weeks >= 0) {
-            parts.push('Ohne Zielzeit planen wir aufs Ankommen. Eine Zeit kannst du später eintragen.');
-        }
+    if (km && total > 0) {
+        return `${clockOf(hours, mins)} ${hours > 0 ? 'heißt' : 'sind'} ${targetPace(total, km)} pro Kilometer.`;
     }
-
-    if (weeks !== null) {
-        if (weeks < 0) parts.push('Das Datum liegt in der Vergangenheit.');
-        else if (weeks < 2) parts.push('Bis zum Start bleiben nur noch Tage: der Plan hält dich frisch für den Renntag.');
-        else if (weeks < 6) parts.push(`Nur ${weeks} Wochen bis zum Start: der Plan hält deine Form und bereitet den Renntag vor.`);
-        else if (weeks < 12) parts.push(`${weeks} Wochen bis zum Start: kurz, aber genug für einen gezielten Aufbau.`);
-        else parts.push(`${weeks} Wochen bis zum Start: genug für Grundlage, Aufbau und Tapering.`);
+    if (total === 0 && weeks !== null && weeks >= 0) {
+        return 'Ohne Zielzeit planen wir aufs Ankommen. Eine Zeit kannst du später eintragen.';
     }
+    return '';
+}
 
-    return parts.join(' ');
+/** Wie viel Zeit bis zum Start bleibt. */
+export function weeksFeedback(date) {
+    const weeks = weeksUntil(date);
+    if (weeks === null) return '';
+    if (weeks < 0) return 'Das Datum liegt in der Vergangenheit.';
+    if (weeks < 2) return 'Bis zum Start bleiben nur noch Tage: der Plan hält dich frisch für den Renntag.';
+    if (weeks < 6) return `Nur ${weeks} Wochen bis zum Start: der Plan hält deine Form und bereitet den Renntag vor.`;
+    if (weeks < 12) return `${weeks} Wochen bis zum Start: kurz, aber genug für einen gezielten Aufbau.`;
+    return `${weeks} Wochen bis zum Start: genug für Grundlage, Aufbau und Tapering.`;
+}
+
+/**
+ * Rennen: was die Zielzeit pro Kilometer heißt und wie viel Zeit bleibt.
+ * Ohne Datum und ohne Zeit bleibt die Blase weg. Im Onboarding mit einer
+ * Frage je Seite stehen die beiden Hälften einzeln (Datum, Zielzeit).
+ */
+export function goalFeedback(form, race) {
+    if (!race) return '';
+    return [targetFeedback(form, race), weeksFeedback(form.race_date)].filter(Boolean).join(' ');
 }
 
 /**

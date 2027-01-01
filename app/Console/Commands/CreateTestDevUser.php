@@ -43,6 +43,10 @@ class CreateTestDevUser extends Command
     public const SHARE_TOKEN = 'testteilen000001';
     public const NEW_PASSWORD = 'testneu-passwort';
 
+    /** Onboarding mit einer Frage je Seite (01.01.2027, nur in der Vorschau): leeres Konto mit Vorschau. */
+    public const NEW_PREVIEW_EMAIL    = 'testneu2@zone3.test';
+    public const NEW_PREVIEW_PASSWORD = 'testneu2-passwort';
+
     /** Punkte, Paket P1 (23.12.2026): ein drittes Konto mit eingeschalteter Vorschau. */
     public const POINTS_EMAIL    = 'testpunkte@zone3.test';
     public const POINTS_PASSWORD = 'testpunkte-passwort';
@@ -159,6 +163,7 @@ class CreateTestDevUser extends Command
         $this->thresholdHistory($user);
         $this->workouts($user);
         $this->newAccount();
+        $this->newAccount(self::NEW_PREVIEW_EMAIL, self::NEW_PREVIEW_PASSWORD, 'Nora Neu', preview: true);
         $this->pointsAccount();
         $this->offlineAccount();
 
@@ -403,12 +408,13 @@ class CreateTestDevUser extends Command
     }
 
     /** Ein Konto direkt nach der Anmeldung: kein Ziel, kein Coach, kein Plan. */
-    private function newAccount(): void
+    private function newAccount(string $email = self::NEW_EMAIL, string $password = self::NEW_PASSWORD, string $name = 'Lena Neu', bool $preview = false): void
     {
-        $user = User::firstOrNew(['email' => self::NEW_EMAIL]);
+        $user = User::firstOrNew(['email' => $email]);
         $user->forceFill([
-            'name'                    => 'Lena Neu',
-            'password'                => self::NEW_PASSWORD,
+            'name'                    => $name,
+            'password'                => $password,
+            'preview_enabled'         => $preview,
             'email_verified_at'       => now(),
             'waitlisted_at'           => null,
             'onboarding_completed_at' => null,

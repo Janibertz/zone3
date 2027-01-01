@@ -43,6 +43,8 @@ import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
 import TriTimeStep from '@/Components/Triathlon/TriTimeStep.vue';
+import OnboardingOneQuestion from '@/Components/Onboarding/OneQuestion/OnboardingOneQuestion.vue';
+import { usePreview } from '@/Composables/usePreview';
 import { triTimeFrom, triGrid, triSettings, TRI_DISTANCES } from '@/Composables/useTriathlon';
 
 const props = defineProps({
@@ -138,6 +140,11 @@ const goalLoading = ref(false);
 // Dunkel und in Sportfarben wie das Mockup „Zone3 Triathlon T1“.
 const triOffered = computed(() => !!page.props.auth?.triathlon || saved?.sport === 'triathlon');
 const sport = ref(saved?.sport === 'triathlon' ? 'triathlon' : 'run');
+
+// Eine Frage je Seite (seit 01.01.2027, nur in der Vorschau). Triathlon
+// bleibt beim alten Stand, bis er eigene Seiten bekommt.
+const preview = usePreview();
+const oneQuestion = computed(() => preview.value && !triOffered.value && !(props.prefill?.has_plan && props.prefill?.tri?.active));
 const triGoal = ref({
     race_distance: saved?.sport === 'triathlon' ? saved.race_distance : 'tri_sprint',
     swim_m:  saved?.swim_m ?? null,
@@ -483,7 +490,7 @@ function connectGarmin() {
 // danach in die App zurückwechselt, sieht diese Seite im alten Stand —
 // beim Zurückkommen deshalb die Verbindungen neu laden.
 function refreshConnections() {
-    if (!document.hidden && stepKey.value === 'connect') router.reload({ only: ['connections'] });
+    if (!document.hidden && !oneQuestion.value && stepKey.value === 'connect') router.reload({ only: ['connections'] });
 }
 onMounted(() => document.addEventListener('visibilitychange', refreshConnections));
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshConnections));
@@ -652,9 +659,11 @@ const bar = computed(() => {
 </script>
 
 <template>
-    <Head title="Willkommen" />
+    <OnboardingOneQuestion v-if="oneQuestion" v-bind="$props" />
 
-    <div class="min-h-screen transition-colors duration-300" :class="darkStep ? 'bg-[#0B0B12] text-white' : 'bg-canvas text-ink'">
+    <Head v-if="!oneQuestion" title="Willkommen" />
+
+    <div v-if="!oneQuestion" class="min-h-screen transition-colors duration-300" :class="darkStep ? 'bg-[#0B0B12] text-white' : 'bg-canvas text-ink'">
 
         <!-- ── Willkommen ──
              Vollbild mit Foto (09.11.2026, Mockup 5): der erste Eindruck nach

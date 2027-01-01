@@ -336,6 +336,9 @@ class BigUpdateTest extends TestCase
             // Navigation, Teil 1 (01.01.2027): kein Design, bleibt auch nach
             // dem großen Update nur in der Vorschau. Die Seiten fragen `useNewNav()`.
             'Composables/useNewNav.js',
+            // Onboarding eine Frage je Seite (01.01.2027): kein Design, Jan
+            // will es zuerst nur in der Vorschau, auch nach dem großen Update.
+            'Pages/Onboarding.vue',
         ];
 
         $found = [];

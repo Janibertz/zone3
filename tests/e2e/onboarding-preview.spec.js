@@ -1,0 +1,168 @@
+// Onboarding mit einer Frage je Seite (seit 01.01.2027, nur in der Vorschau).
+// Jan: „pro Seite nicht viel … nicht alles auf einmal.“ Mockup „Onboarding mit
+// einer Frage je Seite“. Das Konto testneu2@zone3.test aus `testdev:create` hat
+// die Vorschau an und das Onboarding offen; der Test geht jede Seite bis vor
+// „Plan erstellen“ und prüft, dass das gespeicherte Wochenraster genau den
+// Reglern entspricht. iPhone und Desktop laufen nacheinander gegen dieselbe
+// Datenbank: beim zweiten Lauf ist alles vorbelegt, der Weg ist derselbe.
+// Ohne Vorschau bleibt das Onboarding wie bisher (onboarding.spec.js).
+import { test, expect } from '@playwright/test';
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+let problems;
+
+test.beforeEach(async ({ page }) => {
+    problems = [];
+    page.on('pageerror', (e) => problems.push(`JS-Fehler: ${e.message}`));
+    page.on('console', (msg) => {
+        if (msg.type() !== 'error') return;
+        if (/Failed to load resource: net::ERR_/.test(msg.text())) return;
+        problems.push(`Konsole: ${msg.text()}`);
+    });
+    page.on('response', (res) => {
+        if (res.status() >= 500) problems.push(`HTTP ${res.status()}: ${res.url()}`);
+    });
+});
+
+test.afterEach(async () => {
+    expect(problems, problems.join('\n')).toEqual([]);
+});
+
+/** Überschrift der Seite, Abschnitt im Balken und der Zähler „n/4“. */
+async function expectPage(page, heading, n) {
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    await expect(page.getByRole('group', { name: `Schritt ${n} von 4` })).toBeVisible();
+    await expect(page.getByText(`${n}/4`, { exact: true }).filter({ visible: true })).toBeVisible();
+}
+
+/** Nichts läuft seitlich aus dem Bild. */
+async function expectNoSideScroll(page) {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over).toBeLessThanOrEqual(1);
+}
+
+const next = (page) => page.locator('[data-onb-next]');
+
+/** Ein Datum in 15 Wochen, als YYYY-MM-DD in Berliner Zeit. */
+function raceDate() {
+    const d = new Date();
+    d.setDate(d.getDate() + 15 * 7);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“', async ({ page }) => {
+    await page.goto('/login');
+    await page.waitForLoadState('networkidle');
+    await expect(async () => {
+        if (!(await page.locator('#password').isVisible())) {
+            await page.getByRole('button', { name: 'Anmelden', exact: true }).click({ timeout: 2_000 });
+        }
+        await expect(page.locator('#email')).toBeVisible({ timeout: 1_000 });
+        await expect(page.locator('#password')).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+    await page.locator('#email').fill('testneu2@zone3.test');
+    await page.locator('#password').fill('testneu2-passwort');
+    await page.locator('#password').press('Enter');
+    await page.waitForURL(/\/onboarding/);
+    await page.waitForLoadState('networkidle');
+
+    // Start: vier Schritte, je eine Frage.
+    const start = page.locator('[data-onb-one="start"]');
+    await expect(start).toBeVisible();
+    await expect(start).toContainText('Vier Schritte.');
+    await expect(start).toContainText('Je eine Frage.');
+    await page.getByRole('button', { name: 'Los geht’s' }).click();
+
+    // ── Ziel ──
+    await expectPage(page, 'Läufst du auf ein Rennen hin?', 1);
+    await expect(page.locator('[data-onb-eyebrow]')).toContainText('Frage 1 von 4');
+    await page.getByRole('radio', { name: /Ja, auf ein Rennen/ }).click();   // geht von selbst weiter
+
+    await expectPage(page, 'Welche Strecke?', 1);
+    await page.getByRole('radio', { name: /Halbmarathon/ }).click();
+
+    await expectPage(page, /Wann ist dein Halbmarathon\?/, 1);
+    await page.locator('[data-onb-date]').fill(raceDate());
+    await expect(page.locator('[data-onb-reply]')).toContainText('Wochen bis zum Start');
+    await next(page).click();
+
+    await expectPage(page, 'Hast du eine Zielzeit?', 1);
+    await page.getByRole('button', { name: '5 Minuten schneller' }).click();
+    await expect(page.locator('[data-onb-reply]')).toContainText('pro Kilometer');
+    await next(page).click();
+
+    // ── Zeit: ein Regler je Tag, ganz links heißt frei ──
+    await expectPage(page, 'Wie viel Zeit hast du?', 2);
+    const slider = (day) => page.getByRole('slider', { name: day, exact: true });
+    // Stufen: 0 frei, 1 = 30, 2 = 45, 3 = 60, 4 = 90, 5 = 120, 6 = 180 min.
+    await slider('Montag').fill('3');
+    await slider('Dienstag').fill('0');
+    await slider('Mittwoch').fill('2');
+    await slider('Donnerstag').fill('1');
+    await slider('Freitag').fill('0');
+    await slider('Samstag').fill('4');
+    await slider('Sonntag').fill('0');
+    await expect(page.locator('[data-onb-sum]')).toContainText('4 Tage');
+    await expect(page.locator('[data-onb-value="tuesday"]')).toHaveText('frei');
+    await expect(page.locator('[data-onb-value="wednesday"]')).toHaveText('45 min');
+    await expectNoSideScroll(page);
+    await next(page).click();
+
+    // Der lange Lauf bekommt seinen Tag: Mittwoch wird der längste.
+    await expectPage(page, 'Wo passt der lange Lauf?', 2);
+    await page.getByRole('radio', { name: /Mittwoch/ }).click();
+    await expect(page.locator('[data-onb-note]')).toContainText('Mittwoch');
+
+    await expectPage(page, 'Hast du einen festen Termin?', 2);
+    await page.getByRole('radio', { name: /Ja, jede Woche/ }).click();
+    await page.getByRole('radio', { name: 'Montag', exact: true }).click();
+    await page.getByRole('radio', { name: 'Intervalle', exact: true }).click();
+    await page.getByLabel('Name, freiwillig').fill('Laufclub');
+    await next(page).click();
+
+    await expectPage(page, 'Wie viel läufst du zurzeit?', 2);
+    await page.getByRole('radio', { name: /10–25 km/ }).click();
+
+    await expectPage(page, 'So sieht deine Woche aus.', 2);
+    await expect(page.locator('[data-onb-reply]')).toContainText('4 Tage');
+    await next(page).click();   // „Passt so“ speichert
+
+    // ── Uhr ──
+    await expectPage(page, 'Welche Uhr trägst du?', 3);
+    await page.getByRole('button', { name: 'Ich laufe ohne Uhr' }).click();
+    await expectPage(page, 'Kennst du eine Bestzeit?', 3);
+    await page.getByRole('button', { name: 'Keine, Tempo nach Gefühl' }).click();
+
+    // ── Coach ──
+    await expectPage(page, 'Wer coacht dich?', 4);
+    await expect(page.getByRole('radio').first()).toBeVisible();
+    await next(page).click();
+    await expectPage(page, 'Ein Haken noch.', 4);
+    await expect(next(page)).toHaveText(/Plan erstellen/);
+    await expect(next(page)).toBeDisabled();
+    await page.locator('label').filter({ has: page.getByRole('checkbox') }).click({ position: { x: 24, y: 24 } });
+    await expect(page.getByRole('checkbox')).toBeChecked();
+    await expect(next(page)).toBeEnabled();
+
+    // Zurück führt eine Seite zurück.
+    await page.getByRole('button', { name: 'Zurück', exact: true }).click();
+    await expectPage(page, 'Wer coacht dich?', 4);
+
+    // Gespeichert ist genau, was die Regler zeigten.
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    const prefill = await page.evaluate(() => JSON.parse(document.getElementById('app').dataset.page).props.prefill);
+    const grid = prefill.availability;
+    expect(grid.monday).toMatchObject({ available: true, duration_min: 60, fixed: { type: 'interval', label: 'Laufclub' } });
+    expect(grid.tuesday.available).toBe(false);
+    expect(grid.wednesday).toMatchObject({ available: true, duration_min: 120 });
+    expect(grid.wednesday.fixed ?? null).toBeNull();
+    expect(grid.thursday).toMatchObject({ available: true, duration_min: 30 });
+    expect(grid.friday.available).toBe(false);
+    expect(grid.saturday).toMatchObject({ available: true, duration_min: 90 });
+    expect(grid.sunday.available).toBe(false);
+    expect(prefill.starting_volume).toBe('10to25');
+    expect(prefill.goal.race_distance).toBe('half_marathon');
+    expect(prefill.goal.race_date).toBe(raceDate());
+});

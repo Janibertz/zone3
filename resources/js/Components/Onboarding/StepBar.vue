@@ -18,6 +18,12 @@ defineProps({
     tri: { type: Boolean, default: false },
     /** Mutiges Design (Board „Onboarding“): dicke Abschnitte, Zurück ohne Kreis. */
     bold: { type: Boolean, default: false },
+    /**
+     * Wie weit der laufende Abschnitt ist (0 bis 1). Im Onboarding mit einer
+     * Frage je Seite (01.01.2027, nur in der Vorschau) füllt sich der
+     * Abschnitt Frage für Frage; ohne Angabe ist er ganz voll.
+     */
+    part: { type: Number, default: null },
 });
 
 defineEmits(['back']);
@@ -31,8 +37,11 @@ defineEmits(['back']);
             <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
         <div class="flex flex-1 gap-[5px]" aria-hidden="true">
-            <i v-for="n in total" :key="n" class="block h-2 flex-1 rounded-full transition-colors duration-300"
-                :class="n <= step ? 'bg-accent' : 'bg-ink/15'" />
+            <i v-for="n in total" :key="n" class="relative block h-2 flex-1 overflow-hidden rounded-full transition-colors duration-300"
+                :class="n < step || (n === step && part === null) ? 'bg-accent' : 'bg-ink/15'">
+                <b v-if="n === step && part !== null" class="absolute inset-y-0 left-0 block rounded-full bg-accent transition-[width] duration-300 ease-out-strong"
+                    :style="{ width: `${Math.max(0.12, Math.min(1, part)) * 100}%` }" />
+            </i>
         </div>
         <span v-if="step && back" class="shrink-0 text-[14px] font-black tabular-nums text-ink">{{ step }}/{{ total }}</span>
     </div>
