@@ -48,11 +48,9 @@ class User extends Authenticatable
      * überleben — `ai_logs` trägt dabei den vollständigen Prompt samt
      * Trainingsdaten und Chatnachrichten. /privacy verspricht, dass mit dem
      * Konto alles verschwindet. Beide Löschwege (Profil, Admin) laufen über
-     * `$user->delete()`, also gehört es hierher.
-     */
-    /**
-     * Was beim Löschen eines Kontos ohne Fremdschlüssel liegen bliebe. Auch
-     * `dev:create --reset`, das ohne Modell-Ereignis löscht, ruft das.
+     * `$user->delete()`, also gehört es hierher (der `deleting`-Hook);
+     * `dev:create --reset` löscht ohne Modell-Ereignis und ruft es selbst.
+     * Das Profilbild liegt als Datei und geht mit.
      */
     public function purgeLoose(): void
     {

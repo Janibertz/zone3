@@ -518,6 +518,7 @@ class AdminInsights
         return User::query()
             ->where('is_admin', false)
             ->whereNull('waitlisted_at')
+            ->where('email', '!=', \App\Console\Commands\CreateDevUser::EMAIL)
             ->with('activeTrainingPlan')
             ->orderByDesc('created_at')
             ->orderByDesc('id')

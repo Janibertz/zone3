@@ -78,7 +78,7 @@ class CreateDevUser extends Command
         $this->line("Passwort: {$password}");
         $this->line('Anmelden über „Schon ein Konto mit Passwort?“ auf /login. Danach steht das Onboarding offen.');
         $this->warn('Keine echte Uhr verbinden, die schon an einem anderen Zone3-Konto hängt: ein Anbieter erlaubt oft nur eine Verbindung.');
-        $this->warn('Am besten im Browser benutzen: in der App auf dem eigenen iPhone gehen die Mitteilungen dieses Geräts an das Dev-Konto.');
+        $this->warn('Nur in einem eigenen Browserprofil oder privaten Fenster benutzen und dort keine Mitteilungen einschalten: sonst gehen die Mitteilungen dieses Geräts an das Dev-Konto. Nicht in der App auf dem eigenen iPhone.');
 
         return self::SUCCESS;
     }
