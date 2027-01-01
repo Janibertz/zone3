@@ -896,7 +896,7 @@ function tile(picked, pickedClass = PICKED) {
                 <template v-else-if="current === 'z-zielzeit'">
                     <template v-if="isBackyard">
                         <h1 class="onb-h1">Wie viele Runden?</h1>
-                        <p class="onb-lead"><ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" /><span>Freiwillig. Eine Runde sind 6,7 km, jede Stunde eine.</span></p>
+                        <p class="onb-lead"><ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" /><span>Eine Runde sind 6,7 km, jede Stunde eine.</span></p>
                         <div class="rounded-[24px] bg-surface px-5 py-5">
                             <span class="block text-[12px] font-black uppercase tracking-[0.1em] text-ink-3">Dein Ziel</span>
                             <div class="mt-2 flex items-center justify-between gap-3">
