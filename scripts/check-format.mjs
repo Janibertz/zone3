@@ -176,7 +176,14 @@ assert.equal(typed('1.45').shown, '1:45');
     const { clockInput } = await import('../resources/js/Composables/useFormat.js');
     const caret = { value: '4:a30', selectionStart: 3, setSelectionRange(a) { this.at = a; } };
     assert.equal(clockInput({ target: caret }), '4:30');
-    assert.equal(caret.at, 2);
+    assert.equal(caret.at, 1);
+    // Eine Ziffer nach dem Doppelpunkt: wieder eine gültige Uhr, nicht „5:130“.
+    const more = { value: '5:130', selectionStart: 3, setSelectionRange(a) { this.at = a; } };
+    assert.equal(clockInput({ target: more }), '51:30');
+    // Doppelpunkt gelöscht: er kommt zurück (die iPhone-Tastatur hat keinen).
+    const colon = { value: '430', selectionStart: 1, setSelectionRange(a) { this.at = a; } };
+    assert.equal(clockInput({ target: colon }), '4:30');
+    assert.equal(colon.at, 1);
     const long = { value: '45:300', selectionStart: 3, setSelectionRange() {} };
     assert.equal(clockInput({ target: long }), '45:30');
     const end = { value: '530', selectionStart: 3 };

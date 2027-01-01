@@ -955,7 +955,7 @@ function tile(picked, pickedClass = PICKED) {
                     <h1 class="onb-h1">Welche Strecke?</h1>
                     <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Strecke">
                         <button v-for="r in RACES" :key="r.value" type="button" role="radio" :aria-checked="picked.distance === r.value"
-                            class="min-h-[76px] px-4 py-4 text-[20px] font-black leading-tight tracking-[-0.02em] max-[359px]:text-[17px]"
+                            class="min-h-[76px] px-4 py-4 text-[20px] font-black leading-tight tracking-[-0.02em] max-[359px]:px-3 max-[359px]:text-[16px]"
                             :class="tile(picked.distance === r.value)" @click="pickRace(r.value)">{{ r.label }}</button>
                         <template v-if="otherOpen">
                             <button type="button" role="radio" :aria-checked="picked.distance === 'custom'"

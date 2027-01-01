@@ -204,17 +204,6 @@ export function markRaceTimeAuto(el) {
 }
 
 /**
- * Das Feld für eine Bestzeit beim Tippen: bis drei Ziffern bleibt die Zahl
- * stehen (Minuten, „105“ soll 1:45:00 sein, nicht 1:05), ab vier setzt es die
- * Doppelpunkte („5545“ → 55:45, „14500“ → 1:45:00). Wer selbst trennt (Punkt,
- * Komma, Doppelpunkt), bekommt Doppelpunkte und sonst seine Eingabe.
- *
- * Nur am Ende des Felds: steht der Cursor nach der Eingabe mitten in der Zeit
- * (eine Ziffer in „2:05:00“ geändert), bleibt der Wert, wie der Browser ihn
- * hat, und der Cursor steht still (Prüfer, 01.01.2027: aus „2:05:00“ die 0
- * löschen ergab „25:00“). Gelesen wird ohnehin über `raceTime()`.
- */
-/**
  * Ein Feld, in dem mitten im Text getippt wurde: nimmt Zeichen weg, die dort
  * nicht hingehören, kürzt auf `max` und lässt den Cursor an seiner Stelle.
  */
@@ -230,6 +219,17 @@ function keepCursor(el, raw, foreign, max) {
     return out;
 }
 
+/**
+ * Das Feld für eine Bestzeit beim Tippen: bis drei Ziffern bleibt die Zahl
+ * stehen (Minuten, „105“ soll 1:45:00 sein, nicht 1:05), ab vier setzt es die
+ * Doppelpunkte („5545“ → 55:45, „14500“ → 1:45:00). Wer selbst trennt (Punkt,
+ * Komma, Doppelpunkt), bekommt Doppelpunkte und sonst seine Eingabe.
+ *
+ * Nur am Ende des Felds: steht der Cursor nach der Eingabe mitten in der Zeit
+ * (eine Ziffer in „2:05:00“ geändert), bleibt der Wert, wie der Browser ihn
+ * hat, ohne Buchstaben und höchstens 8 Zeichen, und der Cursor steht still (Prüfer, 01.01.2027: aus „2:05:00“ die 0
+ * löschen ergab „25:00“). Gelesen wird ohnehin über `raceTime()`.
+ */
 export function raceTimeInput(event) {
     const el = event.target;
     const raw = String(el.value ?? '');
@@ -273,17 +273,26 @@ export function raceTimeInput(event) {
  * Benutzung: `:value="form.x" @input="form.x = clockInput($event)"`.
  */
 export function clockInput(event, parts = 2) {
-    // Mitten im Feld geändert: nur Fremdes und Überlanges weg, der Cursor
-    // bleibt, wo er war (vorher sprang die Zeit um und ließ Buchstaben stehen).
     const el = event.target;
     const value = String(el.value ?? '');
-    if (typeof el.selectionStart === 'number' && el.selectionStart < value.length) return keepCursor(el, value, /[^\d:]/g, parts * 3 - 1);
-    const digits = String(event.target.value ?? '').replace(/\D/g, '').slice(0, parts * 2);
+    // Mitten im Feld geändert: die Zeit wird trotzdem neu gesetzt (die
+    // Ziffern-Tastatur am iPhone hat keinen Doppelpunkt), der Cursor bleibt
+    // hinter derselben Ziffer.
+    const mid = typeof el.selectionStart === 'number' && el.selectionStart < value.length;
+    const digitsBefore = mid ? value.slice(0, el.selectionStart).replace(/\D/g, '').length : 0;
+    const digits = value.replace(/\D/g, '').slice(0, parts * 2);
     let out = digits;
     if (digits.length > 2) out = `${digits.slice(0, -2)}:${digits.slice(-2)}`;
     if (parts === 3 && digits.length > 4) out = `${digits.slice(0, -4)}:${digits.slice(-4, -2)}:${digits.slice(-2)}`;
     // Führende Null weg („05:30“ → „5:30“), aber nicht die einzige Ziffer vor dem Doppelpunkt.
     out = out.replace(/^0(\d)/, '$1');
-    if (event.target.value !== out) event.target.value = out;
+    if (el.value !== out) {
+        el.value = out;
+        if (mid) {
+            let at = 0;
+            for (let seen = 0; at < out.length && seen < digitsBefore; at++) if (/\d/.test(out[at])) seen++;
+            try { el.setSelectionRange(at, at); } catch { /* Feldtyp ohne Auswahl */ }
+        }
+    }
     return out;
 }

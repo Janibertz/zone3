@@ -52,9 +52,11 @@ class FirstPlanController extends Controller
                 'id'   => $event->id,
                 'name' => $event->name,
                 'open' => $event->isOpen(),
-                // Für den Sticker im mutigen Kopf: ganze Wochen bis zum Renntag.
+                // Für den Sticker im mutigen Kopf: ganze Wochen bis zum Renntag,
+                // abgerundet wie im Onboarding (`weeksUntil()`), damit beide
+                // Seiten dieselbe Zahl nennen.
                 'weeks' => $event->event_date
-                    ? max(1, (int) ceil(now()->startOfDay()->diffInDays($event->event_date->copy()->startOfDay(), false) / 7))
+                    ? max(1, (int) floor(now()->startOfDay()->diffInDays($event->event_date->copy()->startOfDay(), false) / 7))
                     : null,
             ],
             'coach' => $coach ? [
