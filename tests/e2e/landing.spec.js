@@ -287,6 +287,7 @@ test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit die drei 
 test('Am iPhone zoomt die Startseite nicht, die Anmeldung behält den Zoom', async ({ page }) => {
     const ua = await page.evaluate(() => navigator.userAgent);
     test.skip(!/iPhone|iPad/.test(ua), 'nur mit iPhone-Kennung');
+    test.skip(!BIG_UPDATE, 'Die Sperre gilt nur auf der ruhigen Startseite, die Gäste erst nach dem großen Update sehen.');
     const viewport = () => page.locator('meta[name="viewport"]').getAttribute('content');
 
     await page.goto('/login');
