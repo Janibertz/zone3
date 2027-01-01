@@ -42,7 +42,8 @@ use Carbon\CarbonImmutable;
  *     Tag. Was der Athlet verschiebt oder ändert, ist gepinnt und gehört
  *     ohnehin ihm; was er löscht, kommt nicht wieder.
  *   · Rückt er auf morgen, bleibt der Rest von heute ohne Einheit, auch bei
- *     einer Neuberechnung am selben Abend (`quiet_before`, Jan 01.01.2027).
+ *     jeder Neuberechnung am selben Abend (`quiet_before`, Jan 01.01.2027):
+ *     gemessen an der Uhrzeit des ersten Plans, nicht am Lauf selbst.
  */
 class IntroRun
 {
@@ -86,16 +87,18 @@ class IntroRun
 
         // Vor dem ersten Lauf steht nichts (Jan, 01.01.2027: Onboarding um
         // 21 Uhr, Intervalle am selben Abend). Gesperrt wird nur der Rest
-        // von heute, und nur am Tag, an dem dieses Ziel seinen Kennenlernlauf
-        // bekam: auch eine Neuberechnung am selben Abend lässt heute leer,
-        // egal ob der Lauf inzwischen gepinnt, verschoben oder sein Tag
-        // gesperrt ist. Spätere Tage plant das Gerüst wie immer.
-        $quiet = $late && $windowFrom->isSameDay($today) && ! $comeback
-            && TrainingSession::where('user_id', $user->id)
-                ->where('event_id', $event->id)
-                ->where('workout_variant', RunWorkouts::INTRO)
-                ->whereDate('created_at', $today->toDateString())
-                ->exists()
+        // von heute, und nur, wenn der erste Plan des Kontos heute „spät“
+        // entstand: ab {@see TOO_LATE_HOUR} Uhr oder nach einem Lauf davor.
+        // Das hängt an `users.first_plan_at`, das keine Neuberechnung
+        // anfasst — ob der Kennenlernlauf inzwischen gepinnt, verschoben,
+        // gelöscht oder sein Tag gesperrt ist, spielt keine Rolle.
+        $firstAt = $user->first_plan_at ? CarbonImmutable::parse($user->first_plan_at) : null;
+        $quiet = $firstAt && $firstAt->isSameDay($today) && $windowFrom->isSameDay($today) && ! $comeback
+            && ($firstAt->hour >= self::TOO_LATE_HOUR || Activity::where('user_id', $user->id)
+                ->runs()
+                ->whereDate('start_date', $today->toDateString())
+                ->where('start_date', '<', $firstAt)
+                ->exists())
             ? $today->addDay()->toDateString()
             : null;
         $calm = $quiet ? ['quiet_before' => $quiet] : [];

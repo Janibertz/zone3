@@ -302,6 +302,32 @@ class IntroRunTest extends TestCase
         $this->assertSame([], $this->skeleton($user->fresh(), $event)['days'][self::TODAY]['slots']);
     }
 
+    /** Gelöscht am selben Abend: heute bleibt trotzdem leer (Prüfer, 01.01.2027). */
+    public function test_a_deleted_intro_run_still_keeps_today_empty(): void
+    {
+        [$user, $event] = $this->athlete();
+        $this->at(self::TODAY . ' 21:00:00');
+        $this->fakeModel($user, $event);
+        dispatch_sync(new GenerateEventTrainingPlanJob($event->id, $user->id));
+        $this->intro($user)->delete();
+
+        $this->at(self::TODAY . ' 21:45:00');
+        $this->assertSame([], $this->skeleton($user->fresh(), $event)['days'][self::TODAY]['slots']);
+    }
+
+    /** Am Vormittag entstanden: eine Neuberechnung am Abend plant wie immer. */
+    public function test_a_first_plan_from_the_morning_is_not_touched_in_the_evening(): void
+    {
+        [$user, $event] = $this->athlete();
+        $this->at(self::TODAY . ' 10:00:00');
+        $this->fakeModel($user, $event);
+        dispatch_sync(new GenerateEventTrainingPlanJob($event->id, $user->id));
+        $this->intro($user)->update(['pinned_at' => now(), 'planned_date' => self::TOMORROW]);
+
+        $this->at(self::TODAY . ' 21:00:00');
+        $this->assertTrue($this->skeleton($user->fresh(), $event)['days'][self::TODAY]['available']);
+    }
+
     public function test_a_run_already_done_today_leaves_today_without_a_plan(): void
     {
         [$user, $event] = $this->athlete();
