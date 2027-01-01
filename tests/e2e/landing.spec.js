@@ -249,7 +249,7 @@ test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit die drei 
 // Jan, 01.01.2027: „Ich möchte Zoom auf der Startseite weg haben.“ Am iPhone
 // zoomte Safari beim Tipp ins Zeitfeld des Rechners. Die Grenze gilt nur auf der
 // Startseite, auch wenn man per Seitenwechsel hinkommt oder sie verlässt.
-test('Am iPhone zoomt die Startseite nicht, die Anmeldung behält den Zoom', async ({ page, browserName }) => {
+test('Am iPhone zoomt die Startseite nicht, die Anmeldung behält den Zoom', async ({ page }) => {
     const ua = await page.evaluate(() => navigator.userAgent);
     test.skip(!/iPhone|iPad/.test(ua), 'nur mit iPhone-Kennung');
     const viewport = () => page.locator('meta[name="viewport"]').getAttribute('content');
@@ -262,7 +262,9 @@ test('Am iPhone zoomt die Startseite nicht, die Anmeldung behält den Zoom', asy
     await expect.poll(viewport).toContain('maximum-scale=1');
 
     await page.goto('/');
-    expect(await viewport()).toContain('maximum-scale=1');
+    expect(await viewport()).toContain('maximum-scale=1, minimum-scale=1');
+    // Kein Pinch und kein Doppeltipp-Zoom auf der Seite selbst.
+    expect(await page.locator('[data-landing-calm]').evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-x pan-y');
     await page.locator('a[href$="/login"]').first().click();
     await page.waitForURL((url) => url.pathname === '/login');
     await expect.poll(viewport).not.toContain('maximum-scale');

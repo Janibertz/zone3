@@ -20,7 +20,7 @@ class LandingNoZoomTest extends TestCase
     {
         $this->withHeader('User-Agent', self::IPHONE)->get('/')
             ->assertOk()
-            ->assertSee('initial-scale=1, maximum-scale=1,', false);
+            ->assertSee('initial-scale=1, maximum-scale=1, minimum-scale=1,', false);
     }
 
     public function test_android_keeps_zoom_on_the_landing_page(): void
