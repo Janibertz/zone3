@@ -7,6 +7,7 @@ import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
 import AppStoreBadge from '@/Components/Brand/AppStoreBadge.vue';
 import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import LandingCalm from '@/Components/Landing/Calm/LandingCalm.vue';
+import { useNoFocusZoom } from '@/Composables/useNoFocusZoom';
 import { APP_STORE_URL } from '@/appstore';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import { DONATE_URL } from '@/donate';
@@ -14,6 +15,8 @@ import { RepDbCredit } from '@/credits';
 import {
     vReveal, vTilt, useRaceProgress, useHeroPointer, useCountTo, HALF_MARATHON_KM,
 } from '@/Composables/useLandingMotion';
+
+useNoFocusZoom();
 
 /**
  * Die Startseite (neu am 19.12.2026, Jan: „mehr coole Animationen und mutig

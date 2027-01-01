@@ -245,3 +245,25 @@ test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit die drei 
         await expectNoSidewaysScroll(page, `Rechner bei ${width} px`);
     }
 });
+
+// Jan, 01.01.2027: „Ich möchte Zoom auf der Startseite weg haben.“ Am iPhone
+// zoomte Safari beim Tipp ins Zeitfeld des Rechners. Die Grenze gilt nur auf der
+// Startseite, auch wenn man per Seitenwechsel hinkommt oder sie verlässt.
+test('Am iPhone zoomt die Startseite nicht, die Anmeldung behält den Zoom', async ({ page, browserName }) => {
+    const ua = await page.evaluate(() => navigator.userAgent);
+    test.skip(!/iPhone|iPad/.test(ua), 'nur mit iPhone-Kennung');
+    const viewport = () => page.locator('meta[name="viewport"]').getAttribute('content');
+
+    await page.goto('/login');
+    expect(await viewport()).not.toContain('maximum-scale');
+
+    await page.locator('a[aria-label="Zone3"]').first().click();
+    await page.waitForURL((url) => url.pathname === '/');
+    await expect.poll(viewport).toContain('maximum-scale=1');
+
+    await page.goto('/');
+    expect(await viewport()).toContain('maximum-scale=1');
+    await page.locator('a[href$="/login"]').first().click();
+    await page.waitForURL((url) => url.pathname === '/login');
+    await expect.poll(viewport).not.toContain('maximum-scale');
+});
