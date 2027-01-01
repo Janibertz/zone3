@@ -293,6 +293,10 @@ onBeforeUnmount(() => clearInterval(timer));
     background: rgb(var(--z-bg));
     color: rgb(var(--z-ink));
     overflow-x: clip;
+    /* Kein Zoom auf der Startseite (Jan, 01.01.2027, Aufnahme am iPhone:
+       Doppeltipp und Finger zoomten in die Überschrift und wieder heraus).
+       Nur Wischen, kein Pinch, kein Doppeltipp-Zoom. */
+    touch-action: pan-x pan-y;
     min-height: 100vh;
 }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }

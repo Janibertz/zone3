@@ -5,16 +5,16 @@ import { onMounted, onUnmounted } from 'vue';
  * Zoom auf der Startseite weg haben“). `app.blade.php` setzt `maximum-scale=1`
  * beim ersten Laden; diese Stelle hält den Viewport bei einem Seitenwechsel
  * per Inertia mit: beim Betreten der Startseite an, beim Verlassen wieder weg.
- * Pinch-Zoom bleibt auf iOS (Safari missachtet die Grenze dafür), Android
- * behält das Vergrößern, weil dort nichts gesetzt wird.
+ * Android und alle anderen Seiten behalten das Vergrößern. Pinch und
+ * Doppeltipp auf der Startseite sperrt `touch-action` in LandingCalm.vue.
  */
 const IOS = /iPhone|iPad|iPod/;
 
 function setLimit(on) {
     const meta = document.querySelector('meta[name="viewport"]');
     if (!meta) return;
-    const parts = meta.content.split(',').map((p) => p.trim()).filter((p) => p && !p.startsWith('maximum-scale'));
-    if (on) parts.splice(parts.findIndex((p) => p.startsWith('initial-scale')) + 1, 0, 'maximum-scale=1');
+    const parts = meta.content.split(',').map((p) => p.trim()).filter((p) => p && !p.startsWith('maximum-scale') && !p.startsWith('minimum-scale'));
+    if (on) parts.splice(parts.findIndex((p) => p.startsWith('initial-scale')) + 1, 0, 'maximum-scale=1', 'minimum-scale=1');
     meta.content = parts.join(', ');
 }
 
