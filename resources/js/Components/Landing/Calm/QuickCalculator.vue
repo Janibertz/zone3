@@ -15,10 +15,14 @@ import { DISTANCES, vdotFromPerformance, plausible, predict } from '@/Composable
 // Jede Strecke beginnt mit einer ungefähren Durchschnittszeit von
 // Hobbyläufern, damit sofort etwas dasteht (Jan, 01.01.2027). Der Wechsel
 // der Strecke setzt ihre Zeit; eine eigene Zeit tippt man darüber.
-const DEFAULT_TIMES = { '5km': '30:00', '10km': '56:10', half_marathon: '2:05:00', marathon: '4:20:00' };
+const DEFAULT_TIMES = { '5km': '30:00', '10km': '1:02:00', half_marathon: '2:05:00', marathon: '4:20:00' };
 
 const dist = ref('10km');
 const time = ref(DEFAULT_TIMES['10km']);
+const isDefault = computed(() => time.value === DEFAULT_TIMES[dist.value]);
+
+// „über 10 km“, aber „im Halbmarathon“.
+const OVER = { '5km': 'über 5\u00a0km', '10km': 'über 10\u00a0km', half_marathon: 'im Halbmarathon', marathon: 'im Marathon' };
 
 function pick(key) {
     dist.value = key;
@@ -58,18 +62,18 @@ const result = computed(() => {
             >{{ d.short }}</button>
         </div>
         <label class="eingabe">
-                <small>Deine Zeit über {{ keepUnits(picked.label) }}</small>
+                <small>Deine Zeit {{ OVER[dist] }}</small>
                 <input
                     :value="time"
                     inputmode="numeric"
                     autocomplete="off"
-                    :aria-label="`Deine Bestzeit über ${picked.label}`"
+                    :aria-label="`Deine Bestzeit ${OVER[dist]}`"
                     class="num"
                     data-calc-time
                     @input="time = clockInput($event, 3)"
                 />
         </label>
-        <p class="heute">Damit heute drin</p>
+        <p class="heute">Damit ist heute drin</p>
         <div class="rechnung" aria-live="polite">
             <div v-for="r in result.rows" :key="r.key" :data-calc-row="r.key">
                 <small><span class="lang">{{ keepUnits(r.label) }}</span><span class="kurz">{{ keepUnits(r.short) }}</span></small>
@@ -77,7 +81,7 @@ const result = computed(() => {
             </div>
         </div>
         <p v-if="result.implausible" class="klein warn">Diese Zeit passt nicht zur Strecke. Prüfe Distanz und Zeit.</p>
-        <p class="klein">Vorausgefüllt ist eine ungefähre Durchschnittszeit. Tipp deine eigene Bestzeit ein.</p>
+        <p v-if="isDefault" class="klein">Vorausgefüllt ist eine ungefähre Durchschnittszeit. Tipp deine eigene Bestzeit ein.</p>
     </div>
 </template>
 
@@ -105,8 +109,8 @@ const result = computed(() => {
 .eingabe input { display: block; font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.2; }
 .rechnung .kurz { display: none; }
 @media (max-width: 419px) { .rechnung .lang { display: none; } .rechnung .kurz { display: inline; } }
-@media (max-width: 389px) { .rechnung b { font-size: 18px; } }
-@media (max-width: 359px) { .rechnung { gap: 6px; } .rechnung > * { padding: 9px 7px 10px; } .rechnung b { font-size: 17px; } }
+@media (max-width: 389px) { .rechnung b { font-size: 17px; } }
+@media (max-width: 359px) { .rechnung { gap: 6px; } .rechnung > * { padding: 9px 7px 10px; } .rechnung b { font-size: 15px; } }
 .eingabe input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; outline: none; font-family: inherit; }
 .eingabe input:focus { box-shadow: none; }
 .klein { font-size: 13px; color: rgb(var(--z-ink-3)); margin: -6px 0 14px; line-height: 1.4; }
