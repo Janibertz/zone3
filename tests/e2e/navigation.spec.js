@@ -124,15 +124,31 @@ test.describe('mit Vorschau', () => {
         const statsTitle = await title().boundingBox();
         const statsSwitch = await switcher().boundingBox();
         expect(await title().evaluate((el) => getComputedStyle(el).fontSize)).toBe(listSize);
-        // Am Desktop ist die Statistik breiter als die Liste; am Telefon steht alles gleich.
-        if (test.info().project.name === 'iphone') {
-            expect(Math.abs(statsTitle.x - listTitle.x)).toBeLessThanOrEqual(1);
-            expect(Math.abs(statsSwitch.x - listSwitch.x)).toBeLessThanOrEqual(1);
-        }
+        expect(Math.abs(statsTitle.x - listTitle.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(statsSwitch.x - listSwitch.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(statsSwitch.width - listSwitch.width)).toBeLessThanOrEqual(1);
         expect(Math.abs(statsTitle.y - listTitle.y)).toBeLessThanOrEqual(1);
         expect(Math.abs(statsSwitch.y - listSwitch.y)).toBeLessThanOrEqual(1);
         await expect(head.getByRole('link', { name: 'Rückblick' })).toBeVisible();
         await page.screenshot({ path: test.info().outputPath('aktivitaeten-statistik.png') });
+    });
+
+    test('Bei 320 px läuft der Titel nicht unter „Rückblick“', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 700 });
+        await page.goto('/statistics');
+        const head = page.getByTestId('activities-tab-header').filter({ visible: true }).first();
+        await expect(head).toBeVisible();
+        // Rechte Kante des Texts, nicht der Box: die Box schrumpft, der Text läuft darüber hinaus.
+        const titleRight = await head.getByRole('heading', { name: 'Aktivitäten', level: 1 }).evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getBoundingClientRect().right;
+        });
+        const action = await head.getByRole('link', { name: 'Rückblick' }).boundingBox();
+        expect(titleRight).toBeLessThanOrEqual(action.x);
+        await page.screenshot({ path: test.info().outputPath('statistik-320.png') });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow).toBeLessThanOrEqual(1);
     });
 
     test('Nach Sprüngen im Verlauf nennt Zurück die Seite, zu der es führt', async ({ page }) => {
@@ -263,5 +279,12 @@ test.describe('ohne Vorschau', () => {
         await page.goto('/mehr/hilfe');
         await page.waitForLoadState('networkidle');
         await expect(page.locator('[data-back-link]')).toHaveCount(0);
+
+        // Ohne Vorschau schreibt die Navigation nichts mit: keine Kennung im
+        // Verlauf, nichts in sessionStorage.
+        await tapUntil(page, () => page.getByRole('link', { name: /Nachricht schreiben/ }).filter({ visible: true }).first(),
+            async () => /\/support\/tickets/.test(page.url()));
+        expect(await page.evaluate(() => window.history.state?.zone3Entry ?? null)).toBeNull();
+        expect(await page.evaluate(() => sessionStorage.getItem('zone3-back'))).toBeNull();
     });
 });

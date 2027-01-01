@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import { newNavOn } from '@/Composables/useNewNav';
 
 /**
  * Zurück führt dorthin, woher man kam (Navigation, Teil 1, Jan 31.12.2026:
@@ -122,6 +123,20 @@ function newEntry() {
 }
 
 let started = false;
+// Nur mit Vorschau mitschreiben (siehe startBackTracking).
+let enabled = false;
+
+/** Die erste Seite, wie Inertia sie aus dem DOM liest. */
+function initialPage() {
+    try {
+        const el = document.getElementById('app');
+        if (el?.dataset.page) return JSON.parse(el.dataset.page);
+        const script = document.querySelector('script[data-page="app"][type="application/json"]');
+        return script?.textContent ? JSON.parse(script.textContent) : null;
+    } catch {
+        return null;
+    }
+}
 
 // Inertia meldet den Seitenwechsel erst, wenn die neue Seite schon steht;
 // darum lesen die Knöpfe reaktiv und zeichnen sich dann neu.
@@ -132,10 +147,16 @@ const version = ref(0);
  * gibt jedem Verlaufseintrag eine Kennung und merkt bei jedem Seitenwechsel,
  * woher man kam. Ein Schritt im Verlauf (Zurück, Vor) merkt nichts, liest
  * aber den Eintrag neu.
+ *
+ * Nur für Konten mit Vorschau (`newNavOn()` aus `useNewNav.js`): ohne
+ * gehen `pushState`/`replaceState` unverändert durch, und in
+ * `sessionStorage` wird nichts geschrieben. Der Schalter folgt der Seite
+ * (erste Seite aus dem DOM, danach jeder Seitenwechsel).
  */
 export function startBackTracking() {
     if (started || typeof window === 'undefined') return;
     started = true;
+    enabled = newNavOn(initialPage());
 
     const history = window.history;
     const nativePush = history.pushState.bind(history);
@@ -145,7 +166,7 @@ export function startBackTracking() {
     // aktuellen (ein Blatt legt sich mit derselben Adresse darüber), erbt er
     // dessen Woher.
     history.pushState = (state, title, url) => {
-        if (state && typeof state === 'object') {
+        if (enabled && state && typeof state === 'object') {
             const from = state[ENTRY];
             const id = newEntry();
             state = { ...state, [ENTRY]: id };
@@ -161,7 +182,7 @@ export function startBackTracking() {
     };
     // Ersetzen behält die Kennung des Eintrags (Inertia schreibt sie nicht mit).
     history.replaceState = (state, title, url) => {
-        if (state && typeof state === 'object' && !state[ENTRY]) {
+        if (enabled && state && typeof state === 'object' && !state[ENTRY]) {
             state = { ...state, [ENTRY]: history.state?.[ENTRY] ?? newEntry() };
         }
         return nativeReplace(state, title, url);
@@ -176,7 +197,7 @@ export function startBackTracking() {
     // Blatt `replace`, hier zählt, was die Seite wollte.
     router.on('before', (event) => {
         const visit = event.detail.visit;
-        if (visit.prefetch) return;
+        if (!enabled || visit.prefetch) return;
         pending = {
             entry: currentEntry(),
             sheet: Boolean(window.history.state?.zone3Sheet),
@@ -192,15 +213,19 @@ export function startBackTracking() {
     router.on('success', (event) => {
         const from = pending;
         pending = null;
-        if (!from) return;
+        enabled = newNavOn(event.detail.page);
+        if (!from || !enabled) return;
         const path = new URL(event.detail.page.url, window.location.origin).pathname;
         const entry = currentEntry();
         if (!entry) return;
         const store = read();
         if (from.path === path) {
-            // Dieselbe Seite (anderer Reiter, Formular): das Woher bleibt.
-            if (entry === from.entry || !store[from.entry]) return;
-            store[entry] = store[from.entry];
+            // Dieselbe Seite ersetzt sich (anderer Reiter, Formular): der
+            // Eintrag bleibt und mit ihm das Woher.
+            if (entry === from.entry) return;
+            // Dieselbe Seite als neuer Eintrag: Zurück im Verlauf führte auf
+            // dieselbe Seite, darum gilt hier die feste Elternseite.
+            store[entry] = { url: from.url, path: from.path, name: from.name };
         } else if (from.replace && !from.sheet) {
             // Die Seite hat sich selbst ersetzt: der Eintrag behält seine
             // Kennung und damit, woher die ersetzte Seite kam.

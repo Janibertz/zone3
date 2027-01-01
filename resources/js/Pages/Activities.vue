@@ -283,10 +283,10 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
 <template>
     <Head title="Aktivitäten" />
 
-    <AuthenticatedLayout>
+    <AuthenticatedLayout :wide="preview">
         <div class="min-h-screen bg-canvas">
             <!-- Navigation, Teil 1 (Vorschau): derselbe Kopf wie die Statistik. -->
-            <ActivitiesTabHeader v-if="preview" active="list" width="max-w-3xl" :eyebrow="subtitle">
+            <ActivitiesTabHeader v-if="preview" active="list" :eyebrow="subtitle">
                 <template #action>
                     <div class="-mr-2 flex items-center">
                         <input ref="fileInput" type="file" accept=".fit" class="hidden" @change="upload" />
@@ -325,7 +325,8 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
                 </template>
             </PageHeader>
 
-            <div class="mx-auto max-w-3xl space-y-6 px-4 pb-8 pt-3 lg:px-8">
+            <!-- Mit Vorschau am Desktop links unter dem Kopf, der wie in der Statistik über die volle Breite steht. -->
+            <div class="mx-auto max-w-3xl space-y-6 px-4 pb-8 pt-3 lg:px-8" :class="preview ? 'lg:mx-0' : ''">
                 <p v-if="uploadError" role="alert" class="rounded-field bg-danger-soft px-3 py-2 text-[15px] text-danger-ink">{{ uploadError }}</p>
                 <div v-if="searchOpen" class="relative">
                     <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>

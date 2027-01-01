@@ -13,3 +13,11 @@ import { usePreview } from '@/Composables/usePreview';
 export function useNewNav() {
     return usePreview();
 }
+
+/**
+ * Dieselbe Abfrage für eine Inertia-Seite außerhalb von Vue (Startwert aus
+ * dem DOM, danach jeder Seitenwechsel), gebraucht von `startBackTracking()`.
+ */
+export function newNavOn(page) {
+    return Boolean(page?.props?.auth?.preview);
+}
