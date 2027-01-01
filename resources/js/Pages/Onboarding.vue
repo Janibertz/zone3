@@ -44,7 +44,7 @@ import { useBelowLg } from '@/Composables/useBelowLg';
 import TriGoalPicker from '@/Components/Triathlon/TriGoalPicker.vue';
 import TriTimeStep from '@/Components/Triathlon/TriTimeStep.vue';
 import OnboardingOneQuestion from '@/Components/Onboarding/OneQuestion/OnboardingOneQuestion.vue';
-import { usePreview } from '@/Composables/usePreview';
+import { useOneQuestionOnboarding } from '@/Composables/useOneQuestionOnboarding';
 import { triTimeFrom, triGrid, triSettings, TRI_DISTANCES } from '@/Composables/useTriathlon';
 
 const props = defineProps({
@@ -141,10 +141,11 @@ const goalLoading = ref(false);
 const triOffered = computed(() => !!page.props.auth?.triathlon || saved?.sport === 'triathlon');
 const sport = ref(saved?.sport === 'triathlon' ? 'triathlon' : 'run');
 
-// Eine Frage je Seite (seit 01.01.2027, nur in der Vorschau). Triathlon
-// bleibt beim alten Stand, bis er eigene Seiten bekommt.
-const preview = usePreview();
-const oneQuestion = computed(() => preview.value && !triOffered.value && !(props.prefill?.has_plan && props.prefill?.tri?.active));
+// Eine Frage je Seite (seit 01.01.2027, nur in der Vorschau).
+const oneQuestion = useOneQuestionOnboarding({
+    triOffered,
+    triActive: () => !!(props.prefill?.has_plan && props.prefill?.tri?.active),
+});
 const triGoal = ref({
     race_distance: saved?.sport === 'triathlon' ? saved.race_distance : 'tri_sprint',
     swim_m:  saved?.swim_m ?? null,

@@ -187,7 +187,14 @@ const saved     = props.prefill?.goal ?? null;
 const savedRace = saved && !saved.open && saved.sport !== 'triathlon' ? saved : null;
 
 const goalKind = ref(saved?.open ? (OPEN_GOALS.some(g => g.value === saved.open_focus) ? saved.open_focus : 'base') : 'race');
-const raceChosen = ref(!!savedRace || !saved);
+// Was auf den Kacheln gewählt ist. Ein neues Konto startet ohne Auswahl:
+// nur eine gespeicherte Antwort (Einrichtung wiederholt, Rückweg) ist markiert.
+const picked = ref({
+    kind:     savedRace ? 'race' : (saved?.open ? 'open' : null),
+    distance: savedRace?.race_distance ?? null,
+    open:     saved?.open ? (OPEN_GOALS.some(g => g.value === saved.open_focus) ? saved.open_focus : 'base') : null,
+    speed:    saved?.open && saved.open_focus === 'speed' ? (saved.race_distance === '5km' ? '5km' : '10km') : null,
+});
 const speedDistance = ref(saved?.open && saved.race_distance === '5km' ? '5km' : '10km');
 const goalForm = ref({
     race_distance:       savedRace?.race_distance ?? 'half_marathon',
@@ -209,11 +216,12 @@ const raceKm = computed(() => race.value.distance ?? (Number(goalForm.value.dist
 function pickRaceKind(kind) {
     goalKind.value = kind === 'race' ? 'race' : (OPEN_GOALS.some(g => g.value === goalKind.value) ? goalKind.value : 'maintain');
     if (kind === 'open' && goalKind.value === 'race') goalKind.value = 'maintain';
-    raceChosen.value = kind === 'race';
+    picked.value.kind = kind;
     soon(() => go(kind === 'race' ? 'z-strecke' : 'z-ohne'));
 }
 function pickRace(value) {
     goalForm.value.race_distance = value;
+    picked.value.distance = value;
     const known = RACES.find(r => r.value === value);
     goalForm.value.distance_km = known?.distance ?? (value === 'custom' ? (Number(goalForm.value.distance_km) || null) : null);
     if (value === 'backyard_ultra') goalForm.value.target_time_hours = null;
@@ -284,7 +292,7 @@ const targetReply = computed(() => targetFeedback({
 
 // Backyard: statt der Zeit die Runden.
 const yards = ref(goalForm.value.target_yards ?? 10);
-function stepYards(dir) { yards.value = Math.min(200, Math.max(1, yards.value + dir)); }
+function stepYards(dir) { yards.value = Math.min(100, Math.max(1, yards.value + dir)); }
 const yardsReply = computed(() => `${yards.value} ${yards.value === 1 ? 'Runde ist' : 'Runden sind'} ${(yards.value * BACKYARD_LAP_KM).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km.`);
 
 async function submitGoal(payload, then) {
@@ -320,11 +328,13 @@ function saveRace(withTarget) {
 }
 function pickOpen(focus) {
     goalKind.value = focus;
+    picked.value.open = focus;
     if (focus === 'speed') return soon(() => go('z-schneller'));
     soon(() => saveOpen());
 }
 function pickSpeed(value) {
     speedDistance.value = value;
+    picked.value.speed = value;
     soon(() => saveOpen());
 }
 function saveOpen() {
@@ -415,9 +425,13 @@ function timeNext() {
 
 // Der lange Lauf: der gewählte Tag wird der einzige längste.
 const longNote = ref('');
+// Hat die Wahl einen Tag verlängert, steht der Hinweis im Fuß über „Weiter“
+// und es geht nicht von selbst weiter: er soll gelesen werden.
+const longAdjusted = ref(false);
 watch(current, (key) => {
     if (key !== 't-lang') return;
     const k = longKey.value;
+    longAdjusted.value = false;
     longNote.value = k ? `${days.find(d => d.key === k).full} ist dein längster Tag. Passt.` : '';
 });
 function pickLong(key) {
@@ -431,21 +445,27 @@ function pickLong(key) {
         const min = STOPS.find(s => s >= 90 && s > topOther) ?? 180;
         grid.value[key].duration_min = min;
         longNote.value = `Damit der lange Lauf am ${days.find(d => d.key === key).full} landet, bekommt der Tag ${minutesLabel(min)}.`;
-        soon(() => go('t-termin'), 700);
-    } else {
+        longAdjusted.value = true;
+        clearPending();
+    } else if (!longAdjusted.value) {
         soon(() => go('t-termin'));
     }
 }
 
-// Fester Termin: höchstens einer über diese Seiten, im Raster wie im Profil.
-const fixedKey = ref(days.find(d => grid.value[d.key].available && grid.value[d.key].fixed)?.key ?? null);
+// Fester Termin: diese Seite zeigt höchstens einen. Stehen im Raster schon
+// mehrere (im Profil eingetragen), fasst sie nur den an, den sie zeigt.
+const shownFixedKey = days.find(d => grid.value[d.key].available && grid.value[d.key].fixed)?.key ?? null;
+const fixedKey = ref(shownFixedKey);
 const fixedOn = ref(fixedKey.value ? true : null);
 const fixedType = ref(fixedKey.value ? grid.value[fixedKey.value].fixed.type : 'interval');
 const fixedLabel = ref(fixedKey.value ? (grid.value[fixedKey.value].fixed.label ?? '') : '');
 const fixedDays = computed(() => openDays.value);
 
+/** Nimmt nur den Termin weg, den diese Seite zeigt bzw. gewählt hatte. */
 function clearFixed() {
-    for (const d of days) delete grid.value[d.key].fixed;
+    for (const key of new Set([shownFixedKey, fixedKey.value])) {
+        if (key) delete grid.value[key].fixed;
+    }
 }
 function pickFixed(on) {
     fixedOn.value = on;
@@ -717,21 +737,25 @@ const foot = computed(() => {
         case 'z-art':
         case 'z-ohne':
         case 'z-schneller':
-        case 't-lang':
         case 't-umfang':
             return { tap: true };
+        case 't-lang':
+            return longAdjusted.value
+                ? { label: 'Weiter', run: () => go('t-termin'), note: longNote.value }
+                : { tap: true, note: longNote.value };
         case 'z-strecke':
             return isCustom.value ? { label: 'Weiter', run: customNext } : { tap: true };
         case 'z-datum':
             return { label: 'Weiter', run: dateNext };
         case 'z-zielzeit':
             return isBackyard.value
-                ? { label: 'Weiter', run: () => saveRace(true), busy: goalSaving.value, link: 'Ohne Ziel weiter', linkRun: () => saveRace(false) }
+                ? { label: 'Weiter', run: () => saveRace(true), busy: goalSaving.value }
                 : { label: 'Weiter', run: () => saveRace(true), busy: goalSaving.value, link: 'Ohne Zielzeit weiter', linkRun: () => saveRace(false) };
         case 't-zeit':
             return { label: 'Weiter', run: timeNext };
         case 't-termin':
-            return fixedOn.value ? { label: 'Weiter', run: fixedNext } : { tap: true };
+            // „Ja“ geht nicht von selbst weiter (Tag und Art folgen), nur „Nein“.
+            return fixedOn.value ? { label: 'Weiter', run: fixedNext } : {};
         case 't-woche':
             return { label: 'Passt so', run: saveTime, busy: timeSaving.value };
         case 'u-uhr':
@@ -760,8 +784,15 @@ const foot = computed(() => {
     }
 });
 
-const TILE = 'rounded-[24px] bg-surface text-left transition active:scale-[0.98]';
+// Eine Kachel trägt genau einen Grund: `bg-surface` nur, solange sie nicht
+// gewählt ist — sonst gewinnt im CSS die Fläche, und die Wahl ist unsichtbar.
+const TILE_BASE = 'rounded-[24px] text-left transition active:scale-[0.98]';
+const TILE = `${TILE_BASE} bg-surface`;
 const PICKED = '-rotate-[1.6deg] bg-sport-race text-[#0B0B12] motion-reduce:rotate-0';
+const LONG_PICKED = '-rotate-[1deg] bg-sport-long text-[#0B0B12] motion-reduce:rotate-0';
+function tile(picked, pickedClass = PICKED) {
+    return picked ? `${TILE_BASE} ${pickedClass}` : TILE;
+}
 </script>
 
 <template>
@@ -807,21 +838,21 @@ const PICKED = '-rotate-[1.6deg] bg-sport-race text-[#0B0B12] motion-reduce:rota
                 <span class="text-accent">{{ eyebrow.section }}</span> · {{ eyebrow.text }}
             </p>
 
-            <main class="flex flex-1 flex-col gap-4 pb-6 pt-2">
+            <main class="flex flex-1 flex-col gap-4 pb-10 pt-2">
                 <!-- ══ Ziel ══ -->
                 <template v-if="current === 'z-art'">
                     <h1 class="onb-h1">Läufst du auf ein Rennen hin?</h1>
                     <p class="onb-lead"><ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" /><span>Sag uns dein Ziel, den Rest bauen wir drumherum.</span></p>
                     <div class="flex flex-col gap-3" role="radiogroup" aria-label="Ziel">
-                        <button type="button" role="radio" :aria-checked="raceChosen && goalKind === 'race'" class="px-6 py-7"
-                            :class="[TILE, raceChosen && goalKind === 'race' ? PICKED : '']" @click="pickRaceKind('race')">
+                        <button type="button" role="radio" :aria-checked="picked.kind === 'race'" class="px-6 py-7"
+                            :class="tile(picked.kind === 'race')" @click="pickRaceKind('race')">
                             <span class="block text-[26px] font-black leading-tight tracking-[-0.03em]">Ja, auf ein Rennen</span>
-                            <span class="mt-1 block text-[15px] font-bold" :class="raceChosen && goalKind === 'race' ? '' : 'text-ink-3'">mit Datum, Zielzeit freiwillig</span>
+                            <span class="mt-1 block text-[15px] font-bold" :class="picked.kind === 'race' ? '' : 'text-ink-3'">mit Datum, Zielzeit freiwillig</span>
                         </button>
-                        <button type="button" role="radio" :aria-checked="goalKind !== 'race'" class="px-6 py-7"
-                            :class="[TILE, goalKind !== 'race' ? PICKED : '']" @click="pickRaceKind('open')">
+                        <button type="button" role="radio" :aria-checked="picked.kind === 'open'" class="px-6 py-7"
+                            :class="tile(picked.kind === 'open')" @click="pickRaceKind('open')">
                             <span class="block text-[26px] font-black leading-tight tracking-[-0.03em]">Nein, ohne Rennen</span>
-                            <span class="mt-1 block text-[15px] font-bold" :class="goalKind !== 'race' ? '' : 'text-ink-3'">schneller werden, fit bleiben oder wieder anfangen</span>
+                            <span class="mt-1 block text-[15px] font-bold" :class="picked.kind === 'open' ? '' : 'text-ink-3'">schneller werden, fit bleiben oder wieder anfangen</span>
                         </button>
                     </div>
                 </template>
@@ -829,14 +860,14 @@ const PICKED = '-rotate-[1.6deg] bg-sport-race text-[#0B0B12] motion-reduce:rota
                 <template v-else-if="current === 'z-strecke'">
                     <h1 class="onb-h1">Welche Strecke?</h1>
                     <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Strecke">
-                        <button v-for="r in RACES" :key="r.value" type="button" role="radio" :aria-checked="goalForm.race_distance === r.value"
+                        <button v-for="r in RACES" :key="r.value" type="button" role="radio" :aria-checked="picked.distance === r.value"
                             class="min-h-[76px] px-4 py-4 text-[20px] font-black leading-tight tracking-[-0.02em] max-[359px]:text-[17px]"
-                            :class="[TILE, goalForm.race_distance === r.value ? PICKED : '']" @click="pickRace(r.value)">{{ r.label }}</button>
+                            :class="tile(picked.distance === r.value)" @click="pickRace(r.value)">{{ r.label }}</button>
                         <template v-if="otherOpen">
-                            <button type="button" role="radio" :aria-checked="isCustom"
-                                class="min-h-[76px] px-4 py-4 text-[18px] font-black leading-tight" :class="[TILE, isCustom ? PICKED : '']" @click="pickRace('custom')">Eigene Strecke</button>
-                            <button type="button" role="radio" :aria-checked="isBackyard"
-                                class="min-h-[76px] px-4 py-4 text-[18px] font-black leading-tight" :class="[TILE, isBackyard ? PICKED : '']" @click="pickRace('backyard_ultra')">Backyard Ultra</button>
+                            <button type="button" role="radio" :aria-checked="picked.distance === 'custom'"
+                                class="min-h-[76px] px-4 py-4 text-[18px] font-black leading-tight" :class="tile(picked.distance === 'custom')" @click="pickRace('custom')">Eigene Strecke</button>
+                            <button type="button" role="radio" :aria-checked="picked.distance === 'backyard_ultra'"
+                                class="min-h-[76px] px-4 py-4 text-[18px] font-black leading-tight" :class="tile(picked.distance === 'backyard_ultra')" @click="pickRace('backyard_ultra')">Backyard Ultra</button>
                         </template>
                     </div>
                     <button v-if="!otherOpen" type="button" class="onb-link" @click="otherOpen = true">Andere Strecke oder Backyard Ultra</button>
@@ -894,25 +925,25 @@ const PICKED = '-rotate-[1.6deg] bg-sport-race text-[#0B0B12] motion-reduce:rota
                 <template v-else-if="current === 'z-ohne'">
                     <h1 class="onb-h1">Was willst du erreichen?</h1>
                     <div class="flex flex-col gap-3" role="radiogroup" aria-label="Ziel ohne Rennen">
-                        <button v-for="g in OPEN_GOALS" :key="g.value" type="button" role="radio" :aria-checked="goalKind === g.value"
-                            class="px-6 py-5" :class="[TILE, goalKind === g.value ? PICKED : '']" :disabled="goalSaving" @click="pickOpen(g.value)">
+                        <button v-for="g in OPEN_GOALS" :key="g.value" type="button" role="radio" :aria-checked="picked.open === g.value"
+                            class="px-6 py-5" :class="tile(picked.open === g.value)" :disabled="goalSaving" @click="pickOpen(g.value)">
                             <span class="block text-[22px] font-black leading-tight tracking-[-0.03em]">{{ g.title }}</span>
-                            <span class="mt-1 block text-[15px] font-bold" :class="goalKind === g.value ? '' : 'text-ink-3'">{{ g.text }}</span>
+                            <span class="mt-1 block text-[15px] font-bold" :class="picked.open === g.value ? '' : 'text-ink-3'">{{ g.text }}</span>
                         </button>
                     </div>
-                    <p v-if="goalKind !== 'speed' && openReply" aria-live="polite" data-onb-reply class="onb-reply bg-sport-race">{{ openReply }}</p>
+                    <p v-if="picked.open && goalKind !== 'speed' && openReply" aria-live="polite" data-onb-reply class="onb-reply bg-sport-race">{{ openReply }}</p>
                 </template>
 
                 <template v-else-if="current === 'z-schneller'">
                     <h1 class="onb-h1">Über welche Strecke?</h1>
                     <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Strecke">
-                        <button v-for="s in SPEED" :key="s.value" type="button" role="radio" :aria-checked="speedDistance === s.value"
-                            class="px-5 py-6" :class="[TILE, speedDistance === s.value ? PICKED : '']" :disabled="goalSaving" @click="pickSpeed(s.value)">
+                        <button v-for="s in SPEED" :key="s.value" type="button" role="radio" :aria-checked="picked.speed === s.value"
+                            class="px-5 py-6" :class="tile(picked.speed === s.value)" :disabled="goalSaving" @click="pickSpeed(s.value)">
                             <span class="block text-[26px] font-black leading-tight tracking-[-0.03em]">{{ s.title }}</span>
-                            <span class="mt-1 block text-[15px] font-bold" :class="speedDistance === s.value ? '' : 'text-ink-3'">{{ s.text }}</span>
+                            <span class="mt-1 block text-[15px] font-bold" :class="picked.speed === s.value ? '' : 'text-ink-3'">{{ s.text }}</span>
                         </button>
                     </div>
-                    <p v-if="openReply" aria-live="polite" data-onb-reply class="onb-reply bg-sport-race">{{ openReply }}</p>
+                    <p v-if="picked.speed && openReply" aria-live="polite" data-onb-reply class="onb-reply bg-sport-race">{{ openReply }}</p>
                 </template>
 
                 <!-- ══ Zeit ══ -->
@@ -948,23 +979,22 @@ const PICKED = '-rotate-[1.6deg] bg-sport-race text-[#0B0B12] motion-reduce:rota
                     <div class="flex flex-col gap-2.5" role="radiogroup" aria-label="Tag des langen Laufs">
                         <button v-for="d in openDays" :key="d.key" type="button" role="radio" :aria-checked="longKey === d.key"
                             class="flex items-center justify-between gap-3 px-5 py-4"
-                            :class="[TILE, longKey === d.key ? '-rotate-[1deg] bg-sport-long text-[#0B0B12] motion-reduce:rotate-0' : '']" @click="pickLong(d.key)">
+                            :class="tile(longKey === d.key, LONG_PICKED)" @click="pickLong(d.key)">
                             <span class="text-[20px] font-black">{{ d.full }}</span>
                             <span class="text-[15px] font-black tabular-nums" :class="longKey === d.key ? '' : 'text-ink-3'">{{ minutesLabel(grid[d.key].duration_min) }}</span>
                         </button>
                     </div>
-                    <p v-if="longNote" aria-live="polite" data-onb-note class="px-1 text-[15px] leading-snug text-ink-2">{{ longNote }}</p>
                 </template>
 
                 <template v-else-if="current === 't-termin'">
                     <h1 class="onb-h1">Hast du einen festen Termin?</h1>
                     <p class="onb-lead"><ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" /><span>Laufclub, Lauftreff, Vereinstraining: Zone3 plant drumherum.</span></p>
                     <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Fester Termin">
-                        <button type="button" role="radio" :aria-checked="fixedOn === false" class="px-5 py-5" :class="[TILE, fixedOn === false ? PICKED : '']" @click="pickFixed(false)">
+                        <button type="button" role="radio" :aria-checked="fixedOn === false" class="px-5 py-5" :class="tile(fixedOn === false)" @click="pickFixed(false)">
                             <span class="block text-[22px] font-black leading-tight">Nein</span>
                             <span class="mt-1 block text-[14px] font-bold" :class="fixedOn === false ? '' : 'text-ink-3'">weiter geht’s</span>
                         </button>
-                        <button type="button" role="radio" :aria-checked="fixedOn === true" class="px-5 py-5" :class="[TILE, fixedOn === true ? PICKED : '']" @click="pickFixed(true)">
+                        <button type="button" role="radio" :aria-checked="fixedOn === true" class="px-5 py-5" :class="tile(fixedOn === true)" @click="pickFixed(true)">
                             <span class="block text-[22px] font-black leading-tight">Ja, jede Woche</span>
                             <span class="mt-1 block text-[14px] font-bold" :class="fixedOn === true ? '' : 'text-ink-3'">Tag und Art wählen</span>
                         </button>
@@ -994,7 +1024,7 @@ const PICKED = '-rotate-[1.6deg] bg-sport-race text-[#0B0B12] motion-reduce:rota
                     <p class="onb-lead"><ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" /><span>Pro Woche, grob geschätzt. Sobald Läufe da sind, zählen die.</span></p>
                     <div class="flex flex-col gap-2.5" role="radiogroup" aria-label="Umfang pro Woche">
                         <button v-for="v in VOLUMES" :key="v.value" type="button" role="radio" :aria-checked="volume === v.value"
-                            class="px-5 py-4 text-[20px] font-black" :class="[TILE, volume === v.value ? PICKED : '']" @click="pickVolume(v.value)">{{ v.label }}</button>
+                            class="px-5 py-4 text-[20px] font-black" :class="tile(volume === v.value)" @click="pickVolume(v.value)">{{ v.label }}</button>
                     </div>
                 </template>
 
@@ -1202,22 +1232,14 @@ const PICKED = '-rotate-[1.6deg] bg-sport-race text-[#0B0B12] motion-reduce:rota
                         </p>
                     </div>
                     <AiConsentText only="text" class="rounded-[24px] bg-surface px-5 py-4" />
-                    <label class="flex cursor-pointer items-start gap-3 rounded-[24px] bg-surface px-5 py-4">
-                        <input v-model="aiConsent" type="checkbox" class="peer sr-only" />
-                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border-2 border-accent text-transparent peer-checked:bg-accent peer-checked:text-[#0B0B12] peer-focus-visible:ring-2 peer-focus-visible:ring-accent/50" aria-hidden="true">
-                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
-                        </span>
-                        <span class="text-[15px] font-bold leading-snug text-ink">
-                            Ich willige ein, dass Zone3 diese Daten an OpenAI übermittelt.
-                            <a href="/privacy#ki" target="_blank" class="text-accent">Mehr in der Datenschutzerklärung</a>
-                        </span>
-                    </label>
+                    <AiConsentText v-model="aiConsent" only="check" tone="card" />
                 </template>
 
                 <p v-if="error" data-error role="alert" class="px-1 text-[15px] font-bold leading-snug text-danger">{{ error }}</p>
             </main>
 
             <div class="sticky bottom-0 -mx-5 bg-canvas px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">
+                <p v-if="foot.note" aria-live="polite" data-onb-note class="onb-reply mb-3 bg-sport-long">{{ foot.note }}</p>
                 <p v-if="foot.tap" class="py-3 text-center text-[14px] font-bold text-ink-3">Antippen genügt, es geht von selbst weiter.</p>
                 <template v-else-if="foot.label">
                     <button type="button" data-onb-next :disabled="foot.disabled || foot.busy"

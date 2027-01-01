@@ -44,6 +44,17 @@ async function expectNoSideScroll(page) {
 
 const next = (page) => page.locator('[data-onb-next]');
 
+/** Grundfarbe eines Elements, wie der Browser sie malt. */
+const background = (loc) => loc.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+/** Eine gewählte Kachel trägt ihre Farbe, nicht die der Karte daneben. */
+async function expectPickedColour(picked, other) {
+    const b = await background(other);
+    // Die Farbe blendet über `transition` ein: abwarten, bis sie steht.
+    await expect.poll(() => background(picked), { message: `nicht gewählt ${b}` }).not.toBe(b);
+    expect(await background(picked)).not.toBe('rgba(0, 0, 0, 0)');
+}
+
 /** Ein Datum in 15 Wochen, als YYYY-MM-DD in Berliner Zeit. */
 function raceDate() {
     const d = new Date();
@@ -52,6 +63,7 @@ function raceDate() {
 }
 
 test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“', async ({ page }) => {
+    test.setTimeout(90_000);
     await page.goto('/login');
     await page.waitForLoadState('networkidle');
     await expect(async () => {
@@ -77,8 +89,34 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     // ── Ziel ──
     await expectPage(page, 'Läufst du auf ein Rennen hin?', 1);
     await expect(page.locator('[data-onb-eyebrow]')).toContainText('Frage 1 von 4');
+    // Ein neues Konto startet ohne Auswahl (beim zweiten Lauf ist das Rennen gespeichert).
+    // Die Anmeldung kam per Inertia-Besuch: die Props stehen im Verlauf, nicht im HTML.
+    const fresh = await page.evaluate(() => !window.history.state?.page?.props?.prefill?.goal);
+    if (fresh) await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
     await page.getByRole('radio', { name: /Ja, auf ein Rennen/ }).click();   // geht von selbst weiter
 
+    // Backyard: Runden 1 bis 100, kein Weg ohne Runden (der Server verlangt sie).
+    await expectPage(page, 'Welche Strecke?', 1);
+    const other = page.getByRole('button', { name: 'Andere Strecke oder Backyard Ultra' });
+    if (await other.isVisible()) await other.click();
+    await page.getByRole('radio', { name: /Backyard Ultra/ }).click();
+    await expectPage(page, /Wann ist dein Backyard Ultra\?/, 1);
+    await page.locator('[data-onb-date]').fill(raceDate());
+    await next(page).click();
+    await expectPage(page, 'Wie viele Runden?', 1);
+    await expect(page.getByRole('button', { name: /Ohne Ziel/ })).toHaveCount(0);
+    const more = page.getByRole('button', { name: 'Eine Runde mehr' });
+    for (let i = 0; i < 95; i++) await more.click();
+    await expect(page.getByText('100', { exact: true })).toBeVisible();
+    await next(page).click();
+    await expectPage(page, 'Wie viel Zeit hast du?', 2);
+    // Zurück bis zur Strecke und den Halbmarathon nehmen.
+    const back = page.getByRole('button', { name: 'Zurück', exact: true });
+    await back.click();
+    await expectPage(page, 'Wie viele Runden?', 1);
+    await back.click();
+    await expectPage(page, /Wann ist dein Backyard Ultra\?/, 1);
+    await back.click();
     await expectPage(page, 'Welche Strecke?', 1);
     await page.getByRole('radio', { name: /Halbmarathon/ }).click();
 
@@ -112,10 +150,17 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     // Der lange Lauf bekommt seinen Tag: Mittwoch wird der längste.
     await expectPage(page, 'Wo passt der lange Lauf?', 2);
     await page.getByRole('radio', { name: /Mittwoch/ }).click();
+    // Der Hinweis steht im Fuß und bleibt stehen, bis „Weiter“ getippt wird.
     await expect(page.locator('[data-onb-note]')).toContainText('Mittwoch');
+    await expect(page.locator('[data-onb-note]')).toBeInViewport();
+    await expectPickedColour(page.getByRole('radio', { name: /Mittwoch/ }), page.getByRole('radio', { name: /Montag/ }));
+    await page.waitForTimeout(900);
+    await expectPage(page, 'Wo passt der lange Lauf?', 2);
+    await next(page).click();
 
     await expectPage(page, 'Hast du einen festen Termin?', 2);
     await page.getByRole('radio', { name: /Ja, jede Woche/ }).click();
+    await expectPickedColour(page.getByRole('radio', { name: /Ja, jede Woche/ }), page.getByRole('radio', { name: /^Nein/ }));
     await page.getByRole('radio', { name: 'Montag', exact: true }).click();
     await page.getByRole('radio', { name: 'Intervalle', exact: true }).click();
     await page.getByLabel('Name, freiwillig').fill('Laufclub');

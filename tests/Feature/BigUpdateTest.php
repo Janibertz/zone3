@@ -338,7 +338,8 @@ class BigUpdateTest extends TestCase
             'Composables/useNewNav.js',
             // Onboarding eine Frage je Seite (01.01.2027): kein Design, Jan
             // will es zuerst nur in der Vorschau, auch nach dem großen Update.
-            'Pages/Onboarding.vue',
+            // Die Seite fragt `useOneQuestionOnboarding()`.
+            'Composables/useOneQuestionOnboarding.js',
         ];
 
         $found = [];
