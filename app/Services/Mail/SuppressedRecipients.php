@@ -17,9 +17,10 @@ use Symfony\Component\Mime\Address;
  */
 class SuppressedRecipients
 {
-    /** Adressen aus `demo:create` und `testdev:create`. */
+    /** Adressen aus `demo:create`, `dev:create` und `testdev:create`. */
     public const ADDRESSES = [
         'demo@zone3.run',
+        \App\Console\Commands\CreateDevUser::EMAIL,
         \App\Console\Commands\CreateTestDevUser::EMAIL,
     ];
 
