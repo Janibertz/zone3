@@ -70,7 +70,7 @@
         <div class="hl">
           @foreach(array_slice($stats['top'], 0, 4) as $card)
             <div class="hl-row">
-              <span><span class="hl-label">{{ $card['title'] }}:</span> <span class="hl-value" style="white-space:nowrap;">{{ trim($card['value'] . ' ' . ($card['unit'] ?? '')) }}</span>@if(!empty($card['when'])) · {{ str_replace(' ', "\u{00A0}", $card['when']) }}@endif</span>
+              <span><span class="hl-label">{{ $card['title'] }}:</span> <span class="hl-value" style="white-space:nowrap;">{{ trim($card['value'] . ' ' . ($card['unit'] ?? '')) }}</span>@if(!empty($card['when'])) · {{ preg_replace('/(?<!·) (?!·)/u', "\u{00A0}", $card['when']) }}@endif</span>
             </div>
           @endforeach
         </div>
