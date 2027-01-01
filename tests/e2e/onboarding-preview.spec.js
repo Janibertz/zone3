@@ -268,7 +268,32 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await age.fill('35');
     await expect(ageError).toHaveCount(0);
     await expect(next(page)).toBeEnabled();
-    await page.getByRole('button', { name: 'Keine, Tempo nach Gefühl' }).click();
+    // Eine Zahl sind Minuten (Jan, 01.01.2027: „55“ bei 10 km wurde abgelehnt,
+    // „Das versteht ein User auch nicht.“). Das Feld sagt, wie es liest, das
+    // Beispiel passt zur Strecke, ein Fehler steht am Feld.
+    const time = page.getByLabel('Deine Zeit');
+    const line = page.locator('[data-onb-race-line]');
+    const raceError = page.locator('[data-onb-race-error]');
+    await page.getByRole('radio', { name: 'Halbmarathon' }).click();
+    await expect(time).toHaveAttribute('placeholder', '1:55:00');
+    await time.fill('');
+    await time.pressSequentially('105');
+    await expect(time).toHaveValue('105');
+    await expect(line).toHaveText('Gilt als 1:45:00 Std.');
+    await time.fill('55:75');
+    await time.blur();
+    await expect(raceError).toBeVisible();
+    await expect(raceError).toBeInViewport();
+    await expect(next(page)).toBeDisabled();
+    await page.getByRole('radio', { name: '10 km' }).click();
+    await expect(time).toHaveAttribute('placeholder', '55:00');
+    await time.fill('');
+    await time.pressSequentially('55');
+    await expect(raceError).toHaveCount(0);
+    await expect(line).toHaveText('Gilt als 55:00 Min.');
+    await expect(next(page)).toBeEnabled();
+    // Der Server nimmt es an: weiter zum Coach.
+    await next(page).click();
 
     // ── Coach ──
     await expectPage(page, 'Wer coacht dich?', 4);

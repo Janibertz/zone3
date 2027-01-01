@@ -35,7 +35,7 @@ import SuuntoConnection from '@/Components/Settings/SuuntoConnection.vue';
 import IntervalsConnection from '@/Components/Settings/IntervalsConnection.vue';
 import RouvyConnection from '@/Components/Settings/RouvyConnection.vue';
 import { isAndroidApp, isIosApp } from '@/Composables/useNativeApp';
-import { clockInput } from '@/Composables/useFormat';
+import { raceTime, raceTimeInput } from '@/Composables/useFormat';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
 import AiConsentText from '@/Components/Consent/AiConsentText.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
@@ -517,7 +517,10 @@ watch(sourceValue, (source, previous) => {
 // ── Aus einer Bestzeit schätzen (freiwillig) ────────────────────────────
 // Ohne Läufe kennt Zone3 kein Tempo. Eine Bestzeit reicht für den Anfang;
 // die Schwelle kommt daraus über den VDOT, der Puls aus dem Alter.
-const BEST_EXAMPLES = { '5km': '25:00', '10km': '52:00', half_marathon: '1:50:00', marathon: '3:45:00' };
+// Eine Zahl ohne Doppelpunkt sind Minuten („55“ ist 55:00, raceTime), wie im
+// neuen Onboarding (Jan, 01.01.2027).
+const BEST_EXAMPLES = { '5km': '25:00', '10km': '55:00', half_marathon: '1:55:00', marathon: '4:00:00' };
+const BEST_TYPED = { '5km': '25', '10km': '55', half_marathon: '115', marathon: '240' };
 const bestOpen    = ref(false);
 const bestForm    = ref({ race_distance: '10km', race_time: '', age: '' });
 const bestErrors  = ref([]);
@@ -525,13 +528,17 @@ const bestHint    = ref(null);   // „Meintest du 5 km?“
 const bestLoading = ref(false);
 const threshold   = ref(props.prefill?.threshold ?? null);
 const bestSaved   = ref(false);
+const bestMeant   = computed(() => raceTime(bestForm.value.race_time, bestForm.value.race_distance));
+const bestLine    = computed(() => bestMeant.value
+    ? `Gilt als ${bestMeant.value} ${bestMeant.value.split(':').length === 3 ? 'Std.' : 'Min.'}`
+    : `In Minuten, z. B. ${BEST_TYPED[bestForm.value.race_distance]} für ${BEST_EXAMPLES[bestForm.value.race_distance]}`);
 
 async function saveBest() {
     bestErrors.value  = [];
     bestHint.value    = null;
     bestLoading.value = true;
     try {
-        const { data } = await axios.post(route('onboarding.estimate-profile'), bestForm.value);
+        const { data } = await axios.post(route('onboarding.estimate-profile'), { ...bestForm.value, race_time: bestMeant.value ?? bestForm.value.race_time });
         await axios.post(route('onboarding.profile'), data);
         threshold.value = data.threshold_speed;
         bestSaved.value = true;
@@ -1254,10 +1261,11 @@ const bar = computed(() => {
                                 <SegmentedControl v-model="bestForm.race_distance" size="lg" aria-label="Distanz der Bestzeit" :options="RACES" />
                                 <div class="rounded-field bg-surface-2">
                                     <FormRow as="label" label="Zeit">
-                                        <input :value="bestForm.race_time" type="text" inputmode="numeric" autocomplete="off"
-                                            :placeholder="`z. B. ${BEST_EXAMPLES[bestForm.race_distance]}`" class="z-inline w-32"
-                                            @input="bestForm.race_time = clockInput($event, 3)" />
+                                        <input :value="bestForm.race_time" type="text" inputmode="decimal" autocomplete="off"
+                                            :placeholder="`z. B. ${BEST_EXAMPLES[bestForm.race_distance]}`" class="z-inline w-32" aria-describedby="onb-best-line"
+                                            @input="bestForm.race_time = raceTimeInput($event)" />
                                     </FormRow>
+                                    <p id="onb-best-line" data-onb-best-line class="px-4 pb-2 text-right text-[13px] leading-snug text-ink-3">{{ bestLine }}</p>
                                     <FormRow as="label" label="Alter" class="border-t border-line">
                                         <input v-model="bestForm.age" type="number" inputmode="numeric" min="14" max="90" placeholder="z. B. 35" class="z-inline w-24" />
                                     </FormRow>

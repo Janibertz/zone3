@@ -345,9 +345,36 @@ class OnboardingFourStepsTest extends TestCase
     public function test_a_time_in_the_wrong_format_says_how(): void
     {
         $this->as($this->newUser())->postJson(route('onboarding.estimate-profile'), [
-            'age' => 35, 'race_distance' => '10km', 'race_time' => '50',
+            'age' => 35, 'race_distance' => '10km', 'race_time' => 'schnell',
         ])->assertStatus(422)
-            ->assertJsonPath('errors.race_time.0', 'Bitte die Zeit als h:mm:ss oder mm:ss eingeben, z. B. 1:45:00.');
+            ->assertJsonPath('errors.race_time.0', 'Trag deine Zeit in Minuten ein, z. B. 55, oder als 1:45:00.');
+    }
+
+    /**
+     * Jan am 01.01.2027: bei 10 km „55“ getippt, zurück kam „Bitte die Zeit als
+     * h:mm:ss oder mm:ss eingeben“ („Das versteht ein User auch nicht.“). Eine
+     * Zahl ohne Doppelpunkt sind Minuten; beim Halbmarathon und Marathon ist
+     * „1:45“ eine Stunde und 45 Minuten, nicht 105 Sekunden.
+     */
+    public function test_a_bare_number_counts_as_minutes(): void
+    {
+        $user = $this->newUser();
+        $same = fn (string $distance, string $typed, string $meant) => $this->assertSame(
+            $this->as($user)->postJson(route('onboarding.estimate-profile'), ['age' => 35, 'race_distance' => $distance, 'race_time' => $meant])->assertOk()->json(),
+            $this->as($user)->postJson(route('onboarding.estimate-profile'), ['age' => 35, 'race_distance' => $distance, 'race_time' => $typed])->assertOk()->json(),
+            "{$typed} über {$distance} sollte {$meant} sein",
+        );
+
+        $same('10km', '55', '55:00');
+        $same('10km', ' 55 ', '55:00');
+        $same('5km', '25', '25:00');
+        $same('half_marathon', '105', '1:45:00');
+        $same('half_marathon', '1:45', '1:45:00');
+        $same('marathon', '4', '4:00:00');
+        $same('marathon', '3.45', '3:45:00');
+        $same('10km', '5545', '55:45');
+        $same('half_marathon', '14500', '1:45:00');
+        $same('5km', '24.30', '24:30');
     }
 
     // ── Coach und Abschluss ───────────────────────────────────────────────

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Hash;
 use App\Models\AccountDeletion;
 use App\Models\Event;
 use App\Models\User;
@@ -56,6 +57,43 @@ class CreateDevUserTest extends TestCase
         $this->assertSame(0, Event::where('user_id', $old->id)->count());
         $this->assertSame(0, WellbeingEntry::where('user_id', $old->id)->count());
         $this->assertSame(0, AccountDeletion::count());
+    }
+
+    /**
+     * Jan, 01.01.2027: „Bitte kein neues Passwort, sondern nur das Konto auf
+     * default Einstellungen setzen und pw behalten.“ Ohne `--password` gilt
+     * nach `--reset` das alte Passwort weiter, und es wird keins ausgegeben.
+     */
+    public function test_reset_keeps_the_password(): void
+    {
+        $this->artisan('dev:create', ['--password' => 'geheim-geheim-1'])->assertSuccessful();
+        $old = User::where('email', 'dev@zone3.run')->first();
+        $old->forceFill(['onboarding_completed_at' => now()])->save();
+
+        $this->artisan('dev:create', ['--reset' => true])
+            ->expectsOutput('Passwort bleibt wie bisher.')
+            ->doesntExpectOutputToContain('Passwort: ')
+            ->assertSuccessful();
+
+        $new = User::where('email', 'dev@zone3.run')->first();
+        $this->assertNotSame($old->id, $new->id);
+        $this->assertNull($new->onboarding_completed_at);
+        $this->assertTrue(Hash::check('geheim-geheim-1', $new->password));
+
+        $this->post('/login', ['email' => 'dev@zone3.run', 'password' => 'geheim-geheim-1']);
+        $this->assertAuthenticatedAs($new);
+    }
+
+    public function test_reset_with_a_password_sets_the_new_one(): void
+    {
+        $this->artisan('dev:create', ['--password' => 'geheim-geheim-1'])->assertSuccessful();
+        $this->artisan('dev:create', ['--reset' => true, '--password' => 'neu-neu-neu-2'])
+            ->expectsOutput('Passwort: neu-neu-neu-2')
+            ->assertSuccessful();
+
+        $new = User::where('email', 'dev@zone3.run')->first();
+        $this->assertTrue(Hash::check('neu-neu-neu-2', $new->password));
+        $this->assertFalse(Hash::check('geheim-geheim-1', $new->password));
     }
 
     public function test_it_only_ever_touches_the_dev_address(): void

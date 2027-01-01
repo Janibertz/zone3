@@ -38,7 +38,7 @@ import DaySliderRow from '@/Components/Training/DaySliderRow.vue';
 import { placeLongDay, dayLabel, longDayOf } from '@/Composables/useDaySliders';
 import { availabilityFeedback, openGoalFeedback, targetFeedback, weeksFeedback, weeksUntil, LONG_RUN_MINUTES } from '@/Composables/useOnboardingFeedback';
 import { isAndroidApp, isIosApp } from '@/Composables/useNativeApp';
-import { clockInput } from '@/Composables/useFormat';
+import { raceTime, raceTimeInput } from '@/Composables/useFormat';
 import { APP_STORE_URL } from '@/appstore';
 
 const props = defineProps({
@@ -615,7 +615,10 @@ const BEST = [
     { value: '5km', label: '5 km' }, { value: '10km', label: '10 km' },
     { value: 'half_marathon', label: 'Halbmarathon' }, { value: 'marathon', label: 'Marathon' },
 ];
-const BEST_EXAMPLES = { '5km': '24:30', '10km': '52:00', half_marathon: '1:50:00', marathon: '3:45:00' };
+// Beispiel je Strecke (Jan, 01.01.2027): eine übliche Zeit, in Minuten getippt
+// genügt („55“ ist 55:00, „115“ beim Halbmarathon 1:55:00).
+const BEST_EXAMPLES = { '5km': '25:00', '10km': '55:00', half_marathon: '1:55:00', marathon: '4:00:00' };
+const BEST_TYPED = { '5km': '25', '10km': '55', half_marathon: '115', marathon: '240' };
 const bestForm = ref({ race_distance: '5km', race_time: '', age: '' });
 const bestBusy = ref(false);
 const bestHint = ref(null);
@@ -633,8 +636,27 @@ const ageError = computed(() => {
     const n = Number(raw);
     return Number.isInteger(n) && n >= AGE_MIN && n <= AGE_MAX ? '' : `Bitte ein Alter zwischen ${AGE_MIN} und ${AGE_MAX}.`;
 });
-const bestReady = computed(() => !!bestForm.value.race_time && String(bestForm.value.age ?? '').trim() !== '' && !ageError.value);
+// Die Zeit, wie Zone3 sie liest: „55“ sind Minuten (raceTime, dieselbe Regel
+// wie RaceTime in PHP). Der Fehler steht am Feld; ein Formatfehler erst nach
+// dem Verlassen des Felds, nicht schon bei „1:“ mitten im Tippen.
+const raceMeant = computed(() => raceTime(bestForm.value.race_time, bestForm.value.race_distance));
+const raceTouched = ref(false);
+const raceServerError = ref('');
+const raceError = computed(() => {
+    if (raceServerError.value) return raceServerError.value;
+    if (!raceTouched.value || !String(bestForm.value.race_time ?? '').trim() || raceMeant.value) return '';
+    return `Das lesen wir nicht als Zeit. Tipp die Minuten, z. B. ${BEST_TYPED[bestForm.value.race_distance]}.`;
+});
+const raceLine = computed(() => {
+    const meant = raceMeant.value;
+    if (meant) return `Gilt als ${meant} ${meant.split(':').length === 3 ? 'Std.' : 'Min.'}`;
+    const d = bestForm.value.race_distance;
+    return `In Minuten, z. B. ${BEST_TYPED[d]} für ${BEST_EXAMPLES[d]}`;
+});
+const bestReady = computed(() => !!raceMeant.value && !raceServerError.value
+    && String(bestForm.value.age ?? '').trim() !== '' && !ageError.value);
 watch(() => bestForm.value.age, () => { ageServerError.value = ''; });
+watch(() => [bestForm.value.race_time, bestForm.value.race_distance], () => { raceServerError.value = ''; bestHint.value = null; });
 async function saveBest() {
     if (!bestForm.value.race_time) return showError('Trag eine Zeit ein oder tippe auf „Keine, Tempo nach Gefühl“.');
     if (!bestReady.value) return;
@@ -642,7 +664,7 @@ async function saveBest() {
     bestHint.value = null;
     error.value = '';
     try {
-        const { data } = await axios.post(route('onboarding.estimate-profile'), bestForm.value);
+        const { data } = await axios.post(route('onboarding.estimate-profile'), { ...bestForm.value, race_time: raceMeant.value });
         await axios.post(route('onboarding.profile'), data);
         threshold.value = data.threshold_speed;
         await leaveWatch();
@@ -651,6 +673,12 @@ async function saveBest() {
         const ageMsg = err.response?.status === 422 ? body.errors?.age?.[0] : null;
         if (ageMsg) {
             ageServerError.value = ageMsg;
+            return;
+        }
+        const raceMsg = err.response?.status === 422 ? body.errors?.race_time?.[0] : null;
+        if (raceMsg) {
+            raceServerError.value = raceMsg;
+            bestHint.value = BEST.find(b => b.value === body.suggestion) ?? null;
             return;
         }
         showError(err.response?.status === 422
@@ -1187,13 +1215,20 @@ function tile(picked, pickedClass = PICKED) {
                         <button v-for="b in BEST" :key="b.value" type="button" role="radio" :aria-checked="bestForm.race_distance === b.value"
                             class="onb-chip" :class="bestForm.race_distance === b.value ? 'bg-ink text-canvas' : 'bg-surface text-ink'" @click="bestForm.race_distance = b.value">{{ b.label }}</button>
                     </div>
-                    <label class="block rounded-[24px] bg-surface px-5 py-4">
-                        <span class="block text-[12px] font-black uppercase tracking-[0.1em] text-ink-3">Deine Zeit über {{ BEST.find(b => b.value === bestForm.race_distance)?.label }}</span>
-                        <input v-model="bestForm.race_time" type="text" inputmode="numeric" :placeholder="BEST_EXAMPLES[bestForm.race_distance]" aria-label="Deine Zeit"
-                            class="mt-1 w-full border-0 bg-transparent p-0 text-[44px] font-black tabular-nums tracking-[-0.045em] text-ink placeholder-ink-3/40 focus:ring-0"
-                            @input="bestForm.race_time = clockInput($event, 3)" />
-                        <span class="block text-[15px] font-bold text-ink-2">aus diesem Jahr, gerne aus einem Rennen</span>
-                    </label>
+                    <div>
+                        <label class="block rounded-[24px] bg-surface px-5 py-4" :class="raceError ? 'ring-2 ring-danger' : ''">
+                            <span class="block text-[12px] font-black uppercase tracking-[0.1em] text-ink-3">Deine Zeit über {{ BEST.find(b => b.value === bestForm.race_distance)?.label }}</span>
+                            <input v-model="bestForm.race_time" type="text" inputmode="decimal" autocomplete="off" :placeholder="BEST_EXAMPLES[bestForm.race_distance]" aria-label="Deine Zeit"
+                                :aria-invalid="raceError ? 'true' : 'false'" aria-describedby="onb-race-line onb-race-error"
+                                class="mt-1 w-full border-0 bg-transparent p-0 text-[44px] font-black tabular-nums tracking-[-0.045em] text-ink placeholder-ink-3/40 focus:ring-0"
+                                data-onb-race-time
+                                @input="bestForm.race_time = raceTimeInput($event)" @blur="raceTouched = true" />
+                            <span id="onb-race-line" data-onb-race-line class="block text-[15px] font-bold text-ink-2">{{ raceLine }}</span>
+                            <span class="block text-[13px] font-bold text-ink-3">aus diesem Jahr, gerne aus einem Rennen</span>
+                        </label>
+                        <p v-if="raceError" id="onb-race-error" data-onb-race-error role="alert" class="mt-1.5 px-5 text-[14px] font-bold text-danger">{{ raceError }}</p>
+                        <button v-if="bestHint" type="button" class="onb-link mt-1.5" @click="takeHint">Meintest du {{ bestHint.label }}?</button>
+                    </div>
                     <div>
                         <label class="flex items-center justify-between gap-3 rounded-[24px] bg-surface px-5 py-3.5"
                             :class="ageError ? 'ring-2 ring-danger' : ''">
@@ -1207,7 +1242,6 @@ function tile(picked, pickedClass = PICKED) {
                         </label>
                         <p v-if="ageError" id="onb-age-error" data-onb-age-error role="alert" class="mt-1.5 px-5 text-[14px] font-bold text-danger">{{ ageError }}</p>
                     </div>
-                    <button v-if="bestHint" type="button" class="onb-link" @click="takeHint">Meintest du {{ bestHint.label }}?</button>
                     <button type="button" class="onb-link" :disabled="historyBusy" @click="pickHistory">Bisherige Läufe laden (FIT-Dateien, auch als ZIP)</button>
                     <p v-if="historyLine" aria-live="polite" class="px-1 text-[15px] font-bold text-ink-2">{{ historyLine }}</p>
                 </template>

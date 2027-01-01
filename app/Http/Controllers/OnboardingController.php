@@ -250,13 +250,19 @@ class OnboardingController extends Controller
      */
     public function estimateProfile(Request $request)
     {
+        // Eine Zahl ohne Doppelpunkt sind Minuten („55“ → 55:00), siehe RaceTime.
+        $typed = $request->input('race_time');
+        if (is_string($typed) && trim($typed) !== '') {
+            $request->merge(['race_time' => \App\Services\RaceTime::normalize($typed, (string) $request->input('race_distance')) ?? $typed]);
+        }
+
         $validated = $request->validate([
             'age'           => 'required|integer|min:14|max:90',
             'race_distance' => 'required|string|in:5km,10km,half_marathon,marathon',
             'race_time'     => ['required', 'string', 'regex:/^(\d+:)?\d{1,2}:\d{2}$/'],
             'weekly_runs'   => 'nullable|integer|min:1|max:14',
         ], [
-            'race_time.regex' => 'Bitte die Zeit als h:mm:ss oder mm:ss eingeben, z. B. 1:45:00.',
+            'race_time.regex' => 'Trag deine Zeit in Minuten ein, z. B. 55, oder als 1:45:00.',
         ]);
 
         $estimate = self::estimateFromRace($validated['age'], $validated['race_distance'], $validated['race_time']);
@@ -335,16 +341,9 @@ class OnboardingController extends Controller
     {
         $meters = self::RACE_METERS[$distance] ?? null;
 
-        $parts   = array_map('intval', explode(':', $time));
-        $seconds = 0;
-        foreach ($parts as $part) {
-            $seconds = $seconds * 60 + $part;
-        }
-        // „45:00“ beim Marathon meint keine 45 Minuten — zwei Teile sind
-        // dort Stunden und Minuten.
-        if (count($parts) === 2 && in_array($distance, ['half_marathon', 'marathon'], true) && $parts[0] < 7) {
-            $seconds *= 60;
-        }
+        // Dieselbe Lesart wie im Browser: „55“ sind Minuten, „1:45“ beim
+        // Halbmarathon und Marathon eine Stunde und 45 Minuten (RaceTime).
+        $seconds = \App\Services\RaceTime::seconds($time, $distance) ?? 0;
 
         if (! $meters || $seconds <= 0) {
             return null;

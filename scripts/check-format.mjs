@@ -90,3 +90,29 @@ for (let lo = 150; lo < 900; lo += 7) {
         assert.ok(t.length >= 2 && t.length <= 5 && t[0] <= lo && t.at(-1) >= lo + w, `paceTicks(${lo}, ${lo + w})`);
     }
 }
+
+// Bestzeit im Onboarding (01.01.2027, Jan: „55“ bei 10 km wurde abgelehnt).
+// Eine Zahl ohne Doppelpunkt sind Minuten; beim Halbmarathon und Marathon ist
+// „1:45“ eine Stunde und 45 Minuten. Dieselbe Regel steht in PHP
+// (`App\Support\RaceTime::normalize()`), die Fälle hier wie in OnboardingFourStepsTest.
+const { raceTime, raceTimeInput } = await import('../resources/js/Composables/useFormat.js');
+const typed = (value) => { const target = { value }; return { out: raceTimeInput({ target }), shown: target.value }; };
+for (const [distance, input, meant] of [
+    ['10km', '55', '55:00'], ['10km', ' 55 ', '55:00'], ['5km', '25', '25:00'], ['5km', '9', '9:00'],
+    ['half_marathon', '105', '1:45:00'], ['half_marathon', '1:45', '1:45:00'], ['half_marathon', '1:45:00', '1:45:00'],
+    ['marathon', '4', '4:00:00'], ['marathon', '240', '4:00:00'], ['marathon', '3.45', '3:45:00'],
+    ['10km', '5545', '55:45'], ['half_marathon', '14500', '1:45:00'], ['5km', '24.30', '24:30'], ['5km', '24,30', '24:30'],
+    ['10km', '52:00', '52:00'], ['10km', '0:52:00', '52:00'], ['5km', '1:45', '1:45'],
+]) {
+    assert.equal(raceTime(input, distance), meant, `raceTime(${JSON.stringify(input)}, ${distance})`);
+    assert.equal(raceTime(meant, distance), meant, `raceTime(${meant}, ${distance}) zweimal`);
+}
+for (const bad of ['', 'schnell', '55:75', '1:75:00', '0', '1:2:3:4', ':', '1234567']) assert.equal(raceTime(bad, '10km'), null, `raceTime(${JSON.stringify(bad)})`);
+// Beim Tippen: bis drei Ziffern bleibt die Zahl stehen (Minuten), ab vier setzt das Feld die Doppelpunkte.
+assert.equal(typed('55').shown, '55');
+assert.equal(typed('105').shown, '105');
+assert.equal(typed('5545').shown, '55:45');
+assert.equal(typed('14500').shown, '1:45:00');
+assert.equal(typed('1:45').shown, '1:45');
+assert.equal(typed('1.45').shown, '1:45');
+console.log('raceTime ok');

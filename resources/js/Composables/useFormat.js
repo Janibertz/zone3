@@ -149,6 +149,71 @@ export function distanceOf(activity) {
 }
 
 /**
+ * Eine Bestzeit, wie ein Mensch sie tippt (01.01.2027, Jan: „55“ bei 10 km
+ * wurde abgelehnt, „Das versteht ein User auch nicht.“). Dieselbe Regel wie
+ * `App\Services\RaceTime::normalize()` in PHP:
+ * eine Zahl ohne Doppelpunkt sind Minuten („55“ → 55:00, „105“ → 1:45:00),
+ * vier Ziffern mm:ss, fünf oder sechs h:mm:ss; Punkt und Komma gelten wie ein
+ * Doppelpunkt; zwei Teile sind mm:ss, beim Halbmarathon und Marathon unter 10
+ * vorn Stunden und Minuten („1:45“ → 1:45:00, „4“ → 4:00:00). Gibt „m:ss“ bzw. „h:mm:ss“
+ * zurück oder null.
+ */
+export function raceTime(input, distance = null) {
+    const text = String(input ?? '').trim().replace(/[.,]/g, ':');
+    if (!/^\d+(:\d{1,2}){0,2}$/.test(text)) return null;
+    const parts = text.split(':');
+    let seconds;
+    if (parts.length === 1) {
+        const d = parts[0];
+        // „4“ beim Marathon sind vier Stunden, nicht vier Minuten.
+        if (d.length <= 3) seconds = Number(d) * (['half_marathon', 'marathon'].includes(distance) && Number(d) < 10 ? 3600 : 60);
+        else if (d.length === 4) {
+            const m = Number(d.slice(0, 2)), s = Number(d.slice(2));
+            if (s >= 60) return null;
+            seconds = m * 60 + s;
+        } else if (d.length <= 6) {
+            const h = Number(d.slice(0, -4)), m = Number(d.slice(-4, -2)), s = Number(d.slice(-2));
+            if (m >= 60 || s >= 60) return null;
+            seconds = h * 3600 + m * 60 + s;
+        } else return null;
+    } else if (parts.length === 2) {
+        const [a, b] = parts.map(Number);
+        if (b >= 60) return null;
+        seconds = ['half_marathon', 'marathon'].includes(distance) && a < 10 ? a * 3600 + b * 60 : a * 60 + b;
+    } else {
+        const [h, m, s] = parts.map(Number);
+        if (m >= 60 || s >= 60) return null;
+        seconds = h * 3600 + m * 60 + s;
+    }
+    if (!(seconds > 0 && seconds < 86400)) return null;
+    const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
+    const two = (n) => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
+/**
+ * Das Feld für eine Bestzeit beim Tippen: bis drei Ziffern bleibt die Zahl
+ * stehen (Minuten, „105“ soll 1:45:00 sein, nicht 1:05), ab vier setzt es die
+ * Doppelpunkte („5545“ → 55:45, „14500“ → 1:45:00). Wer selbst trennt (Punkt,
+ * Komma, Doppelpunkt), bekommt Doppelpunkte und sonst seine Eingabe.
+ */
+export function raceTimeInput(event) {
+    const raw = String(event.target.value ?? '');
+    let out;
+    if (/[:.,]/.test(raw)) {
+        out = raw.replace(/[.,]/g, ':').replace(/[^\d:]/g, '').replace(/:{2,}/g, ':').slice(0, 8);
+    } else {
+        const digits = raw.replace(/\D/g, '').slice(0, 6);
+        out = digits;
+        if (digits.length === 4) out = `${digits.slice(0, 2)}:${digits.slice(2)}`;
+        if (digits.length > 4) out = `${digits.slice(0, -4)}:${digits.slice(-4, -2)}:${digits.slice(-2)}`;
+        if (digits.length >= 4) out = out.replace(/^0(\d)/, '$1');
+    }
+    if (event.target.value !== out) event.target.value = out;
+    return out;
+}
+
+/**
  * Eingabe einer Uhrzeit-artigen Zahl (Pace M:SS, Zeit H:MM:SS) über die
  * Ziffern-Tastatur. iOS zeigt bei `inputmode="numeric"` keinen Doppelpunkt
  * und lässt nicht auf eine andere Tastatur wechseln — der Doppelpunkt kommt
