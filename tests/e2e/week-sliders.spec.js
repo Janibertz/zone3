@@ -205,7 +205,8 @@ test.describe('mit Vorschau', () => {
         const sheet = page.getByRole('dialog').filter({ visible: true });
         await expect(sheet.locator('[data-week-sliders] [data-day-slider]')).toHaveCount(7);
         await page.screenshot({ path: test.info().outputPath('sonntagsfrage-regler.png') });
-        await page.keyboard.press('Escape');
+        // Kein Escape zum Schluss: die Punkte-Karte darunter ist nur versteckt und
+        // hört auf Escape; geschlossen fehlte sie points.spec am Desktop.
     });
 });
 

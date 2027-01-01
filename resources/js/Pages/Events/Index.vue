@@ -460,17 +460,17 @@ watch(() => form.race_distance, (val) => {
                     </div>
 
                     <div v-if="featured.target_seconds || featured.predicted_seconds" class="grid grid-cols-3 gap-3">
-                        <div class="rounded-card bg-surface p-4">
+                        <div class="min-w-0 rounded-card bg-surface p-3 min-[400px]:p-4">
                             <p class="text-[13px] font-semibold text-warn">Ziel</p>
-                            <p class="font-rounded text-[22px] font-bold tabular-nums text-ink">{{ featured.target_seconds ? clock(featured.target_seconds) : '–' }}</p>
+                            <p class="whitespace-nowrap font-rounded text-[18px] font-bold min-[400px]:text-[22px] tabular-nums text-ink">{{ featured.target_seconds ? clock(featured.target_seconds) : '–' }}</p>
                         </div>
-                        <div class="rounded-card bg-surface p-4">
+                        <div class="min-w-0 rounded-card bg-surface p-3 min-[400px]:p-4">
                             <p class="text-[13px] font-semibold text-fitness">Prognose</p>
-                            <p class="font-rounded text-[22px] font-bold tabular-nums text-ink">{{ featured.predicted_seconds ? clock(featured.predicted_seconds) : '–' }}</p>
+                            <p class="whitespace-nowrap font-rounded text-[18px] font-bold min-[400px]:text-[22px] tabular-nums text-ink">{{ featured.predicted_seconds ? clock(featured.predicted_seconds) : '–' }}</p>
                         </div>
-                        <div class="rounded-card bg-surface p-4">
+                        <div class="min-w-0 rounded-card bg-surface p-3 min-[400px]:p-4">
                             <p class="text-[13px] font-semibold text-ink-3">Pace</p>
-                            <p class="font-rounded text-[22px] font-bold tabular-nums text-ink">{{ featured.target_pace ?? '–' }}</p>
+                            <p class="whitespace-nowrap font-rounded text-[18px] font-bold min-[400px]:text-[22px] tabular-nums text-ink">{{ featured.target_pace ?? '–' }}</p>
                         </div>
                     </div>
 

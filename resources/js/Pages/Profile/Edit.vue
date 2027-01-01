@@ -460,7 +460,7 @@ const inputClass = 'z-input';
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                     {{ requestedSection ? cameFrom.label : 'Profil' }}
                 </button>
-                <h1 class="text-[34px] font-extrabold leading-[41px] tracking-[-0.035em] text-ink">{{ activeTabLabel }}</h1>
+                <h1 lang="de" class="hyphens-auto break-words text-[34px] font-extrabold leading-[41px] max-[359px]:text-[30px] max-[359px]:leading-[36px] tracking-[-0.035em] text-ink">{{ activeTabLabel }}</h1>
             </header>
             <PageHeader v-if="!single" width="max-w-3xl" title="Profil" :class="sectionOpen ? 'hidden lg:block' : ''" />
 

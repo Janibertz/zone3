@@ -69,7 +69,7 @@ const field = 'mt-1 block w-full rounded-field border-0 bg-surface-2 px-3.5 py-3
             </section>
 
             <section>
-                <h2 class="mb-3 text-[22px] font-bold text-ink">Verbraucherstreitbeilegung</h2>
+                <h2 lang="de" class="mb-3 hyphens-auto break-words text-[22px] font-bold text-ink">Verbraucherstreitbeilegung</h2>
                 <p>
                     Ich bin nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer
                     Verbraucherschlichtungsstelle teilzunehmen.

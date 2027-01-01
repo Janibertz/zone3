@@ -158,19 +158,19 @@ async function saveModel() {
 
                 <!-- Puls -->
                 <section data-feld="puls" class="grid grid-cols-3 gap-3">
-                    <button type="button" class="rounded-card bg-surface p-4 text-left active:scale-[0.98]" @click="openEdit">
+                    <button type="button" class="min-w-0 rounded-card bg-surface p-3 text-left min-[400px]:p-4 active:scale-[0.98]" @click="openEdit">
                         <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Puls Schwelle</p>
-                        <p class="mt-1 font-rounded text-[24px] font-extrabold text-ink">{{ runnerProfile?.threshold_heart_rate ?? '–' }}</p>
+                        <p class="mt-1 whitespace-nowrap font-rounded text-[20px] font-extrabold min-[400px]:text-[24px] text-ink">{{ runnerProfile?.threshold_heart_rate ?? '–' }}</p>
                         <p class="text-[13px] text-ink-3">bpm</p>
                     </button>
-                    <button type="button" class="rounded-card bg-surface p-4 text-left active:scale-[0.98]" @click="openEdit">
+                    <button type="button" class="min-w-0 rounded-card bg-surface p-3 text-left min-[400px]:p-4 active:scale-[0.98]" @click="openEdit">
                         <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Max. Puls</p>
-                        <p class="mt-1 font-rounded text-[24px] font-extrabold text-ink">{{ runnerProfile?.max_heart_rate ?? '–' }}</p>
+                        <p class="mt-1 whitespace-nowrap font-rounded text-[20px] font-extrabold min-[400px]:text-[24px] text-ink">{{ runnerProfile?.max_heart_rate ?? '–' }}</p>
                         <p class="text-[13px] text-ink-3">bpm</p>
                     </button>
-                    <a href="#modell" class="rounded-card bg-surface p-4 text-left active:scale-[0.98]">
+                    <a href="#modell" class="min-w-0 rounded-card bg-surface p-3 text-left min-[400px]:p-4 active:scale-[0.98]">
                         <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Modell</p>
-                        <p class="mt-1 font-rounded text-[24px] font-extrabold text-ink">{{ model.training_model === 'norwegian' ? 'Norw.' : '80/20' }}</p>
+                        <p class="mt-1 whitespace-nowrap font-rounded text-[20px] font-extrabold min-[400px]:text-[24px] text-ink">{{ model.training_model === 'norwegian' ? 'Norw.' : '80/20' }}</p>
                         <p class="text-[13px] text-ink-3">ändern ↓</p>
                     </a>
                 </section>

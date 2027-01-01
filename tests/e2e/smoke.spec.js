@@ -313,6 +313,33 @@ test('Heute hält bei 320 px Zahl und Einheit in „Deine Freunde“ zusammen', 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
 
+// 01.01.2027 (App-Test mit 320 px): „Nutzungsbedingungen“ und
+// „Benachrichtigungen“ liefen als Überschrift rechts aus dem Bild, der Kopf von
+// FAQ, Blog und Ratgeber war breiter als der Bildschirm, und Zeiten und „80/20“
+// standen über den Rand ihrer Kachel (Rennen, Ich → Laufen).
+test('Bei 320 px bleiben Überschriften und Kachelzahlen im Bild', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Die Breite gibt es nur am Telefon.');
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const path of ['/faq', '/blog', '/ratgeber', '/nutzungsbedingungen', '/impressum', '/profile?section=notifications', '/mehr/laufen', '/events']) {
+        await page.goto(path);
+        await page.waitForLoadState('networkidle');
+        // Fest 320, nicht innerWidth: am Telefon wächst der Viewport mit, wenn etwas übersteht.
+        const out = await page.evaluate((width) => {
+            const found = [];
+            if (document.documentElement.scrollWidth > width + 1) found.push(`Seite ${document.documentElement.scrollWidth} px breit`);
+            for (const el of document.querySelectorAll('h1, h2, .rounded-card *')) {
+                if (el.children.length || !el.textContent.trim() || !el.getClientRects().length) continue;
+                const r = el.getBoundingClientRect();
+                const card = el.closest('.rounded-card');
+                const right = card ? card.getBoundingClientRect().right : width;
+                if (r.right > right + 1) found.push(el.textContent.trim().slice(0, 40));
+            }
+            return found;
+        }, 320);
+        expect(out, path).toEqual([]);
+    }
+});
+
 test('Freunde zeigen Timeline, Liste und Bestenliste', async ({ page }) => {
     await page.goto('/freunde');
     await expect(page.getByRole('heading', { level: 1, name: 'Freunde' }).filter({ visible: true })).toBeVisible();

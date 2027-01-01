@@ -28,7 +28,7 @@ const inApp = isIosApp();
         <main class="mx-auto max-w-3xl space-y-10 px-5 py-10 text-[15px] leading-relaxed text-ink-2">
 
             <header>
-                <h1 class="text-[34px] font-bold leading-[41px] tracking-tight text-ink">Nutzungsbedingungen</h1>
+                <h1 lang="de" class="hyphens-auto break-words text-[34px] font-bold leading-[41px] tracking-tight text-ink max-[359px]:text-[28px] max-[359px]:leading-[34px]">Nutzungsbedingungen</h1>
                 <p class="mt-2 text-[13px] text-ink-3">Stand: {{ STAND }}</p>
                 <p class="mt-4">
                     Diese Bedingungen regeln, wie du Zone3 nutzen kannst — auf zone3.run, als Web-App und in
