@@ -286,6 +286,22 @@ class IntroRunTest extends TestCase
         $this->assertTrue($this->skeleton($user->fresh(), $event)['days'][self::TOMORROW]['available']);
     }
 
+    /** Eine Einheit ohne Plan von heute öffnet den Tag nicht wieder für den Plan (Prüfer, 01.01.2027). */
+    public function test_a_planless_session_today_does_not_reopen_the_day(): void
+    {
+        [$user, $event] = $this->athlete();
+        TrainingSession::create([
+            'user_id' => $user->id, 'planned_date' => self::TODAY, 'type' => 'strength', 'title' => 'Kraft aus dem Builder',
+            'status' => 'planned', 'pinned_at' => now(), 'intensity' => 'low',
+        ]);
+        $this->at(self::TODAY . ' 21:00:00');
+        $this->fakeModel($user, $event);
+        dispatch_sync(new GenerateEventTrainingPlanJob($event->id, $user->id));
+
+        $this->at(self::TODAY . ' 21:30:00');
+        $this->assertSame([], $this->skeleton($user->fresh(), $event)['days'][self::TODAY]['slots']);
+    }
+
     public function test_a_run_already_done_today_leaves_today_without_a_plan(): void
     {
         [$user, $event] = $this->athlete();

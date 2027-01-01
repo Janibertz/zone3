@@ -543,7 +543,7 @@ class WeeklyPatternService
      * dessen Budget), darum trägt er sein Ziel schon — das Wochenbudget
      * zieht ihn ab, statt ihn zu strecken.
      *
-     * @param  array{on?: string, from?: string, skip?: list<string>, text?: string, quiet_before?: string, busy?: list<string>}|null  $intro
+     * @param  array{on?: string, from?: string, skip?: list<string>, text?: string, quiet_before?: string}|null  $intro
      */
     private function placeIntroRun(array &$days, ?array $intro, ?int $paceSec): void
     {
@@ -583,18 +583,19 @@ class WeeklyPatternService
         // frühesten Tag des Laufs liegt: beim Neuwählen vor `from`, bei einer
         // Neuberechnung am selben Abend vor `quiet_before`
         // ({@see IntroRun::forPlan()}), also höchstens der Rest von heute.
-        // Tage mit eigenem Inhalt (`busy`/`skip`), feste Termine und Rennen
-        // bleiben.
+        // Feste Termine, Rennen und abgeschlossene oder gepinnte Tage
+        // (`finalized`) bleiben; was ohne Plan dasteht (Builder, Vorschlag),
+        // bleibt ohnehin stehen, der Plan legt nur nichts dazu. Findet sich
+        // kein Tag für den Lauf, bleibt heute trotzdem frei.
         $quiet = $intro['quiet_before'] ?? $intro['from'] ?? null;
         if ($quiet === null) {
             return;
         }
-        $busy = array_flip($intro['busy'] ?? $intro['skip'] ?? []);
         foreach ($days as $key => $day) {
             if ($key >= $quiet) {
                 break;
             }
-            if ($day['available'] && ! $day['finalized'] && empty($day['fixed']) && $day['slots'] === [] && ! isset($busy[$key])) {
+            if ($day['available'] && ! $day['finalized'] && empty($day['fixed']) && $day['slots'] === []) {
                 $days[$key]['available']  = false;
                 $days[$key]['budget_min'] = 0;
                 $days[$key]['second_min'] = 0;

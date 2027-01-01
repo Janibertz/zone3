@@ -41,6 +41,8 @@ use Carbon\CarbonImmutable;
  *   · Steht er einmal im Plan, bleibt er bei einer Neuberechnung an seinem
  *     Tag. Was der Athlet verschiebt oder ändert, ist gepinnt und gehört
  *     ohnehin ihm; was er löscht, kommt nicht wieder.
+ *   · Rückt er auf morgen, bleibt der Rest von heute ohne Einheit, auch bei
+ *     einer Neuberechnung am selben Abend (`quiet_before`, Jan 01.01.2027).
  */
 class IntroRun
 {
@@ -55,7 +57,7 @@ class IntroRun
     /**
      * Was das Gerüst über den Kennenlernlauf wissen muss, oder null.
      *
-     * @return array{on?: string, from?: string, skip?: list<string>, text: string}|null
+     * @return array{on?: string, from?: string, skip?: list<string>, text?: string, quiet_before?: string}|null
      */
     public function forPlan(User $user, Event $event, CarbonImmutable $windowFrom, CarbonImmutable $windowTo, ?array $comeback, ?CarbonImmutable $now = null): ?array
     {
@@ -96,7 +98,7 @@ class IntroRun
                 ->exists()
             ? $today->addDay()->toDateString()
             : null;
-        $calm = $quiet ? ['quiet_before' => $quiet, 'busy' => self::busy($user, $windowFrom, $quiet)] : [];
+        $calm = $quiet ? ['quiet_before' => $quiet] : [];
 
         if ($standing) {
             return ['on' => $standing->planned_date->format('Y-m-d'), 'text' => $text] + $calm;
@@ -122,27 +124,6 @@ class IntroRun
             ->all();
 
         return ['from' => $from->toDateString(), 'skip' => $skip, 'text' => $text];
-    }
-
-    /**
-     * Tage vor dem Kennenlernlauf, an denen schon etwas Eigenes steht
-     * (gepinnt, ohne Plan, erledigt): die bleiben, wie sie sind.
-     *
-     * @return list<string>
-     */
-    private static function busy(User $user, CarbonImmutable $from, string $before): array
-    {
-        return TrainingSession::currentFor($user)
-            ->where('type', '!=', 'rest')
-            ->whereIn('status', ['planned', 'completed'])
-            ->whereDate('planned_date', '>=', $from->toDateString())
-            ->whereDate('planned_date', '<', $before)
-            ->get(['planned_date', 'status', 'pinned_at', 'training_plan_id'])
-            ->filter(fn ($s) => $s->pinned_at !== null || $s->status === 'completed' || $s->training_plan_id === null)
-            ->map(fn ($s) => $s->planned_date->format('Y-m-d'))
-            ->unique()
-            ->values()
-            ->all();
     }
 
     /**
