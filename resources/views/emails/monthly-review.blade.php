@@ -16,7 +16,8 @@
   .content h1 { font-size: 22px; font-weight: 700; color: #0f172a; margin: 0 0 6px; }
   .sub { color: #64748b; font-size: 14px; margin: 0 0 24px; }
   .stat-table { width: 100%; border-collapse: separate; border-spacing: 8px; margin: 0 0 8px; }
-  .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; text-align: center; }
+  .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 4px; text-align: center; }
+  @media (max-width: 420px) { .wrapper { padding: 16px 8px; } .content { padding: 24px 16px; } .stat-table { border-spacing: 4px; } .stat-big { font-size: 22px; } }
   .stat-big { font-size: 26px; font-weight: 800; color: #0058B8; line-height: 1; }
   .stat-label { font-size: 12px; color: #64748b; margin-top: 6px; }
   .hl { margin: 24px 0 0; }
@@ -45,21 +46,19 @@
         $sessions = (int) ($stats['totals']['sessions'] ?? 0);
         $km       = (int) ($stats['totals']['km'] ?? 0);
         $hours    = (int) ($stats['totals']['hours'] ?? 0);
+        $tiles    = [];
+        if ($km > 0) { $tiles[] = [number_format($km, 0, ',', '.'), 'Kilometer']; }
+        $tiles[] = [$sessions, $sessions === 1 ? 'Einheit' : 'Einheiten'];
+        if ($hours > 0) { $tiles[] = [$hours, $hours === 1 ? 'Stunde' : 'Stunden']; }
       @endphp
       <table class="stat-table" role="presentation">
         <tr>
-          <td class="stat" width="33%">
-            <div class="stat-big">{{ number_format($km, 0, ',', '.') }}</div>
-            <div class="stat-label">Kilometer</div>
-          </td>
-          <td class="stat" width="33%">
-            <div class="stat-big">{{ $sessions }}</div>
-            <div class="stat-label">{{ $sessions === 1 ? 'Einheit' : 'Einheiten' }}</div>
-          </td>
-          <td class="stat" width="33%">
-            <div class="stat-big">{{ number_format($hours, 0, ',', '.') }}</div>
-            <div class="stat-label">Stunden</div>
-          </td>
+          @foreach($tiles as [$value, $label])
+            <td class="stat" width="{{ intdiv(100, count($tiles)) }}%">
+              <div class="stat-big">{{ $value }}</div>
+              <div class="stat-label">{{ $label }}</div>
+            </td>
+          @endforeach
         </tr>
       </table>
 
@@ -71,7 +70,7 @@
         <div class="hl">
           @foreach(array_slice($stats['top'], 0, 4) as $card)
             <div class="hl-row">
-              <span><span class="hl-label">{{ $card['title'] }}:</span> <span class="hl-value">{{ trim($card['value'] . ' ' . ($card['unit'] ?? '')) }}</span>@if(!empty($card['when'])) · {{ $card['when'] }}@endif</span>
+              <span><span class="hl-label">{{ $card['title'] }}:</span> <span class="hl-value" style="white-space:nowrap;">{{ trim($card['value'] . ' ' . ($card['unit'] ?? '')) }}</span>@if(!empty($card['when'])) · {{ str_replace(' ', "\u{00A0}", $card['when']) }}@endif</span>
             </div>
           @endforeach
         </div>

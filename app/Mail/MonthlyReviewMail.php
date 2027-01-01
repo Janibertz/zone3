@@ -19,7 +19,7 @@ class MonthlyReviewMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: "Dein Rückblick: {$this->periodLabel} 🏃");
+        return new Envelope(subject: "Dein Rückblick: {$this->periodLabel}");
     }
 
     public function content(): Content

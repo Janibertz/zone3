@@ -83,8 +83,8 @@ class MonthlyReviewCommandTest extends TestCase
 
         $this->assertSame([$lena->id, $tim->id], array_keys($pushes));
         $this->assertSame('Dein Rückblick: Dezember 2026', $pushes[$lena->id]['title']);
-        $this->assertSame('50 km · 3 Einheiten. Tipp für deinen Monatsrückblick.', $pushes[$lena->id]['body']);
-        $this->assertSame('5 km · 1 Einheit. Tipp für deinen Monatsrückblick.', $pushes[$tim->id]['body']);
+        $this->assertSame('50 km · 3 Einheiten. Tipp hier für deinen Monatsrückblick.', $pushes[$lena->id]['body']);
+        $this->assertSame('5 km · 1 Einheit. Tipp hier für deinen Monatsrückblick.', $pushes[$tim->id]['body']);
         $this->assertSame('/rueckblick?jahr=2026&monat=12', $pushes[$lena->id]['url']);
 
         Mail::assertSent(MonthlyReviewMail::class, 2);
@@ -128,5 +128,19 @@ class MonthlyReviewCommandTest extends TestCase
         $this->artisan('review:monthly')->assertExitCode(0);
 
         Mail::assertSent(MonthlyReviewMail::class, fn ($m) => $m->hasTo($b->email));
+    }
+
+    public function test_a_strength_only_month_shows_no_kilometres(): void
+    {
+        $user = $this->athlete('Ole', false);
+        $this->add($user, 'WeightTraining', '2026-12-10 18:00:00', 0, 3600);
+
+        $stats = app(\App\Services\WrappedService::class)->generate($user, 'month', 2026, 12);
+        $html = (new MonthlyReviewMail($stats, $stats['period_label'], 'Ole', 'https://zone3.run/rueckblick?jahr=2026&monat=12', 'https://zone3.run/profile'))->render();
+
+        $this->assertStringNotContainsString('Kilometer', $html);
+        $this->assertStringContainsString('1</div>', $html);
+        $this->assertStringContainsString('Stunde<', $html);
+        $this->assertStringNotContainsString('Stunden', $html);
     }
 }

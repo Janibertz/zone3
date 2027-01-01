@@ -46,7 +46,7 @@ class SendMonthlyReview extends Command
         $this->info("Fertig. {$sent} Rückblicke für {$target->format('Y-m')} versendet.");
         \Illuminate\Support\Facades\Log::info('Monatsrückblick versendet', ['month' => $target->format('Y-m'), 'sent' => $sent, 'failed' => $failed]);
 
-        return self::SUCCESS;
+        return ($sent === 0 && $failed > 0) ? self::FAILURE : self::SUCCESS;
     }
 
     /** Push und Mail an einen Athleten. false = kein Training in dem Monat. */
@@ -67,7 +67,7 @@ class SendMonthlyReview extends Command
             $webPush->sendToUser(
                 $user,
                 "Dein Rückblick: {$stats['period_label']}",
-                self::summary($stats['totals']) . '. Tipp für deinen Monatsrückblick.',
+                self::summary($stats['totals']) . '. Tipp hier für deinen Monatsrückblick.',
                 $path,
             );
         }
