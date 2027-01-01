@@ -195,12 +195,6 @@ export function raceTime(input, distance = null) {
 }
 
 /**
- * Das Feld für eine Bestzeit beim Tippen: bis drei Ziffern bleibt die Zahl
- * stehen (Minuten, „105“ soll 1:45:00 sein, nicht 1:05), ab vier setzt es die
- * Doppelpunkte („5545“ → 55:45, „14500“ → 1:45:00). Wer selbst trennt (Punkt,
- * Komma, Doppelpunkt), bekommt Doppelpunkte und sonst seine Eingabe.
- */
-/**
  * Setzt das Programm eine Zeit ins Feld (Vorgabe, Strecke gewechselt), zählt
  * sie wie selbst gesetzt: ihre Doppelpunkte wandern beim Tippen und Löschen
  * mit („1:02:00“ + „5“ ist keine „1:02:005“).
@@ -209,9 +203,21 @@ export function markRaceTimeAuto(el) {
     if (el?.dataset) el.dataset.raceAuto = '1';
 }
 
+/**
+ * Das Feld für eine Bestzeit beim Tippen: bis drei Ziffern bleibt die Zahl
+ * stehen (Minuten, „105“ soll 1:45:00 sein, nicht 1:05), ab vier setzt es die
+ * Doppelpunkte („5545“ → 55:45, „14500“ → 1:45:00). Wer selbst trennt (Punkt,
+ * Komma, Doppelpunkt), bekommt Doppelpunkte und sonst seine Eingabe.
+ *
+ * Nur am Ende des Felds: steht der Cursor nach der Eingabe mitten in der Zeit
+ * (eine Ziffer in „2:05:00“ geändert), bleibt der Wert, wie der Browser ihn
+ * hat, und der Cursor steht still (Prüfer, 01.01.2027: aus „2:05:00“ die 0
+ * löschen ergab „25:00“). Gelesen wird ohnehin über `raceTime()`.
+ */
 export function raceTimeInput(event) {
     const el = event.target;
     const raw = String(el.value ?? '');
+    if (typeof el.selectionStart === 'number' && el.selectionStart < raw.length) return raw;
     // Hat das Feld die Doppelpunkte selbst gesetzt, gehen sie beim Löschen mit
     // („10:55“, eine Ziffer weg → „1055“ → „105“, nicht „10:5“). Eigene
     // Doppelpunkte bleiben stehen. Gemerkt am Feld (`data-race-auto`).
@@ -227,7 +233,7 @@ export function raceTimeInput(event) {
     let out;
     if (/[:.,]/.test(raw) && (pasted || !(auto && (deleting || !separatorTyped)))) {
         out = raw.replace(/[.,]/g, ':').replace(/[^\d:]/g, '').replace(/:{2,}/g, ':').slice(0, 8);
-        if (el.dataset && (!deleting || pasted)) el.dataset.raceAuto = '0';
+        if (el.dataset) el.dataset.raceAuto = '0';
     } else {
         const digits = raw.replace(/\D/g, '').slice(0, 6);
         out = digits;

@@ -677,7 +677,7 @@ watch(() => [bestForm.value.race_time, bestForm.value.race_distance], () => { ra
 const bestMissing = computed(() => {
     if (bestReady.value) return '';
     if (!raceMeant.value || raceServerError.value) return 'Es fehlt noch deine Zeit.';
-    return 'Es fehlt noch dein Alter.';
+    return ageError.value || 'Es fehlt noch dein Alter.';
 });
 const raceBox = ref(null);
 const ageBox = ref(null);

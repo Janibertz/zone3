@@ -221,14 +221,28 @@ test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit die drei 
         // ergibt eine lesbare Zeit (Prüfer, 01.01.2027: „1:02:005“, „1:02“ = 62 s).
         await time.press('End');
         await time.press('Backspace');
-        await expect(calc).not.toContainText('Tipp die Minuten');
         await expect(time).toHaveValue('10:20');
+        // Was dasteht, gilt: keine Zeile „Gilt als …“, kein Hinweis.
+        await expect(calc.locator('[data-calc-meant]')).toHaveCount(0);
         await calc.locator('[data-calc-distance="5km"]').click();
         await calc.locator('[data-calc-distance="10km"]').click();
         await time.press('End');
         await time.pressSequentially('5');
         await expect(time).toHaveValue('10:20:05');
-        await expect(calc).not.toContainText('Tipp die Minuten');
+        await expect(calc.locator('[data-calc-meant]')).toHaveCount(0);
+        // Mitten in der Zeit ändern (Prüfer, 01.01.2027: aus „2:05:00“ die 0
+        // löschen ergab „25:00“): der Wert bleibt, der Cursor steht still.
+        await calc.locator('[data-calc-distance="half_marathon"]').click();
+        await expect(time).toHaveValue('2:05:00');
+        await time.focus();
+        await time.evaluate((el) => el.setSelectionRange(3, 3));
+        await time.press('Backspace');
+        await expect(time).toHaveValue('2:5:00');
+        await time.pressSequentially('1');
+        await expect(time).toHaveValue('2:15:00');
+        await expect(time).toHaveJSProperty('selectionStart', 3);
+        await expect(calc.locator('[data-calc-meant]')).toHaveCount(0);
+        await calc.locator('[data-calc-distance="10km"]').click();
         await calc.locator('[data-calc-distance="5km"]').click();
         await calc.locator('[data-calc-distance="10km"]').click();
         await time.fill('');

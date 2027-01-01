@@ -141,11 +141,27 @@ assert.equal(typed('1.45').shown, '1:45');
     assert.equal(field.dataset.raceAuto, '1');
     const more = { value: '1:02:005', dataset: { ...field.dataset } };
     raceTimeInput({ target: more, inputType: 'insertText', data: '5' });
-    assert.notEqual(raceTime(more.value, '10km'), null, `Vorgabe + Ziffer: ${more.value}`);
+    assert.equal(more.value, '10:20:05', 'Vorgabe + Ziffer');
+    assert.equal(raceTime(more.value, '10km'), '10:20:05');
     const less = { value: '1:02:0', dataset: { raceAuto: '1' } };
     raceTimeInput({ target: less, inputType: 'deleteContentBackward' });
-    assert.notEqual(raceTime(less.value, '10km'), null, `Vorgabe − Ziffer: ${less.value}`);
+    assert.equal(less.value, '10:20', 'Vorgabe − Ziffer');
+    assert.equal(raceTime(less.value, '10km'), '10:20');
     assert.doesNotMatch(less.value, /^\d:\d\d$/, 'nicht als Sekunden-Uhr „1:02“');
+}
+// Mitten in der Zeit ändern: der Wert bleibt, wie der Browser ihn hat (Prüfer,
+// 01.01.2027: aus „2:05:00“ die 0 löschen ergab „25:00“).
+{
+    const mid = { value: '2:5:00', selectionStart: 2, dataset: { raceAuto: '1' } };
+    assert.equal(raceTimeInput({ target: mid, inputType: 'deleteContentBackward' }), '2:5:00');
+    assert.equal(mid.value, '2:5:00');
+    Object.assign(mid, { value: '2:15:00', selectionStart: 3 });
+    assert.equal(raceTimeInput({ target: mid, inputType: 'insertText', data: '1' }), '2:15:00');
+    assert.equal(raceTime(mid.value, 'half_marathon'), '2:15:00');
+    // Am Ende formatiert das Feld weiter.
+    const end = { value: '1:02:005', selectionStart: 8, dataset: { raceAuto: '1' } };
+    raceTimeInput({ target: end, inputType: 'insertText', data: '5' });
+    assert.equal(end.value, '10:20:05');
 }
 // Einfügen behält die Trenner, auch in einem Feld mit gesetzten Doppelpunkten.
 for (const inputType of ['insertFromPaste', 'insertReplacementText']) {
