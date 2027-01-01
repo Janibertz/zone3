@@ -276,28 +276,30 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     const sizeBefore = page.viewportSize();
     await page.setViewportSize({ width: 320, height: 640 });
     await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
-    // Grau heißt hier nicht gesperrt: der Tipp geht durch (force, weil
-    // Playwright aria-disabled als gesperrt liest).
-    await next(page).click({ force: true });
+    await expect(next(page)).toHaveAttribute('data-onb-dim', '');
+    // Grau heißt hier nicht gesperrt: der Tipp geht durch, den Grund nennt
+    // der Knopf über aria-describedby.
+    await expect(next(page)).toHaveAccessibleDescription('Es fehlt noch deine Zeit.');
+    await next(page).click();
     await expect(page.locator('[data-onb-race-error]')).toContainText('Trag deine Zeit ein');
     await page.getByLabel('Deine Zeit').fill('2430');
     await page.evaluate(() => window.scrollTo(0, 0));
-    await next(page).click({ force: true });
+    await expect(next(page)).toHaveAccessibleDescription('Es fehlt noch dein Alter.');
+    await next(page).click();
     const ageMissing = page.locator('[data-onb-age-error]');
     await expect(ageMissing).toHaveText('Bitte trag dein Alter ein.');
     await expect(age).toBeFocused();
     await expect.poll(() => visibleOverBar(page.locator('[data-onb-age]'))).toBe(true);
     await page.setViewportSize(sizeBefore);
-    await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(next(page)).toHaveAttribute('data-onb-dim', '');
     await age.fill('12');
-    await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(next(page)).toHaveAttribute('data-onb-dim', '');
     const ageError = page.locator('[data-onb-age-error]');
     await expect(ageError).toBeVisible();
     await expect(ageError).toBeInViewport();
     await age.fill('35');
     await expect(ageError).toHaveCount(0);
-    await expect(next(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(next(page)).not.toHaveAttribute('data-onb-dim', '');
     // Eine Zahl sind Minuten (Jan, 01.01.2027: „55“ bei 10 km wurde abgelehnt,
     // „Das versteht ein User auch nicht.“). Das Feld sagt, wie es liest, das
     // Beispiel passt zur Strecke, ein Fehler steht am Feld.
@@ -314,14 +316,14 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await time.blur();
     await expect(raceError).toBeVisible();
     await expect(raceError).toBeInViewport();
-    await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(next(page)).toHaveAttribute('data-onb-dim', '');
     await page.getByRole('radio', { name: '10 km' }).click();
     await expect(time).toHaveAttribute('placeholder', '55:00');
     await time.fill('');
     await time.pressSequentially('55');
     await expect(raceError).toHaveCount(0);
     await expect(line).toHaveText('Gilt als 55:00 Min.');
-    await expect(next(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(next(page)).not.toHaveAttribute('data-onb-dim', '');
     // Der Server nimmt es an: weiter zum Coach.
     await next(page).click();
 

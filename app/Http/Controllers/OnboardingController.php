@@ -264,7 +264,7 @@ class OnboardingController extends Controller
             'race_time'     => ['required', 'string', 'regex:/^(\d+:)?\d{1,2}:\d{2}$/'],
             'weekly_runs'   => 'nullable|integer|min:1|max:14',
         ], [
-            'race_time.regex' => 'Trag deine Zeit in Minuten ein, z. B. 55, oder als 1:45:00.',
+            'race_time.regex' => \App\Services\RaceTime::HINT,
         ]);
 
         $estimate = self::estimateFromRace($validated['age'], $validated['race_distance'], $validated['race_time']);

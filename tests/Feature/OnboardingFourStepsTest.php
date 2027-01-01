@@ -347,7 +347,7 @@ class OnboardingFourStepsTest extends TestCase
         $this->as($this->newUser())->postJson(route('onboarding.estimate-profile'), [
             'age' => 35, 'race_distance' => '10km', 'race_time' => 'schnell',
         ])->assertStatus(422)
-            ->assertJsonPath('errors.race_time.0', 'Trag deine Zeit in Minuten ein, z. B. 55, oder als 1:45:00.');
+            ->assertJsonPath('errors.race_time.0', 'Tipp die Minuten, z. B. 55, oder 1:45:00.');
     }
 
     /** Prüfer, 01.01.2027: „55:75“ fiel durch das Muster und hieß „passt nicht zur Strecke“. */
@@ -357,7 +357,7 @@ class OnboardingFourStepsTest extends TestCase
             $this->as($this->newUser())->postJson(route('onboarding.estimate-profile'), [
                 'age' => 35, 'race_distance' => '10km', 'race_time' => $typed,
             ])->assertStatus(422)
-                ->assertJsonPath('errors.race_time.0', 'Trag deine Zeit in Minuten ein, z. B. 55, oder als 1:45:00.');
+                ->assertJsonPath('errors.race_time.0', 'Tipp die Minuten, z. B. 55, oder 1:45:00.');
         }
     }
 

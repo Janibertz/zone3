@@ -95,7 +95,7 @@ for (let lo = 150; lo < 900; lo += 7) {
 // Eine Zahl ohne Doppelpunkt sind Minuten; beim Halbmarathon und Marathon ist
 // „1:45“ eine Stunde und 45 Minuten. Dieselbe Regel steht in PHP
 // (`App\Services\RaceTime::normalize()`), die Fälle hier wie in OnboardingFourStepsTest.
-const { raceTime, raceTimeInput } = await import('../resources/js/Composables/useFormat.js');
+const { raceTime, raceTimeInput, markRaceTimeAuto, RACE_TIME_HINT } = await import('../resources/js/Composables/useFormat.js');
 const typed = (value) => { const target = { value }; return { out: raceTimeInput({ target }), shown: target.value }; };
 for (const [distance, input, meant] of [
     ['10km', '55', '55:00'], ['10km', ' 55 ', '55:00'], ['5km', '25', '25:00'], ['5km', '9', '9:00'],
@@ -131,5 +131,33 @@ assert.equal(typed('1.45').shown, '1:45');
     const typeOwn = (value, inputType = 'insertText', data = null) => { own.value = value; return raceTimeInput({ target: own, inputType, data }); };
     typeOwn('1', 'insertText', '1'); typeOwn('1:', 'insertText', ':'); typeOwn('1:4', 'insertText', '4'); typeOwn('1:45', 'insertText', '5');
     assert.equal(typeOwn('1:4', 'deleteContentBackward'), '1:4');
+}
+// Eine Vorgabe des Programms (Rechner auf der Startseite: „1:02:00“) zählt wie
+// selbst gesetzt: eine Ziffer dazu oder weg ergibt eine lesbare Zeit (Prüfer,
+// 01.01.2027: „1:02:005“, gelöscht „1:02“ = 62 s).
+{
+    const field = { value: '1:02:00', dataset: {} };
+    markRaceTimeAuto(field);
+    assert.equal(field.dataset.raceAuto, '1');
+    const more = { value: '1:02:005', dataset: { ...field.dataset } };
+    raceTimeInput({ target: more, inputType: 'insertText', data: '5' });
+    assert.notEqual(raceTime(more.value, '10km'), null, `Vorgabe + Ziffer: ${more.value}`);
+    const less = { value: '1:02:0', dataset: { raceAuto: '1' } };
+    raceTimeInput({ target: less, inputType: 'deleteContentBackward' });
+    assert.notEqual(raceTime(less.value, '10km'), null, `Vorgabe − Ziffer: ${less.value}`);
+    assert.doesNotMatch(less.value, /^\d:\d\d$/, 'nicht als Sekunden-Uhr „1:02“');
+}
+// Einfügen behält die Trenner, auch in einem Feld mit gesetzten Doppelpunkten.
+for (const inputType of ['insertFromPaste', 'insertReplacementText']) {
+    const pasted = { value: '1.45', dataset: { raceAuto: '1' } };
+    raceTimeInput({ target: pasted, inputType });
+    assert.equal(pasted.value, '1:45', inputType);
+    assert.equal(raceTime(pasted.value, 'half_marathon'), '1:45:00', `${inputType} beim Halbmarathon`);
+}
+// Ein Satz für eine Eingabe, die keine Zeit ist, im Browser wie am Server.
+{
+    const { readFileSync } = await import('node:fs');
+    const php = readFileSync(new URL('../app/Services/RaceTime.php', import.meta.url), 'utf8');
+    assert.ok(php.includes(`HINT = '${RACE_TIME_HINT}'`), 'RaceTime::HINT gleich RACE_TIME_HINT');
 }
 console.log('raceTime ok');

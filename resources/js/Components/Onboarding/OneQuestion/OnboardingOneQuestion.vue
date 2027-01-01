@@ -38,7 +38,7 @@ import DaySliderRow from '@/Components/Training/DaySliderRow.vue';
 import { placeLongDay, dayLabel, longDayOf } from '@/Composables/useDaySliders';
 import { availabilityFeedback, openGoalFeedback, targetFeedback, weeksFeedback, weeksUntil, LONG_RUN_MINUTES } from '@/Composables/useOnboardingFeedback';
 import { isAndroidApp, isIosApp } from '@/Composables/useNativeApp';
-import { raceTime, raceTimeInput } from '@/Composables/useFormat';
+import { raceTime, raceTimeInput, RACE_TIME_HINT } from '@/Composables/useFormat';
 import { APP_STORE_URL } from '@/appstore';
 
 const props = defineProps({
@@ -657,7 +657,7 @@ const raceError = computed(() => {
     if (raceServerError.value) return raceServerError.value;
     if (raceMissing.value && !String(bestForm.value.race_time ?? '').trim()) return 'Trag deine Zeit ein oder tippe unten auf „Keine, Tempo nach Gefühl“.';
     if (!raceTouched.value || !String(bestForm.value.race_time ?? '').trim() || raceMeant.value) return '';
-    return `Das lesen wir nicht als Zeit. Tipp die Minuten, z. B. ${BEST_TYPED[bestForm.value.race_distance]}.`;
+    return RACE_TIME_HINT;
 });
 const raceLine = computed(() => {
     const meant = raceMeant.value;
@@ -673,6 +673,12 @@ watch(() => [bestForm.value.race_time, bestForm.value.race_distance], () => { ra
 // Ein Tipp zeigt den Fehler am Feld und holt es über die feste Leiste
 // (Tester, 01.01.2027: bei 320 × 640 lag „Dein Alter“ unter der Leiste, und
 // das graue „Weiter“ sagte nicht, warum).
+// Warum „Weiter“ grau ist, für Screenreader (das Knopf bleibt bedienbar).
+const bestMissing = computed(() => {
+    if (bestReady.value) return '';
+    if (!raceMeant.value || raceServerError.value) return 'Es fehlt noch deine Zeit.';
+    return 'Es fehlt noch dein Alter.';
+});
 const raceBox = ref(null);
 const ageBox = ref(null);
 function showMissingBest() {
@@ -856,7 +862,7 @@ const foot = computed(() => {
         case 'u-fit':
             return { label: 'Weiter', run: leaveWatch, disabled: historyBusy.value, link: 'Andere Uhr wählen', linkRun: back };
         case 'u-bestzeit':
-            return { label: 'Weiter', run: saveBest, busy: bestBusy.value, disabled: historyBusy.value, dim: !bestReady.value, link: 'Keine, Tempo nach Gefühl', linkRun: leaveWatch };
+            return { label: 'Weiter', run: saveBest, busy: bestBusy.value, disabled: historyBusy.value, dim: !bestReady.value, why: bestMissing.value, link: 'Keine, Tempo nach Gefühl', linkRun: leaveWatch };
         case 'c-coach':
             return { label: 'Weiter', run: () => go('c-ki') };
         case 'c-ki':
@@ -1331,10 +1337,11 @@ function tile(picked, pickedClass = PICKED) {
                 <p v-if="foot.tap" class="py-3 text-center text-[14px] font-bold text-ink-3">Antippen genügt, es geht von selbst weiter.</p>
                 <template v-else-if="foot.label">
                     <button type="button" data-onb-next :disabled="foot.disabled || foot.busy"
-                        :aria-disabled="foot.dim ? 'true' : undefined" :data-onb-dim="foot.dim ? '' : undefined"
+                        :aria-describedby="foot.why ? 'onb-next-why' : undefined" :data-onb-dim="foot.dim ? '' : undefined"
                         class="flex h-14 w-full items-center justify-center rounded-full bg-accent text-[18px] font-black text-[#0B0B12] transition active:scale-[0.97] disabled:opacity-50"
                         :class="foot.dim ? 'opacity-50' : ''"
                         @click="foot.run">{{ foot.busy ? 'Einen Moment …' : foot.label }}</button>
+                    <span v-if="foot.why" id="onb-next-why" class="sr-only" data-onb-next-why>{{ foot.why }}</span>
                     <button v-if="foot.link" type="button" class="mt-1 flex h-11 w-full items-center justify-center text-[16px] font-black text-accent active:opacity-60"
                         :disabled="foot.busy" @click="foot.linkRun">{{ foot.link }}</button>
                 </template>

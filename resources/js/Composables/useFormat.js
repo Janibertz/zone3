@@ -148,6 +148,9 @@ export function distanceOf(activity) {
         : { value: fmtNum(m / 1000), unit: 'km' };
 }
 
+/** Der eine Satz für eine Eingabe, die keine Zeit ist (gleich `RaceTime::HINT` in PHP). */
+export const RACE_TIME_HINT = 'Tipp die Minuten, z. B. 55, oder 1:45:00.';
+
 /**
  * Eine Bestzeit, wie ein Mensch sie tippt (01.01.2027, Jan: „55“ bei 10 km
  * wurde abgelehnt, „Das versteht ein User auch nicht.“). Dieselbe Regel wie
@@ -197,6 +200,15 @@ export function raceTime(input, distance = null) {
  * Doppelpunkte („5545“ → 55:45, „14500“ → 1:45:00). Wer selbst trennt (Punkt,
  * Komma, Doppelpunkt), bekommt Doppelpunkte und sonst seine Eingabe.
  */
+/**
+ * Setzt das Programm eine Zeit ins Feld (Vorgabe, Strecke gewechselt), zählt
+ * sie wie selbst gesetzt: ihre Doppelpunkte wandern beim Tippen und Löschen
+ * mit („1:02:00“ + „5“ ist keine „1:02:005“).
+ */
+export function markRaceTimeAuto(el) {
+    if (el?.dataset) el.dataset.raceAuto = '1';
+}
+
 export function raceTimeInput(event) {
     const el = event.target;
     const raw = String(el.value ?? '');
@@ -205,13 +217,17 @@ export function raceTimeInput(event) {
     // Doppelpunkte bleiben stehen. Gemerkt am Feld (`data-race-auto`).
     // Ebenso beim Weitertippen einer Ziffer („15:00“ + „0“ → „1:50:00“). Nur ein
     // getippter Trenner macht die Doppelpunkte zu eigenen.
-    const deleting = String(event.inputType ?? '').startsWith('delete');
+    // Eingefügtes (auch ein Vorschlag der Tastatur) behält seine Trenner immer:
+    // „1.45“ beim Halbmarathon ist 1:45:00, nicht 145 Minuten.
+    const type = String(event.inputType ?? '');
+    const deleting = type.startsWith('delete');
+    const pasted = type === 'insertFromPaste' || type === 'insertReplacementText' || type === 'insertFromDrop';
     const auto = el.dataset?.raceAuto === '1';
-    const separatorTyped = event.data == null ? !auto : /[:.,]/.test(event.data);
+    const separatorTyped = pasted || (event.data == null ? !auto : /[:.,]/.test(event.data));
     let out;
-    if (/[:.,]/.test(raw) && !(auto && (deleting || !separatorTyped))) {
+    if (/[:.,]/.test(raw) && (pasted || !(auto && (deleting || !separatorTyped)))) {
         out = raw.replace(/[.,]/g, ':').replace(/[^\d:]/g, '').replace(/:{2,}/g, ':').slice(0, 8);
-        if (el.dataset && !deleting) el.dataset.raceAuto = '0';
+        if (el.dataset && (!deleting || pasted)) el.dataset.raceAuto = '0';
     } else {
         const digits = raw.replace(/\D/g, '').slice(0, 6);
         out = digits;

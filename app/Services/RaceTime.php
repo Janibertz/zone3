@@ -22,6 +22,9 @@ namespace App\Services;
  */
 class RaceTime
 {
+    /** Der eine Satz für eine Eingabe, die keine Zeit ist; gleich `RACE_TIME_HINT` in useFormat.js. */
+    public const HINT = 'Tipp die Minuten, z. B. 55, oder 1:45:00.';
+
     private const HOURS_FIRST = ['half_marathon', 'marathon'];
 
     /** Die Zeit als „m:ss“ bzw. „h:mm:ss“, oder null, wenn die Eingabe keine Zeit ist. */

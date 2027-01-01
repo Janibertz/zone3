@@ -217,6 +217,20 @@ test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit die drei 
         await expect(calc.locator('[data-calc-row="10km"] [data-calc-result]')).not.toHaveText('–');
         await calc.locator('[data-calc-distance="10km"]').click();
         await expect(time).toHaveValue('1:02:00');
+        // Die Vorgabe zählt wie vom Feld gesetzt: eine Ziffer dazu oder weg
+        // ergibt eine lesbare Zeit (Prüfer, 01.01.2027: „1:02:005“, „1:02“ = 62 s).
+        await time.press('End');
+        await time.press('Backspace');
+        await expect(calc).not.toContainText('Tipp die Minuten');
+        await expect(time).toHaveValue('10:20');
+        await calc.locator('[data-calc-distance="5km"]').click();
+        await calc.locator('[data-calc-distance="10km"]').click();
+        await time.press('End');
+        await time.pressSequentially('5');
+        await expect(time).toHaveValue('10:20:05');
+        await expect(calc).not.toContainText('Tipp die Minuten');
+        await calc.locator('[data-calc-distance="5km"]').click();
+        await calc.locator('[data-calc-distance="10km"]').click();
         await time.fill('');
         await time.pressSequentially('5000');
         await expect(time).toHaveValue('50:00');

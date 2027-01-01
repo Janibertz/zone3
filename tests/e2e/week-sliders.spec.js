@@ -170,6 +170,13 @@ test.describe('mit Vorschau', () => {
         expect(n.width, 'Satz in voller Breite').toBeGreaterThan(r.width * 0.8);
         expect(n.height, 'höchstens zwei Zeilen').toBeLessThan(40);
         expect(nm.x + nm.width, 'Name endet vor dem Regler').toBeLessThanOrEqual(s.x + 1);
+        // Auch die Marke „Termin“ bzw. „Lang“ (unter 360 px ein Punkt).
+        const marks = sliders.locator('[data-day-mark]').filter({ visible: true });
+        expect(await marks.count(), 'mindestens die Marke des Termins').toBeGreaterThan(0);
+        for (const mark of await marks.all()) {
+            const m = await mark.boundingBox();
+            expect(m.x + m.width, 'Marke endet vor dem Regler').toBeLessThanOrEqual(s.x + 1);
+        }
         await page.screenshot({ path: test.info().outputPath('termin-320.png') });
     });
 

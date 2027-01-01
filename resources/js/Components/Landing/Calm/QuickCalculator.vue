@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { clock, keepUnits, raceTime, raceTimeInput } from '@/Composables/useFormat';
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { clock, keepUnits, markRaceTimeAuto, raceTime, raceTimeInput, RACE_TIME_HINT } from '@/Composables/useFormat';
 import { DISTANCES, vdotFromPerformance, plausible, predict } from '@/Composables/useVdot';
 
 /**
@@ -24,9 +24,15 @@ const isDefault = computed(() => time.value === DEFAULT_TIMES[dist.value]);
 // „über 10 km“, aber „im Halbmarathon“.
 const OVER = { '5km': 'über 5\u00a0km', '10km': 'über 10\u00a0km', half_marathon: 'im Halbmarathon', marathon: 'im Marathon' };
 
+// Die Vorgabe setzt das Programm: ihre Doppelpunkte wandern beim Tippen mit
+// (Prüfer, 01.01.2027: „1:02:00“ + Ziffer wurde „1:02:005“, gelöscht „1:02“).
+const field = ref(null);
+onMounted(() => markRaceTimeAuto(field.value));
+
 function pick(key) {
     dist.value = key;
     time.value = DEFAULT_TIMES[key];
+    nextTick(() => markRaceTimeAuto(field.value));
 }
 
 const picked = computed(() => DISTANCES.find((d) => d.key === dist.value));
@@ -42,7 +48,7 @@ function seconds(text) {
 const meantLine = computed(() => {
     const typed = String(time.value ?? '').trim();
     if (!typed) return '';
-    if (!meant.value) return 'Tipp die Minuten, z. B. 55, oder 1:45:00.';
+    if (!meant.value) return RACE_TIME_HINT;
     if (meant.value === typed) return '';
     return `Gilt als ${meant.value} ${meant.value.split(':').length === 3 ? 'Std.' : 'Min.'}`;
 });
@@ -75,8 +81,9 @@ const result = computed(() => {
         <label class="eingabe">
                 <small>Deine Zeit {{ OVER[dist] }}</small>
                 <input
+                    ref="field"
                     :value="time"
-                    inputmode="numeric"
+                    inputmode="decimal"
                     autocomplete="off"
                     :aria-label="`Deine Bestzeit ${OVER[dist]}`"
                     class="num"

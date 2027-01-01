@@ -59,8 +59,16 @@ function slide(value) {
                 <span class="max-[360px]:hidden">{{ name }}</span><span class="hidden max-[360px]:inline">{{ short }}</span>
             </component>
             <span class="mt-0.5 flex flex-wrap items-center gap-1">
-                <span v-if="long" class="inline-block rounded-md bg-sport-long px-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-on-accent" data-day-mark="lang">Lang</span>
-                <span v-else-if="fixed" class="inline-block rounded-md bg-surface-2 px-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-ink-2" data-day-mark="termin">Termin</span>
+                <!-- Unter 360 px ist die Namensspalte 34 px breit, die Marke 55 px:
+                     dort ein Punkt in ihrer Farbe statt des Worts (Prüfer, 01.01.2027). -->
+                <template v-if="long">
+                    <span class="inline-block rounded-md bg-sport-long px-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-on-accent max-[360px]:hidden" data-day-mark="lang">Lang</span>
+                    <span class="hidden h-2.5 w-2.5 rounded-full bg-sport-long max-[360px]:inline-block" role="img" aria-label="Langer Lauf" data-day-mark="lang"></span>
+                </template>
+                <template v-else-if="fixed">
+                    <span class="inline-block rounded-md bg-surface-2 px-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-ink-2 max-[360px]:hidden" data-day-mark="termin">Termin</span>
+                    <span class="hidden h-2.5 w-2.5 rounded-full border-2 border-ink-3 max-[360px]:inline-block" role="img" aria-label="Fester Termin" data-day-mark="termin"></span>
+                </template>
                 <span v-for="(d, n) in dots" :key="n" class="h-1.5 w-1.5 rounded-full" :class="d" aria-hidden="true" />
             </span>
         </span>
