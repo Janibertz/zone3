@@ -16,7 +16,14 @@
              `interactive-widget=resizes-content` laesst die Android-Tastatur den
              Layout-Viewport verkleinern, so wie iOS es ohnehin tut — sonst
              liegt ein unten angeheftetes Eingabefeld hinter der Tastatur. --}}
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+        {{-- Startseite am iPhone (Jan, 01.01.2027: „Ich möchte Zoom auf der
+             Startseite weg haben“): Safari zoomte beim Tipp in das Zeitfeld des
+             Rechners hinein. `maximum-scale=1` verhindert nur diesen Sprung;
+             Pinch-Zoom bleibt auf iOS erlaubt (Safari missachtet die Grenze dafür).
+             Nur auf der Startseite und nur für iPhone/iPad, damit Android dort
+             nicht das Vergrößern verliert. --}}
+        @php($iosLanding = ($page['component'] ?? null) === 'Welcome' && preg_match('/iPhone|iPad|iPod/', (string) request()->userAgent()))
+        <meta name="viewport" content="width=device-width, initial-scale=1{{ $iosLanding ? ', maximum-scale=1' : '' }}, viewport-fit=cover, interactive-widget=resizes-content">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <!-- PWA -->
