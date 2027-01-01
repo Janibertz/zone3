@@ -235,6 +235,43 @@ class WeekAvailabilityTest extends TestCase
             ->assertJsonPath('days.1.changed', false);
     }
 
+    /**
+     * Regler je Tag (01.01.2027): ein Termin ohne Namen hat trotzdem eine
+     * Art, damit das Blatt „Termin“ daran schreiben kann.
+     */
+    public function test_a_fixed_appointment_without_a_name_is_named_by_its_kind(): void
+    {
+        [$user] = $this->athleteWithPlan();
+        $user->runnerProfile->update(['weekly_availability' => [
+            'monday'   => ['available' => true, 'duration_min' => 45],
+            'tuesday'  => ['available' => true, 'duration_min' => 60, 'fixed' => ['type' => 'tempo_run', 'label' => null]],
+        ]]);
+
+        $this->actingAs($user)->getJson(route('week-availability.show', ['week' => '2026-08-24']))
+            ->assertOk()
+            ->assertJsonPath('days.0.fixed_kind', null)
+            ->assertJsonPath('days.1.fixed', null)
+            ->assertJsonPath('days.1.fixed_kind', 'tempo_run');
+    }
+
+    /** Eine Zahl zwischen den Stufen des Reglers bleibt, wie sie ist. */
+    public function test_seventy_five_minutes_are_stored_as_seventy_five(): void
+    {
+        [$user, $plan] = $this->athleteWithPlan();
+        $user->runnerProfile->update(['weekly_availability' => [
+            'wednesday' => ['available' => true, 'duration_min' => 60],
+        ]]);
+
+        $this->actingAs($user)->postJson(route('week-availability.store'), [
+            'week' => '2026-08-31',
+            'days' => [['date' => '2026-09-02', 'available' => true, 'duration_min' => 75]],
+        ])->assertOk();
+
+        $this->assertSame(75, $plan->refresh()->availability_overrides['2026-09-02']['duration_min']);
+        $this->actingAs($user)->getJson(route('week-availability.show', ['week' => '2026-08-31']))
+            ->assertJsonPath('days.2.duration_min', 75);
+    }
+
     /** Am Sonntag steht vorbefüllt da, was vorab eingetragen wurde. */
     public function test_the_sunday_question_shows_what_was_entered_ahead(): void
     {

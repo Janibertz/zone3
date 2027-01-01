@@ -340,6 +340,9 @@ class BigUpdateTest extends TestCase
             // will es zuerst nur in der Vorschau, auch nach dem großen Update.
             // Die Seite fragt `useOneQuestionOnboarding()`.
             'Composables/useOneQuestionOnboarding.js',
+            // Regler je Tag (01.01.2027): kein Design, nur in der Vorschau,
+            // auch nach dem großen Update. Die Seiten fragen `useSliderWeek()`.
+            'Composables/useDaySliders.js',
         ];
 
         $found = [];

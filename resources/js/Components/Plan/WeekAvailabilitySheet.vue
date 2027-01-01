@@ -4,6 +4,8 @@ import axios from 'axios';
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
+import DaySliderRow from '@/Components/Training/DaySliderRow.vue';
+import { longDayOf, useSliderWeek } from '@/Composables/useDaySliders';
 
 /**
  * Die Verfügbarkeit einer bestimmten Woche eintragen (seit 08.12.2026).
@@ -30,6 +32,22 @@ const emit = defineEmits(['close', 'saved']);
 
 const DURATIONS = [30, 45, 60, 90, 120, 180];
 
+// Regler je Tag (seit 01.01.2027, nur in der Vorschau); der alte Stand mit
+// Schalter und Chips steht im anderen Zweig.
+const sliders = useSliderWeek();
+/** Neue Zeilen (eigene Stufen weg) nach Laden, Öffnen und Sichern. */
+const generation = ref(0);
+const longDate = computed(() => longDayOf(rows.value.map(d => ({ key: d.date, minutes: d.duration_min, available: d.available }))));
+const dayName  = (d) => d.label;
+const dayShort = (d) => String(d.label ?? '').slice(0, 2);
+/** Ein Termin an einem freien Tag fällt diese Woche aus. */
+const fixedNote = (d) => (d.fixed_kind && !d.available ? `${d.fixed || 'Dein Termin'} fällt diese Woche aus` : '');
+function setMinutes(day, min) {
+    day.duration_min = min;
+    day.available = min > 0;
+    saved.value = false;
+}
+
 const weekStart = ref(props.week);
 const label     = ref('');
 const first     = ref(null);
@@ -55,6 +73,7 @@ async function load(week) {
         last.value      = data.last;
         adjusted.value  = data.adjusted ?? [];
         rows.value      = data.days.map(d => ({ ...d }));
+        generation.value++;
     } catch (e) {
         error.value = e?.response?.data?.error ?? 'Die Woche ließ sich nicht laden.';
     } finally {
@@ -69,6 +88,7 @@ watch(() => props.show, (open) => {
     if (props.days) {
         weekStart.value = props.week;
         rows.value      = props.days.map(d => ({ ...d }));
+        generation.value++;
     } else {
         load(props.week);
     }
@@ -124,6 +144,7 @@ async function save() {
             days: rows.value.map(d => ({ date: d.date, available: d.available, duration_min: d.duration_min })),
         });
         adjusted.value = data.adjusted ?? adjusted.value;
+        generation.value++;
         rows.value.forEach(d => {
             d.changed = d.grid ? (d.available !== d.grid.available || (d.available && d.duration_min !== d.grid.duration_min)) : true;
         });
@@ -184,15 +205,23 @@ const isAdjusted = computed(() => adjusted.value.includes(weekStart.value));
         <p class="z-hint mb-4">
             <template v-if="navigable">
                 Urlaub, Feiertage, eine volle Woche: trag sie hier schon vorher ein. Dein Plan
-                richtet sich danach, sobald er die Woche schreibt. Für die laufende Woche sag es dem Coach.
+                richtet sich danach, sobald er die Woche schreibt. Für die laufende Woche sag es dem Coach.<template v-if="sliders"> Links heißt frei.</template>
             </template>
             <template v-else>
-                Änderungen gelten einmalig und überschreiben dein Wochenraster im Profil nicht.
+                <template v-if="sliders">Links heißt frei. </template>Änderungen gelten einmalig und überschreiben dein Wochenraster im Profil nicht.
             </template>
         </p>
 
         <div v-if="loading && !rows.length" class="flex justify-center py-10">
             <ZoneSpinner class="h-6 w-6 text-ink-3" />
+        </div>
+
+        <div v-else-if="sliders" class="px-1" :class="loading ? 'opacity-50' : ''" data-week-sliders>
+            <DaySliderRow v-for="d in rows" :key="`${d.date}-${generation}`" :day-key="d.date"
+                :name="dayName(d)" :short="dayShort(d)"
+                :minutes="d.duration_min" :available="d.available"
+                :long="longDate === d.date" :fixed="!!d.fixed_kind" :note="fixedNote(d)"
+                @update:minutes="setMinutes(d, $event)" />
         </div>
 
         <div v-else class="space-y-2" :class="loading ? 'opacity-50' : ''">

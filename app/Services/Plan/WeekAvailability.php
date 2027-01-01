@@ -49,7 +49,11 @@ class WeekAvailability
      * Die sieben Tage einer Woche, wie sie gelten: eine eingetragene
      * Ausnahme, sonst das Raster. `changed` = weicht vom Raster ab.
      *
-     * @return list<array{date: string, label: string, available: bool, duration_min: int, fixed: ?string, changed: bool, grid: array{available: bool, duration_min: int}}>
+     * `fixed` ist der Name des festen Termins (nur mit Namen), `fixed_kind`
+     * seine Art (`interval`, `tempo_run` …), auch ohne Namen — damit die
+     * Regler je Tag (seit 01.01.2027) jeden Termin benennen können.
+     *
+     * @return list<array{date: string, label: string, available: bool, duration_min: int, fixed: ?string, fixed_kind: ?string, changed: bool, grid: array{available: bool, duration_min: int}}>
      */
     public static function days(User $user, CarbonImmutable $monday, ?TrainingPlan $plan = null): array
     {
@@ -76,6 +80,9 @@ class WeekAvailability
                 'available'    => $available,
                 'duration_min' => $available ? $duration : 0,
                 'fixed'        => $slot['fixed']['label'] ?? null,
+                'fixed_kind'   => ($slot['available'] ?? false) && is_array($slot['fixed'] ?? null)
+                    ? ($slot['fixed']['type'] ?? 'easy_run')
+                    : null,
                 'changed'      => $override !== null,
                 // Das Raster des Tages, damit das Blatt zurücksetzen kann.
                 'grid'         => [

@@ -12,11 +12,13 @@ import ImpactChart from '@/Components/Training/ImpactChart.vue';
 import SportCards from '@/Components/Training/SportCards.vue';
 import SavedToast from '@/Components/Training/SavedToast.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
+import DaySliderRow from '@/Components/Training/DaySliderRow.vue';
+import { longDayOf, useSliderWeek } from '@/Composables/useDaySliders';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { fmtNum } from '@/Composables/useFormat';
 import { useNewNav } from '@/Composables/useNewNav';
 import {
-    DAY_KEYS, DAY_LONG, PART_KINDS, FIXED_TYPES, STEP_MINUTES, MIN_MINUTES, MAX_MINUTES,
+    DAY_KEYS, DAY_SHORT, DAY_LONG, PART_KINDS, FIXED_TYPES, STEP_MINUTES, MIN_MINUTES, MAX_MINUTES,
     minutesLabel, hoursClock, toPayload, cloneGrid, changeTitle,
 } from '@/Composables/useTrainingSetup';
 
@@ -43,6 +45,9 @@ const props = defineProps({
 const PLAN_UPDATING = 'Dein Plan wird angepasst, das dauert ein bis zwei Minuten.';
 
 const fine = useFinePointer();
+// Regler je Tag (seit 01.01.2027, nur in der Vorschau): sieben Zeilen statt
+// der Säulen. Der alte Stand (`WeekBars`) steht im anderen Zweig.
+const sliders = useSliderWeek();
 
 const grid  = ref(cloneGrid(props.grid));
 const saved = ref(cloneGrid(props.grid));
@@ -87,6 +92,67 @@ function setMinutes({ key, minutes }) {
 function undoLocal() {
     const prev = history.pop();
     if (prev) grid.value = prev;
+}
+
+// ── Regler je Tag ──────────────────────────────────────────────────────────
+// Ein Tag auf frei verliert Termin und Abendfenster; schiebt man ihn wieder
+// hoch, kommen beide zurück (bis gesichert oder verworfen wird).
+const parked = ref({});
+/** Neue Zeilen (eigene Stufen weg) nach dem Sichern und Verwerfen. */
+const generation = ref(0);
+
+function slideDay(key, minutes) {
+    remember();
+    const d = grid.value[key];
+    if (minutes <= 0) {
+        if (d.available && (d.fixed || d.second_min)) {
+            parked.value[key] = { fixed: d.fixed ? { ...d.fixed } : null, second_min: d.second_min || 0 };
+        }
+        d.available = false;
+        d.duration_min = 0;
+        d.fixed = null;
+        d.second_min = 0;
+        return;
+    }
+    if (!d.available && parked.value[key]) {
+        d.fixed = parked.value[key].fixed;
+        d.second_min = parked.value[key].second_min;
+        delete parked.value[key];
+    }
+    d.available = true;
+    d.duration_min = minutes;
+}
+
+function clearParked() {
+    parked.value = {};
+    generation.value++;
+}
+
+const longDay = computed(() => longDayOf(DAY_KEYS.map(k => ({ key: k, minutes: grid.value[k].duration_min, available: grid.value[k].available }))));
+
+/** „Laufclub fällt weg“, solange ein freier Tag seinen Termin verliert. */
+function dropNote(key) {
+    const p = parked.value[key];
+    if (!p || grid.value[key].available) return '';
+    if (p.fixed) return `${p.fixed.label || 'Termin'} fällt weg`;
+    return 'Abendlauf fällt weg';
+}
+
+/** Kleine Punkte je Zeile: was der Plan dort setzt. */
+function dotsOf(i) {
+    const kinds = [...new Set((days.value[i]?.parts ?? []).filter(p => p.minutes > 0).map(p => p.kind))];
+    return kinds.map(k => PART_KINDS[k]?.bg ?? 'bg-accent');
+}
+
+// Rad am Desktop auf eine Zeile ziehen = Lieblingstag fürs Rad.
+function onRowDragOver(e) {
+    if (e.dataTransfer?.types?.includes('text/zone3-sport')) e.preventDefault();
+}
+function onRowDrop(e, key) {
+    if (e.dataTransfer?.getData('text/zone3-sport') === 'bike') {
+        e.preventDefault();
+        dropBike(key);
+    }
 }
 
 // ── Live-Rechnung ──────────────────────────────────────────────────────────
@@ -162,6 +228,7 @@ async function save() {
         undoGrid = before;
         saved.value = cloneGrid(grid.value);
         history.length = 0;
+        clearParked();
         showPreview.value = false;
         toast.value = { show: true, text: hasPlan.value ? 'Übernommen. Gilt ab morgen.' : 'Gesichert.', note: data?.plan_updating ? PLAN_UPDATING : null, undo: true, error: false };
         router.reload({ only: ['overview', 'sports'] });
@@ -192,6 +259,7 @@ async function undoSave() {
 function discard() {
     grid.value = cloneGrid(saved.value);
     history.length = 0;
+    clearParked();
 }
 
 // ── Rad am Desktop auf einen Tag ziehen ────────────────────────────────────
@@ -228,6 +296,8 @@ function onKey(e) {
     if (!fine.value || dayOpen.value !== null || showPreview.value || showRepeat.value || showWeeks.value) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoLocal(); return; }
+    // Mit Reglern gehören die Pfeile dem Regler.
+    if (sliders.value) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const i = selected.value ?? 0;
     const d = grid.value[DAY_KEYS[i]];
@@ -298,19 +368,29 @@ const goalLine = computed(() => {
                         <span class="text-[20px] text-ink-3">h pro Woche</span>
                     </p>
                     <div v-if="fine" class="mt-3 hidden flex-wrap gap-1.5 lg:flex">
-                        <span v-for="k in ['↑ ↓ Zeit', '← → Tag', 'F frei', 'Enter Tag', '⌘Z']" :key="k"
+                        <span v-for="k in (sliders ? ['⌘Z'] : ['↑ ↓ Zeit', '← → Tag', 'F frei', 'Enter Tag', '⌘Z'])" :key="k"
                             class="rounded-[8px] bg-surface-2 px-2 py-1 text-[12px] font-semibold text-ink-2">{{ k }}</span>
                     </div>
                 </div>
                 <p class="mt-2 text-[15px] text-ink-3">
-                    <template v-if="fine">Ziehen mit der Maus, ein Klick öffnet den Tag. Oben = mehr Zeit.</template>
+                    <template v-if="sliders">Zieh je Tag. Ganz links heißt frei. Ein Tipp auf den Tag öffnet ihn.</template>
+                    <template v-else-if="fine">Ziehen mit der Maus, ein Klick öffnet den Tag. Oben = mehr Zeit.</template>
                     <template v-else>Streich mit dem Finger über die Woche. Oben = mehr Zeit.</template>
                 </p>
 
                 <div class="mt-5 lg:grid lg:grid-cols-[1fr_320px] lg:gap-6">
                     <div>
                         <div data-feld="woche" class="lg:rounded-card lg:bg-surface lg:p-6">
-                            <WeekBars :grid="grid" :days="days" :has-plan="hasPlan" :selected="fine ? selected : null"
+                            <div v-if="sliders" class="rounded-[24px] bg-surface px-4 lg:bg-transparent lg:px-0" data-week-sliders>
+                                <DaySliderRow v-for="(k, i) in DAY_KEYS" :key="`${k}-${generation}`" :day-key="k"
+                                    :name="DAY_LONG[i]" :short="DAY_SHORT[i]"
+                                    :minutes="Number(grid[k].duration_min) || 0" :available="grid[k].available"
+                                    :long="longDay === k" :fixed="!!grid[k].fixed" :note="dropNote(k)"
+                                    :dots="hasPlan ? dotsOf(i) : []" tappable
+                                    @update:minutes="slideDay(k, $event)" @open="tapDay(i)"
+                                    @dragover="onRowDragOver" @drop="onRowDrop($event, k)" />
+                            </div>
+                            <WeekBars v-else :grid="grid" :days="days" :has-plan="hasPlan" :selected="fine ? selected : null"
                                 @change="setMinutes" @tap="tapDay" @open="tapDay" @select="selected = $event" @drop-bike="dropBike" />
 
                             <div class="mt-4 flex min-h-[20px] flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-ink-2">
@@ -347,7 +427,8 @@ const goalLine = computed(() => {
                                 </div>
                             </div>
                             <p class="mt-3 border-t border-line pt-3 text-[13px] text-ink-3">
-                                <template v-if="fine">Doppelklick oder Enter öffnet den Tag: frei · Training · 📌 Termin</template>
+                                <template v-if="sliders">Tipp auf den Tag: frei · Training · 📌 Termin, auf die Minute genau</template>
+                                <template v-else-if="fine">Doppelklick oder Enter öffnet den Tag: frei · Training · 📌 Termin</template>
                                 <template v-else>Tipp auf eine Säule: frei · Training · 📌 Termin</template>
                             </p>
                         </div>

@@ -544,3 +544,50 @@ button.hero-btn:active, a.hero-btn:active { transform: scale(.95); }
 .bold-desk-friends-crew > * { break-inside: avoid; margin-top: 0 !important; margin-bottom: 24px !important; }
 .bold-desk-friends-bestenliste { max-width: 880px; }
 .bold-desk-friends-head nav { max-width: 560px; }
+
+/* Regler je Tag (seit 01.01.2027, nur in der Vorschau): `DaySliderRow.vue` in
+   Onboarding, „Deine Woche“ und im Blatt einer Woche. Zeile: Name, Regler,
+   Wert (104 px, Rest, 62 px). Der Regler: Spur in Papier, gefüllt in der Farbe
+   des lockeren bzw. langen Laufs, Knopf weiß mit dunklem Rand, 44 px hoch. */
+.z-day-row { grid-template-columns: 104px minmax(0, 1fr) 62px; }
+@media (max-width: 360px) { .z-day-row { grid-template-columns: 34px minmax(0, 1fr) 58px; } }
+.z-day-range {
+    --tone: rgb(var(--z-easy));
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 44px;
+    background: transparent;
+    touch-action: pan-y;
+    cursor: pointer;
+}
+.z-day-range-long { --tone: rgb(var(--z-long)); }
+.z-day-range:focus { outline: none; }
+.z-day-range::-webkit-slider-runnable-track {
+    height: 10px;
+    border-radius: 9999px;
+    background: linear-gradient(to right, var(--tone) var(--fill), rgb(var(--z-surface-2)) var(--fill));
+}
+.z-day-range::-moz-range-track {
+    height: 10px;
+    border-radius: 9999px;
+    background: linear-gradient(to right, var(--tone) var(--fill), rgb(var(--z-surface-2)) var(--fill));
+}
+.z-day-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    margin-top: -9px;
+    height: 28px;
+    width: 28px;
+    border-radius: 9999px;
+    border: 3px solid rgb(var(--z-ink));
+    background: #fff;
+}
+.z-day-range::-moz-range-thumb {
+    height: 22px;
+    width: 22px;
+    border-radius: 9999px;
+    border: 3px solid rgb(var(--z-ink));
+    background: #fff;
+}
+.z-day-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(var(--z-accent) / 0.4); }

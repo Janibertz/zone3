@@ -34,6 +34,8 @@ import HealthConnectCard from '@/Components/Settings/HealthConnectCard.vue';
 import PolarConnection from '@/Components/Settings/PolarConnection.vue';
 import WhoopConnection from '@/Components/Settings/WhoopConnection.vue';
 import SuuntoConnection from '@/Components/Settings/SuuntoConnection.vue';
+import DaySliderRow from '@/Components/Training/DaySliderRow.vue';
+import { STOPS, dayLabel, longDayOf } from '@/Composables/useDaySliders';
 import { availabilityFeedback, openGoalFeedback, targetFeedback, weeksFeedback, weeksUntil, LONG_RUN_MINUTES } from '@/Composables/useOnboardingFeedback';
 import { isAndroidApp, isIosApp } from '@/Composables/useNativeApp';
 import { clockInput } from '@/Composables/useFormat';
@@ -359,8 +361,6 @@ const days = [
     { key: 'saturday',  label: 'Sa', full: 'Samstag'    },
     { key: 'sunday',    label: 'So', full: 'Sonntag'    },
 ];
-/** Die Stufen des Reglers: ganz links frei. */
-const STOPS = [0, 30, 45, 60, 90, 120, 180];
 const DEFAULT_GRID = { monday: 60, tuesday: 0, wednesday: 45, thursday: 0, friday: 60, saturday: 90, sunday: 0 };
 const FIXED_TYPES = [
     { value: 'interval',  label: 'Intervalle' },
@@ -387,15 +387,10 @@ const grid = ref(Object.fromEntries(days.map((d) => {
     return [d.key, { available: min > 0, duration_min: min }];
 })));
 
-const minutesLabel = (min) => {
-    if (!min) return 'frei';
-    if (min < 60) return `${min} min`;
-    return `${(min / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 })} h`;
-};
-const stopOf = (min) => STOPS.reduce((best, s, i) => (Math.abs(s - min) < Math.abs(STOPS[best] - min) ? i : best), 0);
-
-function slide(key, index) {
-    const min = STOPS[Number(index)] ?? 0;
+// Stufen, Anzeige und langer Tag kommen aus `useDaySliders.js` (eine Stelle
+// für Onboarding, „Deine Woche“ und das Blatt einer Woche). Eine Zahl aus dem
+// Profil, die keine Stufe ist (75), bleibt, wie sie ist.
+function slide(key, min) {
     const day = grid.value[key];
     day.duration_min = min;
     day.available = min > 0;
@@ -411,12 +406,7 @@ const weekMinutes = computed(() => openDays.value.reduce((sum, d) => sum + dayTo
 const weekSum = computed(() => `${openDays.value.length} ${openDays.value.length === 1 ? 'Tag' : 'Tage'} · ${(weekMinutes.value / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 })} h`);
 
 /** Der lange Tag: der einzige längste, mindestens 70 Minuten. */
-const longKey = computed(() => {
-    const mins = openDays.value.map(d => grid.value[d.key].duration_min);
-    const top = Math.max(0, ...mins);
-    if (top < LONG_RUN_MINUTES || mins.filter(m => m === top).length !== 1) return null;
-    return openDays.value.find(d => grid.value[d.key].duration_min === top).key;
-});
+const longKey = computed(() => longDayOf(openDays.value.map(d => ({ key: d.key, minutes: grid.value[d.key].duration_min }))));
 
 function timeNext() {
     if (!openDays.value.length) return showError('Schieb mindestens einen Tag nach rechts.');
@@ -444,7 +434,7 @@ function pickLong(key) {
         }
         const min = STOPS.find(s => s >= 90 && s > topOther) ?? 180;
         grid.value[key].duration_min = min;
-        longNote.value = `Damit der lange Lauf am ${days.find(d => d.key === key).full} landet, bekommt der Tag ${minutesLabel(min)}.`;
+        longNote.value = `Damit der lange Lauf am ${days.find(d => d.key === key).full} landet, bekommt der Tag ${dayLabel(min)}.`;
         longAdjusted.value = true;
         clearPending();
     } else if (!longAdjusted.value) {
@@ -951,21 +941,10 @@ function tile(picked, pickedClass = PICKED) {
                     <h1 class="onb-h1">Wie viel Zeit hast du?</h1>
                     <p class="onb-lead"><ZoneIcon class="h-9 w-9 shrink-0 !rounded-[12px]" /><span>Zieh je Tag. Ganz links heißt frei, da plant Zone3 nichts.</span></p>
                     <div class="rounded-[24px] bg-surface px-4">
-                        <div v-for="d in days" :key="d.key" class="onb-row grid items-center gap-3 border-b border-line py-3.5 last:border-b-0">
-                            <span class="min-w-0">
-                                <span class="block text-[17px] font-black leading-tight" :class="grid[d.key].available ? 'text-ink' : 'text-ink-3'">
-                                    <span class="max-[360px]:hidden">{{ d.full }}</span><span class="hidden max-[360px]:inline">{{ d.label }}</span>
-                                </span>
-                                <span v-if="longKey === d.key" class="mt-0.5 inline-block rounded-md bg-sport-long px-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-[#0B0B12]">Lang</span>
-                                <span v-else-if="grid[d.key].fixed" class="mt-0.5 inline-block rounded-md bg-surface-2 px-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-ink-2">Termin</span>
-                            </span>
-                            <input type="range" min="0" :max="STOPS.length - 1" step="1" :value="stopOf(grid[d.key].duration_min)"
-                                :aria-label="d.full" :aria-valuetext="minutesLabel(grid[d.key].duration_min)"
-                                class="onb-range" :class="longKey === d.key ? 'onb-range-long' : ''"
-                                :style="{ '--fill': `${(stopOf(grid[d.key].duration_min) / (STOPS.length - 1)) * 100}%` }"
-                                @input="slide(d.key, $event.target.value)" />
-                            <span class="whitespace-nowrap text-right text-[17px] font-black tabular-nums max-[360px]:text-[15px]" :class="grid[d.key].available ? 'text-ink' : 'text-ink-3'" :data-onb-value="d.key">{{ minutesLabel(grid[d.key].duration_min) }}</span>
-                        </div>
+                        <DaySliderRow v-for="d in days" :key="d.key" :day-key="d.key" :name="d.full" :short="d.label"
+                            :minutes="grid[d.key].duration_min" :available="grid[d.key].available"
+                            :long="longKey === d.key" :fixed="!!grid[d.key].fixed"
+                            @update:minutes="slide(d.key, $event)" />
                     </div>
                     <div class="flex items-baseline justify-between px-1">
                         <span class="text-[30px] font-black tracking-[-0.04em]" data-onb-sum>{{ weekSum }}</span>
@@ -981,7 +960,7 @@ function tile(picked, pickedClass = PICKED) {
                             class="flex items-center justify-between gap-3 px-5 py-4"
                             :class="tile(longKey === d.key, LONG_PICKED)" @click="pickLong(d.key)">
                             <span class="text-[20px] font-black">{{ d.full }}</span>
-                            <span class="text-[15px] font-black tabular-nums" :class="longKey === d.key ? '' : 'text-ink-3'">{{ minutesLabel(grid[d.key].duration_min) }}</span>
+                            <span class="text-[15px] font-black tabular-nums" :class="longKey === d.key ? '' : 'text-ink-3'">{{ dayLabel(grid[d.key].duration_min) }}</span>
                         </button>
                     </div>
                 </template>
@@ -1034,7 +1013,7 @@ function tile(picked, pickedClass = PICKED) {
                         <span class="absolute -right-1 -top-4 rotate-[3deg] rounded-[12px] bg-sport-long px-3 py-1.5 text-[15px] font-black text-[#0B0B12] shadow-card motion-reduce:rotate-0">{{ weekSum }}</span>
                         <div class="flex h-[190px] items-end justify-between gap-1.5" aria-hidden="true">
                             <div v-for="d in days" :key="d.key" class="flex min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                                <span v-if="grid[d.key].available" class="whitespace-nowrap text-[11px] font-black text-ink-3">{{ minutesLabel(dayTotal(d.key)) }}</span>
+                                <span v-if="grid[d.key].available" class="whitespace-nowrap text-[11px] font-black text-ink-3">{{ dayLabel(dayTotal(d.key)) }}</span>
                                 <span v-if="grid[d.key].available" class="block w-full max-w-[40px] rounded-[10px]" :class="barTone(d.key)"
                                     :style="{ height: `${Math.max(24, (dayTotal(d.key) / topMinutes) * 130)}px` }" />
                                 <span v-else class="block h-6 w-full max-w-[40px] rounded-[10px] border-2 border-dashed border-line-strong" />
@@ -1044,7 +1023,7 @@ function tile(picked, pickedClass = PICKED) {
                             <span v-for="d in days" :key="d.key" class="flex-1 text-center text-[13px] font-black">{{ d.label }}</span>
                         </div>
                         <ul class="sr-only">
-                            <li v-for="d in days" :key="d.key">{{ d.full }}: {{ minutesLabel(dayTotal(d.key)) }}<template v-if="longKey === d.key">, langer Lauf</template><template v-if="grid[d.key].fixed">, fester Termin</template></li>
+                            <li v-for="d in days" :key="d.key">{{ d.full }}: {{ dayLabel(dayTotal(d.key)) }}<template v-if="longKey === d.key">, langer Lauf</template><template v-if="grid[d.key].fixed">, fester Termin</template></li>
                         </ul>
                     </div>
                     <p v-if="weekReply" aria-live="polite" data-onb-reply class="onb-reply bg-sport-easy">{{ weekReply }}</p>
@@ -1332,53 +1311,6 @@ function tile(picked, pickedClass = PICKED) {
     color: rgb(var(--z-ink));
 }
 [data-onb-one] .onb-step:active { background: rgb(var(--z-surface-3)); }
-
-/* Die Zeile eines Tages: Name, Regler, Wert (Mockup: 104 px, Rest, 62 px). */
-[data-onb-one] .onb-row { grid-template-columns: 104px minmax(0, 1fr) 62px; }
-@media (max-width: 360px) { [data-onb-one] .onb-row { grid-template-columns: 34px minmax(0, 1fr) 58px; } }
-
-/* Der Regler: Spur in Papier, gefüllt in der Farbe des lockeren bzw. langen
-   Laufs, Knopf weiß mit dunklem Rand. Groß genug für den Daumen (44 px). */
-[data-onb-one] .onb-range {
-    --tone: rgb(var(--z-easy));
-    -webkit-appearance: none;
-    appearance: none;
-    width: 100%;
-    height: 44px;
-    background: transparent;
-    touch-action: pan-y;
-    cursor: pointer;
-}
-[data-onb-one] .onb-range-long { --tone: rgb(var(--z-long)); }
-[data-onb-one] .onb-range:focus { outline: none; }
-[data-onb-one] .onb-range::-webkit-slider-runnable-track {
-    height: 10px;
-    border-radius: 9999px;
-    background: linear-gradient(to right, var(--tone) var(--fill), rgb(var(--z-surface-2)) var(--fill));
-}
-[data-onb-one] .onb-range::-moz-range-track {
-    height: 10px;
-    border-radius: 9999px;
-    background: linear-gradient(to right, var(--tone) var(--fill), rgb(var(--z-surface-2)) var(--fill));
-}
-[data-onb-one] .onb-range::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    margin-top: -9px;
-    height: 28px;
-    width: 28px;
-    border-radius: 9999px;
-    border: 3px solid rgb(var(--z-ink));
-    background: #fff;
-}
-[data-onb-one] .onb-range::-moz-range-thumb {
-    height: 22px;
-    width: 22px;
-    border-radius: 9999px;
-    border: 3px solid rgb(var(--z-ink));
-    background: #fff;
-}
-[data-onb-one] .onb-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(var(--z-accent) / 0.4); }
 
 /* Die Verbindungsbausteine aus dem Profil tragen eigene Zeilenränder. */
 [data-onb-one] .onb-provider > * { background: transparent; }

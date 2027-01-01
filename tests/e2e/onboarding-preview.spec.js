@@ -8,7 +8,7 @@
 // Ohne Vorschau bleibt das Onboarding wie bisher (onboarding.spec.js).
 import { test, expect } from '@playwright/test';
 
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
 let problems;
 
@@ -73,11 +73,45 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
         await expect(page.locator('#email')).toBeVisible({ timeout: 1_000 });
         await expect(page.locator('#password')).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 20_000 });
+    // Regler je Tag: eine Zahl aus dem Profil, die keine Stufe ist, bleibt.
+    // Die erste Seite /onboarding bekommt am Donnerstag 75 min. Einer
+    // Weiterleitung nach dem Anmelden folgt Playwright ohne die Route, darum
+    // lädt der Test die Seite danach einmal neu (HTML mit `data-page`).
+    let seeded = false;
+    const seed = (data) => {
+        const prefill = data.props.prefill ?? (data.props.prefill = {});
+        prefill.availability ??= {
+            monday: { available: true, duration_min: 60 }, tuesday: { available: false, duration_min: 0 },
+            wednesday: { available: true, duration_min: 45 }, thursday: { available: false, duration_min: 0 },
+            friday: { available: true, duration_min: 60 }, saturday: { available: true, duration_min: 90 },
+            sunday: { available: false, duration_min: 0 },
+        };
+        prefill.availability.thursday = { available: true, duration_min: 75 };
+        seeded = true;
+        return data;
+    };
+    const unescape = (t) => t.replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    const escape = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#039;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    await page.route(/\/onboarding(\?.*)?$/, async (route) => {
+        const request = route.request();
+        if (seeded || request.method() !== 'GET') return route.fallback();
+        const response = await route.fetch();
+        if (request.headers()['x-inertia']) {
+            return route.fulfill({ response, json: seed(await response.json()) });
+        }
+        const body = (await response.text()).replace(/data-page="([^"]*)"/, (_, raw) => `data-page="${escape(JSON.stringify(seed(JSON.parse(unescape(raw)))))}"`);
+        await route.fulfill({ response, body });
+    });
     await page.locator('#email').fill('testneu2@zone3.test');
     await page.locator('#password').fill('testneu2-passwort');
     await page.locator('#password').press('Enter');
     await page.waitForURL(/\/onboarding/);
     await page.waitForLoadState('networkidle');
+    if (!seeded) {
+        await page.reload();
+        await page.waitForLoadState('networkidle');
+    }
+    expect(seeded, 'Donnerstag mit 75 min in der Antwort').toBe(true);
 
     // Start: vier Schritte, je eine Frage.
     const start = page.locator('[data-onb-one="start"]');
@@ -133,17 +167,20 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     // ── Zeit: ein Regler je Tag, ganz links heißt frei ──
     await expectPage(page, 'Wie viel Zeit hast du?', 2);
     const slider = (day) => page.getByRole('slider', { name: day, exact: true });
-    // Stufen: 0 frei, 1 = 30, 2 = 45, 3 = 60, 4 = 90, 5 = 120, 6 = 180 min.
+    // Stufen: 0 frei, 1 = 30, 2 = 45, 3 = 60, 4 = 90, 5 = 120, 6 = 180 min
+    // (Donnerstag mit 75 min hat eine Stufe mehr und bleibt unberührt).
     await slider('Montag').fill('3');
     await slider('Dienstag').fill('0');
     await slider('Mittwoch').fill('2');
-    await slider('Donnerstag').fill('1');
     await slider('Freitag').fill('0');
     await slider('Samstag').fill('4');
     await slider('Sonntag').fill('0');
     await expect(page.locator('[data-onb-sum]')).toContainText('4 Tage');
-    await expect(page.locator('[data-onb-value="tuesday"]')).toHaveText('frei');
-    await expect(page.locator('[data-onb-value="wednesday"]')).toHaveText('45 min');
+    await expect(page.locator('[data-day-value="tuesday"]')).toHaveText('frei');
+    await expect(page.locator('[data-day-value="wednesday"]')).toHaveText('45 min');
+    // 75 min aus dem Profil: eigene Stufe, nie auf 60 oder 90 gerundet.
+    await expect(page.locator('[data-day-value="thursday"]')).toHaveText('1:15 h');
+    expect(await slider('Donnerstag').getAttribute('max')).toBe('7');
     await expectNoSideScroll(page);
     await next(page).click();
 
@@ -203,7 +240,7 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     expect(grid.tuesday.available).toBe(false);
     expect(grid.wednesday).toMatchObject({ available: true, duration_min: 120 });
     expect(grid.wednesday.fixed ?? null).toBeNull();
-    expect(grid.thursday).toMatchObject({ available: true, duration_min: 30 });
+    expect(grid.thursday).toMatchObject({ available: true, duration_min: 75 });
     expect(grid.friday.available).toBe(false);
     expect(grid.saturday).toMatchObject({ available: true, duration_min: 90 });
     expect(grid.sunday.available).toBe(false);
