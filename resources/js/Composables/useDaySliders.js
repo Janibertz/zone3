@@ -60,6 +60,33 @@ export function longDayOf(entries) {
 }
 
 /**
+ * Der lange Lauf im Onboarding: der gewählte Tag wird der einzige längste
+ * (kleinste Stufe ab 90 min über allen anderen; stehen andere Tage auf 3 h,
+ * gehen sie auf 2 h). Gerechnet wird immer vom Stand vor der ersten Wahl
+ * (`base`), nie von der letzten: wer umentscheidet, bekommt die Zeiten der
+ * Regler zurück (01.01.2027). Ist der Tag dort schon der längste, bleibt
+ * alles, wie es war. `base` bleibt unberührt.
+ *
+ * @param {Object<string, number>} base  Wochentag → Minuten (0 = frei)
+ * @param {string} key                   der gewählte Tag
+ * @returns {Object<string, number>}
+ */
+export function placeLongDay(base, key) {
+    const out = { ...base };
+    const entries = Object.entries(base).map(([k, minutes]) => ({ key: k, minutes }));
+    if (longDayOf(entries) === key) return out;
+
+    const others = entries.filter(e => e.key !== key && (Number(e.minutes) || 0) > 0);
+    let topOther = Math.max(0, ...others.map(e => Number(e.minutes) || 0));
+    if (topOther >= 180) {
+        for (const e of others) if (out[e.key] > 120) out[e.key] = 120;
+        topOther = 120;
+    }
+    out[key] = STOPS.find(s => s >= 90 && s > topOther) ?? 180;
+    return out;
+}
+
+/**
  * Die eine Abfrage der Vorschau für die Regler in „Deine Woche“ und im Blatt
  * einer Woche. Kein Design, darum `usePreview()` und nicht `useBold()`: es
  * bleibt auch nach dem großen Update nur für Konten mit Vorschau.

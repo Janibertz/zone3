@@ -9,7 +9,9 @@
  *  - eine zweite harte Einheit gibt es erst ab fünf Läufen, also ab sechs
  *    freien Tagen, und erst wenn der Aufbau beginnt;
  *  - der lange Lauf braucht einen Tag mit mindestens 70 Minuten;
- *  - wer noch gar nicht oder bis 10 km läuft, läuft vier Wochen nur locker.
+ *  - wer noch gar nicht oder bis 10 km läuft, läuft vier Wochen nur locker,
+ *    außer einem festen harten Termin (Laufclub mit Intervallen): der bleibt
+ *    hart (`placeFixed()`), und der Satz nennt ihn.
  * Wer dort eine Regel ändert, liest diese Sätze mit.
  *
  * In den Schritten spricht Zone3, nicht der Coach — darum „wir“ und „der
@@ -23,6 +25,9 @@ export const LONG_RUN_MINUTES = 70;
 
 /** Wer so antwortet, läuft die ersten vier Wochen nur locker (`STARTER_MAX_KM`). */
 const STARTERS = ['none', 'upto10'];
+
+/** Ein fester Termin dieser Art bleibt hart, auch für Einsteiger (`HARD_TYPES`). */
+const HARD_FIXED = ['tempo_run', 'interval', 'test_run', 'progressive_run'];
 
 /** Zielpace abgerundet — eine Zielpace weist an, siehe PaceFormat::target(). */
 function targetPace(totalSec, km) {
@@ -123,10 +128,14 @@ export function availabilityFeedback(availability, days, volume = null) {
     // harte Einheiten (Einsteiger: erst nach vier Wochen).
     const two = open.length >= 6;
     let text;
+    const hardFixed = starter ? open.find(d => HARD_FIXED.includes(availability[d.key].fixed?.type)) : null;
     if (starter) {
+        const easy = hardFixed
+            ? `In den ersten vier Wochen laufen wir nur locker, außer deinem Termin am ${hardFixed.full}. Danach kommt Tempo dazu.`
+            : 'In den ersten vier Wochen laufen wir nur locker, dann kommt Tempo dazu.';
         text = longRun
-            ? `${head}: reicht für einen langen Lauf pro Woche. In den ersten vier Wochen laufen wir nur locker, dann kommt Tempo dazu.`
-            : `${head}. In den ersten vier Wochen laufen wir nur locker, dann kommt Tempo dazu.`;
+            ? `${head}: reicht für einen langen Lauf pro Woche. ${easy}`
+            : `${head}. ${easy}`;
     } else if (longRun) {
         text = two
             ? `${head}: reicht für einen langen Lauf und, sobald der Aufbau beginnt, zwei harte Einheiten pro Woche.`
@@ -137,7 +146,7 @@ export function availabilityFeedback(availability, days, volume = null) {
             : `${head}: reicht für eine harte Einheit pro Woche.`;
     }
 
-    if (open.length >= 5) text += ' Ein Tag bleibt frei, der Rest ist locker.';
+    if (open.length >= 5) text += hardFixed ? ' Ein Tag bleibt frei.' : ' Ein Tag bleibt frei, der Rest ist locker.';
     if (!longRun) text += ` Für einen langen Lauf braucht es einen Tag mit mindestens ${LONG_RUN_MINUTES} Minuten. So planen wir erst einmal ohne.`;
 
     return text;

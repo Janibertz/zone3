@@ -80,6 +80,10 @@ jobs:
         # Stufen aus useDaySliders.js: 75 bleibt 75, „1:15 h“.
         run: node scripts/check-day-slider.mjs
 
+      - name: Sätze im Onboarding prüfen
+        # useOnboardingFeedback.js gegen WeeklyPatternService (Einsteiger mit festem Termin).
+        run: node scripts/check-onboarding-feedback.mjs
+
       - name: VDOT-Rechner prüfen
         # Rechner auf der Startseite (useVdot.js) gegen Werte aus Vdot.php.
         run: node scripts/check-vdot.mjs

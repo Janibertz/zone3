@@ -206,6 +206,33 @@ class StartingVolumeTest extends TestCase
         $this->assertSame([], array_values(array_intersect($types, self::HARD)));
     }
 
+    /**
+     * Der feste Termin bleibt, was er ist, auch für Einsteiger: Intervalle
+     * im Laufclub sind hart. Der Satz im Onboarding nennt ihn darum als
+     * Ausnahme (`availabilityFeedback()`), statt „nur locker“ zu versprechen.
+     */
+    public function test_a_starter_keeps_a_hard_fixed_appointment(): void
+    {
+        $user    = $this->athlete(['monday' => 60, 'wednesday' => 60, 'friday' => 60, 'saturday' => 90], 8);
+        $profile = $user->runnerProfile;
+        $week    = $profile->weekly_availability;
+        $week['monday']['fixed'] = ['type' => 'interval', 'label' => 'Laufclub'];
+        $profile->weekly_availability = $week;
+        $profile->save();
+
+        $hard = [];
+        foreach ($this->skeleton($user->fresh()) as $date => $day) {
+            foreach ($day['slots'] as $slot) {
+                if (in_array($slot['type'], self::HARD, true)) {
+                    $hard[] = CarbonImmutable::parse($date)->englishDayOfWeek;
+                }
+            }
+        }
+
+        $this->assertNotSame([], $hard, 'der Laufclub bleibt hart');
+        $this->assertSame(['Monday'], array_values(array_unique($hard)), 'sonst nichts Hartes');
+    }
+
     public function test_from_ten_kilometres_up_the_week_has_its_hard_session(): void
     {
         $days = $this->skeleton($this->athlete(['monday' => 60, 'wednesday' => 60, 'friday' => 60, 'saturday' => 90], 18));

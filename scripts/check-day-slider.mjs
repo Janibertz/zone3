@@ -6,7 +6,7 @@
  * neben `check-format.mjs`; lokal `node scripts/check-day-slider.mjs`.
  */
 import assert from 'node:assert/strict';
-import { STOPS, stopsFor, indexIn, dayLabel, longDayOf } from '../resources/js/Composables/useDaySliders.js';
+import { STOPS, stopsFor, indexIn, dayLabel, longDayOf, placeLongDay } from '../resources/js/Composables/useDaySliders.js';
 
 // 75 bleibt 75: eigene Stufe zwischen 60 und 90.
 const s75 = stopsFor(75);
@@ -40,5 +40,20 @@ assert.equal(longDayOf([{ key: 'mo', minutes: 60 }, { key: 'sa', minutes: 90 }])
 assert.equal(longDayOf([{ key: 'mo', minutes: 90 }, { key: 'sa', minutes: 90 }]), null, 'Gleichstand: kein langer Tag');
 assert.equal(longDayOf([{ key: 'mo', minutes: 60 }, { key: 'sa', minutes: 45 }]), null, 'unter 70 Minuten');
 assert.equal(longDayOf([{ key: 'mo', minutes: 120, available: false }, { key: 'sa', minutes: 90 }]), 'sa');
+
+// Der lange Lauf im Onboarding: jede Wahl rechnet vom Stand vor der ersten
+// Wahl, nicht von der letzten (01.01.2027: Mi 45 min, So 2 h; Mi antippen →
+// Mi 3 h, So 2 h; dann So antippen → So 3 h, Mi blieb 2 h statt 45 min).
+const base = { monday: 60, wednesday: 45, saturday: 90, sunday: 120 };
+const wed = placeLongDay(base, 'wednesday');
+assert.deepEqual(wed, { monday: 60, wednesday: 180, saturday: 90, sunday: 120 });
+assert.deepEqual(placeLongDay(base, 'sunday'), base, 'zurück zum längsten Tag = Stand von vorher');
+assert.deepEqual(base, { monday: 60, wednesday: 45, saturday: 90, sunday: 120 }, 'der Stand bleibt unberührt');
+// 3 h an anderen Tagen gehen auf 2 h.
+assert.deepEqual(placeLongDay({ monday: 180, friday: 60 }, 'friday'), { monday: 120, friday: 180 });
+// Kein langer Tag vorher: der gewählte wird 1,5 h.
+assert.deepEqual(placeLongDay({ monday: 60, friday: 60 }, 'friday'), { monday: 60, friday: 90 });
+// Freie Tage bleiben frei.
+assert.deepEqual(placeLongDay({ monday: 0, friday: 60, sunday: 75 }, 'friday'), { monday: 0, friday: 90, sunday: 75 });
 
 console.log('Regler je Tag: ok');

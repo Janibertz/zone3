@@ -44,6 +44,15 @@ async function expectNoSideScroll(page) {
 
 const next = (page) => page.locator('[data-onb-next]');
 
+/** Frage im Abschnitt, ohne Nenner („Ziel · Frage 2“): der Nenner sprang (01.01.2027). */
+async function expectQuestion(page, section, n) {
+    const eyebrow = page.locator('[data-onb-eyebrow]');
+    await expect(eyebrow).toHaveText(new RegExp(`^\\s*${section}\\s*·\\s*Frage ${n}\\s*$`));
+}
+
+/** Wie weit der Balken im Abschnitt ist (0 bis 1). */
+const partOf = async (page) => Number(await page.locator('[data-onb-eyebrow]').getAttribute('data-onb-part'));
+
 /** Grundfarbe eines Elements, wie der Browser sie malt. */
 const background = (loc) => loc.evaluate((el) => getComputedStyle(el).backgroundColor);
 
@@ -122,7 +131,15 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
 
     // ── Ziel ──
     await expectPage(page, 'Läufst du auf ein Rennen hin?', 1);
-    await expect(page.locator('[data-onb-eyebrow]')).toContainText('Frage 1 von 4');
+    await expectQuestion(page, 'Ziel', 1);
+    let part = await partOf(page);
+    expect(part).toBeGreaterThan(0);
+    // Vorwärts wird der Balken nie kürzer.
+    const forward = async () => {
+        const now = await partOf(page);
+        expect(now, 'der Balken springt nicht zurück').toBeGreaterThanOrEqual(part);
+        part = now;
+    };
     // Ein neues Konto startet ohne Auswahl (beim zweiten Lauf ist das Rennen gespeichert).
     // Die Anmeldung kam per Inertia-Besuch: die Props stehen im Verlauf, nicht im HTML.
     const fresh = await page.evaluate(() => !window.history.state?.page?.props?.prefill?.goal);
@@ -131,13 +148,19 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
 
     // Backyard: Runden 1 bis 100, kein Weg ohne Runden (der Server verlangt sie).
     await expectPage(page, 'Welche Strecke?', 1);
+    await expectQuestion(page, 'Ziel', 2);
+    await forward();
     const other = page.getByRole('button', { name: 'Andere Strecke oder Backyard Ultra' });
     if (await other.isVisible()) await other.click();
     await page.getByRole('radio', { name: /Backyard Ultra/ }).click();
     await expectPage(page, /Wann ist dein Backyard Ultra\?/, 1);
+    await forward();
     await page.locator('[data-onb-date]').fill(raceDate());
     await next(page).click();
     await expectPage(page, 'Wie viele Runden?', 1);
+    await expectQuestion(page, 'Ziel', 4);
+    await forward();
+    expect(part).toBe(1);
     await expect(page.getByRole('button', { name: /Ohne Ziel/ })).toHaveCount(0);
     const more = page.getByRole('button', { name: 'Eine Runde mehr' });
     for (let i = 0; i < 95; i++) await more.click();
@@ -152,14 +175,19 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await expectPage(page, /Wann ist dein Backyard Ultra\?/, 1);
     await back.click();
     await expectPage(page, 'Welche Strecke?', 1);
+    await expectQuestion(page, 'Ziel', 2);
+    part = await partOf(page);
     await page.getByRole('radio', { name: /Halbmarathon/ }).click();
 
     await expectPage(page, /Wann ist dein Halbmarathon\?/, 1);
+    await expectQuestion(page, 'Ziel', 3);
+    await forward();
     await page.locator('[data-onb-date]').fill(raceDate());
     await expect(page.locator('[data-onb-reply]')).toContainText('Wochen bis zum Start');
     await next(page).click();
 
     await expectPage(page, 'Hast du eine Zielzeit?', 1);
+    await forward();
     await page.getByRole('button', { name: '5 Minuten schneller' }).click();
     await expect(page.locator('[data-onb-reply]')).toContainText('pro Kilometer');
     await next(page).click();
@@ -191,6 +219,17 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await expect(page.locator('[data-onb-note]')).toContainText('Mittwoch');
     await expect(page.locator('[data-onb-note]')).toBeInViewport();
     await expectPickedColour(page.getByRole('radio', { name: /Mittwoch/ }), page.getByRole('radio', { name: /Montag/ }));
+    await expect(page.getByRole('radio', { name: /Mittwoch/ })).toContainText('2 h');
+    // Umentscheiden: jede Wahl rechnet vom Stand vor der ersten Wahl. Samstag
+    // war der längste, also steht wieder alles wie auf den Reglern (Mittwoch
+    // 45 min), statt dass Mittwoch bei 2 h hängen bleibt (01.01.2027).
+    await page.getByRole('radio', { name: /Samstag/ }).click();
+    await expect(page.getByRole('radio', { name: /Mittwoch/ })).toContainText('45 min');
+    await expect(page.getByRole('radio', { name: /Samstag/ })).toContainText('1,5 h');
+    await expect(page.locator('[data-onb-note]')).toContainText('Samstag');
+    await page.getByRole('radio', { name: /Mittwoch/ }).click();
+    await expect(page.getByRole('radio', { name: /Mittwoch/ })).toContainText('2 h');
+    await expect(page.getByRole('radio', { name: /Samstag/ })).toContainText('1,5 h');
     await page.waitForTimeout(900);
     await expectPage(page, 'Wo passt der lange Lauf?', 2);
     await next(page).click();
@@ -214,6 +253,21 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await expectPage(page, 'Welche Uhr trägst du?', 3);
     await page.getByRole('button', { name: 'Ich laufe ohne Uhr' }).click();
     await expectPage(page, 'Kennst du eine Bestzeit?', 3);
+    await expectQuestion(page, 'Uhr', 2);
+    // Das Alter ist Pflicht (der Server verlangt es): ohne kein „Weiter“,
+    // ein falsches steht direkt am Feld.
+    const age = page.getByLabel('Dein Alter');
+    await expect(age).toHaveAttribute('aria-required', 'true');
+    await page.getByLabel('Deine Zeit').fill('2430');
+    await expect(next(page)).toBeDisabled();
+    await age.fill('12');
+    await expect(next(page)).toBeDisabled();
+    const ageError = page.locator('[data-onb-age-error]');
+    await expect(ageError).toBeVisible();
+    await expect(ageError).toBeInViewport();
+    await age.fill('35');
+    await expect(ageError).toHaveCount(0);
+    await expect(next(page)).toBeEnabled();
     await page.getByRole('button', { name: 'Keine, Tempo nach Gefühl' }).click();
 
     // ── Coach ──
@@ -223,6 +277,21 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await expectPage(page, 'Ein Haken noch.', 4);
     await expect(next(page)).toHaveText(/Plan erstellen/);
     await expect(next(page)).toBeDisabled();
+    // Bei 320 px steht der Haken über dem Knopf in der festen Leiste, nicht
+    // unter dem Text außerhalb des Bilds (Jan, 05.12.2026).
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const consent = page.locator('label').filter({ has: page.getByRole('checkbox') });
+    await expect(consent).toBeInViewport({ ratio: 1 });
+    // Ganz zu sehen, nicht unter der festen Leiste versteckt.
+    expect(await consent.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [[r.left + 8, r.top + 8], [r.right - 8, r.bottom - 8]]
+            .every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+    })).toBe(true);
+    await expect(next(page)).toBeInViewport();
+    await page.setViewportSize(size);
     await page.locator('label').filter({ has: page.getByRole('checkbox') }).click({ position: { x: 24, y: 24 } });
     await expect(page.getByRole('checkbox')).toBeChecked();
     await expect(next(page)).toBeEnabled();

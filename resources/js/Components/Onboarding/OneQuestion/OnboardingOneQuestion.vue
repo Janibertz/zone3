@@ -35,7 +35,7 @@ import PolarConnection from '@/Components/Settings/PolarConnection.vue';
 import WhoopConnection from '@/Components/Settings/WhoopConnection.vue';
 import SuuntoConnection from '@/Components/Settings/SuuntoConnection.vue';
 import DaySliderRow from '@/Components/Training/DaySliderRow.vue';
-import { STOPS, dayLabel, longDayOf } from '@/Composables/useDaySliders';
+import { placeLongDay, dayLabel, longDayOf } from '@/Composables/useDaySliders';
 import { availabilityFeedback, openGoalFeedback, targetFeedback, weeksFeedback, weeksUntil, LONG_RUN_MINUTES } from '@/Composables/useOnboardingFeedback';
 import { isAndroidApp, isIosApp } from '@/Composables/useNativeApp';
 import { clockInput } from '@/Composables/useFormat';
@@ -113,14 +113,24 @@ const current = computed(() => history.value.at(-1));
 const section = computed(() => SECTION_OF(current.value));
 const sectionIndex = computed(() => SECTIONS.findIndex(s => s.key === section.value));
 const sectionPages = computed(() => pagesOf(section.value));
-const pageIndex = computed(() => {
-    if (WATCH_SECOND.includes(current.value)) return 1;
-    return Math.max(0, sectionPages.value.indexOf(current.value));
-});
+// Die wievielte Frage im Abschnitt: wie viele seiner Seiten auf dem Weg
+// liegen. Ohne Nenner: wie viele Fragen ein Abschnitt hat, steht erst nach
+// den Antworten fest, und „1 von 4“ → „2 von 2“ → „3 von 3“ sprang (01.01.2027).
+const sectionTrail = computed(() => history.value.filter(k => SECTION_OF(k) === section.value));
+const questionNo = computed(() => Math.max(1, sectionTrail.value.length));
 const eyebrow = computed(() => ({
     section: SECTIONS[sectionIndex.value]?.label ?? '',
-    text: `Frage ${pageIndex.value + 1} von ${sectionPages.value.length}`,
+    text: `Frage ${questionNo.value}`,
 }));
+// Der Balken im Abschnitt: nie kürzer als auf der Seite davor. Er rechnet mit
+// den Seiten, die nach den Antworten bis jetzt kommen, und hält das Höchste
+// auf dem Weg fest; nur „Zurück“ macht ihn kürzer.
+const sectionPart = computed(() => {
+    const total = sectionPages.value.length;
+    let best = 0;
+    sectionTrail.value.forEach((_, i) => { best = Math.max(best, (i + 1) / Math.max(i + 1, total)); });
+    return best;
+});
 
 const error = ref('');
 let pending = null;
@@ -391,6 +401,7 @@ const grid = ref(Object.fromEntries(days.map((d) => {
 // für Onboarding, „Deine Woche“ und das Blatt einer Woche). Eine Zahl aus dem
 // Profil, die keine Stufe ist (75), bleibt, wie sie ist.
 function slide(key, min) {
+    longBase = null;   // ein Regler von Hand ist der neue Stand für den langen Lauf
     const day = grid.value[key];
     day.duration_min = min;
     day.available = min > 0;
@@ -424,18 +435,19 @@ watch(current, (key) => {
     longAdjusted.value = false;
     longNote.value = k ? `${days.find(d => d.key === k).full} ist dein längster Tag. Passt.` : '';
 });
+// Die Zeiten vor der ersten Wahl: jede Wahl rechnet von hier, nicht von der
+// letzten (`placeLongDay()`). Ein Regler von Hand setzt ihn zurück.
+let longBase = null;
 function pickLong(key) {
     if (key !== longKey.value) {
-        const others = openDays.value.filter(d => d.key !== key);
-        let topOther = Math.max(0, ...others.map(d => grid.value[d.key].duration_min));
-        if (topOther >= 180) {
-            for (const d of others) if (grid.value[d.key].duration_min > 120) grid.value[d.key].duration_min = 120;
-            topOther = 120;
-        }
-        const min = STOPS.find(s => s >= 90 && s > topOther) ?? 180;
-        grid.value[key].duration_min = min;
-        longNote.value = `Damit der lange Lauf am ${days.find(d => d.key === key).full} landet, bekommt der Tag ${dayLabel(min)}.`;
-        longAdjusted.value = true;
+        longBase ??= Object.fromEntries(days.map(d => [d.key, grid.value[d.key].available ? (grid.value[d.key].duration_min || 0) : 0]));
+        const placed = placeLongDay(longBase, key);
+        for (const d of openDays.value) grid.value[d.key].duration_min = placed[d.key];
+        const full = days.find(d => d.key === key).full;
+        longAdjusted.value = placed[key] !== longBase[key];
+        longNote.value = longAdjusted.value
+            ? `Damit der lange Lauf am ${full} landet, bekommt der Tag ${dayLabel(placed[key])}.`
+            : `${full} ist dein längster Tag. Passt.`;
         clearPending();
     } else if (!longAdjusted.value) {
         soon(() => go('t-termin'));
@@ -608,8 +620,24 @@ const bestForm = ref({ race_distance: '5km', race_time: '', age: '' });
 const bestBusy = ref(false);
 const bestHint = ref(null);
 const threshold = ref(props.prefill?.threshold ?? null);
+// Das Alter ist Pflicht (der Server rechnet daraus die Pulszonen und verlangt
+// es, `estimateProfile()`): „Weiter“ erst mit Zeit und Alter, ein Fehler
+// steht direkt am Feld, nicht unten unter dem FIT-Link (01.01.2027).
+const AGE_MIN = 14;
+const AGE_MAX = 90;
+const ageServerError = ref('');
+const ageError = computed(() => {
+    if (ageServerError.value) return ageServerError.value;
+    const raw = String(bestForm.value.age ?? '').trim();
+    if (!raw) return '';
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= AGE_MIN && n <= AGE_MAX ? '' : `Bitte ein Alter zwischen ${AGE_MIN} und ${AGE_MAX}.`;
+});
+const bestReady = computed(() => !!bestForm.value.race_time && String(bestForm.value.age ?? '').trim() !== '' && !ageError.value);
+watch(() => bestForm.value.age, () => { ageServerError.value = ''; });
 async function saveBest() {
     if (!bestForm.value.race_time) return showError('Trag eine Zeit ein oder tippe auf „Keine, Tempo nach Gefühl“.');
+    if (!bestReady.value) return;
     bestBusy.value = true;
     bestHint.value = null;
     error.value = '';
@@ -620,6 +648,11 @@ async function saveBest() {
         await leaveWatch();
     } catch (err) {
         const body = err.response?.data ?? {};
+        const ageMsg = err.response?.status === 422 ? body.errors?.age?.[0] : null;
+        if (ageMsg) {
+            ageServerError.value = ageMsg;
+            return;
+        }
         showError(err.response?.status === 422
             ? (Object.values(body.errors ?? {}).map(e => e?.[0]).find(Boolean) ?? body.message ?? 'Das passt nicht zusammen.')
             : 'Das hat nicht geklappt. Bitte versuch es noch einmal.');
@@ -764,7 +797,7 @@ const foot = computed(() => {
         case 'u-fit':
             return { label: 'Weiter', run: leaveWatch, disabled: historyBusy.value, link: 'Andere Uhr wählen', linkRun: back };
         case 'u-bestzeit':
-            return { label: 'Weiter', run: saveBest, busy: bestBusy.value, disabled: historyBusy.value, link: 'Keine, Tempo nach Gefühl', linkRun: leaveWatch };
+            return { label: 'Weiter', run: saveBest, busy: bestBusy.value, disabled: historyBusy.value || !bestReady.value, link: 'Keine, Tempo nach Gefühl', linkRun: leaveWatch };
         case 'c-coach':
             return { label: 'Weiter', run: () => go('c-ki') };
         case 'c-ki':
@@ -822,9 +855,9 @@ function tile(picked, pickedClass = PICKED) {
     <div v-else class="min-h-screen bg-canvas text-ink" :data-onb-one="current">
         <div class="mx-auto flex min-h-[100dvh] max-w-xl flex-col px-5 pt-[max(env(safe-area-inset-top),16px)]">
             <StepBar class="mt-3.5" bold back :step="sectionIndex + 1" :total="SECTIONS.length"
-                :part="(pageIndex + 1) / sectionPages.length" @back="back" />
+                :part="sectionPart" @back="back" />
 
-            <p class="mt-3 text-[12px] font-black uppercase tracking-[0.1em] text-ink-3" data-onb-eyebrow>
+            <p class="mt-3 text-[12px] font-black uppercase tracking-[0.1em] text-ink-3" data-onb-eyebrow :data-onb-part="sectionPart">
                 <span class="text-accent">{{ eyebrow.section }}</span> · {{ eyebrow.text }}
             </p>
 
@@ -1161,11 +1194,19 @@ function tile(picked, pickedClass = PICKED) {
                             @input="bestForm.race_time = clockInput($event, 3)" />
                         <span class="block text-[15px] font-bold text-ink-2">aus diesem Jahr, gerne aus einem Rennen</span>
                     </label>
-                    <label class="flex items-center justify-between gap-3 rounded-[24px] bg-surface px-5 py-3.5">
-                        <span class="text-[15px] font-bold text-ink-2">Dein Alter, für die Pulszonen</span>
-                        <input v-model="bestForm.age" type="text" inputmode="numeric" maxlength="2" placeholder="35" aria-label="Dein Alter"
-                            class="w-16 border-0 bg-transparent p-0 text-right text-[20px] font-black text-ink placeholder-ink-3/40 focus:ring-0" />
-                    </label>
+                    <div>
+                        <label class="flex items-center justify-between gap-3 rounded-[24px] bg-surface px-5 py-3.5"
+                            :class="ageError ? 'ring-2 ring-danger' : ''">
+                            <span class="min-w-0">
+                                <span class="block text-[15px] font-bold text-ink">Dein Alter</span>
+                                <span class="block text-[13px] font-bold text-ink-3">Pflicht, für die Pulszonen</span>
+                            </span>
+                            <input v-model="bestForm.age" type="text" inputmode="numeric" maxlength="2" placeholder="Jahre" aria-label="Dein Alter"
+                                required aria-required="true" :aria-invalid="ageError ? 'true' : 'false'" aria-describedby="onb-age-error"
+                                class="w-20 border-0 bg-transparent p-0 text-right text-[20px] font-black text-ink placeholder-ink-3/40 placeholder:text-[15px] placeholder:font-bold focus:ring-0" />
+                        </label>
+                        <p v-if="ageError" id="onb-age-error" data-onb-age-error role="alert" class="mt-1.5 px-5 text-[14px] font-bold text-danger">{{ ageError }}</p>
+                    </div>
                     <button v-if="bestHint" type="button" class="onb-link" @click="takeHint">Meintest du {{ bestHint.label }}?</button>
                     <button type="button" class="onb-link" :disabled="historyBusy" @click="pickHistory">Bisherige Läufe laden (FIT-Dateien, auch als ZIP)</button>
                     <p v-if="historyLine" aria-live="polite" class="px-1 text-[15px] font-bold text-ink-2">{{ historyLine }}</p>
@@ -1211,13 +1252,16 @@ function tile(picked, pickedClass = PICKED) {
                         </p>
                     </div>
                     <AiConsentText only="text" class="rounded-[24px] bg-surface px-5 py-4" />
-                    <AiConsentText v-model="aiConsent" only="check" tone="card" />
                 </template>
 
                 <p v-if="error" data-error role="alert" class="px-1 text-[15px] font-bold leading-snug text-danger">{{ error }}</p>
             </main>
 
             <div class="sticky bottom-0 -mx-5 bg-canvas px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">
+                <!-- Der Haken steht über dem Knopf in der festen Leiste (Jan, 05.12.2026):
+                     darunter lag er bei 320 px außerhalb des Bilds, und „Plan erstellen“
+                     war grau, ohne dass man sah, warum. -->
+                <AiConsentText v-if="current === 'c-ki'" v-model="aiConsent" only="check" tone="card" class="mb-3" data-onb-consent />
                 <p v-if="foot.note" aria-live="polite" data-onb-note class="onb-reply mb-3 bg-sport-long">{{ foot.note }}</p>
                 <p v-if="foot.tap" class="py-3 text-center text-[14px] font-bold text-ink-3">Antippen genügt, es geht von selbst weiter.</p>
                 <template v-else-if="foot.label">
