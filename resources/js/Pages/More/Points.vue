@@ -39,8 +39,11 @@ const nav = useNewNav();
                 </BackLink>
 
                 <div class="px-1">
-                    <div class="text-[13px] font-extrabold text-[#A8A8B8]">ICH · PUNKTE</div>
-                    <component :is="nav ? 'h2' : 'h1'" class="font-black leading-[1.05] tracking-[-.035em]" :class="nav ? 'text-[26px]' : 'text-[34px]'">So gibt es Punkte</component>
+                    <!-- Mit den Reitern steht „Punkte“ schon darüber: keine zweite Überschrift. -->
+                    <template v-if="!nav">
+                        <div class="text-[13px] font-extrabold text-[#A8A8B8]">ICH · PUNKTE</div>
+                        <h1 class="text-[34px] font-black leading-[1.05] tracking-[-.035em]">So gibt es Punkte</h1>
+                    </template>
                     <p class="mt-1.5 text-[15px] text-[#A8A8B8]">Für Dranbleiben, nicht für Kilometer. Wer mehr läuft als geplant, bekommt nicht mehr.</p>
                 </div>
 

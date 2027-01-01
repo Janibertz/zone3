@@ -72,7 +72,8 @@ const query = typeof window !== 'undefined' ? new URLSearchParams(window.locatio
 const requestedSection = query?.get('section') ?? null;
 // Zurück führt dorthin, woher die Zeile kam: „Einstellungen“ hängt `from` an, „Ich“ nicht.
 const navPreview = useNewNav();
-const cameFrom = query?.get('from') === 'einstellungen'
+const cameFromSettings = query?.get('from') === 'einstellungen';
+const cameFrom = cameFromSettings
     ? { label: 'Einstellungen', href: route('more.settings') }
     : { label: 'Ich', href: route('more') };
 const startSection = backFromGarmin ? 'connections' : (SECTION_KEYS.includes(requestedSection) ? requestedSection : null);
@@ -564,7 +565,7 @@ const inputClass = 'z-input';
                 <div class="space-y-7" :class="sectionOpen ? 'block' : 'hidden lg:block'">
 
                     <!-- ── PERSÖNLICH ── -->
-                    <form v-if="activeTab === 'personal'" class="space-y-7" @submit.prevent="profileForm.patch(route('profile.update'), { preserveScroll: true })">
+                    <form v-if="activeTab === 'personal'" class="space-y-7" @submit.prevent="profileForm.patch(route('profile.update', cameFromSettings ? { from: 'einstellungen' } : {}), { preserveScroll: true })">
                         <p v-if="props.status === 'profile-information-updated' || props.status === 'avatar-updated'"
                             class="rounded-card bg-success-soft px-4 py-3 text-[15px] text-success-ink">Profil gespeichert.</p>
 

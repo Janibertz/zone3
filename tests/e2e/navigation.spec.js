@@ -309,6 +309,16 @@ test.describe('mit Vorschau', () => {
         }
     });
 
+    test('Nach dem Sichern der persönlichen Daten führt Zurück weiter zu Einstellungen', async ({ page }) => {
+        await page.goto('/profile?section=personal&from=einstellungen');
+        await expect(backLink(page)).toHaveText(/Einstellungen/);
+        const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/profile'));
+        await page.getByRole('button', { name: 'Sichern', exact: true }).filter({ visible: true }).first().click();
+        await saved;
+        await expect(page).toHaveURL(/from=einstellungen/);
+        await expect(backLink(page)).toHaveText(/Einstellungen/);
+    });
+
     test('Die Profil-Übersicht gibt es nicht mehr', async ({ page }) => {
         await page.goto('/profile');
         await expect(page).toHaveURL(/\/mehr\/einstellungen$/);
@@ -327,6 +337,8 @@ test.describe('mit Vorschau', () => {
         await expect(page.locator('[data-device-page="garmin"]')).toBeVisible();
         await expect(page.getByRole('heading', { level: 1, name: 'Garmin' }).filter({ visible: true })).toBeVisible();
         await expect(backLink(page)).toHaveText(/Geräte & Apps/);
+        // Das Logo steht einmal (in der Zeile der Verbindung), nicht noch in der Stand-Karte.
+        await expect(page.locator('[data-device-page="garmin"] img[src*="/images/brands/garmin"]').filter({ visible: true })).toHaveCount(1);
         await page.screenshot({ path: test.info().outputPath('geraet-garmin.png') });
         await backLink(page).click();
         await expect(page).toHaveURL(/\/mehr\/geraete$/);
@@ -348,6 +360,20 @@ test.describe('mit Vorschau', () => {
         await tapUntil(page, () => row, async () => /\/mehr\/punkte/.test(page.url()));
         const tabs = page.getByRole('navigation', { name: 'Punkte' }).filter({ visible: true }).first();
         await expect(page.getByRole('heading', { level: 1, name: 'Punkte' }).filter({ visible: true })).toBeVisible();
+        // Nur eine Überschrift, nicht „Punkte“ und darunter noch „So gibt es Punkte“.
+        await expect(page.getByRole('heading', { name: 'So gibt es Punkte' })).toHaveCount(0);
+        // Alle fünf Reiter ganz im Bild, auch bei 320 px (nichts scrollt versteckt).
+        const width = page.viewportSize().width;
+        for (const link of await tabs.getByRole('link').all()) {
+            const box = await link.boundingBox();
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width).toBeLessThanOrEqual(width);
+            // Die Beschriftung passt in ihren Reiter (kein „Pun…“, nichts läuft über den Rand).
+            expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+            const label = await link.locator('[data-points-tab-label]').boundingBox();
+            expect(label.x).toBeGreaterThanOrEqual(box.x);
+            expect(label.x + label.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+        }
         await page.screenshot({ path: test.info().outputPath('punkte-reiter.png') });
 
         for (const [tab, path] of [['Studio', /\/mehr\/avatar/], ['Shop', /\/mehr\/shop/], ['Raum', /\/mehr\/raum/], ['Platz', /\/mehr\/platz/], ['Punkte', /\/mehr\/punkte/]]) {

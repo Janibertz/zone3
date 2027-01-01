@@ -27,6 +27,7 @@ Jan (13.11. und 20.11.2026): jede neue Anbindung steht überall, wo ein Athlet n
 ## Oberfläche (Jan: überall)
 
 - [ ] Geräte & Apps (`DeviceTiles.vue`), Profil → Verbindungen, Onboarding-Schritt „Verbindungen“
+- [ ] Eigene Geräteseite (Navigation, Teil 2): Eintrag in `MoreController::DEVICES` und `DEVICE_NAMES` (`useBackTarget.js`), dieselbe Bedingung in `deviceStatus()`, Verbindungskomponente in `More/Device.vue`
 - [ ] Logo in `PartnerLogo.vue` (`BRANDS`), hell und dunkel; Ausnahmen laut Vertrag
 - [ ] Startseite „Funktioniert mit“, nur wenn der Vertrag öffentliche Nennung erlaubt
 - [ ] „Daten von …“ an der Aktivität, wenn der Anbieter die Herkunft verlangt

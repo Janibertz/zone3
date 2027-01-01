@@ -60,7 +60,8 @@ test('Punkte: Karte nach der Einheit auf Heute, dann „So gibt es Punkte“', a
 
     await page.goto('/mehr/punkte');
     const pageEl = page.locator('[data-points-page]');
-    await expect(pageEl.getByRole('heading', { name: 'So gibt es Punkte' })).toBeVisible();
+    // Mit der neuen Navigation (testpunkte hat Vorschau) heißt die Seite „Punkte“, sonst „So gibt es Punkte“.
+    await expect(pageEl.getByRole('heading', { level: 1, name: /^(Punkte|So gibt es Punkte)$/ })).toBeVisible();
     await expect(pageEl.getByText('Krank oder Pause?')).toBeVisible();
     await expect(pageEl.locator('[data-points-lifetime]')).toHaveText(/\d/);
     await page.screenshot({ path: test.info().outputPath('punkte-seite.png'), fullPage: true });

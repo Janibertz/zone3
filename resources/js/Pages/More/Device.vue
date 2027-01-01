@@ -12,7 +12,6 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import FormGroup from '@/Components/UI/FormGroup.vue';
 import ConfirmSheet from '@/Components/UI/ConfirmSheet.vue';
-import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
 import GarminConnection from '@/Components/Settings/GarminConnection.vue';
 import CorosConnection from '@/Components/Settings/CorosConnection.vue';
 import StravaConnection from '@/Components/Settings/StravaConnection.vue';
@@ -78,7 +77,6 @@ const connected = computed(() => ({
     strava:           !!props.stravaConnected,
 })[props.provider] ?? false);
 
-const logo = computed(() => (['garmin', 'coros', 'suunto', 'polar', 'whoop', 'intervals', 'rouvy'].includes(props.provider) ? props.provider : null));
 const stravaOffered = computed(() => !!page.props.auth?.strava || props.stravaConnected);
 
 // Strava trennen fragt nach, wie im Profil.
@@ -97,12 +95,11 @@ const disconnectStrava = () => stravaDisconnectForm.delete(route('strava.disconn
             <PageHeader width="max-w-2xl" :title="name" :back="route('more.devices')" back-label="Geräte & Apps" />
 
             <div class="mx-auto max-w-2xl space-y-7 px-4 pb-10 pt-3 lg:px-8">
-                <!-- Stand: grün, wenn verbunden -->
+                <!-- Stand: grün, wenn verbunden. Ohne Logo und Namen: der Name
+                     steht im Titel, das Logo in der Zeile darunter (sonst doppelt). -->
                 <div class="rounded-card p-4" :class="connected ? 'bg-success-soft' : 'bg-surface'" data-device-state>
                     <div class="flex items-center gap-3">
-                        <PartnerLogo v-if="logo" :brand="logo" :height="22" :alt="name" />
-                        <span v-else class="text-[17px] font-bold text-ink">{{ name }}</span>
-                        <span class="ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold"
+                        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold"
                             :class="connected ? 'bg-surface text-success-ink' : 'bg-surface-2 text-ink-3'">
                             <span class="h-[7px] w-[7px] rounded-full" :class="connected ? 'bg-success' : 'bg-ink-3'" />
                             {{ connected ? 'Verbunden' : 'Nicht verbunden' }}

@@ -126,10 +126,36 @@ class ProfileController extends Controller
         return null;
     }
 
-    /** Nach dem Sichern zurück auf den Abschnitt, mit Vorschau ausdrücklich. */
+    /**
+     * Nach dem Sichern zurück auf den Abschnitt, mit Vorschau ausdrücklich.
+     * Kam der Athlet über „Einstellungen“ (`from=einstellungen`), bleibt das
+     * an der Adresse, sonst führte „Zurück“ danach nach „Ich“. Gelesen wird
+     * es aus der Anfrage, sonst aus der Adresse der Seite, die gesichert hat.
+     */
     private function backToSection(Request $request, string $section): RedirectResponse
     {
-        return Redirect::route('profile.edit', $request->user()->seesPreview() ? ['section' => $section] : []);
+        if (! $request->user()->seesPreview()) {
+            return Redirect::route('profile.edit');
+        }
+
+        $params = ['section' => $section];
+        if ($this->cameFromSettings($request)) {
+            $params['from'] = 'einstellungen';
+        }
+
+        return Redirect::route('profile.edit', $params);
+    }
+
+    /** Ob die gesicherte Seite über „Einstellungen“ geöffnet wurde. */
+    private function cameFromSettings(Request $request): bool
+    {
+        if ($request->input('from') === 'einstellungen') {
+            return true;
+        }
+
+        parse_str((string) parse_url((string) $request->headers->get('referer'), PHP_URL_QUERY), $query);
+
+        return ($query['from'] ?? null) === 'einstellungen';
     }
 
     public function update(ProfileUpdateRequest $request): RedirectResponse

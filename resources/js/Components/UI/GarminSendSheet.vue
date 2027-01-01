@@ -1,6 +1,7 @@
 <script setup>
 import AppSheet from '@/Components/UI/AppSheet.vue';
 import AppButton from '@/Components/UI/AppButton.vue';
+import { useNewNav } from '@/Composables/useNewNav';
 
 /**
  * "Zu Garmin Connect senden" — ein Sheet für Dashboard und Planseite.
@@ -11,6 +12,9 @@ import AppButton from '@/Components/UI/AppButton.vue';
  *
  * Die Seite stellt die Anfrage; das Sheet zeigt nur den Zustand.
  */
+// Navigation, Teil 2 (Vorschau): Garmin hat eine eigene Seite unter Geräte & Apps.
+const nav = useNewNav();
+
 defineProps({
     show:      { type: Boolean, default: false },
     /** Offizielle Verbindung mit Workout-Freigabe. */
@@ -62,6 +66,7 @@ const emit = defineEmits(['close', 'send']);
                 <AppButton v-if="connected" block :loading="sending" @click="emit('send')">
                     {{ sending ? 'Wird übertragen…' : 'Senden' }}
                 </AppButton>
+                <AppButton v-else-if="nav" block :href="route('more.device', { provider: 'garmin' })">Garmin verbinden</AppButton>
                 <AppButton v-else block :href="route('profile.edit')">Zum Profil</AppButton>
             </div>
         </template>

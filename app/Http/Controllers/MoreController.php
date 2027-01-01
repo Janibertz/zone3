@@ -195,7 +195,7 @@ class MoreController extends Controller
         'whoop'          => 'WHOOP',
         'intervals'      => 'intervals.icu',
         'rouvy'          => 'ROUVY',
-        'apple'          => 'Apple Watch und Health',
+        'apple'          => 'Apple Watch',
         'health-connect' => 'Health Connect',
         'strava'         => 'Strava',
     ];
@@ -211,6 +211,10 @@ class MoreController extends Controller
     {
         $user = Auth::user();
         abort_unless($user->seesPreview(), 404);
+        // Nur was unter „Geräte & Apps“ auch als Kachel oder Zeile steht:
+        // ein Anbieter ohne Zugang auf diesem Server (oder Suunto für
+        // Nicht-Admins vor der Freigabe) hat keine Seite.
+        abort_unless($this->deviceOffered($user, $provider), 404);
 
         $props = \App\Services\Account\ConnectionProps::for($user);
 
@@ -248,6 +252,25 @@ class MoreController extends Controller
                     ->map(fn ($n) => Str::before(trim($n), ' '))->values(),
             ],
         ]);
+    }
+
+    /**
+     * Ob „Geräte & Apps“ diesen Anbieter zeigt. Dieselbe Regel wie die
+     * Kacheln (`deviceStatus()`: null = nicht angeboten), damit keine Seite
+     * erreichbar ist, die es dort nicht gibt.
+     */
+    private function deviceOffered($user, string $provider): bool
+    {
+        if (in_array($provider, ['kalender', 'fit', 'garmin', 'apple', 'health-connect'], true)) {
+            return true;
+        }
+        if ($provider === 'telegram') {
+            return app(\App\Services\TelegramClient::class)->configured() || $user->hasTelegram();
+        }
+        $status = $this->deviceStatus($user);
+        $key    = $provider;
+
+        return array_key_exists($key, $status) && $status[$key] !== null;
     }
 
     /** Stand der Uhren und Datenquellen — für die Kacheln und die Zeile auf Mehr. */

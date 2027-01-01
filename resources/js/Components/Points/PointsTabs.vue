@@ -24,22 +24,25 @@ const tabs = computed(() => {
 </script>
 
 <template>
-    <div class="flex flex-col gap-2" data-points-tabs>
+    <!-- Die Punkte-Seiten sind immer Nacht, auch wenn das Gerät hell ist:
+         `dark` am Rahmen lässt die Tokens hier ihre dunklen Werte nehmen. -->
+    <div class="dark flex flex-col gap-2" data-points-tabs>
         <Link :href="route('more')" data-back-link
-            class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-[#FF7A1A] transition active:opacity-60">
+            class="-ml-1 flex h-11 w-fit items-center gap-1 pr-3 text-[17px] font-semibold text-accent transition active:opacity-60">
             <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
             Ich
         </Link>
         <div class="px-1">
-            <div class="text-[13px] font-extrabold text-[#A8A8B8]">ICH</div>
-            <h1 class="text-[34px] font-black leading-[1.05] tracking-[-.035em]">Punkte</h1>
+            <div class="text-[13px] font-extrabold text-ink-2">ICH</div>
+            <h1 class="text-[34px] font-black leading-[1.05] tracking-[-.035em] text-ink">Punkte</h1>
         </div>
-        <nav class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" aria-label="Punkte">
+        <!-- Alle fünf Reiter gleich breit und immer ganz zu sehen (auch bei 320 px), nichts scrollt versteckt. -->
+        <nav class="grid grid-cols-5 gap-1.5 pb-1 max-[359px]:gap-1" aria-label="Punkte">
             <Link v-for="t in tabs" :key="t.key" :href="t.href" replace preserve-scroll
                 :data-points-tab="t.key" :aria-current="t.key === active ? 'page' : undefined"
-                class="shrink-0 rounded-full px-3.5 py-2 text-[15px] font-extrabold transition active:scale-95"
-                :class="t.key === active ? 'bg-[#FF7A1A] text-[#0B0B12]' : 'bg-[#1C1C26] text-[#A8A8B8]'">
-                {{ t.label }}
+                class="flex h-9 min-w-0 items-center justify-center rounded-full px-1 text-[14px] font-extrabold max-[359px]:px-0 max-[359px]:text-[13px] max-[359px]:tracking-[-0.01em] transition active:scale-95"
+                :class="t.key === active ? 'bg-accent text-on-accent' : 'bg-surface text-ink-2'">
+                <span class="whitespace-nowrap" data-points-tab-label>{{ t.label }}</span>
             </Link>
         </nav>
     </div>

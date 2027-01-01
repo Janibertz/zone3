@@ -34,10 +34,10 @@ export const READ_PAGES = [
     'Activities/Show',
     'Statistics',
     'More',
-    // Navigation, Teil 2: nach dem Verbinden in Safari oder Telegram
-    // zurück, zeigt die Geräteseite den neuen Stand.
+    // Navigation, Teil 2: nach dem Verbinden in Telegram zurück, zeigt die
+    // Seite den neuen Stand. Die Seite eines Geräts (`More/Device`) steht
+    // nicht hier: dort wird eine Einwilligung angehakt, die Neuladen verlöre.
     'More/Devices',
-    'More/Device',
     'More/DeviceTelegram',
 ];
 

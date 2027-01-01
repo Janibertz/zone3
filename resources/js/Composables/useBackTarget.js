@@ -37,7 +37,7 @@ const KEY = 'zone3-back';
 // benannt wie die Zeile, die sie öffnet.
 const DEVICE_NAMES = {
     garmin: 'Garmin', coros: 'COROS', suunto: 'Suunto', polar: 'Polar', whoop: 'WHOOP',
-    apple: 'Apple Watch und Health', 'health-connect': 'Health Connect', strava: 'Strava',
+    apple: 'Apple Watch', 'health-connect': 'Health Connect', strava: 'Strava',
     intervals: 'intervals.icu', rouvy: 'ROUVY', telegram: 'Telegram', kalender: 'Kalender-Abo', fit: 'FIT-Datei',
 };
 const PROFILE_NAMES = {
@@ -59,7 +59,8 @@ const PAGE_NAMES = [
     [/^\/mehr\/hilfe$/, 'Hilfe & Feedback'],
     [/^\/mehr\/geraete$/, 'Geräte & Apps'],
     [/^\/mehr\/geraete\/[a-z-]+$/, (q, path) => DEVICE_NAMES[path.split('/').pop()] ?? 'Geräte & Apps'],
-    [/^\/mehr\/gedaechtnis$/, 'Gedächtnis'],
+    // Heißt wie die Zeile unter „Ich“: mit dem Namen des eigenen Coaches.
+    [/^\/mehr\/gedaechtnis$/, () => `Was ${coachName ?? 'der Coach'} sich merkt`],
     [/^\/mehr\/einladen$/, 'Freunde einladen'],
     [/^\/mehr\/punkte$/, 'Punkte'],
     [/^\/mehr\/avatar$/, 'Studio'],
@@ -138,6 +139,8 @@ function newEntry() {
 let started = false;
 // Nur mit Vorschau mitschreiben (siehe startBackTracking).
 let enabled = false;
+// Der Name des eigenen Coaches (geteilter Prop `coach`) für „Was … sich merkt“.
+let coachName = null;
 
 /** Die erste Seite, wie Inertia sie aus dem DOM liest. */
 function initialPage() {
@@ -169,7 +172,9 @@ const version = ref(0);
 export function startBackTracking() {
     if (started || typeof window === 'undefined') return;
     started = true;
-    enabled = newNavOn(initialPage());
+    const first = initialPage();
+    enabled = newNavOn(first);
+    coachName = first?.props?.coach?.name ?? null;
 
     const history = window.history;
     const nativePush = history.pushState.bind(history);
@@ -227,6 +232,7 @@ export function startBackTracking() {
         const from = pending;
         pending = null;
         enabled = newNavOn(event.detail.page);
+        coachName = event.detail.page?.props?.coach?.name ?? coachName;
         if (!from || !enabled) return;
         const path = new URL(event.detail.page.url, window.location.origin).pathname;
         const entry = currentEntry();
