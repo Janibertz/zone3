@@ -579,12 +579,13 @@ class WeeklyPatternService
 
         // Vor dem ersten Lauf steht nichts (Jan, 01.01.2027: Onboarding um
         // 21 Uhr, der Kennenlernlauf rückte auf morgen, und heute Abend
-        // standen VO2-Intervalle im Plan). Die Grenze ist der Tag des
-        // Kennenlernlaufs: neu gewählt, stehend oder gepinnt
-        // ({@see IntroRun::forPlan()} liefert `quiet_before`, auch wenn er
-        // nicht mehr ins Gerüst kommt). Tage mit eigenem Inhalt (`busy`),
-        // feste Termine und Rennen bleiben.
-        $quiet = $intro['quiet_before'] ?? $date;
+        // standen VO2-Intervalle im Plan). Gesperrt wird nur, was vor dem
+        // frühesten Tag des Laufs liegt: beim Neuwählen vor `from`, bei einer
+        // Neuberechnung am selben Abend vor `quiet_before`
+        // ({@see IntroRun::forPlan()}), also höchstens der Rest von heute.
+        // Tage mit eigenem Inhalt (`busy`/`skip`), feste Termine und Rennen
+        // bleiben.
+        $quiet = $intro['quiet_before'] ?? $intro['from'] ?? null;
         if ($quiet === null) {
             return;
         }

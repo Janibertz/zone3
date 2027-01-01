@@ -266,6 +266,26 @@ class IntroRunTest extends TestCase
         $this->assertTrue($this->skeleton($user->fresh(), $event)['days'][self::TODAY]['available']);
     }
 
+    /** Nach hinten gezogen: nur der Rest von heute bleibt leer, die Tage dazwischen plant der Plan (Prüfer, 01.01.2027). */
+    public function test_a_later_pinned_intro_run_leaves_the_days_between_to_the_plan(): void
+    {
+        [$user, $event] = $this->athlete();
+        $this->at(self::TODAY . ' 21:00:00');
+        $this->fakeModel($user, $event);
+        dispatch_sync(new GenerateEventTrainingPlanJob($event->id, $user->id));
+        $later = \Carbon\Carbon::parse(self::TODAY)->addDays(4)->toDateString();
+        $this->intro($user)->update(['pinned_at' => now(), 'planned_date' => $later]);
+
+        $this->at(self::TODAY . ' 21:30:00');
+        $days = $this->skeleton($user->fresh(), $event)['days'];
+        $this->assertFalse($days[self::TODAY]['available']);
+        $this->assertTrue($days[self::TOMORROW]['available']);
+
+        // Am nächsten Morgen gilt wieder alles wie immer.
+        $this->at(self::TOMORROW . ' 08:00:00');
+        $this->assertTrue($this->skeleton($user->fresh(), $event)['days'][self::TOMORROW]['available']);
+    }
+
     public function test_a_run_already_done_today_leaves_today_without_a_plan(): void
     {
         [$user, $event] = $this->athlete();
@@ -423,7 +443,8 @@ class IntroRunTest extends TestCase
         $this->assertSame(self::TODAY, $this->intro($user)->planned_date->toDateString());
 
         $this->fakeModel($user, $event);
-        dispatch_sync(new RegeneratePlanJob($event->id, $user->id, RegeneratePlanJob::REASON_MANUAL));
+        \App\Models\TrainingPlan::where('user_id', $user->id)->where('is_active', true)->update(['needs_plan_update' => true]);
+        dispatch_sync(new RegeneratePlanJob($user->id, RegeneratePlanJob::REASON_MANUAL));
         $this->assertSame(1, TrainingSession::where('user_id', $user->id)->where('workout_variant', RunWorkouts::INTRO)->count());
         $this->assertSame(self::TODAY, $this->intro($user)->planned_date->toDateString());
         $this->assertSame('Kennenlernlauf', $this->intro($user)->title);

@@ -82,34 +82,28 @@ class IntroRun
             ->exists();
         $late = $now->hour >= self::TOO_LATE_HOUR || $ranToday;
 
-        if ($standing) {
-            $on = $standing->planned_date->format('Y-m-d');
+        // Vor dem ersten Lauf steht nichts (Jan, 01.01.2027: Onboarding um
+        // 21 Uhr, Intervalle am selben Abend). Gesperrt wird nur der Rest
+        // von heute, und nur am Tag, an dem dieses Ziel seinen Kennenlernlauf
+        // bekam: auch eine Neuberechnung am selben Abend lässt heute leer,
+        // egal ob der Lauf inzwischen gepinnt, verschoben oder sein Tag
+        // gesperrt ist. Spätere Tage plant das Gerüst wie immer.
+        $quiet = $late && $windowFrom->isSameDay($today) && ! $comeback
+            && TrainingSession::where('user_id', $user->id)
+                ->where('event_id', $event->id)
+                ->where('workout_variant', RunWorkouts::INTRO)
+                ->whereDate('created_at', $today->toDateString())
+                ->exists()
+            ? $today->addDay()->toDateString()
+            : null;
+        $calm = $quiet ? ['quiet_before' => $quiet, 'busy' => self::busy($user, $windowFrom, $quiet)] : [];
 
-            return ['on' => $on, 'text' => $text, 'quiet_before' => $on, 'busy' => self::busy($user, $windowFrom, $on)];
+        if ($standing) {
+            return ['on' => $standing->planned_date->format('Y-m-d'), 'text' => $text] + $calm;
         }
 
         if ($user->first_plan_at !== null || $comeback || ! $windowFrom->isSameDay($today)) {
-            // Vor dem ersten Lauf steht nichts, auch bei einer Neuberechnung
-            // (Jan, 01.01.2027: Onboarding um 21 Uhr, Intervalle am selben
-            // Abend). Grenze ist der Kennenlernlauf, auch gepinnt (Coach,
-            // verschoben); ist er weg, der erste Plantag nach 20 Uhr oder
-            // nach einem Lauf.
-            if ($comeback || ! $windowFrom->isSameDay($today) || $user->first_plan_at === null) {
-                return null;
-            }
-            $pinned = TrainingSession::where('user_id', $user->id)
-                ->where('event_id', $event->id)
-                ->where('status', 'planned')
-                ->where('workout_variant', RunWorkouts::INTRO)
-                ->whereDate('planned_date', '>', $today->toDateString())
-                ->whereDate('planned_date', '<=', $windowTo->toDateString())
-                ->orderBy('planned_date')
-                ->value('planned_date');
-            $quiet = $pinned
-                ? CarbonImmutable::parse($pinned)->format('Y-m-d')
-                : ($late && $user->first_plan_at->isSameDay($today) ? $today->addDay()->toDateString() : null);
-
-            return $quiet ? ['quiet_before' => $quiet, 'busy' => self::busy($user, $windowFrom, $quiet)] : null;
+            return $calm ?: null;
         }
 
         $from = $late ? $windowFrom->addDay() : $windowFrom;
