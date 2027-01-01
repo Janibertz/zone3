@@ -49,6 +49,9 @@ Route::get('/', function (\Illuminate\Http\Request $request) {
 
     return Inertia::render('Welcome', [
         'bold' => $bold,
+        // Halbmarathon-Rechner oben (Jan, 31.12.2026): erst nur für Konten mit
+        // Vorschau, auch nach dem großen Update; ein Gast sieht ihn nie.
+        'calculator' => (bool) $user?->seesPreview(),
         'canLogin' => Route::has('login'),
         // ROUVY direkt, sobald die App bei ROUVY eingerichtet ist; vorher über intervals.icu.
         'rouvyDirect' => app(\App\Services\Rouvy\RouvyClient::class)->configured(),

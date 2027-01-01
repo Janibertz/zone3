@@ -5,6 +5,7 @@ import Wordmark from '@/Components/Brand/Wordmark.vue';
 import ZoneIcon from '@/Components/Brand/ZoneIcon.vue';
 import AppStoreBadge from '@/Components/Brand/AppStoreBadge.vue';
 import PartnerLogo from '@/Components/Brand/PartnerLogo.vue';
+import HalfCalculator from '@/Components/Landing/Bold/HalfCalculator.vue';
 import { APP_STORE_URL } from '@/appstore';
 import { isNativeApp } from '@/Composables/useNativeApp';
 import { DONATE_URL } from '@/donate';
@@ -32,6 +33,9 @@ import {
  * Watch nur als Name, Suunto erst nach der Freischaltung.
  */
 const props = defineProps({
+    // Halbmarathon-Rechner statt der festen Prognose-Karte (Jan, 31.12.2026),
+    // erst nur mit Vorschau; die Route `/` entscheidet.
+    calculator:  { type: Boolean, default: false },
     canLogin:    { type: Boolean, default: false },
     rouvyDirect: { type: Boolean, default: false },
     suunto:      { type: Boolean, default: false },
@@ -247,7 +251,7 @@ onBeforeUnmount(() => {
                 <img src="/images/login/hero.jpg" alt="" fetchpriority="high"
                     :style="{ transform: `translate3d(${pointer.x.value * -24}px, ${pointer.y.value * -16}px, 0) scale(1.06)` }" />
             </div>
-            <div class="wrap">
+            <div class="wrap" :class="{ 'mit-rechner': calculator }">
                 <div class="links">
                     <a v-if="showApp" class="pill" href="#iphone-app"><b>Neu</b>Jetzt im App Store ›</a>
                     <p class="claim">Der Coach, der mitläuft.</p>
@@ -269,7 +273,9 @@ onBeforeUnmount(() => {
                         <p>Kostenlos · im Browser<br />und als iPhone-App</p>
                     </div>
                 </div>
-                <div class="prognose" aria-hidden="true">
+                <!-- Am Telefon direkt unter dem Titel (Board C2), am Desktop rechts daneben (C1). -->
+                <HalfCalculator v-if="calculator" class="rechner-platz" :logged-in="!!user" />
+                <div v-else class="prognose" aria-hidden="true">
                     <i class="punkt" />
                     <small>Prognose Halbmarathon</small>
                     <strong class="num">{{ prognoseText }}</strong>
@@ -788,6 +794,14 @@ h1 .zeit {
     color: var(--on); padding: 3px 10px; font-size: 12px; font-weight: 900; transform: rotate(-2deg);
 }
 
+/* Mit Rechner: am Telefon steht er unter dem Titel. `.links` gibt seine
+   Kinder an die Spalte ab, `order` setzt den Rechner zwischen Titel und Text. */
+.hero .wrap.mit-rechner { gap: 0; }
+.hero .mit-rechner .links { display: contents; }
+.hero .mit-rechner .links > * { order: 0; }
+.hero .mit-rechner .links > .lead, .hero .mit-rechner .links > .cta, .hero .mit-rechner .links > .unter { order: 2; }
+.hero .mit-rechner .rechner-platz { order: 1; margin-top: 26px; color: rgb(var(--z-ink)); }
+
 /* ── Laufband ── */
 .band { position: relative; z-index: 5; margin: -28px -20px; transform: rotate(-2.5deg); background: var(--accent); padding: 14px 0; overflow: hidden; }
 .band > div { display: flex; width: max-content; animation: lb-lauf 28s linear infinite; }
@@ -1102,6 +1116,9 @@ footer .quelle { font-size: 12px; }
     .lead { font-size: 20px; }
     .cta { flex-direction: row; }
     .prognose { flex: none; width: 320px; height: 190px; margin-bottom: 30px; }
+    /* Bis 1100 px bleibt der Rechner unter dem Titel, nur schmaler. */
+    .hero .wrap.mit-rechner { flex-direction: column; align-items: flex-start; }
+    .hero .mit-rechner .rechner-platz { max-width: 470px; margin-top: 34px; }
     .prognose strong { font-size: 50px; }
     .band span { font-size: 34px; }
     .kap { padding: 120px 0; }
@@ -1154,5 +1171,15 @@ footer .quelle { font-size: 12px; }
     .podest small { font-size: 10px; }
     .strecke > span { width: 5.4rem; }
     .rufe span { font-size: 13px; padding: 7px 12px; }
+}
+
+/* Ab 1100 px (Board C1): Text links, Rechner rechts daneben. */
+@media (min-width: 1100px) {
+    .hero .wrap.mit-rechner {
+        display: grid; grid-template-columns: minmax(0, 1fr) 430px; column-gap: 56px; align-items: start;
+    }
+    .hero .mit-rechner .links { display: block; }
+    .hero .mit-rechner .rechner-platz { max-width: none; margin-top: 10px; }
+    .hero .mit-rechner h1 { font-size: clamp(4.4rem, 7.4vw - 1.6rem, 6.2rem); }
 }
 </style>

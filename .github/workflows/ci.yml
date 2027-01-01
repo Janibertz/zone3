@@ -76,6 +76,10 @@ jobs:
         # Tempo und Zeit aus useFormat.js: nie „5:60“.
         run: node scripts/check-format.mjs
 
+      - name: VDOT-Rechner prüfen
+        # Rechner auf der Startseite (useVdot.js) gegen Werte aus Vdot.php.
+        run: node scripts/check-vdot.mjs
+
       - name: Zone3 Ride prüfen
         # Bluetooth-Nachrichten des Trainers (FTMS) und die Zeitachse der Fahrt.
         run: node scripts/check-ftms.mjs && node scripts/check-native-bluetooth.mjs

@@ -231,3 +231,53 @@ test('Die App-Bilder der mutigen Startseite lassen sich am Desktop mit Pfeilen d
         await expectNoSidewaysScroll(page, `App-Bilder ${width}`);
     }
 });
+
+// Halbmarathon-Rechner oben (Jan, 31.12.2026): erst nur für Konten mit
+// Vorschau. `testpunkte` hat die Vorschau, ein Gast sieht ihn nie.
+async function loginWithPreview(page) {
+    await page.goto('/login');
+    await page.waitForLoadState('networkidle');
+    await expect(async () => {
+        if (!(await page.locator('#password').isVisible())) {
+            await page.getByRole('button', { name: 'Anmelden', exact: true }).click({ timeout: 2_000 });
+        }
+        await expect(page.locator('#password')).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+    await page.locator('#email').fill('testpunkte@zone3.test');
+    await page.locator('#password').fill('testpunkte-passwort');
+    await page.locator('#password').press('Enter');
+    await page.waitForURL(/\/dashboard/);
+}
+
+test('Der Rechner oben rechnet aus einer Bestzeit den Halbmarathon, nur mit Vorschau', async ({ page, isMobile }) => {
+    await loginWithPreview(page);
+
+    for (const width of widths(isMobile)) {
+        await page.setViewportSize({ width, height: isMobile ? 844 : 900 });
+        await page.goto('/');
+        const calc = page.locator('[data-landing-calc]');
+        await expect(calc).toBeVisible();
+        await expect(page.locator('.prognose')).toHaveCount(0);
+
+        await calc.locator('[data-calc-distance="10km"]').click();
+        await calc.locator('[data-calc-h]').fill('0');
+        await calc.locator('[data-calc-m]').fill('50');
+        await calc.locator('[data-calc-s]').fill('00');
+        await expect(calc.locator('[data-calc-result]')).toHaveText('1:50:52');
+        await expect(calc.locator('[data-calc-verdict]')).toHaveText('Unter 2:00 · passt');
+
+        // Eine Zeit, die zur Strecke nicht passt, gibt einen Hinweis statt einer Zahl.
+        await calc.locator('[data-calc-m]').fill('2');
+        await expect(calc.locator('[data-calc-result]')).toHaveText('–');
+        await expect(calc).toContainText('Diese Zeit passt nicht zur Strecke');
+
+        await expectNoSidewaysScroll(page, `Rechner bei ${width} px`);
+    }
+});
+
+test('Ein Gast sieht den Rechner nicht', async ({ page }) => {
+    await turnBoldOn(page);
+    await page.goto('/');
+    await expect(page.locator('[data-landing-bold]')).toBeVisible();
+    await expect(page.locator('[data-landing-calc]')).toHaveCount(0);
+});

@@ -58,6 +58,8 @@ const props = defineProps({
     // Mutige Startseite (Jan, 29.12.2026): die Route entscheidet über `BigUpdate`,
     // der alte Stand steht unten im anderen Zweig, bis die Abfrage fällt.
     bold: { type: Boolean, default: false },
+    // Halbmarathon-Rechner oben (Jan, 31.12.2026), erst nur mit Vorschau.
+    calculator: { type: Boolean, default: false },
     canLogin: { type: Boolean },
     rouvyDirect: { type: Boolean, default: false },
     suunto:      { type: Boolean, default: false },
@@ -196,7 +198,7 @@ const logoband = [
     <Head title="Zone3 – Dein KI Running Coach" />
 
     <!-- Mutig: folgt dem Gerät (Papier/Nacht), darum ohne `dark`. -->
-    <LandingBold v-if="bold" :can-login="canLogin" :rouvy-direct="rouvyDirect" :suunto="suunto" />
+    <LandingBold v-if="bold" :calculator="calculator" :can-login="canLogin" :rouvy-direct="rouvyDirect" :suunto="suunto" />
 
     <!--
         Alter Stand: `dark` erzwingt die dunklen Design-Tokens der App, unabhängig
