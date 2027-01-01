@@ -67,7 +67,7 @@ const verdict = computed(() => {
     return { text: `noch ${clock(r.diff)}`, tone: r.perKm <= 15 ? 'tempo' : 'interval' };
 });
 
-// Skala von 1:40 (links schnell … rechts langsam wie im Mockup: 6000 bis 9600 s).
+// Skala von 1:40 bis 2:40 (6000 bis 9600 s): links langsam, rechts schnell, wie im Mockup.
 const LO = 6000;
 const HI = 9600;
 const at = (t) => `${Math.min(98, Math.max(0, 100 - ((t - LO) / (HI - LO)) * 100))}%`;
@@ -124,6 +124,9 @@ const planHref = computed(() => (props.loggedIn ? route('plan.home') : `${route(
                 <i class="mk ziel" :style="{ left: at(TARGET) }"><span>2:00</span></i>
             </div>
             <p v-if="result.implausible" class="satz">Diese Zeit passt nicht zur Strecke. Prüfe Distanz und Zeit.</p>
+            <p v-else-if="result.total != null && result.diff <= 0 && ['half_marathon', 'marathon'].includes(dist)" class="satz">
+                Deine Bestzeit zeigt: unter 2:00 ist drin. Zone3 plant dein nächstes Rennen vom Renntag rückwärts.
+            </p>
             <p v-else-if="result.total != null && result.diff <= 0" class="satz">
                 Deine Form trägt das schon heute. Jetzt fehlt die Ausdauer für 21 Kilometer, dafür baut Zone3 den langen Lauf vom Renntag rückwärts auf.
             </p>
@@ -166,6 +169,7 @@ const planHref = computed(() => (props.loggedIn ? route('plan.home') : `${route(
 }
 .seg button.on { background: rgb(var(--z-accent)); color: rgb(var(--z-on-accent)); }
 .seg button:focus-visible { outline: 3px solid rgb(var(--z-accent)); outline-offset: 2px; }
+@media (max-width: 359px) { .seg { gap: 2px; } .seg button { font-size: 12px; letter-spacing: -0.02em; } }
 
 .zeit { display: flex; gap: 8px; margin-top: 10px; }
 .zeit label { flex: 1; min-width: 0; border-radius: 16px; padding: 8px 12px; background: rgb(var(--z-surface-2)); cursor: text; }
