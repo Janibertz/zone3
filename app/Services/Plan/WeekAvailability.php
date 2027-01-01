@@ -74,15 +74,22 @@ class WeekAvailability
                 ? (int) ($override['duration_min'] ?? ($slot['duration_min'] ?? 0))
                 : (int) ($slot['duration_min'] ?? 0);
 
+            // Ob der Termin gilt, sagt nur FixedAppointment::on(). Hier zählt
+            // das Raster samt Absage des Coaches (`fixed_off`), nicht ob der
+            // Tag diese Woche frei ist: dann „fällt der Termin aus“.
+            $appointment = FixedAppointment::on(
+                $weekly,
+                ! empty($override['fixed_off']) ? [$key => $override] : [],
+                $date,
+            );
+
             $days[] = [
                 'date'         => $key,
                 'label'        => $date->locale('de')->isoFormat('dd, D. MMM'),
                 'available'    => $available,
                 'duration_min' => $available ? $duration : 0,
-                'fixed'        => $slot['fixed']['label'] ?? null,
-                'fixed_kind'   => ($slot['available'] ?? false) && is_array($slot['fixed'] ?? null)
-                    ? ($slot['fixed']['type'] ?? 'easy_run')
-                    : null,
+                'fixed'        => $appointment ? ($slot['fixed']['label'] ?? null) : null,
+                'fixed_kind'   => $appointment['type'] ?? null,
                 'changed'      => $override !== null,
                 // Das Raster des Tages, damit das Blatt zurücksetzen kann.
                 'grid'         => [

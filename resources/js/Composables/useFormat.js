@@ -198,18 +198,29 @@ export function raceTime(input, distance = null) {
  * Komma, Doppelpunkt), bekommt Doppelpunkte und sonst seine Eingabe.
  */
 export function raceTimeInput(event) {
-    const raw = String(event.target.value ?? '');
+    const el = event.target;
+    const raw = String(el.value ?? '');
+    // Hat das Feld die Doppelpunkte selbst gesetzt, gehen sie beim Löschen mit
+    // („10:55“, eine Ziffer weg → „1055“ → „105“, nicht „10:5“). Eigene
+    // Doppelpunkte bleiben stehen. Gemerkt am Feld (`data-race-auto`).
+    // Ebenso beim Weitertippen einer Ziffer („15:00“ + „0“ → „1:50:00“). Nur ein
+    // getippter Trenner macht die Doppelpunkte zu eigenen.
+    const deleting = String(event.inputType ?? '').startsWith('delete');
+    const auto = el.dataset?.raceAuto === '1';
+    const separatorTyped = event.data == null ? !auto : /[:.,]/.test(event.data);
     let out;
-    if (/[:.,]/.test(raw)) {
+    if (/[:.,]/.test(raw) && !(auto && (deleting || !separatorTyped))) {
         out = raw.replace(/[.,]/g, ':').replace(/[^\d:]/g, '').replace(/:{2,}/g, ':').slice(0, 8);
+        if (el.dataset && !deleting) el.dataset.raceAuto = '0';
     } else {
         const digits = raw.replace(/\D/g, '').slice(0, 6);
         out = digits;
         if (digits.length === 4) out = `${digits.slice(0, 2)}:${digits.slice(2)}`;
         if (digits.length > 4) out = `${digits.slice(0, -4)}:${digits.slice(-4, -2)}:${digits.slice(-2)}`;
         if (digits.length >= 4) out = out.replace(/^0(\d)/, '$1');
+        if (el.dataset) el.dataset.raceAuto = '1';
     }
-    if (event.target.value !== out) event.target.value = out;
+    if (el.value !== out) el.value = out;
     return out;
 }
 

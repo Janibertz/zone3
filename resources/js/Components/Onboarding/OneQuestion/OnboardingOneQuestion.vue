@@ -122,14 +122,18 @@ const eyebrow = computed(() => ({
     section: SECTIONS[sectionIndex.value]?.label ?? '',
     text: `Frage ${questionNo.value}`,
 }));
-// Der Balken im Abschnitt: nie kürzer als auf der Seite davor. Er rechnet mit
-// den Seiten, die nach den Antworten bis jetzt kommen, und hält das Höchste
-// auf dem Weg fest; nur „Zurück“ macht ihn kürzer.
+// Der Balken im Abschnitt: vorwärts nie kürzer als auf der Seite davor. Er
+// rechnet mit den Seiten, die nach den Antworten bis jetzt kommen; kommt
+// durch eine Antwort eine Seite dazu, hält er den Stand der Seite davor
+// (`partLog`, je Eintrag im Verlauf, gemerkt in `go()`). „Zurück“ zeigt den
+// Stand der früheren Seite.
+const partLog = [];
 const sectionPart = computed(() => {
-    const total = sectionPages.value.length;
-    let best = 0;
-    sectionTrail.value.forEach((_, i) => { best = Math.max(best, (i + 1) / Math.max(i + 1, total)); });
-    return best;
+    const n = sectionTrail.value.length;
+    const raw = n / Math.max(n, sectionPages.value.length);
+    const i = history.value.length - 2;
+    const before = i >= 0 && SECTION_OF(history.value[i]) === section.value ? (partLog[i] ?? 0) : 0;
+    return Math.max(raw, before);
 });
 
 const error = ref('');
@@ -142,6 +146,7 @@ function clearPending() {
 function go(key) {
     clearPending();
     error.value = '';
+    partLog[history.value.length - 1] = sectionPart.value;
     history.value.push(key);
     nextTick(() => window.scrollTo({ top: 0 }));
 }
@@ -448,7 +453,10 @@ function pickLong(key) {
         longNote.value = longAdjusted.value
             ? `Damit der lange Lauf am ${full} landet, bekommt der Tag ${dayLabel(placed[key])}.`
             : `${full} ist dein längster Tag. Passt.`;
-        clearPending();
+        // Ändert die Wahl keinen Tag, genügt das Antippen wie angesagt — auch
+        // nach einem Umweg (Mi → Mo → zurück Sa blieb sonst ohne „Weiter“ stehen).
+        if (longAdjusted.value) clearPending();
+        else soon(() => go('t-termin'));
     } else if (!longAdjusted.value) {
         soon(() => go('t-termin'));
     }
@@ -629,10 +637,12 @@ const threshold = ref(props.prefill?.threshold ?? null);
 const AGE_MIN = 14;
 const AGE_MAX = 90;
 const ageServerError = ref('');
+// Erst nach einem Tipp auf „Weiter“: ein leeres Feld ist vorher kein Fehler.
+const ageMissing = ref(false);
 const ageError = computed(() => {
     if (ageServerError.value) return ageServerError.value;
     const raw = String(bestForm.value.age ?? '').trim();
-    if (!raw) return '';
+    if (!raw) return ageMissing.value ? 'Bitte trag dein Alter ein.' : '';
     const n = Number(raw);
     return Number.isInteger(n) && n >= AGE_MIN && n <= AGE_MAX ? '' : `Bitte ein Alter zwischen ${AGE_MIN} und ${AGE_MAX}.`;
 });
@@ -641,9 +651,11 @@ const ageError = computed(() => {
 // dem Verlassen des Felds, nicht schon bei „1:“ mitten im Tippen.
 const raceMeant = computed(() => raceTime(bestForm.value.race_time, bestForm.value.race_distance));
 const raceTouched = ref(false);
+const raceMissing = ref(false);
 const raceServerError = ref('');
 const raceError = computed(() => {
     if (raceServerError.value) return raceServerError.value;
+    if (raceMissing.value && !String(bestForm.value.race_time ?? '').trim()) return 'Trag deine Zeit ein oder tippe unten auf „Keine, Tempo nach Gefühl“.';
     if (!raceTouched.value || !String(bestForm.value.race_time ?? '').trim() || raceMeant.value) return '';
     return `Das lesen wir nicht als Zeit. Tipp die Minuten, z. B. ${BEST_TYPED[bestForm.value.race_distance]}.`;
 });
@@ -655,11 +667,30 @@ const raceLine = computed(() => {
 });
 const bestReady = computed(() => !!raceMeant.value && !raceServerError.value
     && String(bestForm.value.age ?? '').trim() !== '' && !ageError.value);
-watch(() => bestForm.value.age, () => { ageServerError.value = ''; });
-watch(() => [bestForm.value.race_time, bestForm.value.race_distance], () => { raceServerError.value = ''; bestHint.value = null; });
+watch(() => bestForm.value.age, () => { ageServerError.value = ''; ageMissing.value = false; });
+watch(() => [bestForm.value.race_time, bestForm.value.race_distance], () => { raceServerError.value = ''; raceMissing.value = false; bestHint.value = null; });
+// Das Feld, dem noch etwas fehlt: „Weiter“ ist dann nur grau, nicht gesperrt.
+// Ein Tipp zeigt den Fehler am Feld und holt es über die feste Leiste
+// (Tester, 01.01.2027: bei 320 × 640 lag „Dein Alter“ unter der Leiste, und
+// das graue „Weiter“ sagte nicht, warum).
+const raceBox = ref(null);
+const ageBox = ref(null);
+function showMissingBest() {
+    const timeOk = !!raceMeant.value && !raceServerError.value;
+    if (!timeOk) {
+        raceTouched.value = true;
+        raceMissing.value = true;
+    } else {
+        ageMissing.value = true;
+    }
+    nextTick(() => {
+        const box = timeOk ? ageBox.value : raceBox.value;
+        box?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        box?.querySelector('input')?.focus({ preventScroll: true });
+    });
+}
 async function saveBest() {
-    if (!bestForm.value.race_time) return showError('Trag eine Zeit ein oder tippe auf „Keine, Tempo nach Gefühl“.');
-    if (!bestReady.value) return;
+    if (!bestReady.value) return showMissingBest();
     bestBusy.value = true;
     bestHint.value = null;
     error.value = '';
@@ -825,7 +856,7 @@ const foot = computed(() => {
         case 'u-fit':
             return { label: 'Weiter', run: leaveWatch, disabled: historyBusy.value, link: 'Andere Uhr wählen', linkRun: back };
         case 'u-bestzeit':
-            return { label: 'Weiter', run: saveBest, busy: bestBusy.value, disabled: historyBusy.value || !bestReady.value, link: 'Keine, Tempo nach Gefühl', linkRun: leaveWatch };
+            return { label: 'Weiter', run: saveBest, busy: bestBusy.value, disabled: historyBusy.value, dim: !bestReady.value, link: 'Keine, Tempo nach Gefühl', linkRun: leaveWatch };
         case 'c-coach':
             return { label: 'Weiter', run: () => go('c-ki') };
         case 'c-ki':
@@ -889,7 +920,7 @@ function tile(picked, pickedClass = PICKED) {
                 <span class="text-accent">{{ eyebrow.section }}</span> · {{ eyebrow.text }}
             </p>
 
-            <main class="flex flex-1 flex-col gap-4 pb-10 pt-2">
+            <main class="flex flex-1 flex-col gap-4 pt-2" :class="current === 'u-bestzeit' ? 'pb-24' : 'pb-10'">
                 <!-- ══ Ziel ══ -->
                 <template v-if="current === 'z-art'">
                     <h1 class="onb-h1">Läufst du auf ein Rennen hin?</h1>
@@ -1215,7 +1246,7 @@ function tile(picked, pickedClass = PICKED) {
                         <button v-for="b in BEST" :key="b.value" type="button" role="radio" :aria-checked="bestForm.race_distance === b.value"
                             class="onb-chip" :class="bestForm.race_distance === b.value ? 'bg-ink text-canvas' : 'bg-surface text-ink'" @click="bestForm.race_distance = b.value">{{ b.label }}</button>
                     </div>
-                    <div>
+                    <div ref="raceBox" class="scroll-mb-44 scroll-mt-24">
                         <label class="block rounded-[24px] bg-surface px-5 py-4" :class="raceError ? 'ring-2 ring-danger' : ''">
                             <span class="block text-[12px] font-black uppercase tracking-[0.1em] text-ink-3">Deine Zeit über {{ BEST.find(b => b.value === bestForm.race_distance)?.label }}</span>
                             <input v-model="bestForm.race_time" type="text" inputmode="decimal" autocomplete="off" :placeholder="BEST_EXAMPLES[bestForm.race_distance]" aria-label="Deine Zeit"
@@ -1229,7 +1260,7 @@ function tile(picked, pickedClass = PICKED) {
                         <p v-if="raceError" id="onb-race-error" data-onb-race-error role="alert" class="mt-1.5 px-5 text-[14px] font-bold text-danger">{{ raceError }}</p>
                         <button v-if="bestHint" type="button" class="onb-link mt-1.5" @click="takeHint">Meintest du {{ bestHint.label }}?</button>
                     </div>
-                    <div>
+                    <div ref="ageBox" class="scroll-mb-44 scroll-mt-24" data-onb-age>
                         <label class="flex items-center justify-between gap-3 rounded-[24px] bg-surface px-5 py-3.5"
                             :class="ageError ? 'ring-2 ring-danger' : ''">
                             <span class="min-w-0">
@@ -1300,7 +1331,9 @@ function tile(picked, pickedClass = PICKED) {
                 <p v-if="foot.tap" class="py-3 text-center text-[14px] font-bold text-ink-3">Antippen genügt, es geht von selbst weiter.</p>
                 <template v-else-if="foot.label">
                     <button type="button" data-onb-next :disabled="foot.disabled || foot.busy"
+                        :aria-disabled="foot.dim ? 'true' : undefined" :data-onb-dim="foot.dim ? '' : undefined"
                         class="flex h-14 w-full items-center justify-center rounded-full bg-accent text-[18px] font-black text-[#0B0B12] transition active:scale-[0.97] disabled:opacity-50"
+                        :class="foot.dim ? 'opacity-50' : ''"
                         @click="foot.run">{{ foot.busy ? 'Einen Moment …' : foot.label }}</button>
                     <button v-if="foot.link" type="button" class="mt-1 flex h-11 w-full items-center justify-center text-[16px] font-black text-accent active:opacity-60"
                         :disabled="foot.busy" @click="foot.linkRun">{{ foot.link }}</button>

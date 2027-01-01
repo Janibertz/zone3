@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { clock, clockInput, keepUnits } from '@/Composables/useFormat';
+import { clock, keepUnits, raceTime, raceTimeInput } from '@/Composables/useFormat';
 import { DISTANCES, vdotFromPerformance, plausible, predict } from '@/Composables/useVdot';
 
 /**
@@ -31,15 +31,26 @@ function pick(key) {
 
 const picked = computed(() => DISTANCES.find((d) => d.key === dist.value));
 
+// Die Zeit, wie Zone3 sie liest: „55“ sind Minuten, nicht Sekunden (dieselbe
+// Regel wie im Onboarding, `raceTime()` in useFormat.js und RaceTime in PHP).
+// Vorher las der Rechner „55“ bei 10 km als 55 Sekunden.
+const meant = computed(() => raceTime(time.value, dist.value));
 function seconds(text) {
-    const parts = String(text).split(':').map((p) => Number(p) || 0);
-    return parts.reduce((sum, p) => sum * 60 + p, 0);
+    return String(text).split(':').map(Number).reduce((sum, p) => sum * 60 + p, 0);
 }
+// Nur wenn die Eingabe anders aussieht als das, was gilt („55“ → 55:00).
+const meantLine = computed(() => {
+    const typed = String(time.value ?? '').trim();
+    if (!typed) return '';
+    if (!meant.value) return 'Tipp die Minuten, z. B. 55, oder 1:45:00.';
+    if (meant.value === typed) return '';
+    return `Gilt als ${meant.value} ${meant.value.split(':').length === 3 ? 'Std.' : 'Min.'}`;
+});
 
 const others = computed(() => DISTANCES.filter((d) => d.key !== dist.value));
 
 const result = computed(() => {
-    const total = seconds(time.value);
+    const total = meant.value ? seconds(meant.value) : 0;
     const empty = others.value.map((d) => ({ ...d, text: '–' }));
     if (!picked.value || total <= 0) return { rows: empty };
     const vdot = vdotFromPerformance(picked.value.km * 1000, total);
@@ -70,8 +81,9 @@ const result = computed(() => {
                     :aria-label="`Deine Bestzeit ${OVER[dist]}`"
                     class="num"
                     data-calc-time
-                    @input="time = clockInput($event, 3)"
+                    @input="time = raceTimeInput($event)"
                 />
+                <small v-if="meantLine" class="gilt" data-calc-meant>{{ meantLine }}</small>
         </label>
         <p class="heute">Damit ist heute drin</p>
         <div class="rechnung" aria-live="polite">
@@ -113,6 +125,7 @@ const result = computed(() => {
 @media (max-width: 359px) { .rechnung { gap: 6px; } .rechnung > * { padding: 9px 7px 10px; } .rechnung b { font-size: 15px; } }
 .eingabe input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; outline: none; font-family: inherit; }
 .eingabe input:focus { box-shadow: none; }
+.eingabe small.gilt { margin-top: 2px; color: rgb(var(--z-ink-2)); }
 .klein { font-size: 13px; color: rgb(var(--z-ink-3)); margin: -6px 0 14px; line-height: 1.4; }
 .klein.warn { color: rgb(var(--z-interval)); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .seg button { transition: none; } }

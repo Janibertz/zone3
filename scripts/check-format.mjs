@@ -94,7 +94,7 @@ for (let lo = 150; lo < 900; lo += 7) {
 // Bestzeit im Onboarding (01.01.2027, Jan: „55“ bei 10 km wurde abgelehnt).
 // Eine Zahl ohne Doppelpunkt sind Minuten; beim Halbmarathon und Marathon ist
 // „1:45“ eine Stunde und 45 Minuten. Dieselbe Regel steht in PHP
-// (`App\Support\RaceTime::normalize()`), die Fälle hier wie in OnboardingFourStepsTest.
+// (`App\Services\RaceTime::normalize()`), die Fälle hier wie in OnboardingFourStepsTest.
 const { raceTime, raceTimeInput } = await import('../resources/js/Composables/useFormat.js');
 const typed = (value) => { const target = { value }; return { out: raceTimeInput({ target }), shown: target.value }; };
 for (const [distance, input, meant] of [
@@ -115,4 +115,21 @@ assert.equal(typed('5545').shown, '55:45');
 assert.equal(typed('14500').shown, '1:45:00');
 assert.equal(typed('1:45').shown, '1:45');
 assert.equal(typed('1.45').shown, '1:45');
+// Löschen: ein Doppelpunkt, den das Feld gesetzt hat, geht mit (Prüfer,
+// 01.01.2027: „10:55“, eine Ziffer weg, blieb „10:5“); ein eigener bleibt.
+{
+    const target = { value: '', dataset: {} };
+    const type = (value, inputType = 'insertText', data = null) => { target.value = value; return raceTimeInput({ target, inputType, data }); };
+    type('1055');
+    assert.equal(target.value, '10:55');
+    // Ziffer für Ziffer: die gesetzten Doppelpunkte wandern mit.
+    const seq = { value: '', dataset: {} };
+    for (const ch of '14500') { seq.value += ch; raceTimeInput({ target: seq, inputType: 'insertText', data: ch }); }
+    assert.equal(seq.value, '1:45:00');
+    assert.equal(type('10:5', 'deleteContentBackward'), '105');
+    const own = { value: '', dataset: {} };
+    const typeOwn = (value, inputType = 'insertText', data = null) => { own.value = value; return raceTimeInput({ target: own, inputType, data }); };
+    typeOwn('1', 'insertText', '1'); typeOwn('1:', 'insertText', ':'); typeOwn('1:4', 'insertText', '4'); typeOwn('1:45', 'insertText', '5');
+    assert.equal(typeOwn('1:4', 'deleteContentBackward'), '1:4');
+}
 console.log('raceTime ok');

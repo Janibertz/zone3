@@ -350,6 +350,17 @@ class OnboardingFourStepsTest extends TestCase
             ->assertJsonPath('errors.race_time.0', 'Trag deine Zeit in Minuten ein, z. B. 55, oder als 1:45:00.');
     }
 
+    /** Prüfer, 01.01.2027: „55:75“ fiel durch das Muster und hieß „passt nicht zur Strecke“. */
+    public function test_a_time_with_sixty_seconds_or_more_says_how(): void
+    {
+        foreach (['55:75', '1:75:00', '5599'] as $typed) {
+            $this->as($this->newUser())->postJson(route('onboarding.estimate-profile'), [
+                'age' => 35, 'race_distance' => '10km', 'race_time' => $typed,
+            ])->assertStatus(422)
+                ->assertJsonPath('errors.race_time.0', 'Trag deine Zeit in Minuten ein, z. B. 55, oder als 1:45:00.');
+        }
+    }
+
     /**
      * Jan am 01.01.2027: bei 10 km „55“ getippt, zurück kam „Bitte die Zeit als
      * h:mm:ss oder mm:ss eingeben“ („Das versteht ein User auch nicht.“). Eine

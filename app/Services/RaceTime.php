@@ -17,7 +17,8 @@ namespace App\Services;
  *   („4“ beim Marathon → 4:00:00).
  *
  * Dieselbe Regel steht im Browser in `raceTime()` aus `useFormat.js`;
- * `scripts/check-format.mjs` und `OnboardingFourStepsTest` prüfen dieselben Fälle.
+ * `RaceTimeTest` prüft die Regel, `scripts/check-format.mjs` und
+ * `OnboardingFourStepsTest` dieselben Fälle im Browser und am Endpunkt.
  */
 class RaceTime
 {

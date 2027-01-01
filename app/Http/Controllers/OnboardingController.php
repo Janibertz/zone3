@@ -253,7 +253,9 @@ class OnboardingController extends Controller
         // Eine Zahl ohne Doppelpunkt sind Minuten („55“ → 55:00), siehe RaceTime.
         $typed = $request->input('race_time');
         if (is_string($typed) && trim($typed) !== '') {
-            $request->merge(['race_time' => \App\Services\RaceTime::normalize($typed, (string) $request->input('race_distance')) ?? $typed]);
+            // Was keine Zeit ist („55:75“), bekommt den Formatfehler unten, nicht
+            // „passt nicht zur Strecke“: der rohe Wert fiel sonst durch das Muster.
+            $request->merge(['race_time' => \App\Services\RaceTime::normalize($typed, (string) $request->input('race_distance')) ?? '?']);
         }
 
         $validated = $request->validate([

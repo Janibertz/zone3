@@ -254,6 +254,26 @@ class WeekAvailabilityTest extends TestCase
             ->assertJsonPath('days.1.fixed_kind', 'tempo_run');
     }
 
+    /**
+     * Die Art des Termins kommt aus derselben Regel wie überall
+     * (`FixedAppointment::on()`): hat der Coach ihn abgesagt (`fixed_off`),
+     * steht keiner da; ohne Typ gilt Intervall wie im Gerüst.
+     */
+    public function test_a_cancelled_appointment_has_no_kind(): void
+    {
+        [$user, $plan] = $this->athleteWithPlan();
+        $user->runnerProfile->update(['weekly_availability' => [
+            'monday'  => ['available' => true, 'duration_min' => 60, 'fixed' => ['label' => 'Laufclub']],
+            'tuesday' => ['available' => true, 'duration_min' => 60, 'fixed' => ['type' => 'tempo_run', 'label' => 'Bahn']],
+        ]]);
+        $plan->update(['availability_overrides' => ['2026-08-25' => ['available' => true, 'duration_min' => 60, 'fixed_off' => true]]]);
+
+        $this->actingAs($user)->getJson(route('week-availability.show', ['week' => '2026-08-24']))
+            ->assertOk()
+            ->assertJsonPath('days.0.fixed_kind', 'interval')
+            ->assertJsonPath('days.1.fixed_kind', null);
+    }
+
     /** Eine Zahl zwischen den Stufen des Reglers bleibt, wie sie ist. */
     public function test_seventy_five_minutes_are_stored_as_seventy_five(): void
     {

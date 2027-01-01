@@ -220,13 +220,20 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await expect(page.locator('[data-onb-note]')).toBeInViewport();
     await expectPickedColour(page.getByRole('radio', { name: /Mittwoch/ }), page.getByRole('radio', { name: /Montag/ }));
     await expect(page.getByRole('radio', { name: /Mittwoch/ })).toContainText('2 h');
-    // Umentscheiden: jede Wahl rechnet vom Stand vor der ersten Wahl. Samstag
-    // war der längste, also steht wieder alles wie auf den Reglern (Mittwoch
-    // 45 min), statt dass Mittwoch bei 2 h hängen bleibt (01.01.2027).
-    await page.getByRole('radio', { name: /Samstag/ }).click();
+    // Umentscheiden: jede Wahl rechnet vom Stand vor der ersten Wahl (01.01.2027).
+    await page.getByRole('radio', { name: /Montag/ }).click();
     await expect(page.getByRole('radio', { name: /Mittwoch/ })).toContainText('45 min');
+    await expect(page.getByRole('radio', { name: /Montag/ })).toContainText('2 h');
+    // Zurück auf Samstag, den längsten Tag vor der ersten Wahl: alles wie auf
+    // den Reglern, „Passt.“, und wie angesagt genügt das Antippen (Befund:
+    // vorher stand „Antippen genügt“ da, aber es ging nicht weiter).
+    await page.getByRole('radio', { name: /Samstag/ }).click();
+    await expect(page.getByRole('radio', { name: /Montag/ })).toContainText('1 h');
     await expect(page.getByRole('radio', { name: /Samstag/ })).toContainText('1,5 h');
     await expect(page.locator('[data-onb-note]')).toContainText('Samstag');
+    await expectPage(page, 'Hast du einen festen Termin?', 2);
+    await page.getByRole('button', { name: 'Zurück', exact: true }).click();
+    await expectPage(page, 'Wo passt der lange Lauf?', 2);
     await page.getByRole('radio', { name: /Mittwoch/ }).click();
     await expect(page.getByRole('radio', { name: /Mittwoch/ })).toContainText('2 h');
     await expect(page.getByRole('radio', { name: /Samstag/ })).toContainText('1,5 h');
@@ -258,16 +265,39 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     // ein falsches steht direkt am Feld.
     const age = page.getByLabel('Dein Alter');
     await expect(age).toHaveAttribute('aria-required', 'true');
+    // Bei 320 × 640 lag das Alter unter der festen Leiste, und das graue
+    // „Weiter“ sagte nicht, warum (Tester, 01.01.2027). Jetzt holt ein Tipp
+    // das erste fehlende Feld mit seinem Fehler über die Leiste.
+    const visibleOverBar = (loc) => loc.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [[r.left + 8, r.top + 4], [r.right - 8, r.bottom - 4]]
+            .every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+    });
+    const sizeBefore = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
+    // Grau heißt hier nicht gesperrt: der Tipp geht durch (force, weil
+    // Playwright aria-disabled als gesperrt liest).
+    await next(page).click({ force: true });
+    await expect(page.locator('[data-onb-race-error]')).toContainText('Trag deine Zeit ein');
     await page.getByLabel('Deine Zeit').fill('2430');
-    await expect(next(page)).toBeDisabled();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await next(page).click({ force: true });
+    const ageMissing = page.locator('[data-onb-age-error]');
+    await expect(ageMissing).toHaveText('Bitte trag dein Alter ein.');
+    await expect(age).toBeFocused();
+    await expect.poll(() => visibleOverBar(page.locator('[data-onb-age]'))).toBe(true);
+    await page.setViewportSize(sizeBefore);
+    await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
     await age.fill('12');
-    await expect(next(page)).toBeDisabled();
+    await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
     const ageError = page.locator('[data-onb-age-error]');
     await expect(ageError).toBeVisible();
     await expect(ageError).toBeInViewport();
     await age.fill('35');
     await expect(ageError).toHaveCount(0);
-    await expect(next(page)).toBeEnabled();
+    await expect(next(page)).not.toHaveAttribute('aria-disabled', 'true');
     // Eine Zahl sind Minuten (Jan, 01.01.2027: „55“ bei 10 km wurde abgelehnt,
     // „Das versteht ein User auch nicht.“). Das Feld sagt, wie es liest, das
     // Beispiel passt zur Strecke, ein Fehler steht am Feld.
@@ -284,14 +314,14 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await time.blur();
     await expect(raceError).toBeVisible();
     await expect(raceError).toBeInViewport();
-    await expect(next(page)).toBeDisabled();
+    await expect(next(page)).toHaveAttribute('aria-disabled', 'true');
     await page.getByRole('radio', { name: '10 km' }).click();
     await expect(time).toHaveAttribute('placeholder', '55:00');
     await time.fill('');
     await time.pressSequentially('55');
     await expect(raceError).toHaveCount(0);
     await expect(line).toHaveText('Gilt als 55:00 Min.');
-    await expect(next(page)).toBeEnabled();
+    await expect(next(page)).not.toHaveAttribute('aria-disabled', 'true');
     // Der Server nimmt es an: weiter zum Coach.
     await next(page).click();
 

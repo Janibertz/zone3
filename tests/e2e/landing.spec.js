@@ -225,6 +225,13 @@ test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit die drei 
         await expect(calc.locator('[data-calc-row="half_marathon"] [data-calc-result]')).toHaveText('1:50:52');
         await expect(calc.locator('[data-calc-row="marathon"] [data-calc-result]')).toHaveText('3:49:34');
         await expect(calc.locator('[data-calc-row="10km"]')).toHaveCount(0);
+        // Eine Zahl sind Minuten, nicht Sekunden (Prüfer, 01.01.2027: „55“ galt
+        // als 55 Sekunden), und das Feld sagt, wie es liest.
+        await time.fill('');
+        await time.pressSequentially('55');
+        await expect(time).toHaveValue('55');
+        await expect(calc.locator('[data-calc-meant]')).toHaveText('Gilt als 55:00 Min.');
+        await expect(calc.locator('[data-calc-row="5km"] [data-calc-result]')).toHaveText('26:29');
 
         // Mit einer Halbmarathon-Zeit steht der Halbmarathon nicht als Ergebnis da.
         await calc.locator('[data-calc-distance="half_marathon"]').click();

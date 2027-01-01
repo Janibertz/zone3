@@ -136,6 +136,43 @@ test.describe('mit Vorschau', () => {
         await expect(sheet.getByText('Angepasst', { exact: true })).toBeHidden();
     });
 
+    test('Ein langer Terminname steht bei 320 px unter der Reihe, nicht unter dem Regler', async ({ page }) => {
+        // Befund des Testers (01.01.2027): „Lauftreff Eilenriede Hannover Dienstag
+        // fällt diese Woche aus“ brach in der 34 px schmalen Namensspalte in acht
+        // Zeilen und lief unter den Regler. Der Server liefert den Termin hier
+        // nachgebaut, das Testkonto hat keinen.
+        await page.setViewportSize({ width: 320, height: 640 });
+        await page.route(/\/api\/week-availability(\?|$)/, async (route) => {
+            if (route.request().method() !== 'GET') return route.continue();
+            const res = await route.fetch();
+            const data = await res.json();
+            if (Array.isArray(data.days) && data.days[1]) {
+                Object.assign(data.days[1], { fixed: 'Lauftreff Eilenriede Hannover Dienstag', fixed_kind: 'interval', available: false, minutes: 0 });
+            }
+            await route.fulfill({ response: res, json: data });
+        });
+        await page.goto('/plan');
+        const header = page.locator('[data-later-weeks-header]').filter({ visible: true }).first();
+        await expect(header).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        await header.click();
+        const sheet = page.getByRole('dialog').filter({ visible: true });
+        const sliders = sheet.locator('[data-week-sliders]');
+        await expect(sliders).toBeVisible();
+
+        const note = sliders.locator('[data-day-note]').first();
+        await expect(note).toContainText('fällt diese Woche aus');
+        const row = sliders.locator('[data-day-row]').nth(1);
+        const slider = row.locator('[data-day-slider]');
+        const name = row.locator('[data-day-name]');
+        const [n, s, r, nm] = await Promise.all([note.boundingBox(), slider.boundingBox(), row.boundingBox(), name.boundingBox()]);
+        expect(n.y, 'Satz unter dem Regler').toBeGreaterThanOrEqual(s.y + s.height - 1);
+        expect(n.width, 'Satz in voller Breite').toBeGreaterThan(r.width * 0.8);
+        expect(n.height, 'höchstens zwei Zeilen').toBeLessThan(40);
+        expect(nm.x + nm.width, 'Name endet vor dem Regler').toBeLessThanOrEqual(s.x + 1);
+        await page.screenshot({ path: test.info().outputPath('termin-320.png') });
+    });
+
     test('Die Sonntagsfrage öffnet die Woche mit Reglern', async ({ page }) => {
         // Die Frage kommt nur am Sonntag: sie wird mit den echten Tagen der
         // nächsten Woche in die Antwort des Servers gelegt, gesichert wird nichts.

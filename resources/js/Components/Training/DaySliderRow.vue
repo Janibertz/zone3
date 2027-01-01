@@ -20,7 +20,7 @@ const props = defineProps({
     available: { type: Boolean, default: false },
     long:      { type: Boolean, default: false },
     fixed:     { type: Boolean, default: false },
-    /** Eine Zeile unter dem Namen („fällt diese Woche aus“). */
+    /** Eine Zeile unter der ganzen Reihe („fällt diese Woche aus“). */
     note:      { type: String, default: '' },
     /** Der Name öffnet den Tag (`open`). */
     tappable:  { type: Boolean, default: false },
@@ -52,7 +52,7 @@ function slide(value) {
     <div class="z-day-row grid items-center gap-3 border-b border-line py-3.5 last:border-b-0" :data-day-row="dayKey">
         <span class="min-w-0">
             <component :is="tappable ? 'button' : 'span'" :type="tappable ? 'button' : undefined"
-                class="block text-left text-[17px] font-black leading-tight"
+                class="block max-w-full truncate text-left text-[17px] font-black leading-tight"
                 :class="[available ? 'text-ink' : 'text-ink-3', tappable ? 'active:opacity-60' : '']"
                 :data-day-name="dayKey"
                 @click="tappable && emit('open')">
@@ -63,7 +63,6 @@ function slide(value) {
                 <span v-else-if="fixed" class="inline-block rounded-md bg-surface-2 px-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-ink-2" data-day-mark="termin">Termin</span>
                 <span v-for="(d, n) in dots" :key="n" class="h-1.5 w-1.5 rounded-full" :class="d" aria-hidden="true" />
             </span>
-            <span v-if="note" class="mt-0.5 block text-[12px] font-semibold leading-tight text-warn" :data-day-note="dayKey">{{ note }}</span>
         </span>
         <input type="range" min="0" :max="stops.length - 1" step="1" :value="index"
             :aria-label="name" :aria-valuetext="dayLabel(shown)"
@@ -73,5 +72,8 @@ function slide(value) {
             @input="slide($event.target.value)" />
         <span class="whitespace-nowrap text-right text-[17px] font-black tabular-nums max-[360px]:text-[15px]"
             :class="available ? 'text-ink' : 'text-ink-3'" :data-day-value="dayKey">{{ dayLabel(shown) }}</span>
+        <!-- Eigene Zeile in voller Breite: in der schmalen Namensspalte (34 px bei
+             320 px) brach ein Terminname in acht Zeilen und lief unter den Regler. -->
+        <span v-if="note" class="col-span-3 -mt-1.5 block min-w-0 break-words text-[12px] font-semibold leading-tight text-warn" :data-day-note="dayKey">{{ note }}</span>
     </div>
 </template>
