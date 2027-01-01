@@ -128,23 +128,16 @@ class LandingBoldSwitchTest extends TestCase
     }
 
     /**
-     * Die mutige Startseite zeigt die abgenommenen Store-Bilder im mutigen
-     * Design (Jan, 30.12.2026). Jede Datei liegt im Repo, und das Bild mit
-     * dem Polar-Logo steht dort nicht (Polar auf der Startseite nur als Name).
+     * Die neue Startseite zeigt am Desktop das abgenommene Store-Bild „Heute“
+     * im mutigen Design (Mockup „Ruhige Startseite“, 01.01.2027); die Datei
+     * liegt im Repo. Der alte Stand behält seine Bilder.
      */
-    public function test_the_bold_landing_page_shows_its_own_app_pictures(): void
+    public function test_the_new_landing_page_shows_the_bold_today_picture(): void
     {
-        $vue = file_get_contents(resource_path('js/Components/Landing/Bold/LandingBold.vue'));
-        preg_match_all("#src: '(/images/app-store/[^']+)'#", $vue, $found);
+        $vue = file_get_contents(resource_path('js/Components/Landing/Calm/LandingCalm.vue'));
+        $this->assertStringContainsString('/images/app-store/mutig/heute.jpg', $vue);
+        $this->assertFileExists(public_path('images/app-store/mutig/heute.jpg'));
 
-        $this->assertCount(6, $found[1]);
-        foreach ($found[1] as $src) {
-            $this->assertStringStartsWith('/images/app-store/mutig/', $src);
-            $this->assertFileExists(public_path(ltrim($src, '/')));
-            $this->assertStringNotContainsString('uhr', $src);
-        }
-
-        // Der alte Stand behält seine Bilder.
         $old = file_get_contents(resource_path('js/Pages/Welcome.vue'));
         $this->assertStringContainsString("'/images/app-store/heute.jpg'", $old);
         $this->assertStringNotContainsString('/images/app-store/mutig/', $old);

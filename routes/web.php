@@ -35,8 +35,8 @@ Route::get('/app-version', function () {
 })->name('app.version');
 
 Route::get('/', function (\Illuminate\Http\Request $request) {
-    // Mutige Startseite (Jan, 29.12.2026): derselbe Zeitpunkt wie die App
-    // (`BigUpdate`), vorher nur Konten mit Vorschau. `?mutig=0` zeigt immer
+    // Neue Startseite (Jan, 29.12.2026, seit 01.01.2027 die ruhige Fassung):
+    // derselbe Zeitpunkt wie die App (`BigUpdate`), vorher nur Konten mit Vorschau. `?mutig=0` zeigt immer
     // den alten Stand; `?mutig=1` gilt nur für angemeldete Admins, ein Gast
     // kann den neuen Stand nie über die Adresse erzwingen.
     $user = $request->user();
@@ -49,9 +49,6 @@ Route::get('/', function (\Illuminate\Http\Request $request) {
 
     return Inertia::render('Welcome', [
         'bold' => $bold,
-        // Halbmarathon-Rechner oben (Jan, 31.12.2026): erst nur für Konten mit
-        // Vorschau, auch nach dem großen Update; ein Gast sieht ihn nie.
-        'calculator' => (bool) $user?->seesPreview(),
         'canLogin' => Route::has('login'),
         // ROUVY direkt, sobald die App bei ROUVY eingerichtet ist; vorher über intervals.icu.
         'rouvyDirect' => app(\App\Services\Rouvy\RouvyClient::class)->configured(),

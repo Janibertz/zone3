@@ -1,12 +1,13 @@
-// Die Startseite hat zwei Fassungen (Jan, 29.12.2026): den alten Stand
-// (schwarz, Blau) und die mutige (Papier/Nacht, folgt dem Gerät). Welche ein
+// Die Startseite hat zwei Fassungen: den alten Stand (schwarz, Blau) und die
+// neue (seit 01.01.2027 die ruhige Seite `LandingCalm`, Papier/Nacht, folgt
+// dem Gerät; Jan: „Wir sollten es einfach und intuitiv bauen.“). Welche ein
 // Besucher sieht, sagt die Route über `BigUpdate` als Prop `bold`. In der
 // Testdatenbank ist kein Zeitpunkt gesetzt, ein Gast bekommt also den alten
 // Stand; für die neue Fassung dreht der Test `bold` in der Antwort des Servers
 // um, wie `preview.spec.js`. Die Datenbank bleibt, wie sie ist.
 //
 // Im Lauf „nach dem Update“ (`E2E_BIG_UPDATE=1`, siehe helpers.js) ist der
-// Zeitpunkt erreicht: ein Gast bekommt die mutige Fassung ohne Umdrehen, der
+// Zeitpunkt erreicht: ein Gast bekommt die neue Fassung ohne Umdrehen, der
 // alte Stand bleibt über `/?mutig=0` erreichbar.
 import { test, expect } from '@playwright/test';
 import { BIG_UPDATE } from './helpers.js';
@@ -56,17 +57,6 @@ async function expectNoSidewaysScroll(page, label) {
     expect(wide, `${label}: nichts läuft seitlich aus dem Bild`).toBeLessThanOrEqual(1);
 }
 
-/** Wartet, bis das weiche Scrollen der Reihe steht. */
-async function settled(row) {
-    let before = -1;
-    await expect.poll(async () => {
-        const now = await row.evaluate((el) => el.scrollLeft);
-        const still = now === before;
-        before = now;
-        return still;
-    }, { intervals: [150] }).toBe(true);
-}
-
 async function expectEssentials(page) {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Halbmarathon');
     await expect(page.getByRole('link', { name: 'Jetzt kostenlos starten' }).filter({ visible: true }).first()).toBeVisible();
@@ -81,19 +71,19 @@ async function expectEssentials(page) {
     await expect(page.locator('#freunde')).toHaveCount(1);
 }
 
-test('Die Startseite zeigt einem Gast vor dem Zeitpunkt den alten Stand, danach die mutige Fassung', async ({ page, isMobile }) => {
+test('Die Startseite zeigt einem Gast vor dem Zeitpunkt den alten Stand, danach die neue Fassung', async ({ page, isMobile }) => {
     for (const width of widths(isMobile)) {
         await page.setViewportSize({ width, height: isMobile ? 760 : 900 });
 
-        // Was der Zeitpunkt sagt: vorher alt, danach mutig, ohne Zutun des Gasts.
+        // Was der Zeitpunkt sagt: vorher alt, danach neu, ohne Zutun des Gasts.
         await page.goto('/');
-        await expect(page.locator('[data-landing-bold]')).toHaveCount(BIG_UPDATE ? 1 : 0);
+        await expect(page.locator('[data-landing-calm]')).toHaveCount(BIG_UPDATE ? 1 : 0);
         await expect(page.locator('.lp.dark')).toHaveCount(BIG_UPDATE ? 0 : 1);
 
         // Der alte Stand selbst: vor dem Zeitpunkt die Seite, wie sie kam,
         // danach über `/?mutig=0` (das zeigt ihn immer).
         if (BIG_UPDATE) await page.goto('/?mutig=0');
-        await expect(page.locator('[data-landing-bold]')).toHaveCount(0);
+        await expect(page.locator('[data-landing-calm]')).toHaveCount(0);
         await expect(page.locator('.lp.dark')).toHaveCount(1);
         // Der alte Stand behält seine Kapitelmarke.
         await expect(page.getByText('km 15 · Neu im Dezember')).toHaveCount(1);
@@ -102,21 +92,41 @@ test('Die Startseite zeigt einem Gast vor dem Zeitpunkt den alten Stand, danach 
     }
 });
 
-test('Ein Gast erzwingt die mutige Startseite nicht über die Adresse', async ({ page }) => {
-    // Prüft den Stand vor dem Zeitpunkt: danach bekommt jeder Gast die mutige
+test('Ein Gast erzwingt die neue Startseite nicht über die Adresse', async ({ page }) => {
+    // Prüft den Stand vor dem Zeitpunkt: danach bekommt jeder Gast die neue
     // Fassung, und über die Adresse ist nichts mehr zu erzwingen.
-    test.skip(BIG_UPDATE, 'Nach dem großen Update sieht jeder Gast die mutige Startseite; die Sperre von /?mutig=1 gilt nur davor.');
+    test.skip(BIG_UPDATE, 'Nach dem großen Update sieht jeder Gast die neue Startseite; die Sperre von /?mutig=1 gilt nur davor.');
     await page.goto('/?mutig=1');
 
-    await expect(page.locator('[data-landing-bold]')).toHaveCount(0);
+    await expect(page.locator('[data-landing-calm]')).toHaveCount(0);
     await expect(page.locator('.lp.dark')).toHaveCount(1);
 });
+
+/** Was die neue Seite immer hat (Jan: App-Store-Abzeichen und die Links im Fuß sind Pflicht). */
+async function expectCalmEssentials(page) {
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Lauf los');
+    await expect(page.getByRole('img', { name: 'Laden im App Store' }).filter({ visible: true }).first()).toBeVisible();
+
+    const footer = page.locator('footer');
+    await footer.scrollIntoViewIfNeeded();
+    for (const name of ['Ratgeber', 'Neu in Zone3', 'FAQ', 'Zone3 unterstützen', 'Datenschutz', 'Nutzungsbedingungen', 'Impressum', 'Anmelden']) {
+        await expect(footer.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await expect(footer.getByRole('link', { name: /RepDB/ })).toBeVisible();
+    await expect(footer.getByRole('img', { name: 'Laden im App Store' })).toBeVisible();
+
+    // Werbung nennt Strava und WHOOP nicht; die Laufleiste ist weg.
+    const text = await page.locator('[data-landing-calm]').innerText();
+    expect(text).not.toMatch(/strava/i);
+    expect(text).not.toMatch(/whoop/i);
+    expect(text).not.toContain('/ 21,1');
+}
 
 for (const scheme of ['light', 'dark']) {
     const name = scheme === 'light' ? 'Papier' : 'Nacht';
     const ground = scheme === 'light' ? 'rgb(245, 241, 234)' : 'rgb(11, 11, 18)';
 
-    test(`Die mutige Startseite steht in ${name}, wenn das Gerät es so will`, async ({ page, isMobile }) => {
+    test(`Die ruhige Startseite steht in ${name}, wenn das Gerät es so will`, async ({ page, isMobile }) => {
         await page.emulateMedia({ colorScheme: scheme });
         await turnBoldOn(page);
 
@@ -124,160 +134,93 @@ for (const scheme of ['light', 'dark']) {
             await page.setViewportSize({ width, height: isMobile ? 760 : 900 });
             await page.goto('/');
 
-            const bold = page.locator('[data-landing-bold]');
-            await expect(bold).toHaveCount(1);
+            const calm = page.locator('[data-landing-calm]');
+            await expect(calm).toHaveCount(1);
             await expect(page.locator('.lp.dark')).toHaveCount(0);
-            // Die Seite folgt dem Gerät: Papier hell, Nacht dunkel.
-            await expect(bold).toHaveCSS('background-color', ground);
+            await expect(calm).toHaveCSS('background-color', ground);
             expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(scheme === 'dark');
 
-            await expect(page.getByRole('heading', { level: 1 })).toContainText('2:00');
-            // Aktion ist Orange mit dunkler Schrift, „Anmelden“ bleibt neutral.
+            // Ein Knopf oben, Orange mit dunkler Schrift, direkt zur Anmeldung.
             const cta = page.locator('[data-landing-cta]');
             await expect(cta).toBeVisible();
+            await expect(cta).toHaveText('Kostenlos starten');
             await expect(cta).toHaveCSS('background-color', 'rgb(255, 122, 26)');
             await expect(cta).toHaveCSS('color', 'rgb(11, 11, 18)');
+            await expect(cta).toHaveAttribute('href', /\/login$/);
             await expect(page.locator('header').getByRole('link', { name: 'Anmelden' })).toBeVisible();
 
-            await expect(page.getByText('14,5 von 42,5 km')).toBeAttached();
-            await expect(page.getByText('Bereit: niedrig')).toBeAttached();
-            // Die Kapitelmarke nennt das Kapitel, keinen Monat (Jan, 30.12.2026).
-            await expect(bold.getByText('km 15 · Dein Training', { exact: true })).toHaveCount(1);
-            await expect(bold.getByText('Neu im Dezember')).toHaveCount(0);
+            // Alles andere steht zugeklappt.
+            await expect(page.locator('[data-landing-more] details[open]')).toHaveCount(0);
 
-            await expectEssentials(page);
+            await expectCalmEssentials(page);
             await expectNoSidewaysScroll(page, `${name} ${width}`);
-
-            // Der Weg zum Anmelden geht.
-            const start = page.locator('#mitmachen').getByRole('link', { name: 'Jetzt kostenlos starten' });
-            await start.scrollIntoViewIfNeeded();
-            await expect(start).toBeVisible();
-            await expect(start).toHaveAttribute('href', /\/login$/);
         }
     });
 }
 
-test('Die App-Bilder der mutigen Startseite lassen sich am Desktop mit Pfeilen durchblättern', async ({ page, isMobile }) => {
+test('Die vier Kacheln wechseln die Antwort, die Wahl geht als Quelle an die Anmeldung', async ({ page, isMobile }) => {
     await turnBoldOn(page);
 
-    // Am Desktop auch die Ränder: 900 px (ein Bild je Schritt) und 2800 px,
-    // wo nur ein kleiner Rest zu blättern bleibt (dort tat der Pfeil nichts).
-    const all = isMobile ? widths(isMobile) : [...new Set([900, ...widths(isMobile), 2800])];
-    for (const width of all) {
+    for (const width of widths(isMobile)) {
         await page.setViewportSize({ width, height: isMobile ? 760 : 900 });
         await page.goto('/');
-        await expect(page.locator('[data-landing-bold]')).toHaveCount(1);
+        const picker = page.locator('[data-landing-goal]');
+        await picker.scrollIntoViewIfNeeded();
 
-        const row = page.locator('[data-landing-shots]');
-        await row.scrollIntoViewIfNeeded();
-        await expect(row.locator('img')).toHaveCount(6);
-        const prev = page.locator('[data-landing-shots-prev]');
-        const next = page.locator('[data-landing-shots-next]');
+        // Anfangs steht „Anfangen“, der Knopf oben trägt noch keine Quelle.
+        await expect(picker.locator('[data-goal-answer]')).toHaveAttribute('data-goal-answer', 'anfangen');
+        await expect(page.locator('[data-landing-cta]')).toHaveAttribute('href', /\/login$/);
 
-        if (isMobile) {
-            // Am Telefon wird gewischt: keine Pfeile, der Hinweis bleibt.
-            await expect(prev).toBeHidden();
-            await expect(next).toBeHidden();
-            await expect(page.getByText('Wischen für mehr')).toBeVisible();
-            await expectNoSidewaysScroll(page, `App-Bilder ${width}`);
-            continue;
+        const answers = {
+            anfangen: 'Erst locker. Dann mehr.',
+            schneller: 'Dein Tempo, nicht ein Tempo.',
+            marathon: 'Vom Renntag rückwärts.',
+            ultra: 'Zeit auf den Beinen.',
+        };
+        for (const [goal, headline] of Object.entries(answers)) {
+            await picker.locator(`[data-goal="${goal}"]`).click();
+            await expect(picker.locator(`[data-goal="${goal}"]`)).toHaveAttribute('aria-pressed', 'true');
+            const answer = picker.locator('[data-goal-answer]');
+            await expect(answer).toHaveAttribute('data-goal-answer', goal);
+            await expect(answer.getByRole('heading')).toHaveText(headline);
+            await expect(answer.locator('[data-goal-cta]')).toHaveAttribute('href', new RegExp(`/login\\?ref=start-${goal}$`));
+            // Der Rechner steht nur in „Schneller werden“.
+            await expect(picker.locator('[data-landing-calc]')).toHaveCount(goal === 'schneller' ? 1 : 0);
+            await expect(page.locator('[data-landing-cta]')).toHaveAttribute('href', new RegExp(`/login\\?ref=start-${goal}$`));
+            await expectNoSidewaysScroll(page, `Kachel ${goal} bei ${width}`);
         }
 
-        await expect(prev).toBeVisible();
-        await expect(next).toBeVisible();
-        await expect(prev).toHaveAccessibleName('Vorheriges Bild');
-        await expect(next).toHaveAccessibleName('Nächstes Bild');
-        for (const button of [prev, next]) {
-            const box = await button.boundingBox();
-            expect(Math.min(box.width, box.height), 'Pfeil mindestens 44 px').toBeGreaterThanOrEqual(44);
-        }
-        // Am Anfang geht es nur vorwärts.
-        await expect(prev).toBeDisabled();
-        await expect(next).toBeEnabled();
-
-        // Das erste Bild steht ganz in der Reihe, auch seine gedrehten Ecken.
-        const cut = await row.evaluate((el) => {
-            const r = el.getBoundingClientRect();
-            const first = el.querySelector('li').getBoundingClientRect();
-            return Math.max(r.left - first.left, r.top - first.top, first.bottom - r.bottom);
-        });
-        expect(cut, 'das erste Bild wird nicht angeschnitten').toBeLessThanOrEqual(0);
-
-        // „Weiter“ bis zum Ende: das letzte Bild steht ganz im sichtbaren Bereich.
-        const last = row.locator('li').last();
-        await expect(last).not.toBeInViewport({ ratio: 0.99 });
-        for (let i = 0; i < 6 && await next.isEnabled(); i++) {
-            await next.click();
-            await settled(row);
-        }
-        await expect(next).toBeDisabled();
-        await expect(prev).toBeEnabled();
-        const hidden = await row.evaluate((el) => {
-            const r = el.getBoundingClientRect();
-            const l = el.querySelector('li:last-child').getBoundingClientRect();
-            return Math.max(l.right - r.right, r.left - l.left);
-        });
-        expect(hidden, 'das letzte Bild steht ganz in der Reihe').toBeLessThanOrEqual(0);
-        await expect(last).toBeInViewport({ ratio: 0.5 });
-
-        // Und zurück an den Anfang.
-        for (let i = 0; i < 6 && await prev.isEnabled(); i++) {
-            await prev.click();
-            await settled(row);
-        }
-        await expect(prev).toBeDisabled();
-        expect(await row.evaluate((el) => el.scrollLeft)).toBeLessThanOrEqual(2);
-
-        await expectNoSidewaysScroll(page, `App-Bilder ${width}`);
+        // Der Knopf unter der Antwort führt zur Anmeldung, und die Quelle kommt dort an.
+        await picker.locator('[data-goal="marathon"]').click();
+        await picker.locator('[data-goal-cta]').click();
+        await page.waitForURL(/\/login\?ref=start-marathon$/);
     }
 });
 
-// Halbmarathon-Rechner oben (Jan, 31.12.2026): erst nur für Konten mit
-// Vorschau. `testpunkte` hat die Vorschau, ein Gast sieht ihn nie.
-async function loginWithPreview(page) {
-    await page.goto('/login');
-    await page.waitForLoadState('networkidle');
-    await expect(async () => {
-        if (!(await page.locator('#password').isVisible())) {
-            await page.getByRole('button', { name: 'Anmelden', exact: true }).click({ timeout: 2_000 });
-        }
-        await expect(page.locator('#password')).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 20_000 });
-    await page.locator('#email').fill('testpunkte@zone3.test');
-    await page.locator('#password').fill('testpunkte-passwort');
-    await page.locator('#password').press('Enter');
-    await page.waitForURL(/\/dashboard/);
-}
-
-test('Der Rechner oben rechnet aus einer Bestzeit den Halbmarathon, nur mit Vorschau', async ({ page, isMobile }) => {
-    await loginWithPreview(page);
+test('Der Rechner in „Schneller werden“ rechnet aus einer Bestzeit den Halbmarathon', async ({ page, isMobile }) => {
+    await turnBoldOn(page);
 
     for (const width of widths(isMobile)) {
-        await page.setViewportSize({ width, height: isMobile ? 844 : 900 });
+        await page.setViewportSize({ width, height: isMobile ? 760 : 900 });
         await page.goto('/');
-        const calc = page.locator('[data-landing-calc]');
-        await expect(calc).toBeVisible();
-        await expect(page.locator('.prognose')).toHaveCount(0);
+        const picker = page.locator('[data-landing-goal]');
+        await picker.locator('[data-goal="schneller"]').click();
 
+        const calc = picker.locator('[data-landing-calc]');
+        await expect(calc).toBeVisible();
         await calc.locator('[data-calc-distance="10km"]').click();
-        await calc.locator('[data-calc-h]').fill('0');
-        await calc.locator('[data-calc-m]').fill('50');
-        await calc.locator('[data-calc-s]').fill('00');
+        const time = calc.locator('[data-calc-time]');
+        await time.fill('');
+        await time.pressSequentially('5000');
+        await expect(time).toHaveValue('50:00');
         await expect(calc.locator('[data-calc-result]')).toHaveText('1:50:52');
-        await expect(calc.locator('[data-calc-verdict]')).toHaveText('Unter 2:00 · passt');
 
         // Eine Zeit, die zur Strecke nicht passt, gibt einen Hinweis statt einer Zahl.
-        await calc.locator('[data-calc-m]').fill('2');
+        await time.fill('');
+        await time.pressSequentially('200');
         await expect(calc.locator('[data-calc-result]')).toHaveText('–');
         await expect(calc).toContainText('Diese Zeit passt nicht zur Strecke');
 
         await expectNoSidewaysScroll(page, `Rechner bei ${width} px`);
     }
-});
-
-test('Ein Gast sieht den Rechner nicht', async ({ page }) => {
-    await turnBoldOn(page);
-    await page.goto('/');
-    await expect(page.locator('[data-landing-bold]')).toBeVisible();
-    await expect(page.locator('[data-landing-calc]')).toHaveCount(0);
 });
