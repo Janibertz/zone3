@@ -152,6 +152,9 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await forward();
     const other = page.getByRole('button', { name: 'Andere Strecke oder Backyard Ultra' });
     if (await other.isVisible()) await other.click();
+    // Eine eigene Strecke startet leer, nicht mit der Länge des Halbmarathons.
+    await page.getByRole('radio', { name: /Eigene Strecke/ }).click();
+    await expect(page.locator('[data-onb-km]')).toHaveValue('');
     await page.getByRole('radio', { name: /Backyard Ultra/ }).click();
     await expectPage(page, /Wann ist dein Backyard Ultra\?/, 1);
     await forward();
@@ -184,6 +187,8 @@ test('Onboarding in der Vorschau: eine Frage je Seite bis „Plan erstellen“',
     await forward();
     await page.locator('[data-onb-date]').fill(raceDate());
     await expect(page.locator('[data-onb-reply]')).toContainText('Wochen bis zum Start');
+    // Genau 15 Wochen voraus sind 15 Wochen, zu jeder Uhrzeit (vorher am Abend 14).
+    await expect(page.locator('[data-onb-reply]')).toContainText('15 Wochen');
     await next(page).click();
 
     await expectPage(page, 'Hast du eine Zielzeit?', 1);

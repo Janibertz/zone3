@@ -162,6 +162,25 @@ assert.equal(typed('1.45').shown, '1:45');
     const end = { value: '1:02:005', selectionStart: 8, dataset: { raceAuto: '1' } };
     raceTimeInput({ target: end, inputType: 'insertText', data: '5' });
     assert.equal(end.value, '10:20:05');
+    // Mitten im Feld: Buchstaben und Überlanges fallen weg, der Cursor bleibt.
+    const caret = { value: '2:x05:00', selectionStart: 3, dataset: { raceAuto: '1' }, setSelectionRange(a) { this.at = a; } };
+    assert.equal(raceTimeInput({ target: caret, inputType: 'insertText', data: 'x' }), '2:05:00');
+    assert.equal(caret.value, '2:05:00');
+    assert.equal(caret.at, 2);
+    const long = { value: '1234:05:00', selectionStart: 4, dataset: {}, setSelectionRange() {} };
+    raceTimeInput({ target: long, inputType: 'insertText', data: '4' });
+    assert.ok(long.value.length <= 8, `höchstens 8 Zeichen, war ${long.value}`);
+}
+// Dasselbe für die Uhr-Felder (Schwelle unter Ich → Laufen, Live-Verfolgung).
+{
+    const { clockInput } = await import('../resources/js/Composables/useFormat.js');
+    const caret = { value: '4:a30', selectionStart: 3, setSelectionRange(a) { this.at = a; } };
+    assert.equal(clockInput({ target: caret }), '4:30');
+    assert.equal(caret.at, 2);
+    const long = { value: '45:300', selectionStart: 3, setSelectionRange() {} };
+    assert.equal(clockInput({ target: long }), '45:30');
+    const end = { value: '530', selectionStart: 3 };
+    assert.equal(clockInput({ target: end }), '5:30');
 }
 // Einfügen behält die Trenner, auch in einem Feld mit gesetzten Doppelpunkten.
 for (const inputType of ['insertFromPaste', 'insertReplacementText']) {

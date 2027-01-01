@@ -18,7 +18,6 @@
  * Plan“, nie „ich“.
  */
 
-const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 /** Der lange Lauf braucht so viele Minuten am Tag (`MIN_LONG_RUN_MINUTES`). */
 export const LONG_RUN_MINUTES = 70;
@@ -43,8 +42,13 @@ function clockOf(h, m) {
 /** Wie viele ganze Wochen bis zum Renntag (null ohne gültiges Datum). */
 export function weeksUntil(date) {
     if (!date) return null;
+    // Gezählt werden Kalendertage, nicht Stunden: ein Renntag genau zehn
+    // Wochen voraus sind zehn Wochen, auch am Abend (vorher „9 Wochen“).
     const day = new Date(`${date}T12:00:00`);
-    return Number.isNaN(day.getTime()) ? null : Math.floor((day - new Date()) / WEEK_MS);
+    if (Number.isNaN(day.getTime())) return null;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+    return Math.floor(Math.round((day - today) / 86400000) / 7);
 }
 
 /** Was die Zielzeit pro Kilometer heißt; ohne Zielzeit der Satz vom Ankommen. */

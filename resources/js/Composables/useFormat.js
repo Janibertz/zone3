@@ -214,10 +214,26 @@ export function markRaceTimeAuto(el) {
  * hat, und der Cursor steht still (Prüfer, 01.01.2027: aus „2:05:00“ die 0
  * löschen ergab „25:00“). Gelesen wird ohnehin über `raceTime()`.
  */
+/**
+ * Ein Feld, in dem mitten im Text getippt wurde: nimmt Zeichen weg, die dort
+ * nicht hingehören, kürzt auf `max` und lässt den Cursor an seiner Stelle.
+ */
+function keepCursor(el, raw, foreign, max) {
+    const pos = el.selectionStart;
+    const before = raw.slice(0, pos).replace(foreign, '');
+    const out = (before + raw.slice(pos).replace(foreign, '')).slice(0, max);
+    if (out !== raw) {
+        el.value = out;
+        const at = Math.min(before.length, out.length);
+        try { el.setSelectionRange(at, at); } catch { /* Feldtyp ohne Auswahl */ }
+    }
+    return out;
+}
+
 export function raceTimeInput(event) {
     const el = event.target;
     const raw = String(el.value ?? '');
-    if (typeof el.selectionStart === 'number' && el.selectionStart < raw.length) return raw;
+    if (typeof el.selectionStart === 'number' && el.selectionStart < raw.length) return keepCursor(el, raw, /[^\d:.,]/g, 8);
     // Hat das Feld die Doppelpunkte selbst gesetzt, gehen sie beim Löschen mit
     // („10:55“, eine Ziffer weg → „1055“ → „105“, nicht „10:5“). Eigene
     // Doppelpunkte bleiben stehen. Gemerkt am Feld (`data-race-auto`).
@@ -257,6 +273,11 @@ export function raceTimeInput(event) {
  * Benutzung: `:value="form.x" @input="form.x = clockInput($event)"`.
  */
 export function clockInput(event, parts = 2) {
+    // Mitten im Feld geändert: nur Fremdes und Überlanges weg, der Cursor
+    // bleibt, wo er war (vorher sprang die Zeit um und ließ Buchstaben stehen).
+    const el = event.target;
+    const value = String(el.value ?? '');
+    if (typeof el.selectionStart === 'number' && el.selectionStart < value.length) return keepCursor(el, value, /[^\d:]/g, parts * 3 - 1);
     const digits = String(event.target.value ?? '').replace(/\D/g, '').slice(0, parts * 2);
     let out = digits;
     if (digits.length > 2) out = `${digits.slice(0, -2)}:${digits.slice(-2)}`;

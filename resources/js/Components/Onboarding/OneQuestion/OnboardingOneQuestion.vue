@@ -237,10 +237,14 @@ function pickRaceKind(kind) {
     soon(() => go(kind === 'race' ? 'z-strecke' : 'z-ohne'));
 }
 function pickRace(value) {
+    // Eine eigene Strecke startet leer: nur eine schon eingetragene eigene
+    // Strecke bleibt stehen, nie die Länge der vorher gewählten Kachel
+    // (sonst stand dort „21.0975“ vom Halbmarathon).
+    const wasCustom = goalForm.value.race_distance === 'custom';
     goalForm.value.race_distance = value;
     picked.value.distance = value;
     const known = RACES.find(r => r.value === value);
-    goalForm.value.distance_km = known?.distance ?? (value === 'custom' ? (Number(goalForm.value.distance_km) || null) : null);
+    goalForm.value.distance_km = known?.distance ?? (value === 'custom' && wasCustom ? (Number(goalForm.value.distance_km) || null) : null);
     if (value === 'backyard_ultra') goalForm.value.target_time_hours = null;
     if (value !== 'custom') soon(() => go('z-datum'));
 }
@@ -676,7 +680,9 @@ watch(() => [bestForm.value.race_time, bestForm.value.race_distance], () => { ra
 // Warum „Weiter“ grau ist, für Screenreader (das Knopf bleibt bedienbar).
 const bestMissing = computed(() => {
     if (bestReady.value) return '';
-    if (!raceMeant.value || raceServerError.value) return 'Es fehlt noch deine Zeit.';
+    if (raceServerError.value) return raceServerError.value;
+    if (!String(bestForm.value.race_time ?? '').trim()) return 'Es fehlt noch deine Zeit.';
+    if (!raceMeant.value) return RACE_TIME_HINT;
     return ageError.value || 'Es fehlt noch dein Alter.';
 });
 const raceBox = ref(null);
@@ -961,7 +967,7 @@ function tile(picked, pickedClass = PICKED) {
                     <button v-if="!otherOpen" type="button" class="onb-link" @click="otherOpen = true">Andere Strecke oder Backyard Ultra</button>
                     <label v-if="isCustom" class="block rounded-[24px] bg-surface px-5 py-4">
                         <span class="block text-[12px] font-black uppercase tracking-[0.1em] text-ink-3">Strecke in Kilometern</span>
-                        <input v-model="goalForm.distance_km" type="text" inputmode="decimal" placeholder="z. B. 15"
+                        <input v-model="goalForm.distance_km" data-onb-km type="text" inputmode="decimal" placeholder="z. B. 15"
                             class="mt-1 w-full border-0 bg-transparent p-0 text-[34px] font-black tracking-[-0.03em] text-ink placeholder-ink-3/50 focus:ring-0" />
                     </label>
                 </template>
