@@ -106,6 +106,94 @@ test.describe('mit Vorschau', () => {
         await page.screenshot({ path: test.info().outputPath('statistik-in-aktivitaeten.png') });
     });
 
+    test('Liste und Statistik tragen denselben Kopf, Titel und Schalter springen nicht', async ({ page }) => {
+        await page.goto('/activities');
+        const head = page.getByTestId('activities-tab-header').filter({ visible: true }).first();
+        await expect(head).toHaveAttribute('data-active', 'list');
+        const title = () => head.getByRole('heading', { name: 'Aktivitäten', level: 1 });
+        const switcher = () => head.getByTestId('activities-switch');
+        await page.waitForLoadState('networkidle');
+        const listTitle = await title().boundingBox();
+        const listSwitch = await switcher().boundingBox();
+        const listSize = await title().evaluate((el) => getComputedStyle(el).fontSize);
+        await page.screenshot({ path: test.info().outputPath('aktivitaeten-liste.png') });
+
+        await tapUntil(page, () => switcher().getByRole('link', { name: 'Statistik' }), async () => /\/statistics/.test(page.url()));
+        await expect(head).toHaveAttribute('data-active', 'stats');
+        await page.waitForLoadState('networkidle');
+        const statsTitle = await title().boundingBox();
+        const statsSwitch = await switcher().boundingBox();
+        expect(await title().evaluate((el) => getComputedStyle(el).fontSize)).toBe(listSize);
+        // Am Desktop ist die Statistik breiter als die Liste; am Telefon steht alles gleich.
+        if (test.info().project.name === 'iphone') {
+            expect(Math.abs(statsTitle.x - listTitle.x)).toBeLessThanOrEqual(1);
+            expect(Math.abs(statsSwitch.x - listSwitch.x)).toBeLessThanOrEqual(1);
+        }
+        expect(Math.abs(statsTitle.y - listTitle.y)).toBeLessThanOrEqual(1);
+        expect(Math.abs(statsSwitch.y - listSwitch.y)).toBeLessThanOrEqual(1);
+        await expect(head.getByRole('link', { name: 'Rückblick' })).toBeVisible();
+        await page.screenshot({ path: test.info().outputPath('aktivitaeten-statistik.png') });
+    });
+
+    test('Nach Sprüngen im Verlauf nennt Zurück die Seite, zu der es führt', async ({ page }) => {
+        // Heute → Aktivität (von Heute) → Tab Aktivitäten → dieselbe Aktivität
+        // (von der Liste) → zweimal Zurück: wir stehen auf dem ersten Eintrag
+        // der Aktivität, und der kam von Heute.
+        await page.waitForLoadState('networkidle');
+        const last = page.locator('a[href*="/activities/"]').filter({ visible: true }).first();
+        const href = await last.getAttribute('href');
+        const id = href.match(/\/activities\/(\d+)/)[1];
+        const onActivity = async () => new RegExp(`/activities/${id}(\\?|$)`).test(page.url());
+        await tapUntil(page, () => last, onActivity);
+        await expect(backLink(page)).toHaveText(/Heute/);
+
+        const tab = page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Aktivitäten' }).filter({ visible: true }).first();
+        await tapUntil(page, () => tab, async () => new URL(page.url()).pathname === '/activities');
+        const row = page.locator(`a[href*="/activities/${id}"]`).filter({ visible: true }).first();
+        await tapUntil(page, () => row, onActivity);
+        await expect(backLink(page)).toHaveText(/Aktivitäten/);
+
+        await page.goBack();
+        await expect(page).toHaveURL(/\/activities(\?|$)/);
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`/activities/${id}(\\?|$)`));
+        await expect(backLink(page)).toHaveText(/Heute/);
+        await backLink(page).click();
+        await expect(page).toHaveURL(/\/dashboard/);
+    });
+
+    test('Ein Blatt schließen und im selben Augenblick wechseln lässt die Seite darunter im Verlauf', async ({ page }) => {
+        await page.goto('/plan');
+        await page.waitForLoadState('networkidle');
+        const plan = page.url();
+        await tapUntil(page, () => page.locator('[data-later-weeks-header]').filter({ visible: true }).first(),
+            () => page.getByRole('dialog').filter({ visible: true }).first().isVisible());
+
+        // Schließen und Wechsel im selben Takt, wie ein Knopf im Blatt, der beides tut.
+        await page.evaluate(() => {
+            const visible = (el) => el.getClientRects().length > 0;
+            const close = [...document.querySelectorAll('[role="dialog"] [aria-label="Schließen"]')].find(visible);
+            const nav = [...document.querySelectorAll('nav[aria-label="Hauptnavigation"] a[href$="/activities"]')].find(visible);
+            close.click();
+            nav.click();
+        });
+        await expect(page).toHaveURL(/\/activities$/);
+        await expect(page.getByRole('dialog').filter({ visible: true })).toHaveCount(0);
+        await expect(activeTab(page)).toHaveText('Aktivitäten');
+
+        await page.goBack();
+        await expect(page).toHaveURL(plan);
+        await expect(activeTab(page)).toHaveText('Plan');
+    });
+
+    test('Rennen im Plan-Tab: „Rennen eintragen“ steht rechts', async ({ page }) => {
+        await page.goto('/events');
+        const top = page.locator('[data-race-hero-top]').filter({ visible: true }).first();
+        if (!(await top.count())) return; // kein Rennen im Aufmacher
+        await expect(top).toHaveClass(/justify-end/);
+        await expect(top).not.toHaveClass(/justify-between/);
+    });
+
     test('Ich hat keine Zeile Freunde mehr, Freunde gehören zu Heute', async ({ page }) => {
         await page.goto('/mehr');
         await page.waitForLoadState('networkidle');

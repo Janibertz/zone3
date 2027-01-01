@@ -9,10 +9,14 @@ import { computed, ref } from 'vue';
  * öffnete, landete mit Zurück unter „Ich“, und der Knopf hieß mal „Zurück“,
  * mal „Ich“, mal war er nur ein Pfeil oder ein ✕. Jetzt:
  *
- *  - Jede Seite, die über einen Link der App geöffnet wurde, merkt sich die
- *    Seite davor (Adresse und Name), in `sessionStorage` je Pfad. Inertia
- *    schreibt den Verlauf bei jedem Scrollen und Nachladen neu, darum nicht
- *    in `history.state`.
+ *  - Jeder Eintrag im Verlauf, der über einen Link der App entstand, merkt
+ *    sich die Seite davor (Adresse und Name). Der Eintrag trägt dafür eine
+ *    Kennung in `history.state` (`zone3Entry`), die Angabe selbst steht in
+ *    `sessionStorage` unter dieser Kennung. Je Eintrag, nicht je Pfad: wer
+ *    dieselbe Seite zweimal auf verschiedenen Wegen öffnet und im Verlauf
+ *    zurückspringt, bekommt den Knopf, der zu diesem Eintrag gehört.
+ *    Inertia schreibt den Zustand bei jedem Scrollen und Nachladen neu;
+ *    `replaceState` behält die Kennung darum bei.
  *  - `useBackTarget(elternseite)` gibt den Knopf: gibt es die Seite davor,
  *    heißt er wie sie und geht im Verlauf zurück; sonst (frisch geöffnet,
  *    aus einer Mitteilung mit neuem Laden) die feste Elternseite.
@@ -57,6 +61,7 @@ const PAGE_NAMES = [
     [/^\/workouts$/, 'Workouts'],
     [/^\/freunde$/, 'Freunde'],
     [/^\/freunde\/einstellungen$/, 'Sichtbarkeit'],
+    [/^\/freunde\/crew\/\d+$/, 'Crew'],
     [/^\/support\/tickets$/, 'Nachricht schreiben'],
     [/^\/livetrack$/, 'Live-Verfolgung'],
     [/^\/profile$/, 'Profil'],
@@ -87,6 +92,8 @@ function currentName() {
     return title || null;
 }
 
+const ENTRY = 'zone3Entry';
+
 function read() {
     try {
         return JSON.parse(sessionStorage.getItem(KEY) || '{}') || {};
@@ -97,12 +104,21 @@ function read() {
 
 function write(store) {
     try {
-        // Nicht unbegrenzt wachsen lassen: die letzten 60 Pfade reichen.
+        // Nicht unbegrenzt wachsen lassen: die letzten 80 Einträge reichen.
         const keys = Object.keys(store);
-        if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((k) => delete store[k]);
+        if (keys.length > 80) keys.slice(0, keys.length - 80).forEach((k) => delete store[k]);
         sessionStorage.setItem(KEY, JSON.stringify(store));
-        version.value++;
     } catch { /* privater Modus: dann gilt die feste Elternseite */ }
+    version.value++;
+}
+
+/** Kennung des Verlaufseintrags, der gerade oben steht. */
+function currentEntry() {
+    return typeof window === 'undefined' ? null : (window.history.state?.[ENTRY] ?? null);
+}
+
+function newEntry() {
+    return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
 let started = false;
@@ -112,20 +128,47 @@ let started = false;
 const version = ref(0);
 
 /**
- * Einmal beim Start (app.js, vor Inertia): merkt bei jedem Seitenwechsel,
- * woher man kam. Ein Schritt im Verlauf (Zurück, Vor) merkt nichts.
+ * Einmal beim Start (app.js, vor Inertia und vor `startSheetHistory()`):
+ * gibt jedem Verlaufseintrag eine Kennung und merkt bei jedem Seitenwechsel,
+ * woher man kam. Ein Schritt im Verlauf (Zurück, Vor) merkt nichts, liest
+ * aber den Eintrag neu.
  */
 export function startBackTracking() {
     if (started || typeof window === 'undefined') return;
     started = true;
 
-    // Frisch geöffnet (Adresse, Lesezeichen, Kaltstart): kein Woher.
-    const nav = window.performance?.getEntriesByType?.('navigation')?.[0];
-    if (!nav || nav.type === 'navigate') {
-        const store = read();
-        delete store[window.location.pathname];
-        write(store);
-    }
+    const history = window.history;
+    const nativePush = history.pushState.bind(history);
+    const nativeReplace = history.replaceState.bind(history);
+
+    // Ein neuer Eintrag bekommt eine neue Kennung. Ist er eine Kopie des
+    // aktuellen (ein Blatt legt sich mit derselben Adresse darüber), erbt er
+    // dessen Woher.
+    history.pushState = (state, title, url) => {
+        if (state && typeof state === 'object') {
+            const from = state[ENTRY];
+            const id = newEntry();
+            state = { ...state, [ENTRY]: id };
+            if (from) {
+                const store = read();
+                if (store[from]) {
+                    store[id] = store[from];
+                    write(store);
+                }
+            }
+        }
+        return nativePush(state, title, url);
+    };
+    // Ersetzen behält die Kennung des Eintrags (Inertia schreibt sie nicht mit).
+    history.replaceState = (state, title, url) => {
+        if (state && typeof state === 'object' && !state[ENTRY]) {
+            state = { ...state, [ENTRY]: history.state?.[ENTRY] ?? newEntry() };
+        }
+        return nativeReplace(state, title, url);
+    };
+
+    // Zurück oder Vor: ein anderer Eintrag steht oben, der Knopf liest neu.
+    window.addEventListener('popstate', () => { version.value++; }, true);
 
     let pending = null;
 
@@ -133,7 +176,10 @@ export function startBackTracking() {
     // Blatt `replace`, hier zählt, was die Seite wollte.
     router.on('before', (event) => {
         const visit = event.detail.visit;
+        if (visit.prefetch) return;
         pending = {
+            entry: currentEntry(),
+            sheet: Boolean(window.history.state?.zone3Sheet),
             path: window.location.pathname,
             url: window.location.pathname + window.location.search,
             name: currentName(),
@@ -144,19 +190,27 @@ export function startBackTracking() {
     // „success“ statt „navigate“: Inertia meldet bei einem ersetzenden Besuch
     // kein „navigate“, und ein Schritt im Verlauf ist kein „success“.
     router.on('success', (event) => {
-        const path = new URL(event.detail.page.url, window.location.origin).pathname;
-        if (pending && pending.path !== path) {
-            const store = read();
-            if (pending.replace) {
-                // Ersetzt statt angehängt: es gilt, woher die ersetzte Seite kam.
-                if (store[pending.path]) store[path] = store[pending.path];
-                else delete store[path];
-            } else {
-                store[path] = { url: pending.url, path: pending.path, name: pending.name };
-            }
-            write(store);
-        }
+        const from = pending;
         pending = null;
+        if (!from) return;
+        const path = new URL(event.detail.page.url, window.location.origin).pathname;
+        const entry = currentEntry();
+        if (!entry) return;
+        const store = read();
+        if (from.path === path) {
+            // Dieselbe Seite (anderer Reiter, Formular): das Woher bleibt.
+            if (entry === from.entry || !store[from.entry]) return;
+            store[entry] = store[from.entry];
+        } else if (from.replace && !from.sheet) {
+            // Die Seite hat sich selbst ersetzt: der Eintrag behält seine
+            // Kennung und damit, woher die ersetzte Seite kam.
+            return;
+        } else {
+            // Neu angehängt, oder ein Blatt-Eintrag wurde ersetzt: davor
+            // steht die Seite, von der aus man kam.
+            store[entry] = { url: from.url, path: from.path, name: from.name };
+        }
+        write(store);
     });
 }
 
@@ -172,16 +226,16 @@ export function startBackTracking() {
  * gibt. `label` darf fehlen, dann kommt der Name aus der Tabelle.
  */
 export function useBackTarget(fallback) {
-    const here = typeof window === 'undefined' ? null : window.location.pathname;
-
     const target = computed(() => {
         const fb = typeof fallback === 'function' ? fallback() : fallback;
         const fbHref = fb?.href ?? '/dashboard';
         const fbLabel = fb?.label || (fb?.href ? nameForUrl(fb.href) : null) || 'Zurück';
-        if (here === null) return { href: fbHref, label: fbLabel, fromHistory: false };
+        if (typeof window === 'undefined') return { href: fbHref, label: fbLabel, fromHistory: false };
 
         void version.value;
-        const rec = read()[here];
+        const here = window.location.pathname;
+        const entry = currentEntry();
+        const rec = entry ? read()[entry] : null;
         const usable = Boolean(rec && rec.url && rec.path !== here && window.history.length > 1);
 
         return {

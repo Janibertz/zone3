@@ -27,8 +27,9 @@ defineEmits(['create', 'open']);
     <header data-testid="bold-race-hero">
         <div class="relative bg-black" :class="inTab ? 'h-[200px]' : 'h-[250px]'">
             <img src="/images/moments/rennen.jpg" alt="" aria-hidden="true" class="absolute inset-0 h-full w-full object-cover object-[center_30%]" />
-            <div class="absolute inset-x-0 top-0 flex items-center justify-between pl-3 pr-4"
-                :class="inTab ? 'justify-end pt-3' : 'pt-[calc(env(safe-area-inset-top)+8px)]'">
+            <div class="absolute inset-x-0 top-0 flex items-center pl-3 pr-4"
+                :class="[backHref ? 'justify-between' : 'justify-end', inTab ? 'pt-3' : 'pt-[calc(env(safe-area-inset-top)+8px)]']"
+                data-race-hero-top>
                 <Link v-if="backHref" :href="backHref" aria-label="Zurück" class="flex h-11 w-11 items-center justify-center text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)] transition-transform active:scale-90">
                     <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
                 </Link>

@@ -19,10 +19,21 @@ import { router } from '@inertiajs/vue3';
  *    Führt er auf eine andere Seite, führt Zurück dort zur Seite davor und
  *    nicht auf einen Geister-Eintrag; bleibt er auf derselben Seite, bleibt
  *    das Blatt im Verlauf.
+ *  - Schließt ein Blatt, während so ein Besuch noch läuft (ein Weg schließt
+ *    das Blatt und geht im selben Zug auf eine andere Seite), wird der
+ *    Blatt-Eintrag erst danach weggenommen, und nur, wenn die Seite dieselbe
+ *    geblieben ist. Sonst nähme das Zurück den Eintrag der Seite darunter,
+ *    und der ersetzende Besuch überschriebe genau diese Seite im Verlauf.
  */
 
 const stack = [];
 const deferred = [];
+// Blätter, die zugingen, während ein ersetzender Besuch noch lief: ihr
+// Eintrag steht noch im Verlauf und wird erst nach dem Besuch weggenommen.
+const closing = [];
+// Besuche, die einen Blatt-Eintrag ersetzen und noch laufen.
+const replacing = new Set();
+let visitSeq = 0;
 let ignorePops = 0;
 let started = false;
 let seq = 0;
@@ -77,7 +88,24 @@ export function startSheetHistory() {
     // Ein Besuch bei offenem Blatt nimmt den Platz des Blatt-Eintrags ein
     // (auch ein Formular, das danach auf eine andere Seite führt).
     router.on('before', (event) => {
-        if (stack.length) event.detail.visit.replace = true;
+        const visit = event.detail.visit;
+        if (visit.prefetch || (!stack.length && !closing.length)) return;
+        visit.replace = true;
+        visit.zone3SheetVisit = ++visitSeq;
+        replacing.add(visit.zone3SheetVisit);
+    });
+
+    // Der ersetzende Besuch ist vorbei (geschafft, Fehler oder abgebrochen):
+    // jetzt erst die Einträge der inzwischen geschlossenen Blätter wegnehmen,
+    // und nur, wenn die Seite noch dieselbe ist.
+    router.on('finish', (event) => {
+        const id = event.detail.visit?.zone3SheetVisit;
+        if (!id || !replacing.delete(id) || replacing.size) return;
+        const here = closing.filter((s) => s.path === window.location.pathname);
+        closing.length = 0;
+        if (!here.length) return;
+        ignorePops += here.length;
+        window.history.go(-here.length);
     });
 
     // Steht danach eine andere Seite da, gehören die Blätter nicht mehr
@@ -134,6 +162,15 @@ export function closeSheet(token) {
     if (stack[i].path !== window.location.pathname) {
         // Die Seite ist schon eine andere: nichts zurücknehmen.
         stack.splice(i, 1);
+        return;
+    }
+    if (replacing.size) {
+        // Ein Besuch ersetzt gerade den Blatt-Eintrag. Jetzt zurückzugehen
+        // hieße, er überschriebe den Eintrag der Seite darunter. Erst nach
+        // dem Besuch entscheiden (`finish`).
+        const above = stack.splice(i);
+        closing.push(...above);
+        above.slice(1).reverse().forEach((s) => s.close());
         return;
     }
     // Nur das oberste Blatt kann seinen Eintrag sauber wegnehmen. Schließt

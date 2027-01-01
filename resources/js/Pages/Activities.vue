@@ -5,7 +5,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { activityType, activityTone, ACTIVITY_FILTERS, GROUPS } from '@/Composables/useActivityTypes';
 import { useBold } from '@/Composables/useBold';
 import { useNewNav } from '@/Composables/useNewNav';
-import ActivitiesViewSwitch from '@/Components/Activities/ActivitiesViewSwitch.vue';
+import ActivitiesTabHeader from '@/Components/Activities/ActivitiesTabHeader.vue';
 import { fmtNum, clock, speedOf, distanceOf } from '@/Composables/useFormat';
 import PageHeader from '@/Components/UI/PageHeader.vue';
 import SegmentedControl from '@/Components/UI/SegmentedControl.vue';
@@ -285,7 +285,27 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
 
     <AuthenticatedLayout>
         <div class="min-h-screen bg-canvas">
-            <PageHeader width="max-w-3xl" title="Aktivitäten" :eyebrow="subtitle">
+            <!-- Navigation, Teil 1 (Vorschau): derselbe Kopf wie die Statistik. -->
+            <ActivitiesTabHeader v-if="preview" active="list" width="max-w-3xl" :eyebrow="subtitle">
+                <template #action>
+                    <div class="-mr-2 flex items-center">
+                        <input ref="fileInput" type="file" accept=".fit" class="hidden" @change="upload" />
+                        <button v-if="!searchOpen" type="button" aria-label="FIT-Datei hochladen" :disabled="uploading"
+                            class="inline-flex h-11 w-11 items-center justify-center rounded-full text-accent transition-transform active:scale-90 disabled:opacity-40"
+                            @click="pickFile">
+                            <svg v-if="!uploading" class="h-[22px] w-[22px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4" /><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" /></svg>
+                            <ZoneSpinner v-else class="h-5 w-5" />
+                        </button>
+                        <button type="button" :aria-label="searchOpen ? 'Suche schließen' : 'Suchen'"
+                            class="flex h-11 w-11 items-center justify-center rounded-full text-accent transition-transform active:scale-90"
+                            @click="toggleSearch">
+                            <svg v-if="!searchOpen" class="h-[22px] w-[22px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+                            <span v-else class="text-[17px]">Fertig</span>
+                        </button>
+                    </div>
+                </template>
+            </ActivitiesTabHeader>
+            <PageHeader v-else width="max-w-3xl" title="Aktivitäten" :eyebrow="subtitle">
                 <template #action>
                     <div class="flex items-center">
                         <input ref="fileInput" type="file" accept=".fit" class="hidden" @change="upload" />
@@ -304,10 +324,6 @@ const filtered = computed(() => sport.value !== 'training' || !!search.value);
                     </div>
                 </template>
             </PageHeader>
-
-            <div v-if="preview" class="mx-auto max-w-3xl px-4 pb-1 pt-1 lg:px-8">
-                <ActivitiesViewSwitch active="list" class="lg:max-w-[320px]" />
-            </div>
 
             <div class="mx-auto max-w-3xl space-y-6 px-4 pb-8 pt-3 lg:px-8">
                 <p v-if="uploadError" role="alert" class="rounded-field bg-danger-soft px-3 py-2 text-[15px] text-danger-ink">{{ uploadError }}</p>

@@ -15,6 +15,7 @@ import GarminRecovery from '@/Components/GarminRecovery.vue';
 import IntensityView from '@/Components/Stats/Bold/IntensityView.vue';
 import RecoveryView from '@/Components/Stats/Bold/RecoveryView.vue';
 import StatsHead from '@/Components/Stats/Bold/StatsHead.vue';
+import ActivitiesTabHeader from '@/Components/Activities/ActivitiesTabHeader.vue';
 import VolumeView from '@/Components/Stats/Bold/VolumeView.vue';
 import FormView from '@/Components/Stats/Bold/FormView.vue';
 import { fmtNum, clock, hours } from '@/Composables/useFormat';
@@ -163,7 +164,16 @@ const dateLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('de-DE
     <AuthenticatedLayout :wide="desk">
         <div class="min-h-screen bg-canvas">
             <!-- Mutiges Design, Paket 6 (nur Vorschau). Am Desktop in Spalten (`bold-desk-columns`). -->
-            <div v-if="fresh" class="flex flex-col gap-4 px-4 pb-8 pt-2" :class="desk ? 'bold-desk-columns lg:gap-5 lg:px-8 lg:pt-6' : ''">
+            <!-- Navigation, Teil 1 (Vorschau): derselbe Kopf wie die Liste, damit Titel und Schalter nicht springen. -->
+            <ActivitiesTabHeader v-if="headMode === 'tab'" active="stats" :eyebrow="eyebrow">
+                <template #action>
+                    <Link :href="route('wrapped.index')"
+                        class="flex h-11 shrink-0 items-center rounded-full bg-surface px-4 text-[14px] font-extrabold text-ink transition-transform duration-150 ease-out-strong active:scale-[0.97] lg:px-5">
+                        Rückblick
+                    </Link>
+                </template>
+            </ActivitiesTabHeader>
+            <div v-if="fresh" class="flex flex-col gap-4 px-4 pb-8" :class="[headMode === 'tab' ? 'pt-3' : 'pt-2', desk ? 'bold-desk-columns lg:gap-5 lg:px-8' : '', desk && headMode !== 'tab' ? 'lg:pt-6' : '']">
                 <StatsHead :tab="tab" :tabs="tabs" :mode="headMode" @open="openTab" />
                 <FormView v-if="tab === 'form' && form" :load="form.load" :tempo="form.tempo">
                     <template v-if="form.intensity" #intensity>

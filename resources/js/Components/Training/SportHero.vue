@@ -37,7 +37,7 @@ const tone = computed(() => (props.sport && newLook.value && belowLg.value ? ses
     <section class="p-5" :class="tone ? ['rounded-[28px]', tone.dot, tone.on] : 'rounded-[22px] text-white'"
         :style="tone ? null : { background: gradient }" :data-testid="tone ? 'bold-sport-hero' : null">
         <div class="flex items-center justify-between">
-            <BackLink :href="back" label="Ich" tone="inherit" class="-ml-1">
+            <BackLink :href="back" tone="inherit" class="-ml-1">
                 <Link :href="back" aria-label="Zurück zu Ich"
                     class="flex h-9 w-9 items-center justify-center rounded-full text-[18px] font-semibold active:scale-[0.95]"
                     :class="tone ? 'bg-[#0B0B12]/15' : 'bg-white/20'">✕</Link>
