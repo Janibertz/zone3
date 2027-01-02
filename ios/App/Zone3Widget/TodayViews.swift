@@ -97,11 +97,11 @@ struct HeroContent: View {
                 if !large, let f = day.following { line("\(f.day) · \(f.item.title) \(f.item.rowValue)") }
             }
         case .rest, .free:
-            title(day.kind == .rest ? (day.hero?.pause == true ? day.hero!.title : "Erholung gehört dazu") : (day.weekEmpty?.title ?? "Heute frei"))
+            title(day.kind == .rest ? (day.hero?.pause == true ? day.hero!.title : "Erholung gehört dazu") : (day.weekEmpty != nil ? DayView.weekEmptyTitle : "Heute frei"))
             if let f = day.following {
                 line("\(f.day) · \(f.item.title)").padding(.top, 2)
                 metrics(f.item.metrics(max: 2)).padding(.top, -4)
-            } else if day.kind == .free, let text = day.weekEmpty?.line {
+            } else if day.kind == .free, let text = day.weekEmptyLines(short: !large) {
                 line(text)
             }
         case .planStart:
@@ -118,7 +118,7 @@ struct HeroContent: View {
         switch day.kind {
         case .planned, .done, .suggestion, .rest: return day.hero?.image ?? "field"
         case .planStart: return "race"
-        case .free: return "legs"
+        case .free: return day.weekEmpty != nil ? "rest" : "legs"
         case .noPlan: return "field"
         }
     }
@@ -327,7 +327,7 @@ struct TodayLarge: View {
                     .padding(.bottom, 10)
 
                     if day.next.isEmpty {
-                        Text(day.kind == .planStart ? "Erste Einheit am \(day.planStartLabel ?? "")" : "Nichts geplant")
+                        Text(day.kind == .planStart ? "Erste Einheit am \(day.planStartLabel ?? "")" : (day.weekEmptyShown ? (day.weekEmpty?.next ?? "Nichts geplant") : "Nichts geplant"))
                             .font(Z.font(14, .semibold))
                             .foregroundStyle(.white.opacity(0.7))
                     } else {
@@ -360,8 +360,20 @@ struct TodayLarge: View {
 
 extension DayView {
     /// Die Fläche trägt die Farbe der Einheit; ohne Einheit die Karte.
-    var fill: Color { (hero?.fill).map { Color(hex: $0) } ?? Z.card }
-    var ink: Color { (hero?.ink).map { Color(hex: $0) } ?? .white }
+    /// Diese Woche nichts mehr geplant (Jan, 02.01.2027, Vorschlag B):
+    /// gelbgrüne Fläche mit dunkler Schrift, wie nach einer geschafften Woche.
+    var weekEmptyShown: Bool { kind == .free && weekEmpty != nil }
+    static let weekEmptyTitle = "Nichts mehr geplant"
+
+    /// Bilanz und nächste Woche untereinander; klein nur die nächste Woche.
+    func weekEmptyLines(short: Bool) -> String? {
+        guard let w = weekEmpty else { return nil }
+        let lines = (short ? [w.next] : [w.summary, w.next]).compactMap { $0 }.filter { !$0.isEmpty }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    var fill: Color { weekEmptyShown ? Z.lime : ((hero?.fill).map { Color(hex: $0) } ?? Z.card) }
+    var ink: Color { weekEmptyShown ? Z.night : ((hero?.ink).map { Color(hex: $0) } ?? .white) }
 
     func kindLine(long: Bool = false) -> String {
         switch kind {
@@ -370,7 +382,8 @@ extension DayView {
         case .rest: return hero?.label ?? "Ruhetag"
         case .suggestion: return "\(hero?.label ?? "") · Vorschlag"
         case .planStart: return "Plan"
-        case .free, .noPlan: return "Heute"
+        case .free: return weekEmpty != nil ? "Diese Woche" : "Heute"
+        case .noPlan: return "Heute"
         }
     }
 
@@ -378,7 +391,7 @@ extension DayView {
         switch kind {
         case .planned, .done, .suggestion: return hero?.title ?? ""
         case .rest: return hero?.pause == true ? (hero?.title ?? "Pause") : "Heute Ruhe"
-        case .free: return weekEmpty?.title ?? "Heute frei"
+        case .free: return weekEmpty != nil ? DayView.weekEmptyTitle : "Heute frei"
         case .planStart: return "Plan startet in \(planStartDays ?? 0) Tagen"
         case .noPlan: return "Noch kein Plan"
         }
@@ -395,7 +408,7 @@ extension DayView {
     /// Wo keine Zahlen stehen: was als Nächstes kommt.
     var boldLine: String? {
         switch kind {
-        case .rest, .free: return following.map { "\($0.day) · \($0.item.title)" } ?? (kind == .free ? weekEmpty?.line : nil)
+        case .rest, .free: return following.map { "\($0.day) · \($0.item.title)" } ?? (kind == .free ? weekEmptyLines(short: false) : nil)
         case .planStart: return planStartLabel.map { "Erste Einheit am \($0)" }
         case .noPlan: return "In Zone3 ein Ziel eintragen"
         default: return nil
@@ -421,6 +434,8 @@ struct BoldBody: View {
     var count = 2
     var profileHeight: CGFloat = 18
     var wordmark = false
+    /// Klein: von der leeren Woche nur „Neue Woche: …“.
+    var short = false
 
     var body: some View {
         let ink = day.ink
@@ -442,11 +457,12 @@ struct BoldBody: View {
                 .foregroundStyle(ink)
             if !numbers.isEmpty {
                 BoldMetrics(list: numbers, size: numberSize, ink: ink).padding(.top, 6)
-            } else if let line = day.boldLine {
+            } else if let line = (short && day.weekEmptyShown) ? day.weekEmptyLines(short: true) : day.boldLine {
                 Text(line)
                     .font(Z.font(12, .bold))
                     .foregroundStyle(ink.opacity(0.75))
-                    .lineLimit(2)
+                    .lineLimit(day.weekEmptyShown ? 3 : 2)
+                    .minimumScaleFactor(0.85)
                     .padding(.top, 4)
             }
             if !profile.isEmpty {
@@ -463,7 +479,7 @@ struct BoldSmall: View {
     let day: DayView
 
     var body: some View {
-        BoldBody(day: day)
+        BoldBody(day: day, short: true)
             .padding(14)
             .containerBackground(for: .widget) { day.fill }
             .widgetURL(day.heroURL)
@@ -572,7 +588,7 @@ struct BoldLarge: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     if day.next.isEmpty {
-                        Text(day.kind == .planStart ? "Erste Einheit am \(day.planStartLabel ?? "")" : "Nichts geplant")
+                        Text(day.kind == .planStart ? "Erste Einheit am \(day.planStartLabel ?? "")" : (day.weekEmptyShown ? (day.weekEmpty?.next ?? "Nichts geplant") : "Nichts geplant"))
                             .font(Z.font(14, .bold))
                             .foregroundStyle(.white.opacity(0.7))
                     } else {
@@ -623,7 +639,7 @@ struct BoldLarge: View {
                         .tracking(-0.63)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    if numbers.isEmpty, let line = day.boldLine {
+                    if numbers.isEmpty, let line = day.weekEmptyShown ? day.weekEmpty?.summary : day.boldLine {
                         Text(line).font(Z.font(12, .bold)).opacity(0.75).lineLimit(1)
                     }
                 }

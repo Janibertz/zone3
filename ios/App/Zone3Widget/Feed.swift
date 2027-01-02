@@ -25,6 +25,10 @@ struct WidgetFeed: Codable {
     struct WeekEmpty: Codable {
         let title: String
         let line: String?
+        /// „4 von 4 erledigt · 24,6 km“ (seit 02.01.2027, Vorschlag B).
+        let summary: String?
+        /// „Neue Woche: morgen Abend“.
+        let next: String?
     }
 
     struct Day: Codable {

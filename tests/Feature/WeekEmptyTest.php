@@ -84,8 +84,25 @@ class WeekEmptyTest extends TestCase
 
         $this->assertSame('Diese Woche nichts mehr geplant', $payload['week_empty']['title']);
         $this->assertSame('Zone3 plant die nächste Woche morgen Abend.', $payload['week_empty']['line']);
+        // Fürs Widget (Vorschlag B): Bilanz der Woche und eine kurze Zeile.
+        $this->assertSame('1 von 1 erledigt', $payload['week_empty']['summary']);
+        $this->assertSame('Neue Woche: morgen Abend', $payload['week_empty']['next']);
         // Ältere App-Builds zeigen ohne Tage „Noch kein Plan“: heute steht als leerer Tag da.
         $this->assertSame([['date' => self::TODAY, 'items' => []]], $payload['days']);
+    }
+
+    public function test_the_summary_counts_plan_sessions_and_run_km(): void
+    {
+        [$user, $plan] = $this->athlete();
+        $done = $this->plannedOn($plan, '2026-12-29', ['status' => 'completed']);
+        $this->plannedOn($plan, '2026-12-31', ['status' => 'missed']);
+        $this->plannedOn($plan, '2027-01-01', ['type' => 'rest', 'title' => 'Ruhetag', 'distance_km' => null, 'duration_min' => null]);
+        \App\Models\Activity::create([
+            'user_id' => $user->id, 'name' => 'Lauf', 'type' => 'Run', 'start_date' => '2026-12-29 08:00:00',
+            'distance' => 10500, 'moving_time' => 3300, 'elapsed_time' => 3300, 'source' => 'garmin', 'garmin_activity_id' => 99001,
+        ]);
+
+        $this->assertSame('1 von 2 erledigt · 10,5 km', app(TrainingToday::class)->weekEmpty($user->fresh())['summary']);
     }
 
     public function test_a_session_later_this_week_is_not_an_empty_week(): void
@@ -141,6 +158,7 @@ class WeekEmptyTest extends TestCase
         $empty = app(TrainingToday::class)->weekEmpty($user->fresh());
         $this->assertSame('Diese Woche nichts mehr geplant', $empty['title']);
         $this->assertNull($empty['line']);
+        $this->assertNull($empty['next']);
     }
 
     public function test_an_open_goal_rolls_on_and_keeps_the_promise(): void
@@ -185,5 +203,13 @@ class WeekEmptyTest extends TestCase
 
         $text = app(TelegramBriefing::class)->today($user->fresh());
         $this->assertStringContainsString('Diese Woche ist nichts mehr geplant. Zone3 plant die nächste Woche morgen Abend.', $text);
+    }
+
+    public function test_the_widget_reads_summary_and_next(): void
+    {
+        $feed = file_get_contents(base_path('ios/App/Zone3Widget/Feed.swift'));
+        $this->assertStringContainsString('let summary: String?', $feed);
+        $this->assertStringContainsString('let next: String?', $feed);
+        $this->assertStringContainsString('"Nichts mehr geplant"', file_get_contents(base_path('ios/App/Zone3Widget/TodayViews.swift')));
     }
 }

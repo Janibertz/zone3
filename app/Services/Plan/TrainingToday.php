@@ -246,14 +246,40 @@ class TrainingToday
             ->contains(fn (TrainingSession $s) => $s->type !== 'rest');
         $comes     = $goalAfter && ! $nextDone && CarbonImmutable::now()->lt($sunday->setTime(19, 0));
 
+        $when = match (true) {
+            $day->isSunday()                   => 'heute Abend',
+            $day->addDay()->isSameDay($sunday) => 'morgen Abend',
+            default                            => 'am Sonntag',
+        };
+
         return [
-            'title' => 'Diese Woche nichts mehr geplant',
-            'line'  => ! $comes ? null : 'Zone3 plant die nächste Woche ' . match (true) {
-                $day->isSunday()                        => 'heute Abend.',
-                $day->addDay()->isSameDay($sunday)      => 'morgen Abend.',
-                default                                 => 'am Sonntag.',
-            },
+            'title'   => 'Diese Woche nichts mehr geplant',
+            'line'    => $comes ? "Zone3 plant die nächste Woche {$when}." : null,
+            // Fürs Widget (Jan, 02.01.2027, Vorschlag B): Bilanz und kurze Zeile.
+            'summary' => $this->weekSummary($user, $day),
+            'next'    => $comes ? "Neue Woche: {$when}" : null,
         ];
+    }
+
+    /**
+     * „4 von 4 erledigt · 24,6 km“: Planeinheiten der Woche (ohne Ruhetage,
+     * feste Termine und ungeplante) und die gelaufenen Kilometer aus
+     * {@see TrainingWeek::week()}. Null, wenn es nichts zu sagen gibt.
+     */
+    private function weekSummary(User $user, CarbonImmutable $day): ?string
+    {
+        $week  = $this->week->week($user, $day);
+        $items = collect($week['days'])->flatMap(fn ($d) => $d['items'])
+            ->filter(fn ($it) => ($it['type'] ?? null) !== 'rest' && empty($it['appointment']) && empty($it['unplanned']));
+        $parts = [];
+        if ($items->isNotEmpty()) {
+            $parts[] = $items->where('status', 'completed')->count() . ' von ' . $items->count() . ' erledigt';
+        }
+        if ($week['run_km'] > 0) {
+            $parts[] = number_format($week['run_km'], 1, ',', '.') . ' km';
+        }
+
+        return $parts ? implode(' · ', $parts) : null;
     }
 
     /**
