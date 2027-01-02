@@ -235,15 +235,14 @@ class TrainingSessionController extends Controller
 
         $data = $request->validate([
             'date' => 'required|date_format:Y-m-d',
-            // Die Seite fragt bei einem zweiten Lauf am Tag nach (nur in der Vorschau).
+            // Die Seite fragt bei einem zweiten Lauf am Tag nach.
             'ask'  => 'sometimes|boolean',
             'mode' => 'sometimes|nullable|in:swap,extra',
         ]);
-        // Nur mit Vorschau (Jan, 02.01.2027); sonst bleibt es beim Verschieben.
-        $preview = $request->user()->seesPreview();
-        $mode = $preview ? ($data['mode'] ?? null) : null;
+        // Für alle seit Jans Okay (02.01.2027); ohne `ask` bleibt es beim Verschieben.
+        $mode = $data['mode'] ?? null;
 
-        if ($mode === null && $preview && $request->boolean('ask') && ($clash = $schedule->clash($session, $data['date']))) {
+        if ($mode === null && $request->boolean('ask') && ($clash = $schedule->clash($session, $data['date']))) {
             return response()->json(['clash' => $clash], 409);
         }
 

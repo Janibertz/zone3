@@ -210,17 +210,22 @@ class RunClashMoveTest extends TestCase
             ->assertJsonPath('clash.swap', false);
     }
 
-    public function test_without_preview_there_is_no_question_and_no_swap(): void
+    public function test_every_account_gets_the_question_without_preview(): void
     {
         $this->user->update(['preview_enabled' => false]);
         $run = $this->entry();
         $this->entry(['planned_date' => '2026-10-30', 'type' => 'easy_run', 'title' => 'Locker', 'intensity' => 'low']);
 
         $this->actingAs($this->user)
-            ->patchJson(route('training-sessions.move', $run), ['date' => '2026-10-30', 'ask' => true, 'mode' => 'swap'])
+            ->patchJson(route('training-sessions.move', $run), ['date' => '2026-10-30', 'ask' => true])
+            ->assertStatus(409)
+            ->assertJsonPath('clash.swap', true);
+
+        $this->actingAs($this->user)
+            ->patchJson(route('training-sessions.move', $run), ['date' => '2026-10-30', 'mode' => 'swap'])
             ->assertOk();
 
-        $this->assertSame(['Locker', '5×1000 m'], $this->titlesOn('2026-10-30'));
+        $this->assertSame(['5×1000 m'], $this->titlesOn('2026-10-30'));
     }
 
     public function test_without_ask_the_move_works_as_before(): void

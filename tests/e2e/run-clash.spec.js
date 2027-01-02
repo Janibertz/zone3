@@ -1,6 +1,6 @@
 // Eine Einheit auf einen Tag legen, an dem schon ein Lauf steht (Jan,
-// 02.01.2027): mit Vorschau fragt ein Blatt „Tauschen oder zusätzlich?“.
-// Als `testpunkte` (Vorschau an). Der Test bricht im Blatt ab und prüft, dass
+// 02.01.2027): für alle fragt ein Blatt „Tauschen oder zusätzlich?“.
+// Als `testpunkte` (ein Konto reicht, der Schalter ist weg). Der Test bricht im Blatt ab und prüft, dass
 // nichts verschoben wurde; Tauschen und Zusätzlich prüft RunClashMoveTest.
 import { test, expect } from '@playwright/test';
 

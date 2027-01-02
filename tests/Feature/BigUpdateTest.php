@@ -343,9 +343,6 @@ class BigUpdateTest extends TestCase
             // Regler je Tag (01.01.2027): kein Design, nur in der Vorschau,
             // auch nach dem großen Update. Die Seiten fragen `useSliderWeek()`.
             'Composables/useDaySliders.js',
-            // „Tauschen oder zusätzlich?“ beim Ziehen auf einen Tag mit Lauf
-            // (02.01.2027): kein Design, zuerst nur in der Vorschau.
-            'Composables/useRunClash.js',
         ];
 
         $found = [];
