@@ -728,19 +728,16 @@ class WeeklyPatternService
         // Gesteigert wird nur über Belastungswochen: nach einer Entlastung
         // geht es dort weiter, wo die Woche davor aufgehört hat, nicht mit
         // einem doppelten Sprung.
-        $loadWeeks = 0;
-        $budgets   = [];
-        foreach ($this->groupByWeek($days) as $weekKey => $dates) {
-            $budgets[$weekKey] = VolumeCurve::weekBudget(
-                $budgetKm,
-                $progressionPct,
-                $loadWeeks,
-                (float) ($periods[$weekKey]['volume_factor'] ?? 1.0),
-            );
+        // Taper und Rennwoche rechnen von der Spitze aus, nicht weiter
+        // gesteigert ({@see VolumeCurve::ceilings()}).
+        $weeks   = $this->groupByWeek($days);
+        $budgets = VolumeCurve::ceilings(
+            $volume,
+            $progressionPct,
+            array_map(fn ($key) => $periods[$key] ?? null, array_combine(array_keys($weeks), array_keys($weeks))),
+        );
+        foreach ($weeks as $weekKey => $dates) {
             $this->budgetWeek($days, $dates, $budgets[$weekKey], $paceSec, $priority, ! empty($volume['stated']));
-            if (empty($periods[$weekKey]['recovery'])) {
-                $loadWeeks++;
-            }
         }
 
         return $budgets;

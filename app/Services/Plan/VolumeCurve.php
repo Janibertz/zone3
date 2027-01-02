@@ -37,6 +37,57 @@ class VolumeCurve
         return $baseKm * (1 + $pct / 100) ** $loadWeeks * $factor;
     }
 
+    /** Phasen, die von der Spitze aus rechnen statt weiter zu steigern. */
+    public const FROM_PEAK = ['taper', 'race_week'];
+
+    /**
+     * Die Deckel aller Wochen eines Fensters, in ihrer Reihenfolge — die eine
+     * Rechnung für Gerüst und Kurve.
+     *
+     * Gesteigert wird nur über Belastungswochen. Taper und Rennwoche rechnen
+     * von der Spitze aus (Jan, 02.01.2027): ihr Faktor (85 %, 70 %, Rennwoche
+     * 50 %) gilt auf den Deckel der letzten Belastungswoche davor, und sie
+     * zählen selbst nicht als Belastung. Bis dahin wuchs der Deckel im Taper
+     * weiter, und die Faktoren griffen auf einen Wert, der nie gelaufen
+     * wurde — am Ende deckelte nur noch die Wochenzeit, und der Taper fehlte.
+     *
+     * Beginnt das Fenster schon im Taper, ist die Spitze die längste der
+     * gemessenen Wochen (dort steht die gelaufene Spitze), mindestens der
+     * Ausgangsumfang.
+     *
+     * @param  array<array-key, array|null>  $periods  je Woche `forWeek()`
+     * @return array<array-key, float>
+     */
+    public static function ceilings(array $volume, float $pct, array $periods): array
+    {
+        $base = (float) ($volume['next_week_max'] ?? 0);
+        if ($base <= 0) {
+            return [];
+        }
+
+        $loadWeeks = 0;
+        $peak      = null;
+        $out       = [];
+        foreach ($periods as $key => $period) {
+            $factor = (float) ($period['volume_factor'] ?? 1.0);
+
+            if (in_array($period['phase'] ?? null, self::FROM_PEAK, true)) {
+                $peak ??= max($base, (float) max([0, ...array_column($volume['weeks'] ?? [], 'km')]));
+                $out[$key] = $peak * $factor;
+                continue;
+            }
+
+            $raw       = self::weekBudget($base, $pct, $loadWeeks);
+            $out[$key] = $raw * $factor;
+            if (empty($period['recovery'])) {
+                $peak = $raw;
+                $loadWeeks++;
+            }
+        }
+
+        return $out;
+    }
+
     /**
      * Die Kurve für ein Laufrennen, oder null (kein Rennen, kein Umfang,
      * kein Tempo, um Kilometer in Zeit umzurechnen).
@@ -83,11 +134,11 @@ class VolumeCurve
             $pct    = (float) Event::VOLUME_STEPS[$step];
             $timeKm = $timeMin ? round($timeMin * 60 / $pace, 1) : null;
 
-            $weeks     = [];
-            $loadWeeks = 0;
+            $budgets = self::ceilings($volume, $pct, $periods);
+            $weeks   = [];
             foreach ($mondays as $i => $monday) {
                 $period = $periods[$i];
-                $budget = self::weekBudget($base, $pct, $loadWeeks, (float) ($period['volume_factor'] ?? 1.0));
+                $budget = $budgets[$i];
                 $capped = $timeKm !== null && $budget > $timeKm;
                 $km     = round($capped ? $timeKm : $budget, 1);
 
@@ -102,10 +153,6 @@ class VolumeCurve
                     'now'      => $monday->eq($today->startOfWeek()),
                     'race'     => $monday->eq($raceWeek),
                 ];
-
-                if (empty($period['recovery'])) {
-                    $loadWeeks++;
-                }
             }
 
             $steps[$step] = [
@@ -149,10 +196,13 @@ class VolumeCurve
     }
 
     /** @return array{index: int, km: float, min: int} */
+    /** Die höchste Woche vor dem Taper (beginnt das Fenster im Taper: die höchste überhaupt). */
     private function peak(array $weeks): array
     {
-        $best = 0;
-        foreach ($weeks as $i => $week) {
+        $before = array_filter($weeks, fn ($w) => ! in_array($w['phase'], self::FROM_PEAK, true));
+        $pool   = $before ?: $weeks;
+        $best   = array_key_first($pool);
+        foreach ($pool as $i => $week) {
             if ($week['km'] > $weeks[$best]['km']) {
                 $best = $i;
             }
