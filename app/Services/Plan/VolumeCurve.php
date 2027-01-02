@@ -46,20 +46,24 @@ class VolumeCurve
      * Rechnung für Gerüst und Kurve.
      *
      * Gesteigert wird nur über Belastungswochen. Taper und Rennwoche rechnen
-     * von der Spitze aus (Jan, 02.01.2027): ihr Faktor (85 %, 70 %, Rennwoche
-     * 50 %) gilt auf den Deckel der letzten Belastungswoche davor, und sie
-     * zählen selbst nicht als Belastung. Bis dahin wuchs der Deckel im Taper
-     * weiter, und die Faktoren griffen auf einen Wert, der nie gelaufen
-     * wurde — am Ende deckelte nur noch die Wochenzeit, und der Taper fehlte.
+     * von der Spitze aus, die wirklich gelaufen werden kann (Jan, 02.01.2027):
+     * ihr Faktor (85 %, 70 %, Rennwoche 50 %) gilt auf den kleineren Wert aus
+     * dem Deckel der letzten Belastungswoche und dem, was die Zeit in dieser
+     * Woche hergibt ({@see WeeklyPatternService::weekMinutes()} über die
+     * Planungspace). Sie zählen selbst nicht als Belastung. Bis dahin wuchs
+     * der Deckel im Taper weiter, die Faktoren griffen auf einen Wert, der nie
+     * gelaufen wurde, und bei knapper Zeit fehlte der Taper ganz.
      *
      * Beginnt das Fenster schon im Taper, ist die Spitze die längste der
-     * gemessenen Wochen (dort steht die gelaufene Spitze), mindestens der
-     * Ausgangsumfang.
+     * gemessenen Wochen (mindestens der Ausgangsumfang), gedeckelt von der
+     * Zeit der Spitzenwoche `$peakMonday`.
      *
-     * @param  array<array-key, array|null>  $periods  je Woche `forWeek()`
+     * @param  array<array-key, array|null>            $periods  je Woche `forWeek()`
+     * @param  array<array-key, CarbonImmutable>       $mondays  derselbe Schlüssel, Montag der Woche
+     * @param  (callable(CarbonImmutable): ?float)|null $timeKm   was die Zeit einer Woche in km hergibt
      * @return array<array-key, float>
      */
-    public static function ceilings(array $volume, float $pct, array $periods): array
+    public static function ceilings(array $volume, float $pct, array $periods, array $mondays = [], ?callable $timeKm = null, ?CarbonImmutable $peakMonday = null): array
     {
         $base = (float) ($volume['next_week_max'] ?? 0);
         if ($base <= 0) {
@@ -67,21 +71,31 @@ class VolumeCurve
         }
 
         $loadWeeks = 0;
+        $raw       = null;
+        $rawMonday = null;
         $peak      = null;
         $out       = [];
         foreach ($periods as $key => $period) {
             $factor = (float) ($period['volume_factor'] ?? 1.0);
 
             if (in_array($period['phase'] ?? null, self::FROM_PEAK, true)) {
-                $peak ??= max($base, (float) max([0, ...array_column($volume['weeks'] ?? [], 'km')]));
+                if ($peak === null) {
+                    $peak   = $raw ?? max($base, (float) max([0, ...array_column($volume['weeks'] ?? [], 'km')]));
+                    $monday = $raw !== null ? $rawMonday : $peakMonday;
+                    $time   = ($timeKm && $monday) ? $timeKm($monday) : null;
+                    if ($time !== null && $time > 0) {
+                        $peak = min($peak, $time);
+                    }
+                }
                 $out[$key] = $peak * $factor;
                 continue;
             }
 
-            $raw       = self::weekBudget($base, $pct, $loadWeeks);
-            $out[$key] = $raw * $factor;
+            $load      = self::weekBudget($base, $pct, $loadWeeks);
+            $out[$key] = $load * $factor;
             if (empty($period['recovery'])) {
-                $peak = $raw;
+                $raw       = $load;
+                $rawMonday = $mondays[$key] ?? null;
                 $loadWeeks++;
             }
         }
@@ -141,12 +155,16 @@ class VolumeCurve
             // Die Kurve zeigt jede Stufe; gezeigt wird sie nur mit Vorschau.
             $pct    = (float) Event::VOLUME_STEPS[$step];
 
-            $budgets = self::ceilings($volume, $pct, $periods);
+            $budgets = self::ceilings(
+                $volume, $pct, $periods, $mondays,
+                fn (CarbonImmutable $m) => $weekly ? $this->timeKm(WeeklyPatternService::weekMinutes($weekly, $overrides, $m), $pace) : null,
+                PeriodizationService::peakWeek($race, \App\Services\LongRunPlanService::taperDays($event->race_distance)),
+            );
             $weeks   = [];
             foreach ($mondays as $i => $monday) {
                 $period = $periods[$i];
                 $budget = $budgets[$i];
-                $timeKm = $weekMin[$i] ? round($weekMin[$i] * 60 / $pace, 1) : null;
+                $timeKm = $this->timeKm($weekMin[$i], $pace);
                 $capped = $timeKm !== null && $budget > $timeKm;
                 $km     = round($capped ? $timeKm : $budget, 1);
 
@@ -183,6 +201,11 @@ class VolumeCurve
             'past'     => $this->past($user, $mondays[0]),
             'steps'    => $steps,
         ];
+    }
+
+    private function timeKm(?int $minutes, int $paceSec): ?float
+    {
+        return $minutes ? round($minutes * 60 / $paceSec, 1) : null;
     }
 
     /** @return array{index: int, km: float, min: int} */

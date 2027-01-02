@@ -42,13 +42,13 @@ class TaperFromPeakTest extends TestCase
         parent::tearDown();
     }
 
-    private function athlete(bool $preview = false): User
+    private function athlete(bool $preview = false, int $minutes = 180): User
     {
         $user = User::factory()->onboarded()->create();
         $user->forceFill(['preview_enabled' => $preview])->save();
         $days = [];
         foreach (['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as $day) {
-            $days[$day] = ['available' => true, 'duration_min' => 180];
+            $days[$day] = ['available' => true, 'duration_min' => $minutes];
         }
         RunnerProfile::create(['user_id' => $user->id, 'threshold_speed' => 4.8, 'weekly_availability' => $days]);
 
@@ -107,6 +107,37 @@ class TaperFromPeakTest extends TestCase
         foreach (array_slice($weeks, 2) as $week) {
             $this->assertLessThan($raw, $week['budget']);
         }
+    }
+
+    public function test_with_little_time_the_taper_starts_from_the_peak_the_time_allows(): void
+    {
+        // 7 × 30 min: die Zeit gibt weniger her als der Deckel der Spitze.
+        $user    = $this->athlete(minutes: 30);
+        $event   = $this->marathon($user);
+        $builder = app(PlanContextBuilder::class);
+        $b       = $builder->build($user, $event, [], CarbonImmutable::parse(self::RACE_DAY), persist: false)->skeleton['budgets'];
+
+        $pace = $builder->planningPaceFor($user, $event->fresh(), $builder->volumeFor($user, $event->fresh()));
+        $time = 210 * 60 / $pace;
+        $this->assertGreaterThan($time, $b['2027-W14']);          // roher Deckel über der Zeit
+        $this->assertEqualsWithDelta($time * 0.85, $b['2027-W15'], 0.01);
+        $this->assertEqualsWithDelta($time * 0.70, $b['2027-W16'], 0.01);
+        $this->assertEqualsWithDelta($time * 0.50, $b['2027-W17'], 0.01);
+    }
+
+    public function test_the_card_shows_the_taper_below_the_peak_when_time_is_short(): void
+    {
+        $user  = $this->athlete(preview: true, minutes: 30);
+        $curve = app(VolumeCurve::class)->forEvent($user, $this->marathon($user));
+        $step  = $curve['steps']['normal'];
+        $weeks = $step['weeks'];
+
+        $this->assertTrue($weeks[1]['capped']);
+        $this->assertEqualsWithDelta($curve['time_km'], $step['peak']['km'], 0.05);
+        $this->assertEqualsWithDelta($curve['time_km'] * 0.85, $weeks[2]['km'], 0.1);
+        $this->assertEqualsWithDelta($curve['time_km'] * 0.70, $step['before_race']['km'], 0.1);
+        $this->assertEqualsWithDelta($curve['time_km'] * 0.50, $weeks[4]['km'], 0.1);
+        $this->assertLessThan($step['peak']['km'], $step['before_race']['km']);
     }
 
     public function test_a_window_inside_the_taper_starts_from_the_peak_that_was_run(): void

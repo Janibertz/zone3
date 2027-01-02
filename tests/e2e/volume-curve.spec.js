@@ -72,6 +72,11 @@ test.describe('mit Vorschau', () => {
         expect(names.at(-1)).toBe('Rennen');
         await expect(card.locator('[data-volume-forecast]')).toBeVisible();
 
+        // Der Taper rechnet von der Spitze, die die Zeit hergibt: die Woche vor
+        // dem Rennen ist kleiner als die Spitze, auch bei knapper Zeit.
+        const km = async (sel) => Number((await card.locator(sel).locator('b').innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
+        expect(await km('[data-volume-before]')).toBeLessThan(await km('[data-volume-peak]'));
+
         // Säulen bis zur Rennwoche, die Rennwoche mit Datum, die laufende Woche markiert.
         await expect(card.locator('[data-volume-week="race_week"]')).toHaveCount(1);
         await expect(card.locator('[data-volume-now]')).toHaveCount(1);

@@ -314,7 +314,14 @@ class WeeklyPatternService
         // Ein neues Konto hat keine Läufe (`has_data` aus), aber einen
         // angegebenen Startumfang aus dem Onboarding — auch der ist ein Deckel.
         if ($volume && (! empty($volume['has_data']) || ! empty($volume['stated'])) && $planningPaceSec > 0) {
-            $budgets = $this->applyVolumeBudget($days, $volume, $planningPaceSec, $norwegian ? self::NORWEGIAN_PRIORITY : $priority, $periods, PeriodizationService::progressionPct($event));
+            $budgets = $this->applyVolumeBudget(
+                $days, $volume, $planningPaceSec, $norwegian ? self::NORWEGIAN_PRIORITY : $priority, $periods,
+                PeriodizationService::progressionPct($event), $weeklyAvailability, $overrides,
+                $event->isOpen() || ! $event->event_date ? null : PeriodizationService::peakWeek(
+                    CarbonImmutable::parse($event->event_date->toDateString()),
+                    LongRunPlanService::taperDays($event->race_distance),
+                ),
+            );
             $this->capStartingWeek($days, $event, $from, $planningPaceSec);
         }
 
@@ -695,7 +702,7 @@ class WeeklyPatternService
      * @param  list<string>  $priority  Wunschreihenfolge; von hinten wird gestrichen.
      * @return array<string, float>  Deckel je Woche (Schlüssel wie groupByWeek)
      */
-    private function applyVolumeBudget(array &$days, array $volume, int $paceSec, array $priority, array $periods = [], float $progressionPct = WeeklyVolumeService::MAX_PROGRESSION_PCT): array
+    private function applyVolumeBudget(array &$days, array $volume, int $paceSec, array $priority, array $periods = [], float $progressionPct = WeeklyVolumeService::MAX_PROGRESSION_PCT, ?array $weekly = null, array $overrides = [], ?CarbonImmutable $peakMonday = null): array
     {
         $budgetKm = (float) ($volume['next_week_max'] ?? 0);
         if ($budgetKm <= 0) {
@@ -717,11 +724,20 @@ class WeeklyPatternService
         // einem doppelten Sprung.
         // Taper und Rennwoche rechnen von der Spitze aus, nicht weiter
         // gesteigert ({@see VolumeCurve::ceilings()}).
+        // Die Spitze, von der der Taper rechnet, ist die, die die Zeit hergibt
+        // (Wochenraster mit Tagesausnahmen, auch für eine Spitzenwoche vor
+        // dem Fenster).
         $weeks   = $this->groupByWeek($days);
+        $keys    = array_keys($weeks);
         $budgets = VolumeCurve::ceilings(
             $volume,
             $progressionPct,
-            array_map(fn ($key) => $periods[$key] ?? null, array_combine(array_keys($weeks), array_keys($weeks))),
+            array_combine($keys, array_map(fn ($key) => $periods[$key] ?? null, $keys)),
+            array_combine($keys, array_map(fn ($key) => CarbonImmutable::parse($weeks[$key][0])->startOfWeek(), $keys)),
+            $weekly !== null || $overrides !== []
+                ? fn (CarbonImmutable $m) => ($min = self::weekMinutes($weekly, $overrides, $m)) ? $min * 60 / $paceSec : null
+                : null,
+            $peakMonday,
         );
         foreach ($weeks as $weekKey => $dates) {
             $this->budgetWeek($days, $dates, $budgets[$weekKey], $paceSec, $priority, ! empty($volume['stated']));
