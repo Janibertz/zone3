@@ -77,7 +77,8 @@ class TrainingToday
      *    Plan oder vor dem Planstart). Nie ein Modellaufruf.
      * 6. `none` — nichts. Heute zeigt dann in einem laufenden Plan die
      *    nächste Einheit mit Datum, Telegram „nichts im Plan“, Widget und
-     *    Live Activity nichts (Jan, 02.12.2026).
+     *    Live Activity nichts (Jan, 02.12.2026). Ist bis Sonntag nichts mehr
+     *    geplant, sagen Heute, Widget und Telegram das ({@see weekEmpty()}).
      *
      * `appointment` steht auch neben `sessions` im Ergebnis (Laufclub-Tag
      * mit einer eingeplanten Krafteinheit): **jede** Ansicht zeigt ihn dann
@@ -234,10 +235,16 @@ class TrainingToday
             return null;
         }
 
-        $now   = CarbonImmutable::now();
-        $goal  = $plan->event?->event_date;
-        $comes = $goal && CarbonImmutable::parse($goal->toDateString())->gt($sunday)
-            && $now->lt($sunday->setTime(19, 0));
+        // Der Sonntag kommt nur, wenn die nächste Woche noch nicht im Plan
+        // steht (erste Planwoche: sie steht schon), er noch vor 19 Uhr liegt
+        // und das Ziel danach kommt. Ein Ziel ohne Rennen rückt am Blockende
+        // weiter (plan:roll-blocks vor plan:write-week), zählt also immer.
+        $event     = $plan->event;
+        $goalAfter = $event && ($event->goal_type === 'open'
+            || CarbonImmutable::parse($event->event_date->toDateString())->gt($sunday));
+        $nextDone  = $this->week->sessions($user, $sunday->addDay(), $sunday->addWeek())
+            ->contains(fn (TrainingSession $s) => $s->type !== 'rest');
+        $comes     = $goalAfter && ! $nextDone && CarbonImmutable::now()->lt($sunday->setTime(19, 0));
 
         return [
             'title' => 'Diese Woche nichts mehr geplant',

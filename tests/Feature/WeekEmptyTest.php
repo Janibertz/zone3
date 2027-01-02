@@ -133,6 +133,32 @@ class WeekEmptyTest extends TestCase
         $this->assertNull($today->weekEmpty($user->fresh())['line']);
     }
 
+    public function test_no_promise_when_next_week_is_already_planned(): void
+    {
+        [$user, $plan] = $this->athlete();
+        $this->plannedOn($plan, '2027-01-04');
+
+        $empty = app(TrainingToday::class)->weekEmpty($user->fresh());
+        $this->assertSame('Diese Woche nichts mehr geplant', $empty['title']);
+        $this->assertNull($empty['line']);
+    }
+
+    public function test_an_open_goal_rolls_on_and_keeps_the_promise(): void
+    {
+        [$user, $plan] = $this->athlete('2027-01-03');
+        $plan->event->update(['goal_type' => 'open', 'open_focus' => 'maintain']);
+
+        $this->assertSame('Zone3 plant die nächste Woche morgen Abend.', app(TrainingToday::class)->weekEmpty($user->fresh())['line']);
+    }
+
+    public function test_the_page_carries_the_sentence(): void
+    {
+        [$user] = $this->athlete();
+
+        $this->actingAs($user)->get('/dashboard')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('today.week_empty.title', 'Diese Woche nichts mehr geplant')->etc());
+    }
+
     public function test_no_promise_when_the_race_is_over(): void
     {
         [$user] = $this->athlete('2026-12-27');

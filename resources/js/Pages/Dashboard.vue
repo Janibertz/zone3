@@ -1447,7 +1447,7 @@ function weekSaved() {
                                 :description="props.today.week_empty
                                     ? ['Diese Woche ist nichts mehr geplant.', props.today.week_empty.line].filter(Boolean).join(' ')
                                     : 'Erholung gehört zum Training. Genieß den freien Tag.'"
-                                data-week-empty-today>
+                                :data-week-empty-today="props.today.week_empty ? '' : null">
                                 <AppButton href="/events" variant="secondary">Zum Plan</AppButton>
                             </EmptyState>
                         </AppCard>
