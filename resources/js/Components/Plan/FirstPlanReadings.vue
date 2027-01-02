@@ -172,7 +172,7 @@ const cardClass = computed(() => props.bold ? 'rounded-[24px] bg-surface px-4 py
 <template>
     <div class="flex flex-col gap-2.5" data-first-readings>
         <p v-if="failed" class="rounded-[16px] bg-surface-2 px-3.5 py-2.5 text-[14px] font-semibold text-danger" role="alert" data-reading-failed>
-            Die Anpassung hat gerade nicht geklappt. Tipp bitte noch einmal auf „Ändern“ und „Übernehmen“.
+            Die Anpassung hat gerade nicht geklappt. Tipp noch einmal auf „Ändern“, stell deinen Wert neu ein und übernimm ihn.
         </p>
         <p v-if="updating" class="rounded-[16px] bg-accent-soft px-3.5 py-2.5 text-[14px] font-semibold text-accent-ink" role="status" data-reading-updating>
             Dein Plan wird angepasst, das dauert ein bis zwei Minuten.
