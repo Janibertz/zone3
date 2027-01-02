@@ -22,7 +22,7 @@ const from = computed(() => dayName(state.from));
 </script>
 
 <template>
-    <AppSheet dialog :show="state.open" title="Tauschen oder zusätzlich?" @close="answerRunClash(null)">
+    <AppSheet dialog :show="state.open" :title="state.clash?.race ? 'An dem Tag ist dein Rennen' : 'Tauschen oder zusätzlich?'" @close="answerRunClash(null)">
         <div data-run-clash>
             <p class="text-[15px] leading-relaxed text-ink-2">
                 <template v-if="(state.clash?.runs ?? 1) > 1">Am {{ to }}, stehen schon {{ state.clash.runs }} Läufe, darunter „{{ state.clash.title }}“.</template>
