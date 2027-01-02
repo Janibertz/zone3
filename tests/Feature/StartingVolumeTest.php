@@ -242,6 +242,46 @@ class StartingVolumeTest extends TestCase
         $this->assertCount(1, $hard);
     }
 
+    /**
+     * Jan, 02.01.2027 (Dev-Konto, „10–25 km“): Intervalle 45 min, die
+     * lockeren Läufe daneben nur 20 min. Mit Startangabe gibt zuerst die
+     * harte Einheit nach (bis 30 min), dann die lockeren Läufe.
+     */
+    public function test_with_a_stated_volume_the_hard_session_gives_way_before_the_easy_runs(): void
+    {
+        $days = $this->skeleton($this->athlete(['monday' => 60, 'wednesday' => 45, 'friday' => 60, 'saturday' => 90], 18));
+
+        $week = $this->runsOfWeek($days, '2026-12-14');
+        $easy = array_filter($week, fn ($slot) => $slot['type'] === 'easy_run');
+        $hard = array_filter($week, fn ($slot) => in_array($slot['type'], self::HARD, true));
+
+        $this->assertCount(1, $hard);
+        $this->assertNotEmpty($easy);
+        foreach ($easy as $date => $slot) {
+            // Vorher 20 min: mehr gibt der Deckel (18 km + 8 %) neben dem langen Lauf nicht her.
+            $this->assertGreaterThan(\App\Services\WeeklyPatternService::MIN_USEFUL_RUN_MINUTES, $slot['target_min'], "lockerer Lauf am {$date}");
+        }
+        $this->assertSame(30, array_values($hard)[0]['target_min']);
+    }
+
+    /** Ohne Startangabe (echte Läufe) bleibt die harte Einheit bei ihren 45 Minuten. */
+    public function test_with_real_runs_the_hard_session_keeps_its_minimum(): void
+    {
+        $user = $this->athlete(['monday' => 60, 'wednesday' => 45, 'friday' => 60, 'saturday' => 90], null);
+        foreach (range(1, 18) as $i) {
+            \App\Models\Activity::create([
+                'user_id' => $user->id, 'strava_id' => 90000 + $i, 'name' => 'Lauf', 'type' => 'Run',
+                'start_date' => Carbon::parse(self::NOW)->subDays($i * 2)->setTime(7, 0), 'distance' => 3000,
+                'moving_time' => 1100, 'elapsed_time' => 1100, 'average_speed' => 2.7,
+            ]);
+        }
+
+        $hard = array_filter($this->runsOfWeek($this->skeleton($user), '2026-12-14'), fn ($slot) => in_array($slot['type'], self::HARD, true));
+        foreach ($hard as $slot) {
+            $this->assertGreaterThanOrEqual(45, $slot['target_min']);
+        }
+    }
+
     public function test_the_long_run_lands_on_the_day_with_the_most_time(): void
     {
         $days = $this->skeleton($this->athlete(['monday' => 45, 'wednesday' => 45, 'friday' => 45, 'sunday' => 120], 18));

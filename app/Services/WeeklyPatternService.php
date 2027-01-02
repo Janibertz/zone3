@@ -40,6 +40,9 @@ class WeeklyPatternService
     /** Ein geplanter Lauf unter 20 Minuten ist kein sinnvoller Trainingsreiz. */
     public const MIN_USEFUL_RUN_MINUTES = 20;
 
+    /** Mit Startangabe darf eine harte Einheit bis hierher kürzer werden, bevor die lockeren Läufe nachgeben. */
+    public const STATED_HARD_FLOOR_MINUTES = 30;
+
     /** Unter so viele Läufe streicht das Umfangsbudget eine Woche nicht. */
     public const MIN_RUNS_PER_WEEK = 4;
 
@@ -729,6 +732,7 @@ class WeeklyPatternService
                     * ($periods[$weekKey]['volume_factor'] ?? 1.0),
                 $paceSec,
                 $priority,
+                ! empty($volume['stated']),
             );
             if (empty($periods[$weekKey]['recovery'])) {
                 $loadWeeks++;
@@ -929,7 +933,7 @@ class WeeklyPatternService
     ];
 
     /** @param list<string> $dates */
-    private function budgetWeek(array &$days, array $dates, float $budgetKm, int $paceSec, array $priority): void
+    private function budgetWeek(array &$days, array $dates, float $budgetKm, int $paceSec, array $priority, bool $stated = false): void
     {
         $open    = [];
         $takenKm = 0.0;
@@ -1080,6 +1084,24 @@ class WeeklyPatternService
         // Läufe nach, gleichmäßig bis auf ihre Untergrenze. Eine harte
         // Einheit unter 45 Minuten hätte keinen Hauptteil mehr.
         $deficit = array_sum($base) - $budgetMin;
+
+        // Mit Startangabe statt echter Läufe (Onboarding, erste vier Wochen)
+        // gibt zuerst die harte Einheit nach, bis STATED_HARD_FLOOR_MINUTES
+        // (Jan, 02.01.2027: bei „10–25 km“ standen Intervalle über 45 min
+        // neben zwei lockeren Läufen von 20 min). Wer sich selbst einschätzt,
+        // läuft eher locker als eine lange harte Einheit.
+        if ($deficit > 0 && $stated) {
+            foreach ($open as $k => $slot) {
+                if ($deficit <= 0 || ! in_array($slot['type'], self::HARD_TYPES, true)) {
+                    continue;
+                }
+                $room       = max(0, $base[$k] - min(self::STATED_HARD_FLOOR_MINUTES, $slot['cap']));
+                $cut        = min($room, $deficit);
+                $base[$k]  -= $cut;
+                $deficit   -= $cut;
+            }
+        }
+
         if ($deficit > 0) {
             $slack = [];
             foreach ($open as $k => $slot) {
