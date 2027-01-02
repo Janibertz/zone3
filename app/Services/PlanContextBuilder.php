@@ -100,14 +100,34 @@ class PlanContextBuilder
         $availability = $user->runnerProfile?->weekly_availability;
         $vdot         = $user->runnerProfile?->vdotInfo();
         $paces        = $this->paces->forEvent($event, $vdot['value'] ?? null, $vdot['label'] ?? null);
-        $volume       = $this->applyInterviewToVolume(
-            $this->volume->forUser($user->id, $today),
-            $this->interviews->forPlan($user),
-        );
+        $volume       = $this->volumeFor($user, $event, $today);
 
         $ladder = $this->ladder($event, $volume, $paces, $availability, $event->planStartsOn());
 
         return $ladder ? $ladder + ['day_budget_min' => $this->longestDayBudget($availability)] : null;
+    }
+
+    /**
+     * Der Wochenumfang, mit dem Gerüst und Leiter rechnen: gemessen, mit der
+     * Steigerung der Stufe am Rennen ({@see PeriodizationService::stepPct()},
+     * nur mit Vorschau, sonst 8 %) und der Korrektur aus dem Interview.
+     * `$step` rechnet eine andere Stufe durch ({@see \App\Services\Plan\VolumeCurve}).
+     */
+    public function volumeFor(User $user, Event $event, ?CarbonImmutable $today = null, ?string $step = null, ?array $interview = null): array
+    {
+        return $this->applyInterviewToVolume(
+            $this->volume->forUser($user->id, $today ?? CarbonImmutable::today(), PeriodizationService::stepPct($event, $step)),
+            $interview ?? $this->interviews->forPlan($user),
+        );
+    }
+
+    /** Das Tempo, mit dem der Plan Kilometer in Minuten umrechnet, oder null. */
+    public function planningPaceFor(User $user, Event $event, array $volume): ?int
+    {
+        $vdot  = $user->runnerProfile?->vdotInfo();
+        $paces = $this->paces->forEvent($event, $vdot['value'] ?? null, $vdot['label'] ?? null);
+
+        return $this->planningPace($volume, $paces);
     }
 
     /**
@@ -197,10 +217,7 @@ class PlanContextBuilder
         $vdot         = $user->runnerProfile?->vdotInfo();
         $paces        = $this->paces->forEvent($event, $vdot['value'] ?? null, $vdot['label'] ?? null);
         $interview    = $this->interviews->forPlan($user);
-        $volume       = $this->applyInterviewToVolume(
-            $this->volume->forUser($user->id, $today),
-            $interview,
-        );
+        $volume       = $this->volumeFor($user, $event, $today, interview: $interview);
 
         // Die langen Läufe stehen vor dem Wochengerüst fest — sie sind der
         // Grund, warum der Plan überhaupt so aussieht, wie er aussieht, und

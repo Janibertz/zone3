@@ -68,6 +68,7 @@ class Event extends Model
         'event_date',
         'plan_start_date',
         'early_recovery_week',
+        'volume_step',
         'race_distance',
         'distance_km',
         'swim_m',
@@ -116,6 +117,21 @@ class Event extends Model
     protected $attributes = [
         'sport' => self::SPORT_RUN,
     ];
+
+    /**
+     * Wie schnell der Wochenumfang je Belastungswoche wachsen darf, in
+     * Prozent (Jan, 02.01.2027, Wochenkurve mit Regler). Gilt je Rennen,
+     * nur mit Vorschau und nur für ein Laufrennen
+     * ({@see \App\Services\PeriodizationService::progressionPct()}).
+     * Null in `volume_step` heißt normal.
+     */
+    public const VOLUME_STEPS = ['careful' => 5, 'normal' => 8, 'bold' => 10];
+
+    /** Die gespeicherte Stufe, ohne Eintrag „normal“. */
+    public function volumeStep(): string
+    {
+        return isset(self::VOLUME_STEPS[$this->volume_step]) ? $this->volume_step : 'normal';
+    }
 
     public function isTriathlon(): bool
     {

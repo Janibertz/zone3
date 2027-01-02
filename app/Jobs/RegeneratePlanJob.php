@@ -83,6 +83,9 @@ class RegeneratePlanJob implements ShouldQueue
         public readonly int     $userId,
         public readonly string  $reason = self::REASON_AUTO,
         public readonly ?string $week = null,
+        // Zählt zu den drei von „Plan aktualisieren“ ({@see ManualReplan}),
+        // wie die Stufe der Wochenkurve.
+        public readonly bool    $counts = false,
     ) {}
 
     /** Die Tage der einen Woche, auf die dieser Lauf beschränkt ist, sonst null. */
@@ -139,7 +142,7 @@ class RegeneratePlanJob implements ShouldQueue
      *
      * @return bool  false ohne laufenden Plan — dann gibt es nichts zu rechnen
      */
-    public static function request(int $userId, string $reason, int $delaySeconds = 0, ?string $week = null): bool
+    public static function request(int $userId, string $reason, int $delaySeconds = 0, ?string $week = null, bool $counts = false): bool
     {
         // Eine einzelne Woche ({@see weekRange()}) braucht keine Vormerkung:
         // der Lauf gilt nur ihr und lässt eine andere Vormerkung stehen.
@@ -156,7 +159,7 @@ class RegeneratePlanJob implements ShouldQueue
         Cache::put(self::REQUEST_KEY.$userId, (string) Str::uuid(), now()->addHours(6));
         Cache::put(self::UPDATING_KEY.$userId, true, now()->addMinutes(self::UPDATING_MINUTES));
 
-        $job = self::dispatch($userId, $reason, $week);
+        $job = self::dispatch($userId, $reason, $week, $counts);
         if ($delaySeconds > 0) {
             $job->delay(now()->addSeconds($delaySeconds));
         }
@@ -422,7 +425,8 @@ class RegeneratePlanJob implements ShouldQueue
         ]);
 
         // Nur ein echter Modellaufruf zählt zu den drei am Tag.
-        if ($this->reason === self::REASON_MANUAL) {
+        // Ein Job aus der Queue von vor dieser Zeile kennt `counts` nicht.
+        if ($this->reason === self::REASON_MANUAL || ($this->counts ?? false)) {
             \App\Services\Plan\ManualReplan::count($this->userId);
         }
 

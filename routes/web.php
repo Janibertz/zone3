@@ -736,6 +736,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::get('/events/{event}/plan/generate-status', [TrainingPlanController::class, 'generateStatus'])->name('events.plan.generate-status');
     Route::post('/events/{event}/plan/cancel', [TrainingPlanController::class, 'cancel'])->name('events.plan.cancel');
     Route::patch('/events/{event}/plan/result', [TrainingPlanController::class, 'saveResult'])->name('events.plan.result');
+    Route::patch('/events/{event}/volume-step', [\App\Http\Controllers\VolumeStepController::class, 'update'])->middleware('throttle:20,1,volume-step')->name('events.volume-step');
 
     // Training Sessions
     Route::patch('/training-sessions/{session}/complete', [TrainingSessionController::class, 'complete'])->name('training-sessions.complete');

@@ -507,6 +507,8 @@ class CreateTestDevUser extends Command
             ]);
         }
 
+        $this->pointsRunHistory($user);
+
         $this->pointsCrew($user);
 
         // „Schwelle im Verlauf“ wird nur für Konten mit dem mutigen Design
@@ -514,6 +516,27 @@ class CreateTestDevUser extends Command
         $this->thresholdHistory($user);
 
         $this->recoveryValues($user);
+    }
+
+    /**
+     * Wochenkurve (02.01.2027): Paula hat fünf volle Wochen mit Läufen vor der
+     * laufenden, sonst kennt der Umfang keinen Deckel und die Karte „Dein Weg
+     * bis …“ fehlt. Nur Aktivitäten, keine Einheiten (die zählen für Punkte).
+     */
+    private function pointsRunHistory(User $user): void
+    {
+        $monday = CarbonImmutable::today()->startOfWeek();
+        for ($w = 5; $w >= 1; $w--) {
+            foreach ([[1, 7.0], [3, 8.5], [6, 13.0]] as [$day, $km]) {
+                $start   = $monday->subWeeks($w)->addDays($day)->setTime(18, 0);
+                $seconds = (int) round($km * 360);
+                Activity::create([
+                    'user_id' => $user->id, 'source' => Activity::SOURCE_FILE, 'file_start' => $start->getTimestamp(),
+                    'name' => 'Lauf', 'type' => 'Run', 'distance' => $km * 1000, 'moving_time' => $seconds,
+                    'elapsed_time' => $seconds + 20, 'average_speed' => round($km * 1000 / $seconds, 3), 'start_date' => $start,
+                ]);
+            }
+        }
     }
 
     /**

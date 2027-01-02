@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Event;
 use App\Services\Bike\BikeSchedule;
 use App\Services\Plan\RaceRecovery;
+use App\Services\Plan\VolumeCurve;
 use App\Services\Run\RunWorkouts;
 use Carbon\CarbonImmutable;
 
@@ -313,7 +314,7 @@ class WeeklyPatternService
         // Ein neues Konto hat keine Läufe (`has_data` aus), aber einen
         // angegebenen Startumfang aus dem Onboarding — auch der ist ein Deckel.
         if ($volume && (! empty($volume['has_data']) || ! empty($volume['stated'])) && $planningPaceSec > 0) {
-            $this->applyVolumeBudget($days, $volume, $planningPaceSec, $norwegian ? self::NORWEGIAN_PRIORITY : $priority, $periods, PeriodizationService::progressionPct($event));
+            $budgets = $this->applyVolumeBudget($days, $volume, $planningPaceSec, $norwegian ? self::NORWEGIAN_PRIORITY : $priority, $periods, PeriodizationService::progressionPct($event));
             $this->capStartingWeek($days, $event, $from, $planningPaceSec);
         }
 
@@ -358,6 +359,7 @@ class WeeklyPatternService
             'comeback'  => $comeback,
             'long_runs' => $longRuns,
             'periods'   => $periods,
+            'budgets'   => $budgets ?? [],
             'model'     => $norwegian ? ['name' => 'norwegian'] + ($model ?? []) : ['name' => 'polarized'],
         ];
     }
@@ -700,13 +702,17 @@ class WeeklyPatternService
      *     unwichtigste Einheit weg — statt fünf Alibi-Läufe zu planen.
      *   · Die Verfügbarkeit bleibt Obergrenze, wird aber nie zum Ziel.
      *
+     * Die Formel für den Deckel steht in {@see VolumeCurve::weekBudget()};
+     * die Wochenkurve auf der Planseite zeigt dieselben Zahlen.
+     *
      * @param  list<string>  $priority  Wunschreihenfolge; von hinten wird gestrichen.
+     * @return array<string, float>  Deckel je Woche (Schlüssel wie groupByWeek)
      */
-    private function applyVolumeBudget(array &$days, array $volume, int $paceSec, array $priority, array $periods = [], float $progressionPct = WeeklyVolumeService::MAX_PROGRESSION_PCT): void
+    private function applyVolumeBudget(array &$days, array $volume, int $paceSec, array $priority, array $periods = [], float $progressionPct = WeeklyVolumeService::MAX_PROGRESSION_PCT): array
     {
         $budgetKm = (float) ($volume['next_week_max'] ?? 0);
         if ($budgetKm <= 0) {
-            return;
+            return [];
         }
 
         // Der Deckel wächst über das Fenster mit — mit derselben Rate von
@@ -723,21 +729,21 @@ class WeeklyPatternService
         // geht es dort weiter, wo die Woche davor aufgehört hat, nicht mit
         // einem doppelten Sprung.
         $loadWeeks = 0;
+        $budgets   = [];
         foreach ($this->groupByWeek($days) as $weekKey => $dates) {
-            $this->budgetWeek(
-                $days,
-                $dates,
-                $budgetKm
-                    * (1 + $progressionPct / 100) ** $loadWeeks
-                    * ($periods[$weekKey]['volume_factor'] ?? 1.0),
-                $paceSec,
-                $priority,
-                ! empty($volume['stated']),
+            $budgets[$weekKey] = VolumeCurve::weekBudget(
+                $budgetKm,
+                $progressionPct,
+                $loadWeeks,
+                (float) ($periods[$weekKey]['volume_factor'] ?? 1.0),
             );
+            $this->budgetWeek($days, $dates, $budgets[$weekKey], $paceSec, $priority, ! empty($volume['stated']));
             if (empty($periods[$weekKey]['recovery'])) {
                 $loadWeeks++;
             }
         }
+
+        return $budgets;
     }
 
     /**

@@ -72,8 +72,11 @@ class WeeklyVolumeService
      *     longest_run: float, next_week_max: float
      * }
      */
-    public function forUser(int $userId, ?CarbonImmutable $today = null): array
+    public function forUser(int $userId, ?CarbonImmutable $today = null, ?float $progressionPct = null): array
     {
+        // Die Stufe am Rennen (Vorsichtig 5, Normal 8, Mutig 10 %, nur mit
+        // Vorschau, {@see PeriodizationService::stepPct()}); ohne gilt 8 %.
+        $progressionPct ??= (float) self::MAX_PROGRESSION_PCT;
         $today = $today ?? CarbonImmutable::today();
         $from  = $today->startOfWeek()->subWeeks(self::WEEKS - 1);
 
@@ -171,7 +174,7 @@ class WeeklyVolumeService
         // sein Coach-Plan bei Mats in Woche 1 mit 3:25 h Laufen begann. Der
         // Start richtet sich jetzt nach dem Niveau davor, mit Abschlag.
         $level = $this->level($userId, $today);
-        $next  = round(max($avg, $last) * (1 + self::MAX_PROGRESSION_PCT / 100), 1);
+        $next  = round(max($avg, $last) * (1 + $progressionPct / 100), 1);
 
         // Die ersten Wochen eines neuen Kontos sind angeschnitten (Start am
         // Donnerstag, zwei Läufe): gemessen wäre der Deckel der zweiten Woche
@@ -344,6 +347,9 @@ class WeeklyVolumeService
         // Eine Entlastungs- oder Taperwoche hat einen kleineren Deckel — mit
         // demselben Faktor, mit dem das Gerüst rechnet.
         $ceiling = round($ceiling * $weekFactor, 1);
+
+        // Dieselbe Steigerung wie im Gerüst: die Stufe am Rennen, sonst 8 %.
+        $pct = (int) (PeriodizationService::stepPct($event) ?? self::MAX_PROGRESSION_PCT);
         $reduced = $weekFactor < 1.0
             ? ' Darin ist die Reduktion aus der Periodisierung schon enthalten (' . (int) round($weekFactor * 100) . ' % einer normalen Woche).'
             : '';
@@ -351,7 +357,7 @@ class WeeklyVolumeService
         return "\n\n**Wochenumfang (nur Läufe):**\n" . implode("\n", $lines)
             . "\n\nDurchschnitt der letzten vollen Wochen: {$v['avg_km']} km. Längster Lauf im Zeitraum: {$v['longest_run']} km.{$trend}"
             . "\n\n**Regeln zum Umfang (bindend):**\n"
-            . "- Der Wochenumfang der kommenden Woche darf {$ceiling} km NICHT überschreiten (max. " . self::MAX_PROGRESSION_PCT . " % Steigerung), den langen Lauf eingerechnet.{$reduced} Wer krank war oder Einheiten abgesagt hat, steigert gar nicht, sondern hält oder reduziert.\n"
+            . "- Der Wochenumfang der kommenden Woche darf {$ceiling} km NICHT überschreiten (max. " . $pct . " % Steigerung), den langen Lauf eingerechnet.{$reduced} Wer krank war oder Einheiten abgesagt hat, steigert gar nicht, sondern hält oder reduziert.\n"
             . "- Der lange Lauf ist davon ausgenommen: seine Distanz steht in der Leiter weiter unten und geht vor. Der Rest der Woche füllt auf, was danach noch übrig ist.\n"
             . "- Welche Woche entlastet, steht in der Periodisierung — nicht hier entscheiden.\n"
             . "- Höchstens 20 % der Laufzeit sind hart (Zone 4–5 und Renntempo), mindestens 80 % locker. Das gilt über die Woche, nicht über die einzelne Einheit; die Obergrenzen stehen im Wochengerüst.\n"

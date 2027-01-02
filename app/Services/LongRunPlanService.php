@@ -292,7 +292,7 @@ class LongRunPlanService
 
         $ceilings = [];
         for ($i = 0; $i < $weeks; $i++) {
-            $week       = $base * (1 + $progressionPct / 100) ** $i;
+            $week       = \App\Services\Plan\VolumeCurve::weekBudget($base, $progressionPct, $i);
             $ceilings[] = round(max($floorKm, $week * self::MAX_SHARE_OF_WEEK), 1);
         }
 

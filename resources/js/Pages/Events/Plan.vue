@@ -19,6 +19,7 @@ import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import { useBelowLg } from '@/Composables/useBelowLg';
 import PlanRingCard from '@/Components/Plan/Bold/PlanRingCard.vue';
 import PlanDayBars from '@/Components/Plan/Bold/PlanDayBars.vue';
+import VolumeCurveCard from '@/Components/Plan/Bold/VolumeCurveCard.vue';
 import { useBold } from '@/Composables/useBold';
 import TriWeek from '@/Components/Triathlon/TriWeek.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
@@ -85,6 +86,8 @@ const props = defineProps({
     triWeek:      { type: Object, default: null },
     /** Wochenvorschau (`WeekPreview`, nur mit Vorschau-Schalter): `state` preview oder settled. */
     weekPreview:  { type: Object, default: null },
+    /** Die Wochenkurve bis zum Rennen mit ihren drei Stufen (`VolumeCurve`, nur mit Vorschau). */
+    volumeCurve:  { type: Object, default: null },
 });
 
 // Nächste Woche ab Donnerstag, nach dem Sonntag „Deine Woche steht“.
@@ -1504,6 +1507,7 @@ const lapHeightPct = computed(() => {
                                 <p v-if="sharePlanNote" class="mt-2 max-w-[180px] text-[13px] text-ink-3">{{ sharePlanNote }}</p>
                             </template>
                         </PlanRingCard>
+                        <VolumeCurveCard v-if="volumeCurve" desk :curve="volumeCurve" :event-id="event.id" class="mb-9" />
                         <PlanWeeksOverview bold :phase-labels="PHASE_LABELS" :event="event" :sessions="overviewSessions" :week="week" :pause="pause"
                             :later-from="laterFrom" :later-card="laterCard" class="mb-9" @open="openDetail" @later="openLaterWeeks" />
                     </template>
@@ -1537,6 +1541,7 @@ const lapHeightPct = computed(() => {
                         <AppButton variant="plain" class="-ml-3 mt-1" :loading="sharingPlan" @click="sharePlan">Als Story teilen</AppButton>
                         <p v-if="sharePlanNote" class="mt-1 text-[13px] text-ink-3">{{ sharePlanNote }}</p>
                     </PlanRingCard>
+                    <VolumeCurveCard v-if="bold && volumeCurve" :curve="volumeCurve" :event-id="event.id" class="lg:hidden" />
                     <section v-else-if="!isPastEvent && !triWeek && (event.phase_segments?.length || prediction || event.progress)" class="overflow-hidden rounded-card bg-surface lg:hidden">
                         <button type="button" class="block w-full px-4 pb-2.5 pt-3 text-left transition-colors active:bg-surface-2"
                             :aria-expanded="summaryOpen" aria-controls="plan-summary-more" @click="summaryOpen = !summaryOpen">

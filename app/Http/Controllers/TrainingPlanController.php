@@ -254,6 +254,13 @@ class TrainingPlanController extends Controller
                 ? $this->weekPreview(Auth::user(), $event)
                 : null,
 
+            // Die Wochenkurve bis zum Rennen mit ihren drei Stufen
+            // (VolumeCurve), nur in der Vorschau und nur für ein Laufrennen.
+            'volumeCurve' => $plan && $plan->is_active && ! $isPastEvent && Auth::user()->seesPreview()
+                && ! $event->isOpen() && ($event->sport ?? 'run') === 'run'
+                ? app(\App\Services\Plan\VolumeCurve::class)->forEvent(Auth::user(), $event)
+                : null,
+
             // Gesetzt, wenn die Zeit gerade aus Strava uebernommen wurde —
             // damit im Ergebnisfeld steht, woher die Zahl kommt.
             'resultSource' => $resultSource,

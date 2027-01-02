@@ -457,12 +457,54 @@ class PeriodizationService
     /**
      * Wie stark der Umfang je Belastungswoche wachsen darf. „Form halten"
      * steigert nicht — sonst wäre es nur ein langsamerer Aufbau.
+     *
+     * Die Stufe am Rennen (`events.volume_step`, Jan 02.01.2027: Vorsichtig
+     * 5 %, Normal 8 %, Mutig 10 %) gilt nur für ein Laufrennen und nur, wenn
+     * das Konto die Vorschau hat. Ziele ohne Rennen und Triathlon bleiben,
+     * wie sie sind. `$step` rechnet eine andere Stufe durch, ohne sie zu
+     * speichern ({@see \App\Services\Plan\VolumeCurve}). Gerüst, Leiter und
+     * Umfangsblock des Prompts lesen alle hier.
      */
-    public static function progressionPct(Event $event): float
+    public static function progressionPct(Event $event, ?string $step = null): float
     {
-        return $event->isOpen() && $event->open_focus === 'maintain'
-            ? 0.0
-            : (float) WeeklyVolumeService::MAX_PROGRESSION_PCT;
+        if ($event->isOpen()) {
+            return $event->open_focus === 'maintain'
+                ? 0.0
+                : (float) WeeklyVolumeService::MAX_PROGRESSION_PCT;
+        }
+
+        $step ??= $event->volume_step;
+        if (! isset(Event::VOLUME_STEPS[$step]) || ! self::stepApplies($event)) {
+            return (float) WeeklyVolumeService::MAX_PROGRESSION_PCT;
+        }
+
+        return (float) Event::VOLUME_STEPS[$step];
+    }
+
+    /**
+     * Die Steigerung der Stufe, wenn eine Stufe für das Ziel gilt, sonst
+     * null (dann bleibt alles wie vor der Stufe, auch „Fit bleiben“ im
+     * Wochendeckel von {@see WeeklyVolumeService::forUser()}).
+     */
+    public static function stepPct(Event $event, ?string $step = null): ?float
+    {
+        return self::stepApplies($event) ? self::progressionPct($event, $step) : null;
+    }
+
+    /**
+     * Gilt eine Stufe für dieses Ziel? Ein Laufrennen eines Kontos mit
+     * Vorschau. Das Konto wird geladen, nicht über `$event->user` — die
+     * Relation bliebe sonst am Event hängen und ginge mit ihm ans Frontend.
+     */
+    public static function stepApplies(Event $event): bool
+    {
+        if ($event->isOpen() || ($event->sport ?? Event::SPORT_RUN) !== Event::SPORT_RUN) {
+            return false;
+        }
+
+        $user = $event->relationLoaded('user') ? $event->user : \App\Models\User::find($event->user_id);
+
+        return (bool) $user?->seesPreview();
     }
 
     public static function peakWeek(CarbonImmutable $raceDate, int $taperDays): CarbonImmutable
