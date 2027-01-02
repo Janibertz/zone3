@@ -90,15 +90,15 @@ class WeekFeelController extends Controller
             ->exists();
         // Vor Sonntag 19 Uhr schreibt der Sonntagslauf die Woche ohnehin mit der Antwort.
         $late       = $today->isMonday() || now()->hour >= 19;
-        $replanning = $written && $late
-            && ManualReplan::allowed($user)
+        $allowed    = ManualReplan::allowed($user);
+        $replanning = $written && $late && $allowed
             && RegeneratePlanJob::request($user->id, RegeneratePlanJob::REASON_WEEK_FEEL, 20, $next->toDateString());
 
         return response()->json([
             'answer'     => $data['answer'],
             'sentence'   => $effect['sentence'],
             'replanning' => $replanning,
-            'limit'      => $written && ! $replanning ? ManualReplan::LIMIT_MESSAGE : null,
+            'limit'      => $written && $late && ! $allowed ? ManualReplan::LIMIT_MESSAGE : null,
         ]);
     }
 }

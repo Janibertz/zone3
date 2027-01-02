@@ -108,32 +108,51 @@ const cells = computed(() => [
 ]);
 
 /**
- * Jeder Name beginnt unter seiner Phase und darf über sie hinausragen, wenn
- * daneben Platz ist; der letzte steht rechtsbündig. Reicht die Breite für die
- * langen Namen nicht (320 px), gelten Kurzformen in 10 px.
+ * Jeder Name steht genau unter seinem Streifen: er beginnt, wo der Streifen
+ * beginnt; läuft er rechts aus dem Bild, endet er, wo sein Streifen endet.
+ * Stoßen zwei Namen aneinander, rückt der spätere in die nächste Zeile —
+ * verschoben wird kein Name (Tester, 02.01.2027: „Taper“ stand unter der
+ * Spitze). Reicht es mit den langen Namen nicht, gelten Kurzformen in 10 px.
  */
-function layoutLabels(names, charPx, gap) {
+const GAP_PX = 3;
+function layoutLabels(names, charPx, gap, maxRows) {
     const W = stripWidth.value;
     const total = cells.value.reduce((t, c) => t + c.n, 0) || 1;
+    const usable = W - GAP_PX * (cells.value.length - 1);
+    const rowEnds = [];
     let start = 0;
-    const items = cells.value.map((c, i) => {
-        const x = (start / total) * W;
-        start += c.n;
-        return { name: names[i], x, w: names[i].length * charPx + 2 };
-    });
-    for (let i = 1; i < items.length; i++) items[i].x = Math.max(items[i].x, items[i - 1].x + items[i - 1].w + gap);
-    for (let i = items.length - 1; i >= 0; i--) {
-        const limit = i === items.length - 1 ? W - items[i].w : items[i + 1].x - gap - items[i].w;
-        items[i].x = Math.min(items[i].x, limit);
+    const items = [];
+    for (const [i, c] of cells.value.entries()) {
+        const cellStart = start;
+        const cellEnd = start + (c.n / total) * usable;
+        start = cellEnd + GAP_PX;
+        const w = names[i].length * charPx + 2;
+        let x = cellStart;
+        // Passt der Name nicht nach rechts, endet er mit seinem Streifen
+        // (per `right`, damit die echte Breite zählt, nicht die Schätzung).
+        const right = x + w > W ? Math.max(0, W - cellEnd) : null;
+        if (right !== null) x = Math.max(0, cellEnd - w);
+        let row = rowEnds.findIndex(end => x >= end + gap);
+        if (row === -1) {
+            if (rowEnds.length >= maxRows) return null;
+            row = rowEnds.length;
+            rowEnds.push(0);
+        }
+        rowEnds[row] = x + w;
+        items.push({ name: names[i], x, right, row });
     }
-    return items[0]?.x >= -0.5 ? items : null;
+    return items;
 }
 const labels = computed(() => {
-    if (!stripWidth.value) return { size: 11, items: [] };
-    const full = layoutLabels(cells.value.map(c => c.name), 6.4, 6);
-    if (full) return { size: 11, items: full };
-    const short = layoutLabels(cells.value.map(c => SHORT[c.name] ?? c.name), 5.8, 4);
-    return { size: 10, items: short ?? [] };
+    if (!stripWidth.value) return { size: 11, rows: 1, items: [] };
+    const full  = cells.value.map(c => c.name);
+    const short = cells.value.map(c => SHORT[c.name] ?? c.name);
+    const tries = [[full, 6.4, 6, 11, 1], [short, 5.8, 4, 10, 1], [full, 6.4, 6, 11, 2], [short, 5.8, 4, 10, 3]];
+    for (const [names, charPx, gap, size, maxRows] of tries) {
+        const items = layoutLabels(names, charPx, gap, maxRows);
+        if (items) return { size, items, rows: Math.max(1, ...items.map(l => l.row + 1)) };
+    }
+    return { size: 10, rows: 1, items: [] };
 });
 
 const peak   = computed(() => current.value.peak);
@@ -144,7 +163,7 @@ const said = (w) => { const a = amount(w); return `${a.value}\u00a0${a.unit}`; }
 const sentence = computed(() => {
     const pct = current.value.pct;
     if (step.value === 'careful') {
-        return `Langsamer Aufbau: weniger Risiko für Überlastung, aber die Spitze bleibt bei ${said(peak.value)}. Gut nach einer Pause oder Verletzung.`;
+        return `Langsamer Aufbau: weniger Risiko für Überlastung, aber die höchste Woche bleibt bei ${said(peak.value)}. Gut nach einer Pause oder Verletzung.`;
     }
     if (step.value === 'bold') {
         const cap = current.value.first_cap;
@@ -218,8 +237,8 @@ async function save() {
                 <div ref="strip" class="mt-3 flex gap-[3px]" aria-hidden="true">
                     <i v-for="(c, i) in cells" :key="i" class="block h-2.5 min-w-0 rounded-full" :class="c.bar" :style="{ flex: c.n }" data-volume-phase />
                 </div>
-                <div class="relative mt-1.5 h-4 font-extrabold text-ink-3" :style="{ fontSize: `${labels.size}px` }" aria-hidden="true">
-                    <span v-for="(l, i) in labels.items" :key="i" class="absolute top-0 whitespace-nowrap" :style="{ left: `${l.x}px` }" data-volume-phase-label>{{ l.name }}</span>
+                <div class="relative mt-1.5 font-extrabold text-ink-3" :style="{ fontSize: `${labels.size}px`, height: `${labels.rows * 16}px` }" aria-hidden="true">
+                    <span v-for="(l, i) in labels.items" :key="i" class="absolute whitespace-nowrap leading-4" :style="l.right === null ? { left: `${l.x}px`, top: `${l.row * 16}px` } : { right: `${l.right}px`, top: `${l.row * 16}px` }" data-volume-phase-label>{{ l.name }}</span>
                 </div>
                 <p class="mt-2 text-[12px] font-semibold text-ink-3" data-volume-forecast>Ab der übernächsten Woche eine Hochrechnung, jede Woche neu gerechnet.</p>
             </div>
@@ -238,7 +257,7 @@ async function save() {
 
                 <div class="mt-3 grid grid-cols-2 gap-2">
                     <div class="min-w-0 rounded-[18px] bg-surface-2 p-3" data-volume-peak>
-                        <small class="block text-[11px] font-extrabold uppercase tracking-[0.06em] text-ink-3">Spitze, Woche {{ peak.index + 1 }}</small>
+                        <small class="block text-[11px] font-extrabold uppercase tracking-[0.06em] text-ink-3">Höchste Woche, <span class="whitespace-nowrap">Woche&nbsp;{{ peak.index + 1 }}</span></small>
                         <b class="font-rounded text-[26px] font-black tracking-[-0.03em]">{{ amount(peak).value }}<em class="ml-0.5 text-[13px] not-italic text-ink-3">{{ amount(peak).unit }}</em></b>
                     </div>
                     <div v-if="before" class="min-w-0 rounded-[18px] bg-surface-2 p-3" data-volume-before>

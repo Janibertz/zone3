@@ -511,11 +511,6 @@ class PeriodizationService
     }
 
     /**
-     * Gilt eine Stufe für dieses Ziel? Ein Laufrennen eines Kontos mit
-     * Vorschau. Das Konto wird geladen, nicht über `$event->user` — die
-     * Relation bliebe sonst am Event hängen und ginge mit ihm ans Frontend.
-     */
-    /**
      * Die Stufe, die eine neu geschriebene Einheit trägt
      * (`training_sessions.volume_step`): null für Normal und überall, wo die
      * Stufe nicht gilt — so tragen alle bisherigen Einheiten schon den
@@ -529,6 +524,11 @@ class PeriodizationService
     /** @var \WeakMap<Event, bool>|null */
     private static ?\WeakMap $previewOf = null;
 
+    /**
+     * Gilt eine Stufe für dieses Ziel? Ein Laufrennen eines Kontos mit
+     * Vorschau. Das Konto wird geladen, nicht über `$event->user` — die
+     * Relation bliebe sonst am Event hängen und ginge mit ihm ans Frontend.
+     */
     public static function stepApplies(Event $event): bool
     {
         if ($event->isOpen() || ($event->sport ?? Event::SPORT_RUN) !== Event::SPORT_RUN) {

@@ -241,6 +241,16 @@ test.describe('mit Vorschau', () => {
         await row.locator('[data-week-feel-choice="hard"]').click();
         await expect(row.locator('[data-week-feel-choice="hard"]')).toHaveAttribute('aria-checked', 'true');
         await expect(row.locator('[data-week-feel-sentence]')).toHaveText(SENTENCES.hard);
+        // Die gewählte Antwort trägt die neutrale Auswahlfarbe (dunkle Pille),
+        // nie Grün — auch nicht bei „Zu hart“.
+        // Der Knopf blendet die Farbe über, darum nachfragen statt einmal lesen.
+        const ink = await row.locator('h2').evaluate((el) => getComputedStyle(el).color);
+        await expect(row.locator('[data-week-feel-choice="hard"]')).toHaveCSS('background-color', ink);
+        // Am Desktop derselbe Innenabstand wie die Karten darum herum.
+        if ((page.viewportSize()?.width ?? 0) >= 1024) {
+            const pad = await row.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
+            expect(pad).toBeGreaterThanOrEqual(28);
+        }
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(over).toBeLessThanOrEqual(1);
         await page.screenshot({ path: test.info().outputPath('wie-war-die-woche.png') });

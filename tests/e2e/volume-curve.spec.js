@@ -37,6 +37,32 @@ async function noSideways(page) {
     expect(over, 'Die Seite läuft seitlich aus dem Bild').toBeLessThanOrEqual(1);
 }
 
+/**
+ * Jeder Name steht unter seinem Streifen: er beginnt, wo der Streifen
+ * beginnt, oder endet, wo er endet (Tester, 02.01.2027: „Taper“ stand unter
+ * der Spitze).
+ */
+async function labelsUnderTheirStripes(card) {
+    const boxes = await card.evaluate((el) => {
+        const r = (n) => { const b = n.getBoundingClientRect(); return { l: b.left, r: b.right }; };
+        return {
+            stripes: [...el.querySelectorAll('[data-volume-phase]')].map(r),
+            labels: [...el.querySelectorAll('[data-volume-phase-label]')].map((n) => ({ ...r(n), name: n.textContent })),
+        };
+    });
+    boxes.labels.forEach((label, i) => {
+        const stripe = boxes.stripes[i];
+        const starts = Math.abs(label.l - stripe.l) <= 1.5;
+        const ends   = Math.abs(label.r - stripe.r) <= 1.5 || (label.r <= stripe.r + 1.5 && label.l >= stripe.l - 1.5);
+        expect(starts || ends, `„${label.name}“ steht nicht unter seinem Streifen`).toBe(true);
+    });
+    // Die Kachel meint die höchste Woche; „Woche N“ bricht nicht um.
+    const peak = card.locator('[data-volume-peak] small');
+    await expect(peak).toContainText('Höchste Woche');
+    const week = await peak.locator('span').evaluate((n) => n.getClientRects().length);
+    expect(week).toBe(1);
+}
+
 test.describe('mit Vorschau', () => {
     test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
@@ -70,12 +96,24 @@ test.describe('mit Vorschau', () => {
         const names = await card.locator('[data-volume-phase-label]').allInnerTexts();
         expect(names.length).toBe(await card.locator('[data-volume-phase]').count());
         expect(names.at(-1)).toBe('Rennen');
+        await labelsUnderTheirStripes(card);
         await expect(card.locator('[data-volume-forecast]')).toBeVisible();
 
         // Der Taper rechnet von der Spitze, die die Zeit hergibt: die Woche vor
         // dem Rennen ist kleiner als die Spitze, auch bei knapper Zeit.
         const km = async (sel) => Number((await card.locator(sel).locator('b').innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
         expect(await km('[data-volume-before]')).toBeLessThan(await km('[data-volume-peak]'));
+
+        // Bei 320 px dasselbe.
+        if ((page.viewportSize()?.width ?? 0) < 1024) {
+            const size = page.viewportSize();
+            await page.setViewportSize({ width: 320, height: size.height });
+            await page.waitForTimeout(150);
+            await labelsUnderTheirStripes(card);
+            await noSideways(page);
+            await page.setViewportSize(size);
+            await page.waitForTimeout(150);
+        }
 
         // Säulen bis zur Rennwoche, die Rennwoche mit Datum, die laufende Woche markiert.
         await expect(card.locator('[data-volume-week="race_week"]')).toHaveCount(1);

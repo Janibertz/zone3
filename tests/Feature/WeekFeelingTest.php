@@ -343,4 +343,66 @@ class WeekFeelingTest extends TestCase
         $this->assertSame([[$preview->id, 'Noch kurz: Wie war deine Woche?']], $notified);
         $this->assertSame([$plain->id], array_column($pushed, 0));
     }
+
+    // ── Befunde der Prüfung (02.01.2027) ─────────────────────────────────────
+
+    public function test_norwegian_too_hard_promises_no_hard_session_less(): void
+    {
+        // Im norwegischen Modell liest das Gerüst `max_hard` nicht; der Satz
+        // darf also nur weniger Umfang versprechen.
+        $user  = $this->athlete();
+        $event = $this->race($user);
+        $user->runnerProfile->forceFill(['training_model' => 'norwegian'])->save();
+        $this->feel($user, 'hard');
+
+        $effect = WeekFeeling::effectFor($event->fresh(), CarbonImmutable::parse(self::NEXT));
+        $this->assertSame('Nächste Woche etwas weniger.', $effect['sentence']);
+        $this->assertSame(0, $effect['max_hard_delta']);
+        $this->assertSame(0.85, (float) $this->week($event)['volume_factor']);
+    }
+
+    public function test_before_seven_on_sunday_a_written_week_gets_no_limit_message(): void
+    {
+        Queue::fake();
+        $user  = $this->athlete();
+        $event = $this->race($user);
+        $plan  = TrainingPlan::where('event_id', $event->id)->first();
+        TrainingSession::create(['user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $event->id,
+            'planned_date' => '2027-01-12', 'type' => 'easy_run', 'title' => 'Locker', 'intensity' => 'low', 'status' => 'planned']);
+
+        $this->actingAs($user)->postJson(route('week-feel.store'), ['answer' => 'hard'])
+            ->assertOk()->assertJson(['replanning' => false, 'limit' => null]);
+
+        // Nach 19 Uhr mit verbrauchten Neuberechnungen kommt die Meldung.
+        $this->at(self::SUNDAY . ' 19:30');
+        foreach (range(1, \App\Services\Plan\ManualReplan::LIMIT) as $_) {
+            \App\Services\Plan\ManualReplan::count($user->id);
+        }
+        $this->actingAs($user)->postJson(route('week-feel.store'), ['answer' => 'hard'])
+            ->assertOk()->assertJson(['replanning' => false, 'limit' => \App\Services\Plan\ManualReplan::LIMIT_MESSAGE]);
+    }
+
+    public function test_too_easy_is_blocked_by_the_same_comeback_as_the_plan(): void
+    {
+        $user  = $this->athlete();
+        $event = $this->race($user);
+        $plan  = TrainingPlan::where('event_id', $event->id)->first();
+        // Erschöpfung kennt nur der Plan (Absagen), nicht die Karte.
+        TrainingSession::create(['user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $event->id,
+            'planned_date' => '2027-01-08', 'type' => 'tempo_run', 'title' => 'Schwelle', 'intensity' => 'high',
+            'status' => 'skipped', 'skip_reason' => 'Erschöpft']);
+        $this->feel($user, 'easy');
+
+        $this->assertSame('du steigst gerade wieder ein', WeekFeeling::effectFor($event->fresh(), CarbonImmutable::parse(self::NEXT))['blocked']);
+    }
+
+    public function test_the_answers_go_with_the_account(): void
+    {
+        $user = $this->athlete();
+        $this->feel($user, 'hard');
+        $this->assertSame(1, WeekFeeling::where('user_id', $user->id)->count());
+
+        $user->delete();
+        $this->assertSame(0, WeekFeeling::where('user_id', $user->id)->count());
+    }
 }

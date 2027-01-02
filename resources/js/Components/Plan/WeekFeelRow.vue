@@ -50,14 +50,14 @@ async function choose(key) {
 </script>
 
 <template>
-    <section data-week-feel :data-week-feel-answer="answer ?? null" class="relative rounded-3xl bg-surface px-4 py-[18px]">
+    <section data-week-feel :data-week-feel-answer="answer ?? null" class="relative rounded-3xl bg-surface px-4 py-[18px] lg:p-7">
         <h2 class="text-[22px] font-black leading-tight tracking-[-0.02em] text-ink">Wie war deine Woche?</h2>
         <p v-if="summary" class="mt-1 text-[15px] text-ink-3">{{ summary }}</p>
         <div class="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Wie war deine Woche?">
             <button v-for="c in CHOICES" :key="c.key" type="button" role="radio" :aria-checked="answer === c.key"
                 :data-week-feel-choice="c.key" :disabled="saving"
                 class="flex h-[52px] min-w-0 items-center justify-center gap-1 rounded-2xl px-1 text-[15px] font-extrabold transition-colors active:scale-[0.98] disabled:opacity-70 max-[359px]:text-[13px]"
-                :class="answer === c.key ? 'bg-sport-easy text-on-accent' : 'bg-surface-2 text-ink'"
+                :class="answer === c.key ? 'bg-ink text-canvas' : 'bg-surface-2 text-ink'"
                 @click="choose(c.key)">
                 <span v-if="answer === c.key" aria-hidden="true">✓</span>{{ c.label }}
             </button>

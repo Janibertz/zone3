@@ -151,6 +151,16 @@ class PlanContextBuilder
     }
 
     /**
+     * Plant der Plan gerade einen Wiedereinstieg (Krankheit, Verletzung,
+     * Erschöpfung, anhaltend schlechte Tagesform)? Dieselbe Rechnung wie in
+     * {@see build()} — gefragt von der Wochenantwort ({@see \App\Models\WeekFeeling}).
+     */
+    public function inComeback(User $user, Event $event): bool
+    {
+        return $this->comeback($user, $event, $this->wellbeing($user), $this->finalizedSessions($user, $event)) !== null;
+    }
+
+    /**
      * Auf welche Krankheit dieser Plan gerade eingestellt sein muss
      * (`sick:2026-12-03`), oder null: keine, Leiter durch, abgeschlossen
      * oder der Plan startet erst.

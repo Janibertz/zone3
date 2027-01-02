@@ -6,7 +6,7 @@ use App\Services\FatigueCheck;
 use App\Services\Moments\MomentService;
 use App\Services\PeriodizationService;
 use App\Services\Plan\RaceRecovery;
-use App\Services\ReturnToRunService;
+use App\Services\PlanContextBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -121,7 +121,10 @@ class WeekFeeling extends Model
 
         if ($answer === 'hard') {
             $lighter  = (float) ($period['volume_factor'] ?? 1.0) <= self::HARD_FACTOR;
-            $delta    = $phase === 'race_week' ? 0 : -1;
+            // Im norwegischen Modell liest das Gerüst `max_hard` nicht; dort
+            // kürzt der kleinere Umfang die Anteile (applyNorwegianShares),
+            // und der Satz verspricht keine harte Einheit weniger.
+            $delta    = $phase === 'race_week' || self::norwegian($event, $monday) ? 0 : -1;
             $hasHard  = (int) ($period['max_hard'] ?? 0) > 0 && $delta < 0;
 
             return [
@@ -156,6 +159,13 @@ class WeekFeeling extends Model
         ];
     }
 
+    private static function norwegian(Event $event, CarbonImmutable $monday): bool
+    {
+        $profile = RunnerProfile::where('user_id', $event->user_id)->first();
+
+        return $profile?->trainingModelOn($monday->toDateString()) === 'norwegian';
+    }
+
     /** Die nächsthöhere Stufe: 0 → 5, 5 → 8, 8 → 10, 10 bleibt 10 (höchstens +10 %). */
     public static function nextPct(float $current): float
     {
@@ -186,7 +196,8 @@ class WeekFeeling extends Model
         if (app(RaceRecovery::class)->forWindow($user, $monday, $monday->addDays(6)) !== []) {
             return 'du erholst dich noch vom Rennen';
         }
-        if (app(ReturnToRunService::class)->forPlan($user) !== null) {
+        // Dieselbe Frage wie der Plan (Tagesform und Absagen eingeschlossen).
+        if (app(PlanContextBuilder::class)->inComeback($user, $event)) {
             return 'du steigst gerade wieder ein';
         }
         if (app(FatigueCheck::class)->isFatigued($user)) {

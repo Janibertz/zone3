@@ -42,7 +42,7 @@ class MomentService
     /**
      * Ist die Woche ab `$monday` geschafft? Dieselbe Regel wie der Moment
      * „Woche geschafft“, ohne ihn als gesehen zu prüfen — gefragt von der
-     * Wochenantwort ({@see \App\Services\Plan\WeekFeelingService}).
+     * Wochenantwort ({@see \App\Models\WeekFeeling}).
      */
     public function weekCompleted(User $user, CarbonImmutable $monday): bool
     {
