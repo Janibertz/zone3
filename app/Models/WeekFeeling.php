@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  * ({@see PeriodizationService::forWeek()}) und den Satz nach der Antwort.
  * Jans Regeln:
  *   · zu hart: Umfang × 0,85 (in einer ohnehin leichteren Woche der kleinere
- *     Faktor) und eine harte Einheit weniger, außer in der Rennwoche;
+ *     Faktor) und eine harte Einheit weniger, außer in der Rennwoche und im
+ *     norwegischen Modell (dort nur der Umfang);
  *   · zu leicht: die Woche wächst mit der nächsthöheren Stufe (0 → 5, 5 → 8,
  *     8 → 10, 10 bleibt 10), nur diese eine Woche, die Stufe am Rennen bleibt.
  *     Gesperrt in Taper, Rennwoche, Renn-Erholung, Wiedereinstieg, bei

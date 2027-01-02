@@ -58,9 +58,11 @@ async function labelsUnderTheirStripes(card) {
     });
     // Die Kachel meint die höchste Woche; „Woche N“ bricht nicht um.
     const peak = card.locator('[data-volume-peak] small');
-    await expect(peak).toContainText('Höchste Woche');
-    const week = await peak.locator('span').evaluate((n) => n.getClientRects().length);
+    await expect(peak.first()).toHaveText('Höchste Woche');
+    // „Woche N“ steht in einer eigenen Zeile unter der Zahl und bricht nicht um.
+    const week = await peak.last().evaluate((n) => n.getClientRects().length);
     expect(week).toBe(1);
+    await expect(peak.last()).toHaveText(/^Woche\s\d+$/);
 }
 
 test.describe('mit Vorschau', () => {

@@ -257,8 +257,9 @@ async function save() {
 
                 <div class="mt-3 grid grid-cols-2 gap-2">
                     <div class="min-w-0 rounded-[18px] bg-surface-2 p-3" data-volume-peak>
-                        <small class="block text-[11px] font-extrabold uppercase tracking-[0.06em] text-ink-3">Höchste Woche, <span class="whitespace-nowrap">Woche&nbsp;{{ peak.index + 1 }}</span></small>
+                        <small class="block text-[11px] font-extrabold uppercase tracking-[0.06em] text-ink-3">Höchste Woche</small>
                         <b class="font-rounded text-[26px] font-black tracking-[-0.03em]">{{ amount(peak).value }}<em class="ml-0.5 text-[13px] not-italic text-ink-3">{{ amount(peak).unit }}</em></b>
+                        <small class="block text-[12px] font-bold text-ink-3">Woche&nbsp;{{ peak.index + 1 }}</small>
                     </div>
                     <div v-if="before" class="min-w-0 rounded-[18px] bg-surface-2 p-3" data-volume-before>
                         <small class="block text-[11px] font-extrabold uppercase tracking-[0.06em] text-ink-3">Woche vor dem Rennen</small>
