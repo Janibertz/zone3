@@ -39,6 +39,7 @@ const pace    = ref('');
 watch(() => props.readings, (r) => { cards.value = r; });
 
 let timer = null;
+const openedMinutes = ref(null);   // Stand beim Öffnen: ohne Änderung gibt es nichts zu übernehmen
 onBeforeUnmount(() => clearInterval(timer));
 
 function clock(min) {
@@ -51,7 +52,7 @@ function startChange(card) {
     note.value  = '';
     open.value  = card.key;
     const c = card.change ?? {};
-    if (c.kind === 'minutes') minutes.value = c.minutes;
+    if (c.kind === 'minutes') { minutes.value = c.minutes; openedMinutes.value = c.minutes; }
     if (c.kind === 'level') level.value = c.level;
     if (c.kind === 'pace') pace.value = c.pace ?? '';
 }
@@ -171,7 +172,7 @@ const cardClass = computed(() => props.bold ? 'rounded-[24px] bg-surface px-4 py
 <template>
     <div class="flex flex-col gap-2.5" data-first-readings>
         <p v-if="failed" class="rounded-[16px] bg-surface-2 px-3.5 py-2.5 text-[14px] font-semibold text-danger" role="alert" data-reading-failed>
-            Das hat nicht geklappt, dein Plan bleibt, wie er war. Versuch es später noch einmal.
+            Die Anpassung hat gerade nicht geklappt. Deine Änderung ist gespeichert, Zone3 rechnet sie beim nächsten Planlauf ein, spätestens Sonntagabend.
         </p>
         <p v-if="updating" class="rounded-[16px] bg-accent-soft px-3.5 py-2.5 text-[14px] font-semibold text-accent-ink" role="status" data-reading-updating>
             Dein Plan wird angepasst, das dauert ein bis zwei Minuten.
@@ -222,7 +223,7 @@ const cardClass = computed(() => props.bold ? 'rounded-[24px] bg-surface px-4 py
 
             <div class="mt-3 flex flex-wrap items-center gap-2">
                 <template v-if="open === card.key">
-                    <button type="button" class="h-10 rounded-full bg-accent px-4 text-[15px] font-bold text-on-accent disabled:opacity-50" :disabled="busy"
+                    <button type="button" class="h-10 rounded-full bg-accent px-4 text-[15px] font-bold text-on-accent disabled:opacity-50" :disabled="busy || (card.change?.kind === 'minutes' && minutes === openedMinutes)"
                         data-reading-save @click="card.key === 'threshold' ? saveThreshold() : saveStart(card)">Übernehmen</button>
                     <button type="button" class="h-10 rounded-full px-3 text-[15px] font-bold text-accent" @click="open = null; error = ''">Abbrechen</button>
                 </template>
