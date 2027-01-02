@@ -468,7 +468,7 @@ struct BoldBody: View {
                     .font(Z.font(12, .bold))
                     .foregroundStyle(ink.opacity(0.75))
                     .lineLimit(day.weekEmptyShown ? 3 : 2)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(day.weekEmptyShown ? 0.85 : 1)
                     .padding(.top, 4)
             }
             if !profile.isEmpty {

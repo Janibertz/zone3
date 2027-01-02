@@ -233,7 +233,7 @@ struct TodayRectangular: View {
     private var title: String {
         switch day.kind {
         case .planned, .done, .suggestion: return day.hero?.title ?? ""
-        case .rest, .free: return day.following.map { "\($0.day): \($0.item.title)" } ?? (day.weekEmpty != nil ? day.weekEmptyTitleText : nil) ?? "Erholung"
+        case .rest, .free: return day.following.map { "\($0.day): \($0.item.title)" } ?? (day.kind == .free && day.weekEmpty != nil ? day.weekEmptyTitleText : nil) ?? "Erholung"
         case .planStart: return "in \(day.planStartDays ?? 0) Tagen"
         case .noPlan: return "Noch kein Plan"
         }

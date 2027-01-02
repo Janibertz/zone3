@@ -142,7 +142,7 @@ class TrainingWeek
      *   monday: string, sunday: string,
      *   days: list<array{date: string, items: list<array<string, mixed>>, main: ?array, state: string, planned_km: float, run_km: float}>,
      *   pause: array{days: list<string>, running: bool, reason: ?string, line: string}|null,
-     *   planned_km: float, run_km: float, runs: int, open_runs: int, missed_runs: int, done_runs: int, plan_covers_week: bool, counts_from: string
+     *   planned_km: float, run_km: float, runs: int, open_runs: int, missed_runs: int, done_runs: int, sessions: int, done_sessions: int, plan_covers_week: bool, counts_from: string
      * }
      */
     public function week(User $user, CarbonImmutable $day): array
