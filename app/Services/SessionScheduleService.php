@@ -85,6 +85,8 @@ class SessionScheduleService
             'title' => $other->titleWithDayPart(),
             'runs'  => $runs->count(),
             'swap'  => $swap,
+            // Am Renntag kommt kein Lauf dazu (Jan, 02.01.2027): das Blatt bietet nur „Abbrechen“.
+            'race'  => $runs->contains(fn (TrainingSession $s) => $s->type === 'race_prep'),
         ];
     }
 

@@ -247,6 +247,11 @@ class TrainingSessionController extends Controller
             return response()->json(['clash' => $clash], 409);
         }
 
+        // „Zusätzlich“ neben ein Rennen gibt es nicht (Jan, 02.01.2027).
+        if ($mode === 'extra' && ($schedule->clash($session, $data['date'])['race'] ?? false)) {
+            return response()->json(['error' => 'Am Renntag kommt kein Lauf dazu.'], 422);
+        }
+
         try {
             \App\Models\SessionMove::as('athlet', fn () => $mode === 'swap'
                 ? $schedule->swap($session, $data['date'])

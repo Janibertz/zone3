@@ -27,7 +27,8 @@ const from = computed(() => dayName(state.from));
             <p class="text-[15px] leading-relaxed text-ink-2">
                 <template v-if="(state.clash?.runs ?? 1) > 1">Am {{ to }}, stehen schon {{ state.clash.runs }} Läufe, darunter „{{ state.clash.title }}“.</template>
                 <template v-else>Am {{ to }}, steht schon „{{ state.clash?.title }}“.</template>
-                <template v-if="!state.clash?.swap"> Tauschen geht hier nicht, die Einheit kann nur dazukommen.</template>
+                <template v-if="state.clash?.race"> Am Renntag kommt kein Lauf dazu. Wähl einen anderen Tag.</template>
+                <template v-else-if="!state.clash?.swap"> Tauschen geht hier nicht, die Einheit kann nur dazukommen.</template>
             </p>
             <div class="mt-4 space-y-3">
                 <button
@@ -41,6 +42,7 @@ const from = computed(() => dayName(state.from));
                     <span class="mt-0.5 block text-[13px] text-ink-3">„{{ state.clash?.title }}“ kommt auf den {{ from }}.</span>
                 </button>
                 <button
+                    v-if="!state.clash?.race"
                     type="button"
                     data-run-clash-extra
                     class="block w-full rounded-card bg-surface-2 p-4 text-left active:scale-[0.98]"

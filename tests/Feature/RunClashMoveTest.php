@@ -131,6 +131,23 @@ class RunClashMoveTest extends TestCase
         $this->assertSame('2026-10-29', $run->fresh()->planned_date->toDateString());
     }
 
+    public function test_no_run_is_added_next_to_a_race(): void
+    {
+        $run = $this->entry();
+        $this->entry(['planned_date' => '2026-10-30', 'type' => 'race_prep', 'title' => 'Stadtlauf', 'intensity' => 'high']);
+
+        $this->actingAs($this->user)
+            ->patchJson(route('training-sessions.move', $run), ['date' => '2026-10-30', 'ask' => true])
+            ->assertStatus(409)
+            ->assertJsonPath('clash.race', true);
+
+        $this->actingAs($this->user)
+            ->patchJson(route('training-sessions.move', $run), ['date' => '2026-10-30', 'mode' => 'extra'])
+            ->assertStatus(422);
+
+        $this->assertSame('2026-10-29', $run->fresh()->planned_date->toDateString());
+    }
+
     public function test_a_missed_run_brought_forward_can_only_be_added(): void
     {
         // Nachholen von einem verstrichenen Tag: dorthin lässt sich nichts tauschen.
