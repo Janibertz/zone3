@@ -74,6 +74,7 @@ class SessionScheduleService
             && $other->status === 'planned'
             && self::canMove($other)
             && ! $other->isFixedAppointment()
+            && ! $session->isFixedAppointment()
             && $from >= today()->toDateString()
             && $date >= today()->toDateString()
             // Am frei werdenden Tag steht sonst noch ein Lauf (Doppel-Schwelle).

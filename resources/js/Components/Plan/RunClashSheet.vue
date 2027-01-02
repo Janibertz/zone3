@@ -25,8 +25,8 @@ const from = computed(() => dayName(state.from));
     <AppSheet dialog :show="state.open" title="Tauschen oder zusätzlich?" @close="answerRunClash(null)">
         <div data-run-clash>
             <p class="text-[15px] leading-relaxed text-ink-2">
-                <template v-if="(state.clash?.runs ?? 1) > 1">Am {{ to }} stehen schon {{ state.clash.runs }} Läufe, darunter „{{ state.clash.title }}“.</template>
-                <template v-else>Am {{ to }} steht schon „{{ state.clash?.title }}“.</template>
+                <template v-if="(state.clash?.runs ?? 1) > 1">Am {{ to }}, stehen schon {{ state.clash.runs }} Läufe, darunter „{{ state.clash.title }}“.</template>
+                <template v-else>Am {{ to }}, steht schon „{{ state.clash?.title }}“.</template>
                 <template v-if="!state.clash?.swap"> Tauschen geht hier nicht, die Einheit kann nur dazukommen.</template>
             </p>
             <div class="mt-4 space-y-3">
