@@ -33,6 +33,7 @@ import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
 import SaveAsWorkoutRow from '@/Components/Workouts/SaveAsWorkoutRow.vue';
 import ShareIconButton from '@/Components/Share/ShareIconButton.vue';
 import FuelingCard from '@/Components/Nutrition/FuelingCard.vue';
+import { useMoveSession } from '@/Composables/useRunClash';
 
 const props = defineProps({
     /** Die ID der Einheit; null = zu. */
@@ -41,6 +42,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'changed']);
 
 const page = usePage();
+const moveSession = useMoveSession();
 const STRENGTH = ['strength', 'core', 'mobility'];
 const SKIP_REASONS = ['Keine Zeit', 'Krank', 'Verletzt', 'Erschöpft', 'Sonstiges'];
 // Ein Rennen lässt der Server nur wegen Krankheit oder Verletzung aus (31.12.2026).
@@ -194,7 +196,7 @@ async function confirmMove() {
     busy.value = true;
     actionError.value = '';
     try {
-        await axios.patch(route('training-sessions.move', session.value.id), { date: moveDate.value });
+        if (!(await moveSession(session.value, moveDate.value))) return;
         moveOpen.value = false;
         done();
     } catch (e) {

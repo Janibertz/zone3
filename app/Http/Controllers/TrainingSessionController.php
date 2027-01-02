@@ -233,10 +233,22 @@ class TrainingSessionController extends Controller
     {
         abort_if($session->user_id !== Auth::id(), 403);
 
-        $data = $request->validate(['date' => 'required|date_format:Y-m-d']);
+        $data = $request->validate([
+            'date' => 'required|date_format:Y-m-d',
+            // Die Seite fragt bei einem zweiten Lauf am Tag nach (nur in der Vorschau).
+            'ask'  => 'sometimes|boolean',
+            'mode' => 'sometimes|nullable|in:swap,extra',
+        ]);
+        $mode = $data['mode'] ?? null;
+
+        if ($mode === null && $request->boolean('ask') && ($clash = $schedule->clash($session, $data['date']))) {
+            return response()->json(['clash' => $clash], 409);
+        }
 
         try {
-            \App\Models\SessionMove::as('athlet', fn () => $schedule->move($session, $data['date']));
+            \App\Models\SessionMove::as('athlet', fn () => $mode === 'swap'
+                ? $schedule->swap($session, $data['date'])
+                : $schedule->move($session, $data['date']));
         } catch (\InvalidArgumentException $e) {
             return response()->json(['error' => $e->getMessage()], 422);
         }

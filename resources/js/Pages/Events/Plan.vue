@@ -38,6 +38,7 @@ import SwipeRow from '@/Components/SwipeRow.vue';
 import DragGhost from '@/Components/UI/DragGhost.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { useDragToDay } from '@/Composables/useDragToDay';
+import { useMoveSession } from '@/Composables/useRunClash';
 import { completedActivityHref } from '@/Composables/useActivityLink';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
@@ -696,10 +697,10 @@ function reloadSessions() {
     });
 }
 
+const moveSession = useMoveSession();
 const { drag, start: startDrag } = useDragToDay(async (session, date) => {
     try {
-        await axios.patch(route('training-sessions.move', session.id), { date });
-        reloadSessions();
+        if (await moveSession(session, date)) reloadSessions();
     } catch (e) {
         errorMsg.value = e?.response?.data?.error ?? 'Verschieben hat nicht geklappt.';
     }
@@ -979,7 +980,7 @@ async function confirmMove() {
     moveBusy.value = true;
     moveError.value = '';
     try {
-        await axios.patch(route('training-sessions.move', s.id), { date: moveDate.value });
+        if (!(await moveSession(s, moveDate.value))) return;
         moveFor.value = null;
         reloadSessions();
     } catch (e) {

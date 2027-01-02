@@ -14,6 +14,7 @@ import PlanTabHeader from '@/Components/Plan/PlanTabHeader.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import { useFinePointer } from '@/Composables/useFinePointer';
 import { useDragToDay } from '@/Composables/useDragToDay';
+import { useMoveSession } from '@/Composables/useRunClash';
 import { activityHref, completedActivityHref } from '@/Composables/useActivityLink';
 import { useBold } from '@/Composables/useBold';
 import { useBelowLg } from '@/Composables/useBelowLg';
@@ -248,11 +249,11 @@ function reloadSessions() {
     router.reload({ only: ['trainingSessions', 'pause'], preserveScroll: true });
 }
 
+const moveSession = useMoveSession();
 const { drag, start: startDrag } = useDragToDay(async (session, date) => {
     actionError.value = '';
     try {
-        await axios.patch(route('training-sessions.move', session.id), { date });
-        reloadSessions();
+        if (await moveSession(session, date)) reloadSessions();
     } catch (e) {
         actionError.value = e?.response?.data?.error ?? 'Verschieben hat nicht geklappt.';
     }

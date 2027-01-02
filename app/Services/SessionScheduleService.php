@@ -42,6 +42,76 @@ class SessionScheduleService
             && ! in_array($session->type, ['rest', 'race_prep'], true);
     }
 
+    /**
+     * Steht am Zieltag schon ein Lauf, fragt die Seite „Tauschen oder
+     * zusätzlich?“ (Jan, 02.01.2027). Liefert den anderen Lauf und ob ein
+     * Tausch geht, sonst null. Kraft, Rad und Schwimmen neben einem Lauf sind
+     * kein Zusammenstoß. Tauschen geht nur mit genau einem Lauf dort, der sich
+     * selbst verlegen lässt (kein Rennen, kein fester Termin), und nur, wenn
+     * der frei werdende Tag nicht schon vorbei ist.
+     *
+     * @return array{id:int,title:string,swap:bool}|null
+     */
+    public function clash(TrainingSession $session, string $date): ?array
+    {
+        if (! $session->isRun() || $session->planned_date->toDateString() === $date) {
+            return null;
+        }
+
+        $runs = TrainingSession::currentFor($session->user_id)
+            ->whereDate('planned_date', $date)
+            ->whereIn('status', TrainingSession::OPEN)
+            ->where('id', '!=', $session->id)
+            ->orderBy('sort_order')
+            ->get()
+            ->filter(fn (TrainingSession $s) => $s->isRun() || $s->type === 'race_prep')
+            ->values();
+
+        if ($runs->isEmpty()) {
+            return null;
+        }
+
+        $other = $runs->first();
+        $swap = $runs->count() === 1
+            && $other->status === 'planned'
+            && self::canMove($other)
+            && ! $other->isFixedAppointment()
+            && $session->planned_date->toDateString() >= today()->toDateString();
+
+        return ['id' => $other->id, 'title' => $other->titleWithDayPart(), 'swap' => $swap];
+    }
+
+    /**
+     * Tauschen: die gezogene Einheit auf `$date`, der Lauf dort auf den Tag,
+     * den sie frei macht. Beide sind danach gepinnt.
+     */
+    public function swap(TrainingSession $session, string $date): void
+    {
+        $clash = $this->clash($session, $date);
+        if (! $clash || ! $clash['swap']) {
+            throw new InvalidArgumentException('Tauschen geht hier nicht.');
+        }
+
+        $other = TrainingSession::findOrFail($clash['id']);
+        $from = $session->planned_date->toDateString();
+        $user = $session->user;
+
+        $session->update([
+            'planned_date' => $date,
+            'status'       => 'planned',
+            'sort_order'   => (int) $other->sort_order,
+            'pinned_at'    => now(),
+        ]);
+        $other->update([
+            'planned_date' => $from,
+            'sort_order'   => (int) TrainingSession::where('user_id', $user->id)
+                ->whereDate('planned_date', $from)->where('id', '!=', $session->id)->max('sort_order') + 1,
+            'pinned_at'    => now(),
+        ]);
+
+        $this->forgetRecommendation($user);
+    }
+
     public function move(TrainingSession $session, string $date): void
     {
         if (! self::canMove($session)) {

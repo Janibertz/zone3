@@ -50,6 +50,7 @@ import { useBold } from '@/Composables/useBold';
 import { useNewNav } from '@/Composables/useNewNav';
 import MaintenanceBanner from '@/Components/Offline/MaintenanceBanner.vue';
 import OfflineLayer from '@/Components/Offline/OfflineLayer.vue';
+import RunClashSheet from '@/Components/Plan/RunClashSheet.vue';
 import { useOffline } from '@/Composables/useOffline';
 
 /** Mutiges Design (`useBold()`): ab `lg` die Seitenleiste und Breite der Desktop-Boards. */
@@ -478,6 +479,7 @@ const sideNavItems = computed(() => mobileNavItems.value.map(i => ({ ...i, activ
 
         <!-- Ohne Netz: Chip, Warteschlange, „Wieder online“ -->
         <OfflineLayer />
+        <RunClashSheet />
 
         <!-- Coach Chat Slide-Over -->
         <CoachSlideOver />
