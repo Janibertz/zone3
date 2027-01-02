@@ -80,3 +80,34 @@ test('Anderer Tag auf einen Tag mit Lauf fragt „Tauschen oder zusätzlich?“'
     const body = await after.json();
     expect(String((body.session ?? body).planned_date).slice(0, 10)).toBe(String(first.planned_date).slice(0, 10));
 });
+
+// Im Monat am Desktop (mutiges Design) steckt der Titel im Knopf der Zelle;
+// useDragToDay brach dort bis 02.01.2027 sofort ab, gezogen wurde nie.
+test('Im Monat am Desktop lässt sich ein Lauf auf einen Tag mit Lauf ziehen', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Der Griff im Titel ist die Desktop-Ansicht.');
+    await page.goto('/calendar');
+    await page.waitForLoadState('networkidle');
+    const handles = page.locator('button[data-drop-date] span.cursor-grab').filter({ visible: true });
+    test.skip((await handles.count()) < 2, 'Im Monat stehen keine zwei verschiebbaren Einheiten.');
+    const from = handles.nth(0);
+    const target = handles.nth(1).locator('xpath=ancestor::button[@data-drop-date][1]');
+    const a = await from.boundingBox();
+    const b = await target.boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 20, a.y + a.height / 2 + 5, { steps: 4 });
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
+    const moved = page.waitForResponse((r) => r.url().includes('/move'), { timeout: 5_000 });
+    await page.mouse.up();
+
+    // Steht dort ein Lauf, fragt das Blatt; sonst hat das Ziehen verschoben.
+    const clash = page.locator('[data-run-clash]').filter({ visible: true });
+    const res = await moved;
+    if (res.status() === 409) {
+        await expect(clash).toBeVisible();
+        await page.getByRole('dialog').filter({ has: clash }).getByRole('button', { name: 'Abbrechen' }).click();
+        await expect(clash).toBeHidden();
+    } else {
+        expect(res.status()).toBe(200);
+    }
+});

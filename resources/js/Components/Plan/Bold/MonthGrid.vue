@@ -150,7 +150,7 @@ const stripLabels = computed(() => {
                 {{ c.day }}
                 <template v-if="desk && c.inMonth">
                     <span v-if="c.state === 'pause'" class="font-sans text-[12px] font-extrabold leading-tight">Pause</span>
-                    <span v-else-if="cellTitle(c)" :title="cellTitle(c)" lang="de"
+                    <span v-else-if="cellTitle(c)" :title="cellTitle(c)" lang="de" :data-drag-handle="canGrab(c) ? '' : null"
                         class="line-clamp-2 w-full hyphens-auto font-sans text-[12px] font-extrabold leading-[1.2] [overflow-wrap:anywhere]"
                         :class="[canGrab(c) ? 'cursor-grab' : '', draggingId && c.main && draggingId === c.main.id ? 'opacity-40' : '']"
                         @mousedown="canGrab(c) && $emit('grab', $event, c.main)">{{ cellTitle(c) }}</span>

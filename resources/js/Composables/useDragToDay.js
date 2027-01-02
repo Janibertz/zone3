@@ -47,7 +47,10 @@ export function useDragToDay(onDrop) {
      */
     function start(e, item, date, label) {
         const mouse = e.type === 'mousedown';
-        if (mouse && (e.button !== 0 || e.target.closest?.('button, a, input, textarea, select'))) return;
+        // Ein Griff in einem Knopf (Titel im Monat am Desktop) trägt `data-drag-handle`;
+        // ohne die Ausnahme brach das Ziehen dort sofort ab.
+        const handle = e.target.closest?.('[data-drag-handle]');
+        if (mouse && (e.button !== 0 || (!handle && e.target.closest?.('button, a, input, textarea, select')))) return;
         cancel();
 
         const p = pointOf(e);

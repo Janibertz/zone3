@@ -239,9 +239,11 @@ class TrainingSessionController extends Controller
             'ask'  => 'sometimes|boolean',
             'mode' => 'sometimes|nullable|in:swap,extra',
         ]);
-        $mode = $data['mode'] ?? null;
+        // Nur mit Vorschau (Jan, 02.01.2027); sonst bleibt es beim Verschieben.
+        $preview = $request->user()->seesPreview();
+        $mode = $preview ? ($data['mode'] ?? null) : null;
 
-        if ($mode === null && $request->boolean('ask') && ($clash = $schedule->clash($session, $data['date']))) {
+        if ($mode === null && $preview && $request->boolean('ask') && ($clash = $schedule->clash($session, $data['date']))) {
             return response()->json(['clash' => $clash], 409);
         }
 

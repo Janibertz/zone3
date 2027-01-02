@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\TrainingPlan;
 use App\Models\TrainingSession;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -15,6 +16,9 @@ use InvalidArgumentException;
  * dahin gar nicht, nur ueber den Coach-Chat. Jetzt: in der Liste lange
  * druecken und auf einen anderen Tag ziehen, nach links wischen zum Loeschen.
  * Die Uhr folgt ueber den `TrainingSessionObserver`.
+ *
+ * Mit Vorschau fragt die Seite vorher „Tauschen oder zusätzlich?“ (Jan,
+ * 02.01.2027, siehe clash()); „zusätzlich“ ist das Verschieben unten.
  *
  * Anders als der Coach raeumt ein Verschieben den Zieltag nicht frei. Der
  * Coach haelt „ein Lauf pro Tag" ein, weil er sonst zwei Laeufe plant, wo
@@ -54,39 +58,59 @@ class SessionScheduleService
      */
     public function clash(TrainingSession $session, string $date): ?array
     {
-        if (! $session->isRun() || $session->planned_date->toDateString() === $date) {
+        if (! $session->isRun() || ! self::canMove($session)
+            || $session->planned_date->toDateString() === $date) {
             return null;
         }
 
-        $runs = TrainingSession::currentFor($session->user_id)
-            ->whereDate('planned_date', $date)
-            ->whereIn('status', TrainingSession::OPEN)
-            ->where('id', '!=', $session->id)
-            ->orderBy('sort_order')
-            ->get()
-            ->filter(fn (TrainingSession $s) => $s->isRun() || $s->type === 'race_prep')
-            ->values();
-
+        $runs = $this->runsOn($session->user_id, $date, $session->id);
         if ($runs->isEmpty()) {
             return null;
         }
 
         $other = $runs->first();
+        $from = $session->planned_date->toDateString();
         $swap = $runs->count() === 1
             && $other->status === 'planned'
             && self::canMove($other)
             && ! $other->isFixedAppointment()
-            && $session->planned_date->toDateString() >= today()->toDateString();
+            && $from >= today()->toDateString()
+            && $date >= today()->toDateString()
+            // Am frei werdenden Tag steht sonst noch ein Lauf (Doppel-Schwelle).
+            && $this->runsOn($session->user_id, $from, $session->id)->isEmpty();
 
-        return ['id' => $other->id, 'title' => $other->titleWithDayPart(), 'swap' => $swap];
+        return [
+            'id'    => $other->id,
+            'title' => $other->titleWithDayPart(),
+            'runs'  => $runs->count(),
+            'swap'  => $swap,
+        ];
+    }
+
+    /** Offene Läufe und Rennen eines Tages, ohne `$except`. */
+    private function runsOn(int $userId, string $date, int $except)
+    {
+        return TrainingSession::currentFor($userId)
+            ->whereDate('planned_date', $date)
+            ->whereIn('status', TrainingSession::OPEN)
+            ->where('id', '!=', $except)
+            ->orderBy('sort_order')
+            ->get()
+            ->filter(fn (TrainingSession $s) => $s->isRun() || $s->type === 'race_prep')
+            ->values();
     }
 
     /**
      * Tauschen: die gezogene Einheit auf `$date`, der Lauf dort auf den Tag,
-     * den sie frei macht. Beide sind danach gepinnt.
+     * den sie frei macht. Beide sind danach gepinnt. Nur, was {@see clash()}
+     * als tauschbar meldet: beide offen und verschiebbar, kein Rennen, kein
+     * fester Termin, kein vergangener Tag.
      */
     public function swap(TrainingSession $session, string $date): void
     {
+        if (! self::canMove($session)) {
+            throw new InvalidArgumentException('Diese Einheit lässt sich nicht mehr ändern.');
+        }
         $clash = $this->clash($session, $date);
         if (! $clash || ! $clash['swap']) {
             throw new InvalidArgumentException('Tauschen geht hier nicht.');
@@ -96,18 +120,28 @@ class SessionScheduleService
         $from = $session->planned_date->toDateString();
         $user = $session->user;
 
-        $session->update([
-            'planned_date' => $date,
-            'status'       => 'planned',
-            'sort_order'   => (int) $other->sort_order,
-            'pinned_at'    => now(),
-        ]);
-        $other->update([
-            'planned_date' => $from,
-            'sort_order'   => (int) TrainingSession::where('user_id', $user->id)
-                ->whereDate('planned_date', $from)->where('id', '!=', $session->id)->max('sort_order') + 1,
-            'pinned_at'    => now(),
-        ]);
+        DB::transaction(function () use ($session, $other, $date, $from, $user) {
+            // Ein Ruhetag an einem der beiden Tage widerspräche dem Lauf dort.
+            TrainingSession::where('user_id', $user->id)
+                ->where(fn ($q) => $q->whereDate('planned_date', $date)->orWhereDate('planned_date', $from))
+                ->where('status', 'planned')
+                ->where('type', 'rest')
+                ->get()
+                ->each->delete();
+
+            $session->update([
+                'planned_date' => $date,
+                'status'       => 'planned',
+                'sort_order'   => (int) $other->sort_order,
+                'pinned_at'    => now(),
+            ]);
+            $other->update([
+                'planned_date' => $from,
+                'sort_order'   => (int) TrainingSession::where('user_id', $user->id)
+                    ->whereDate('planned_date', $from)->where('id', '!=', $other->id)->max('sort_order') + 1,
+                'pinned_at'    => now(),
+            ]);
+        });
 
         $this->forgetRecommendation($user);
     }

@@ -10,7 +10,11 @@ const state = useRunClashState();
 function dayName(iso) {
     if (!iso) return '';
     const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+    const date = new Date(y, m - 1, d);
+    const weekday = date.toLocaleDateString('de-DE', { weekday: 'long' });
+    const month = date.toLocaleDateString('de-DE', { month: 'long' });
+    // Tag und Monat brechen nicht getrennt um (geschütztes Leerzeichen).
+    return `${weekday}, ${d}.\u00a0${month}`;
 }
 
 const to = computed(() => dayName(state.date));
@@ -18,10 +22,12 @@ const from = computed(() => dayName(state.from));
 </script>
 
 <template>
-    <AppSheet dialog :show="state.open" title="Dort steht schon ein Lauf" @close="answerRunClash(null)">
+    <AppSheet dialog :show="state.open" title="Tauschen oder zusätzlich?" @close="answerRunClash(null)">
         <div data-run-clash>
             <p class="text-[15px] leading-relaxed text-ink-2">
-                Am {{ to }} steht „{{ state.clash?.title }}“. Was soll mit den beiden Läufen passieren?
+                <template v-if="(state.clash?.runs ?? 1) > 1">Am {{ to }} stehen schon {{ state.clash.runs }} Läufe, darunter „{{ state.clash.title }}“.</template>
+                <template v-else>Am {{ to }} steht schon „{{ state.clash?.title }}“.</template>
+                <template v-if="!state.clash?.swap"> Tauschen geht hier nicht, die Einheit kann nur dazukommen.</template>
             </p>
             <div class="mt-4 space-y-3">
                 <button
@@ -32,7 +38,7 @@ const from = computed(() => dayName(state.from));
                     @click="answerRunClash('swap')"
                 >
                     <span class="block text-[17px] font-semibold text-ink">Tauschen</span>
-                    <span class="mt-0.5 block text-[13px] text-ink-3">„{{ state.clash?.title }}“ kommt auf {{ from }}.</span>
+                    <span class="mt-0.5 block text-[13px] text-ink-3">„{{ state.clash?.title }}“ kommt auf den {{ from }}.</span>
                 </button>
                 <button
                     type="button"
@@ -41,7 +47,7 @@ const from = computed(() => dayName(state.from));
                     @click="answerRunClash('extra')"
                 >
                     <span class="block text-[17px] font-semibold text-ink">Zusätzlich</span>
-                    <span class="mt-0.5 block text-[13px] text-ink-3">Beide Läufe stehen am {{ to }}.</span>
+                    <span class="mt-0.5 block text-[13px] text-ink-3">{{ (state.clash?.runs ?? 1) > 1 ? 'Alle Läufe stehen' : 'Beide Läufe stehen' }} dann am {{ to }}.</span>
                 </button>
             </div>
         </div>
