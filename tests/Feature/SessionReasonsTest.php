@@ -130,8 +130,8 @@ class SessionReasonsTest extends TestCase
         $this->assertSame('Warum heute?', $why['title']);
         $this->assertSame(['phase', 'week', 'pace', 'goal'], array_column($why['rows'], 'key'));
         $this->assertStringContainsString('Woche 7 von 19', $this->row($why, 'phase')['head']);
-        $this->assertStringContainsString('Der Tag nach: Intervalltraining.', $this->row($why, 'week')['text']);
-        $this->assertStringContainsString('Sonntag 18 km langer Lauf.', $this->row($why, 'week')['text']);
+        $this->assertStringContainsString('Gestern: Intervalltraining.', $this->row($why, 'week')['text']);
+        $this->assertStringContainsString("Sonntag 18\u{00A0}km langer Lauf.", $this->row($why, 'week')['text']);
         $this->assertCount(7, $this->row($why, 'week')['bars']);
         $this->assertTrue(collect($this->row($why, 'week')['bars'])->firstWhere('this', true)['day'] === 'Mi');
         $this->assertStringContainsString('5:30–6:10', $this->row($why, 'pace')['head']);
@@ -155,7 +155,7 @@ class SessionReasonsTest extends TestCase
         $wed = $this->unit($plan, self::DAY, 'easy_run');
 
         $text = $this->row($this->why($wed), 'week')['text'];
-        $this->assertStringNotContainsString('Der Tag nach', $text);
+        $this->assertStringNotContainsString('Gestern', $text);
         $this->assertStringNotContainsString('Davor frei', $text);
     }
 
@@ -170,8 +170,8 @@ class SessionReasonsTest extends TestCase
 
         $this->assertNotNull($row);
         $this->assertSame((int) round($hard / $total * 100) . ' %', $row['badge']);
-        $this->assertStringContainsString("{$hard} von {$total} min", $row['text']);
-        $this->assertStringContainsString((int) round(WeeklyPatternService::HARD_SHARE * 100) . ' %', $row['text']);
+        $this->assertStringContainsString("{$hard} von {$total}\u{00A0}min", $row['text']);
+        $this->assertStringContainsString((int) round(WeeklyPatternService::HARD_SHARE * 100) . "\u{00A0}%", $row['text']);
         $this->assertSame((float) $hard, SessionReasons::hardMinutes($w['tue']->fresh()) + SessionReasons::hardMinutes($w['thu']->fresh()));
     }
 
@@ -250,8 +250,8 @@ class SessionReasonsTest extends TestCase
 
         $row = $this->row($this->why($w['thu']), 'hard');
         $this->assertSame('Norwegisches Modell', $row['head']);
-        $this->assertStringContainsString((int) round(WeeklyPatternService::SUB_THRESHOLD_SHARE * 100) . ' % Sub-Schwelle', $row['text']);
-        $this->assertStringContainsString((int) round(WeeklyPatternService::FAST_SHARE * 100) . ' % schneller', $row['text']);
+        $this->assertStringContainsString((int) round(WeeklyPatternService::SUB_THRESHOLD_SHARE * 100) . "\u{00A0}% Sub-Schwelle", $row['text']);
+        $this->assertStringContainsString((int) round(WeeklyPatternService::FAST_SHARE * 100) . "\u{00A0}% schneller", $row['text']);
     }
 
     public function test_a_pinned_session_only_says_week_goal_and_who_entered_it(): void
@@ -264,8 +264,8 @@ class SessionReasonsTest extends TestCase
 
         $why = $this->why($mine);
         $this->assertSame(['phase', 'goal'], array_column($why['rows'], 'key'));
-        $this->assertStringContainsString('du sie eingetragen hast', $why['rows'][0]['text']);
-        $this->assertStringContainsString('der Coach sie eingetragen hat', $this->why($coach)['rows'][0]['text']);
+        $this->assertStringContainsString('Von dir oder dem Coach festgelegt', $why['rows'][0]['text']);
+        $this->assertStringContainsString('Vom Coach eingetragen', $this->why($coach)['rows'][0]['text']);
     }
 
     public function test_a_goal_without_a_race_names_block_and_test(): void
@@ -314,5 +314,66 @@ class SessionReasonsTest extends TestCase
         $s   = $this->unit($this->plan($off), self::DAY, 'easy_run');
         $this->actingAs($off)->getJson(route('training-sessions.why', $s))->assertNotFound();
         Http::assertNothingSent();
+    }
+
+    // ── Runde 2 (Prüfer) ──────────────────────────────────────────────────
+
+    public function test_a_later_comeback_session_names_no_step_of_today(): void
+    {
+        $user = $this->athlete();
+        $plan = $this->plan($user);
+        WellbeingEntry::create(['user_id' => $user->id, 'date' => '2027-02-15', 'energy_level' => 3, 'mood' => 3,
+            'sleep_quality' => 5, 'muscle_soreness' => 3, 'stress_level' => 3, 'is_sick' => true]);
+        $later = $this->unit($plan, '2027-02-19', 'easy_run', ['comeback_key' => 'sick:2027-02-15']);
+
+        $row = $this->row($this->why($later), 'phase');
+        $this->assertStringContainsString('Wiedereinstieg', $row['head']);
+        $this->assertStringNotContainsString('Stufe', $row['text']);
+        $this->assertStringContainsString("45\u{00A0}min", $row['text']);
+        $this->assertNull($row['badge']);
+    }
+
+    public function test_the_base_phase_does_not_promise_no_intervals(): void
+    {
+        $user = $this->athlete();
+        $s    = $this->unit($this->plan($user, ['event_date' => '2027-09-26']), self::DAY, 'easy_run');
+
+        $row = $this->row($this->why($s), 'phase');
+        $this->assertStringContainsString('Grundlage', $row['head']);
+        $this->assertStringNotContainsString('Intervalle kommen erst', $row['text']);
+    }
+
+    public function test_the_norwegian_phase_text_names_threshold_days(): void
+    {
+        $user = $this->athlete(profile: ['training_model' => 'norwegian']);
+        $w    = $this->week($this->plan($user));
+
+        $text = $this->row($this->why($w['wed']), 'phase')['text'];
+        $this->assertStringNotContainsString('Intervalle', $text);
+        $this->assertStringNotContainsString('Renntempo', $text);
+        $this->assertStringContainsString('Schwelle', $text);
+    }
+
+    public function test_numbers_keep_their_unit(): void
+    {
+        $user = $this->athlete();
+        $w    = $this->week($this->plan($user));
+
+        $text = $this->row($this->why($w['thu']), 'hard')['text'];
+        $this->assertStringContainsString("20\u{00A0}%", $text);
+        $this->assertDoesNotMatchRegularExpression('/\d (%|km|min)\b/u', $text);
+    }
+
+    public function test_a_bike_next_door_is_named_not_free(): void
+    {
+        $user = $this->athlete();
+        $plan = $this->plan($user);
+        $this->unit($plan, '2027-02-16', 'cross_training', ['sport_type' => 'VirtualRide', 'title' => 'Rad locker', 'steps' => null, 'distance_km' => null]);
+        $wed = $this->unit($plan, self::DAY, 'easy_run');
+
+        $text = $this->row($this->why($wed), 'week')['text'];
+        $this->assertStringNotContainsString('Davor frei', $text);
+        $this->assertStringContainsString('Gestern: Rad', $text);
+        $this->assertStringContainsString('Danach frei', $text);
     }
 }

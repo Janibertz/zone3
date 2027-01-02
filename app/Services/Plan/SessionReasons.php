@@ -32,13 +32,29 @@ class SessionReasons
 
     private const SHORT_DAYS = [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr', 6 => 'Sa', 7 => 'So'];
 
-    /** Der feste Satz je Phase — er sagt nur, was das Gerüst in der Phase tut. */
+    /**
+     * Der feste Satz je Phase — er sagt nur, was das Gerüst in der Phase tut.
+     * Grundlage: eine harte Einheit, Schwelle oder Fahrtspiel/Bergintervalle
+     * im Wechsel (`RunWorkouts::PHASES`); erst Aufbau und Spitze erlauben zwei.
+     */
     private const PHASE_TEXT = [
-        'base'      => 'Ausdauer zuerst: Intervalle kommen erst im Aufbau.',
-        'build'     => 'Der Umfang wächst, Intervalle gehören jetzt dazu.',
+        'base'      => 'Ausdauer zuerst: höchstens eine harte Einheit in der Woche.',
+        'build'     => 'Der Umfang wächst, bis zu zwei harte Einheiten in der Woche.',
         'peak'      => 'Die längsten Läufe des Plans, mit Abschnitten im Renntempo.',
         'taper'     => 'Weniger Umfang, die Intensität bleibt.',
         'race_week' => 'Die Woche vor dem Rennen.',
+    ];
+
+    /**
+     * Dasselbe im norwegischen Modell: Schwellentage statt Intervalle, der
+     * lange Lauf bleibt locker (siehe „Norwegisches Modell“ in CLAUDE.md).
+     */
+    private const PHASE_TEXT_NORWEGIAN = [
+        'base'      => 'Ausdauer zuerst: ein Schwellentag, keine schnelle Einheit.',
+        'build'     => 'Zwei Schwellentage und eine kurze schnelle Einheit, der Rest locker.',
+        'peak'      => 'Zwei Schwellentage und eine kurze schnelle Einheit, der lange Lauf bleibt locker.',
+        'taper'     => 'Weniger Umfang, die Intensität bleibt.',
+        'race_week' => 'Die Woche vor dem Rennen, ein Schwellentag.',
     ];
 
     public function __construct(
@@ -115,9 +131,11 @@ class SessionReasons
         }
 
         if ($pinned) {
-            $who = $this->byCoach($s) ? 'der Coach sie eingetragen hat' : 'du sie eingetragen hast';
+            $text = $this->byCoach($s)
+                ? 'Vom Coach eingetragen, der Plan plant drumherum.'
+                : 'Von dir oder dem Coach festgelegt, der Plan plant drumherum.';
 
-            return $this->row('phase', $badge, $where, 'Steht so, weil ' . $who . '.');
+            return $this->row('phase', $badge, $where, $text);
         }
 
         $user = $s->user;
@@ -127,13 +145,22 @@ class SessionReasons
         }
 
         if ($s->comeback_key) {
-            $step = app(ReturnToRunService::class)->forPlan($user);
-            if ($step && ! empty($step['step'])) {
+            // Die Stufe von heute gilt nur für die Einheit von heute; eine
+            // spätere nennt nur ihre eigene Dauer (Stufen zählen gelaufene Läufe).
+            $step  = app(ReturnToRunService::class)->forPlan($user);
+            $head  = 'Wiedereinstieg nach ' . ($step['trigger_label'] ?? 'der Pause');
+            $today = $day->isSameDay(CarbonImmutable::today());
+            if ($today && $step && ! empty($step['step'])) {
                 $text = 'Stufe ' . $step['step'] . ' von ' . ReturnToRunService::TOTAL_STEPS
                     . (! empty($step['max_min']) ? ', höchstens ' . $step['max_min'] . ' min.' : '.');
 
-                return $this->row('phase', $step['step'] . '/' . ReturnToRunService::TOTAL_STEPS,
-                    'Wiedereinstieg nach ' . ($step['trigger_label'] ?? 'der Pause'), $text);
+                return $this->row('phase', $step['step'] . '/' . ReturnToRunService::TOTAL_STEPS, $head, $text);
+            }
+            if ($step || ! $today) {
+                $minutes = (int) ($s->duration_min ?? 0);
+
+                return $this->row('phase', null, $head, 'Kurz und locker'
+                    . ($minutes > 0 ? ', diese Einheit ' . $minutes . ' min.' : '.'));
             }
         }
 
@@ -147,9 +174,12 @@ class SessionReasons
 
         $pct = (int) round((float) $period['volume_factor'] * 100);
 
+        $norwegian = $user->runnerProfile?->trainingModelOn($day->toDateString()) === 'norwegian';
+        $texts     = $norwegian ? self::PHASE_TEXT_NORWEGIAN : self::PHASE_TEXT;
+
         if (in_array($period['phase'], ['race_week', 'taper'], true)) {
             return $this->row('phase', $pct . ' %', $where,
-                'Rund ' . $pct . ' % des Umfangs deiner stärksten Woche. ' . self::PHASE_TEXT[$period['phase']]);
+                'Rund ' . $pct . ' % des Umfangs deiner stärksten Woche. ' . $texts[$period['phase']]);
         }
 
         if ($period['recovery'] ?? false) {
@@ -160,7 +190,9 @@ class SessionReasons
                 && CarbonImmutable::parse($event->early_recovery_week->toDateString())->startOfWeek()->eq($day->startOfWeek());
 
             return $this->row('phase', $pct . ' %', 'Entlastungswoche',
-                'Diese Woche ' . $share . ', höchstens ' . ((int) $period['max_hard'] === 1 ? 'eine harte Einheit' : $period['max_hard'] . ' harte Einheiten')
+                'Diese Woche ' . $share . ', ' . ($norwegian
+                    ? 'ein Schwellentag ohne schnelle Einheit'
+                    : 'höchstens ' . ((int) $period['max_hard'] === 1 ? 'eine harte Einheit' : $period['max_hard'] . ' harte Einheiten'))
                 . ($early ? '. Vorgezogen, weil Uhr oder Tagesform Ermüdung zeigten.' : '.'));
         }
 
@@ -177,18 +209,18 @@ class SessionReasons
         }
 
         $text = $event->isOpen()
-            ? $this->openText($event, $period)
-            : (self::PHASE_TEXT[$period['phase']] ?? '');
+            ? $this->openText($event, $period, $texts)
+            : ($texts[$period['phase']] ?? '');
 
         return $this->row('phase', $badge, $where, $text);
     }
 
-    private function openText(Event $event, array $period): string
+    private function openText(Event $event, array $period, array $texts): string
     {
         return match ($event->open_focus) {
             'maintain' => 'Fit bleiben: der Umfang bleibt, wie er ist.',
             'base'     => 'Wieder anfangen: vor allem locker.',
-            default    => self::PHASE_TEXT[$period['phase']] ?? '',
+            default    => $texts[$period['phase']] ?? '',
         };
     }
 
@@ -216,9 +248,10 @@ class SessionReasons
         $tomorrow  = $this->mainOn($s, $day->addDay());
 
         if ($yesterday && $this->isHard($yesterday)) {
-            $parts[] = 'Der Tag nach: ' . $this->label($yesterday) . '.';
+            $parts[] = 'Gestern: ' . $this->label($yesterday) . '.';
         } elseif (! $yesterday) {
-            $parts[] = 'Davor frei.';
+            $other   = $this->otherOn($s, $day->subDay());
+            $parts[] = $other ? 'Gestern: ' . $other . '.' : 'Davor frei.';
         }
 
         if ($tomorrow && $tomorrow->type === 'long_run') {
@@ -226,7 +259,8 @@ class SessionReasons
         } elseif ($tomorrow && $this->isHard($tomorrow)) {
             $parts[] = 'Morgen: ' . $this->label($tomorrow) . '.';
         } elseif (! $tomorrow) {
-            $parts[] = 'Danach frei.';
+            $other   = $this->otherOn($s, $day->addDay());
+            $parts[] = $other ? 'Morgen: ' . $other . '.' : 'Danach frei.';
         }
 
         // Der lange Lauf der Woche, wenn er nicht heute, gestern oder morgen steht.
@@ -277,6 +311,28 @@ class SessionReasons
             ->filter(fn (TrainingSession $t) => $t->isRun())
             ->sortByDesc(fn (TrainingSession $t) => $t->type === 'long_run' ? 2 : ($this->isHard($t) ? 1 : 0))
             ->first();
+    }
+
+    /**
+     * Was an einem Tag ohne Lauf steht (Rad, Schwimmen, Kraft), als Wort;
+     * null nur, wenn der Tag wirklich frei ist (Ruhetag oder nichts).
+     */
+    private function otherOn(TrainingSession $s, CarbonImmutable $date): ?string
+    {
+        $names = $this->week->query($s->user)
+            ->whereDate('planned_date', $date->toDateString())
+            ->where('status', '!=', 'skipped')
+            ->where('type', '!=', 'rest')
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn (TrainingSession $t) => match (true) {
+                in_array($t->sport_type, TrainingSession::BIKE_SPORTS, true) => 'Rad',
+                $t->type === 'cross_training' && $t->sport_type !== null    => $t->sportLabel(),
+                default => TrainingSession::TYPE_LABELS[$t->type] ?? $t->title,
+            })
+            ->filter()->unique()->values();
+
+        return $names->isEmpty() ? null : $names->implode(' und ');
     }
 
     private function isHard(TrainingSession $t): bool
@@ -414,6 +470,16 @@ class SessionReasons
 
     private function row(string $key, ?string $badge, string $head, string $text, array $extra = []): array
     {
-        return ['key' => $key, 'badge' => $badge, 'head' => $head, 'text' => $text] + $extra;
+        return ['key' => $key, 'badge' => $badge, 'head' => self::keepUnits($head), 'text' => self::keepUnits($text)] + $extra;
+    }
+
+    /**
+     * Zahl und Einheit bleiben zusammen (geschütztes Leerzeichen), damit
+     * „20 %“ bei 320 px nicht zwischen 20 und % bricht — wie `keepUnits()`
+     * in `useFormat.js`.
+     */
+    public static function keepUnits(string $text): string
+    {
+        return (string) preg_replace('/(\d) (?=(%|km|min|h|\/km|T)(?![\p{L}]))/u', "$1\u{00A0}", $text);
     }
 }

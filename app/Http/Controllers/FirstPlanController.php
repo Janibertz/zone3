@@ -79,7 +79,7 @@ class FirstPlanController extends Controller
             'progress' => $building ? PlanBuildProgress::get($event->id) : null,
             'rows'     => $ready ? $first->rows($user, $event) : [],
             // Passt / Ändern (Schritt 6): nur mit Vorschau, sonst bleiben die Zeilen.
-            'readings' => $ready && $user->seesPreview() ? $first->readings($user, $event) : null,
+            'readings' => $ready && $user->seesPreview() && ! $event->isTriathlon() ? $first->readings($user, $event) : null,
             'week'     => $week,
             'sentence' => $ready ? $first->sentence($user, $week) : null,
             // Ein Plan, der erst später beginnt, hat in den ersten sieben
@@ -180,14 +180,21 @@ class FirstPlanController extends Controller
 
         $profile = $user->runnerProfile ?? new RunnerProfile(['user_id' => $user->id]);
         $profile->user_id         = $user->id;
-        $profile->threshold_speed = $min + $sec / 60;
+        $before = $profile->exists ? $profile->thresholdDisplay() : null;
+
+        $profile->threshold_speed      = $min + $sec / 60;
+        $profile->threshold_entered_on = now()->toDateString();
         $profile->save();
 
         $paces->forUser($user, true);
 
-        $this->mark($event, 'threshold', 'changed', ['pace' => $data['pace']]);
-
         $display = RunnerProfile::where('user_id', $user->id)->first()?->thresholdDisplay();
+
+        // Gilt eine schnellere Quelle weiter und bleibt die Zahl gleich, hat
+        // sich für den Athleten nichts geändert: „gilt weiter“, nicht „Geändert“.
+        $kept = $display && $display['source'] !== 'threshold' && ($before['pace'] ?? null) === $display['pace'];
+        $this->mark($event, 'threshold', $kept ? 'kept' : 'changed', ['pace' => $data['pace']]);
+
         $still   = null;
         if ($display && $display['source'] !== 'threshold') {
             $still = [
@@ -208,6 +215,9 @@ class FirstPlanController extends Controller
         abort_if($event->user_id !== Auth::id(), 403);
         $user = Auth::user();
         abort_unless($user->seesPreview(), 404);
+        // Nie im Triathlonplan (Jan, Antwort 10), und nur solange die Seite gilt.
+        abort_if($event->isTriathlon(), 403);
+        abort_unless(FirstPlan::fresh($user->fresh()), 403, 'Das geht nur am ersten Tag des Plans.');
         abort_unless($event->trainingPlans()->where('is_active', true)->exists(), 422, 'Dein Plan steht noch nicht.');
 
         return $user;

@@ -33,6 +33,7 @@ class RunnerProfile extends Model
         'plan_comeback_key',
         'recommendation_wellbeing_id',
         'threshold_pace_calculated_at',
+        'threshold_entered_on',
         'threshold_pace_history',
         'threshold_pace_calculating',
         'weekly_availability',
@@ -100,6 +101,7 @@ class RunnerProfile extends Model
         'threshold_pace_history' => 'array',
         'has_completed_setup' => 'boolean',
         'threshold_pace_calculated_at' => 'datetime',
+        'threshold_entered_on'         => 'date',
         'threshold_pace_calculating' => 'boolean',
         'paces_vdot'                 => 'float',
         'weekly_availability'        => 'array',
@@ -219,7 +221,10 @@ class RunnerProfile extends Model
             'pace'     => $pace,
             'pace_sec' => $seconds,
             'source'   => $info['source'],
-            'label'    => $info['source'] === 'threshold' ? 'aus deinen Läufen' : $info['label'],
+            'label'    => $info['source'] !== 'threshold' ? $info['label']
+                : ($this->threshold_entered_on
+                    ? 'selbst eingetragen am '.$this->threshold_entered_on->format('d.m.')
+                    : 'aus deinen Läufen'),
             // Die gemessene nur nennen, wenn sie abweicht — sonst doppelt.
             'measured' => $measured !== $pace ? $measured : null,
             // Jede Quelle mit der Schwelle, die aus ihr folgen würde; die

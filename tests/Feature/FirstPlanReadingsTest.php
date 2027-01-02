@@ -157,18 +157,18 @@ class FirstPlanReadingsTest extends TestCase
 
         $runs = self::card($readings, 'runs');
         $this->assertSame('3 Läufe in 4 Wochen', $runs['value']);
-        $this->assertStringContainsString('der längste 16 km', $runs['detail']);
+        $this->assertStringContainsString("der längste 16\u{00A0}km", $runs['detail']);
         $this->assertNull($runs['state']);
 
         $start = self::card($readings, 'start');
-        $this->assertSame('3:40 h · 40 km', $start['value']);
+        $this->assertSame("3:40\u{00A0}h · 40\u{00A0}km", $start['value']);
         $this->assertStringContainsString('Mo. 4. Jan.', $start['detail']);
         $this->assertStringContainsString('steigert der Plan langsam', $start['detail']);
         // 220 min: nach unten bis 60 %, nach oben höchstens +10 %, in 15-min-Schritten.
-        $this->assertSame(['kind' => 'minutes', 'minutes' => 220, 'base' => 220, 'min' => 145, 'max' => 235, 'step' => 15], $start['change']);
+        $this->assertSame(['kind' => 'minutes', 'minutes' => 220, 'base' => 220, 'min' => 132, 'max' => 242, 'step' => 15], $start['change']);
 
         $threshold = self::card($readings, 'threshold');
-        $this->assertSame('4:30 /km', $threshold['value']);
+        $this->assertSame("4:30\u{00A0}/km", $threshold['value']);
         $this->assertStringContainsString('Prognose Halbmarathon', $threshold['detail']);
     }
 
@@ -182,7 +182,7 @@ class FirstPlanReadingsTest extends TestCase
 
         $this->assertSame(['start', 'threshold'], array_column($readings, 'key'));
         $start = self::card($readings, 'start');
-        $this->assertSame('10–25 km pro Woche', $start['value']);
+        $this->assertSame("10–25\u{00A0}km pro Woche", $start['value']);
         $this->assertSame('level', $start['change']['kind']);
         $this->assertSame('10to25', $start['change']['level']);
     }
@@ -345,5 +345,90 @@ class FirstPlanReadingsTest extends TestCase
 
         $this->actingAs($user)->postJson(route('plan.first.threshold', $event), ['pace' => 'schnell'])
             ->assertStatus(422)->assertJsonValidationErrors('pace');
+    }
+
+    // ── Runde 2 (Prüfer) ──────────────────────────────────────────────────
+
+    public function test_a_triathlon_goal_gets_no_cards_and_no_endpoints(): void
+    {
+        Queue::fake();
+        $user  = $this->athlete();
+        $this->runs($user);
+        $event = Event::create([
+            'user_id' => $user->id, 'name' => 'Sprint', 'event_date' => '2027-06-20',
+            'race_distance' => 'tri_sprint', 'sport' => 'triathlon', 'priority' => 'A',
+        ])->fresh();
+        $this->plan($user, $event);
+
+        $this->page($user, $event)->assertInertia(fn ($p) => $p->where('readings', null));
+        $this->actingAs($user)->postJson(route('plan.first.check', $event), ['key' => 'runs'])->assertForbidden();
+        $this->actingAs($user)->postJson(route('plan.first.start', $event), ['minutes' => 200])->assertForbidden();
+        $this->actingAs($user)->postJson(route('plan.first.threshold', $event), ['pace' => '5:00'])->assertForbidden();
+        Queue::assertNothingPushed();
+    }
+
+    public function test_the_endpoints_end_with_the_page_after_a_day(): void
+    {
+        Queue::fake();
+        $user = $this->athlete();
+        $this->runs($user);
+        $event = $this->race($user);
+        $this->plan($user, $event);
+        $user->forceFill(['first_plan_at' => now()->subDays(2)])->save();
+
+        $this->actingAs($user->fresh())->postJson(route('plan.first.check', $event), ['key' => 'runs'])->assertForbidden();
+        $this->actingAs($user->fresh())->postJson(route('plan.first.start', $event), ['minutes' => 200])->assertForbidden();
+        $this->actingAs($user->fresh())->postJson(route('plan.first.threshold', $event), ['pace' => '5:00'])->assertForbidden();
+        Queue::assertNothingPushed();
+    }
+
+    public function test_the_lowest_start_is_exactly_sixty_percent(): void
+    {
+        $this->assertSame(['min' => 132, 'max' => 242, 'step' => 15], \App\Services\Plan\FirstPlan::startLimits(220));
+
+        Queue::fake();
+        $user = $this->athlete();
+        $this->runs($user);
+        $event = $this->race($user);
+        $this->plan($user, $event);
+
+        $this->actingAs($user)->postJson(route('plan.first.start', $event), ['minutes' => 131])->assertStatus(422);
+        $this->actingAs($user)->postJson(route('plan.first.start', $event), ['minutes' => 132])->assertOk();
+    }
+
+    public function test_an_own_threshold_is_named_as_entered(): void
+    {
+        Queue::fake();
+        $user  = $this->athlete(threshold: 4.5);
+        $event = $this->race($user);
+        $this->plan($user, $event);
+
+        $response = $this->actingAs($user)->postJson(route('plan.first.threshold', $event), ['pace' => '4:40'])->assertOk();
+
+        $card = self::card($response->json('readings'), 'threshold');
+        $this->assertStringContainsString('selbst eingetragen', $card['detail']);
+        $this->assertStringNotContainsString('aus deinen Läufen', $card['detail']);
+        $this->assertSame('changed', $card['state']);
+    }
+
+    public function test_a_faster_best_effort_keeping_the_value_is_not_changed(): void
+    {
+        Queue::fake();
+        $user  = $this->athlete(threshold: 4.5);
+        $event = $this->race($user);
+        $this->plan($user, $event);
+
+        $run = Activity::create([
+            'user_id' => $user->id, 'strava_id' => $this->seq++, 'name' => '5 km', 'type' => 'Run',
+            'distance' => 5000, 'moving_time' => 1200, 'elapsed_time' => 1200, 'start_date' => '2026-12-20 09:00:00',
+        ]);
+        BestEffort::create([
+            'user_id' => $user->id, 'activity_id' => $run->id, 'distance_key' => '5k',
+            'distance_m' => 5000, 'elapsed_time' => 1200, 'achieved_at' => $run->start_date,
+        ]);
+
+        $response = $this->actingAs($user)->postJson(route('plan.first.threshold', $event), ['pace' => '5:30'])->assertOk();
+
+        $this->assertSame('kept', self::card($response->json('readings'), 'threshold')['state']);
     }
 }

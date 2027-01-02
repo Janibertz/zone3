@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\RunnerProfile;
 use App\Models\TrainingSession;
 use App\Models\User;
+use App\Services\PaceFormat;
 use App\Services\PeriodizationService;
 use App\Services\RacePredictionService;
 use Carbon\CarbonImmutable;
@@ -249,14 +250,24 @@ class FirstPlan
      */
     public function readings(User $user, Event $event): array
     {
+        if ($event->isTriathlon()) {
+            return []; // nie im Triathlonplan (Jan, Antwort 10)
+        }
+
         $checks = (array) ($event->first_plan_check ?? []);
         $state  = fn (string $key) => $checks[$key]['state'] ?? null;
 
-        return array_values(array_filter([
+        // Zahl und Einheit bleiben zusammen, auch bei 320 px.
+        $keep = fn (?array $card) => $card === null ? null : array_merge($card, array_map(
+            fn ($v) => SessionReasons::keepUnits((string) $v),
+            array_intersect_key($card, array_flip(['value', 'detail'])),
+        ));
+
+        return array_values(array_filter(array_map($keep, [
             ($runs = $this->runsReading($user)) ? $runs + ['state' => $state('runs')] : null,
             ($start = $this->startReading($user, $event, $runs !== null)) ? $start + ['state' => $state('start')] : null,
             $this->thresholdReading($user, $event) + ['state' => $state('threshold')],
-        ]));
+        ])));
     }
 
     /**
@@ -304,7 +315,8 @@ class FirstPlan
 
     /**
      * Welche Minuten „Ändern“ erlaubt: in 15-min-Schritten von der gezeigten
-     * Woche, nach unten bis 60 %, nach oben höchstens +10 % (Jan).
+     * Woche, nach unten bis 60 %, nach oben höchstens +10 % (Jan). Die Grenzen
+     * selbst sind erreichbar: der letzte Schritt endet genau auf ihnen.
      *
      * @return array{min: int, max: int, step: int}
      */
@@ -313,8 +325,8 @@ class FirstPlan
         $step = StartWeek::STEP_MIN;
 
         return [
-            'min'  => $base - (int) floor($base * (1 - StartWeek::MIN_SHARE) / $step) * $step,
-            'max'  => $base + (int) floor($base * (StartWeek::MAX_SHARE - 1) / $step) * $step,
+            'min'  => (int) ceil(round($base * StartWeek::MIN_SHARE, 6)),
+            'max'  => (int) floor(round($base * StartWeek::MAX_SHARE, 6)),
             'step' => $step,
         ];
     }
@@ -368,7 +380,7 @@ class FirstPlan
                 'title'  => 'Damit startet dein Plan',
                 'value'  => ($level ? self::LEVEL_LABELS[$level] : self::number((float) $profile->starting_weekly_km).' km').' pro Woche',
                 'detail' => implode(' ', array_filter([
-                    $week ? $from.' '.self::clock($week['minutes']).' h, '.self::number($week['km']).' km.' : null,
+                    $week ? $from.' '.PaceFormat::hoursFromMinutes($week['minutes']).' h, '.self::number($week['km']).' km.' : null,
                     $grows ? 'Von hier aus steigert der Plan langsam.' : null,
                 ])),
                 'change' => [
@@ -387,7 +399,7 @@ class FirstPlan
         return [
             'key'    => 'start',
             'title'  => 'Damit startet dein Plan',
-            'value'  => self::clock($week['minutes']).' h · '.self::number($week['km']).' km',
+            'value'  => PaceFormat::hoursFromMinutes($week['minutes']).' h · '.self::number($week['km']).' km',
             'detail' => implode(' ', array_filter([
                 $from,
                 $grows ? 'Von hier aus steigert der Plan langsam.' : null,
@@ -428,12 +440,6 @@ class FirstPlan
             ])),
             'change' => ['kind' => 'pace', 'pace' => $display['pace']],
         ];
-    }
-
-    /** Minuten als Uhr: 225 → „3:45“. */
-    private static function clock(int $minutes): string
-    {
-        return intdiv($minutes, 60).':'.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT);
     }
 
     private static function number(float $value): string

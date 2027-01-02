@@ -101,6 +101,7 @@ class CalculateThresholdPaceJob implements ShouldQueue
 
             $profile->threshold_pace_calculating   = false;
             $profile->threshold_pace_calculated_at = now();
+        $profile->threshold_entered_on         = null; // wieder aus den Läufen
             $profile->save();
             return;
         }

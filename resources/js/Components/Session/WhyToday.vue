@@ -59,7 +59,7 @@ function barClass(bar) {
                     aria-hidden="true">{{ row.badge }}</span>
                 <div class="min-w-0" lang="de">
                     <p class="break-words text-[15px] font-bold leading-tight text-ink hyphens-auto">{{ row.head }}</p>
-                    <p v-if="row.text" class="mt-0.5 break-words text-[14px] leading-[1.35] text-ink-2 hyphens-auto">{{ row.text }}</p>
+                    <p v-if="row.text" class="mt-0.5 break-words text-[14px] leading-[1.35] text-ink-2">{{ row.text }}</p>
 
                     <div v-if="row.bars" class="mt-2 grid grid-cols-7 gap-1" aria-hidden="true">
                         <div v-for="bar in row.bars" :key="bar.day" class="flex min-w-0 flex-col items-center gap-1">

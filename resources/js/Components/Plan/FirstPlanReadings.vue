@@ -17,7 +17,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import axios from 'axios';
-import { keepUnits } from '@/Composables/useFormat';
+import { hours, keepUnits } from '@/Composables/useFormat';
 
 const props = defineProps({
     event:    { type: Object, required: true },
@@ -41,8 +41,8 @@ let timer = null;
 onBeforeUnmount(() => clearInterval(timer));
 
 function clock(min) {
-    const m = Math.max(0, Math.round(min));
-    return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`;
+    const h = hours(Math.max(0, min) * 60);
+    return `${h.value}\u00A0${h.unit}`;
 }
 
 function startChange(card) {
@@ -62,11 +62,11 @@ function step(card, dir) {
 
 const canLower = computed(() => {
     const c = cards.value.find(k => k.key === 'start')?.change;
-    return c && minutes.value - c.step >= c.min;
+    return c && minutes.value > c.min;   // der letzte Schritt endet genau auf der Grenze
 });
 const canRaise = computed(() => {
     const c = cards.value.find(k => k.key === 'start')?.change;
-    return c && minutes.value + c.step <= c.max;
+    return c && minutes.value < c.max;
 });
 
 function message(e, fallback) {
@@ -161,7 +161,7 @@ const cardClass = computed(() => props.bold ? 'rounded-[24px] bg-surface px-4 py
                 </div>
                 <span v-if="card.state" class="mt-0.5 flex shrink-0 items-center gap-1 whitespace-nowrap text-[13px] font-bold text-success-ink">
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
-                    {{ card.state === 'changed' ? 'Geändert' : 'Passt' }}
+                    {{ card.state === 'changed' ? 'Geändert' : card.state === 'kept' ? 'Gilt weiter' : 'Passt' }}
                 </span>
             </div>
             <p v-if="card.detail" class="mt-1 break-words text-[14px] leading-snug text-ink-2 hyphens-auto" lang="de">{{ keepUnits(card.detail) }}</p>
