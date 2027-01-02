@@ -633,6 +633,9 @@ class WeekPreview
                 fn ($d) => $profile->isPausedOn(CarbonImmutable::parse($d['date'])) ? $d['date'] : null, $days
             ))) : [],
             'comeback' => $profile?->plan_comeback_key,
+            // Wochenantwort und Stufe der Wochenkurve (beide nur mit Vorschau).
+            'feel'     => \App\Models\WeekFeeling::answerFor($user->id, $monday->subWeek()),
+            'step'     => \App\Services\PeriodizationService::volumeMark($event),
         ];
     }
 
@@ -649,6 +652,7 @@ class WeekPreview
             $plan->id, $overrides, $profile?->weekly_availability, $profile?->updated_at?->toIso8601String(),
             $event->event_date?->toDateString(), $event->plan_start_date?->toDateString(),
             CarbonImmutable::today()->toDateString(),
+            \App\Models\WeekFeeling::answerFor($user->id, $monday->subWeek()), $event->volume_step,
             TrainingSession::currentFor($user)
                 ->whereDate('planned_date', '>=', $monday->toDateString())
                 ->whereDate('planned_date', '<=', $monday->addDays(6)->toDateString())
@@ -867,6 +871,17 @@ class WeekPreview
             }
             if (($profile->fresh()->plan_comeback_key ?? null) !== ($first['inputs']['comeback'] ?? null)) {
                 return ['because' => 'wegen deines Wiedereinstiegs', 'sentence' => null];
+            }
+        }
+
+        // Die Antwort auf „Wie war deine Woche?“, gegeben nach der ersten Vorschau.
+        $feel = \App\Models\WeekFeeling::answerFor($user->id, $monday->subWeek());
+        if ($feel !== ($first['inputs']['feel'] ?? null)) {
+            if ($feel === 'hard') {
+                return ['because' => 'weil du die Woche zu hart fandest', 'sentence' => 'Du fandest die Woche zu hart.'];
+            }
+            if ($feel === 'easy') {
+                return ['because' => 'weil du die Woche zu leicht fandest', 'sentence' => 'Du fandest die Woche zu leicht.'];
             }
         }
 

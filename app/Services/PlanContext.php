@@ -71,6 +71,17 @@ readonly class PlanContext
         return PeriodizationService::volumeMark($this->event);
     }
 
+    /**
+     * Die Wirkung der Wochenantwort, auf die ein Tag gebaut wird
+     * (`training_sessions.week_feel`: easier, harder oder null).
+     */
+    public function weekFeelMark(string $date): ?string
+    {
+        $kind = \App\Models\WeekFeeling::effectFor($this->event, CarbonImmutable::parse($date))['kind'];
+
+        return $kind === 'none' ? null : $kind;
+    }
+
     /** Tage, an denen der Athlet bereits etwas abgeschlossen oder abgesagt hat. */
     public function finalizedDates(): array
     {

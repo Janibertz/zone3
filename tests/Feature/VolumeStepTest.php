@@ -74,12 +74,12 @@ class VolumeStepTest extends TestCase
 
     private function race(User $user, array $extra = []): Event
     {
-        return Event::create([
+        return Event::create(array_merge([
             'user_id' => $user->id, 'name' => 'Halbmarathon Hannover', 'event_date' => self::RACE_DAY,
             'race_distance' => 'half_marathon', 'priority' => 'A',
             'target_time_hours' => 1, 'target_time_minutes' => 45,
             'plan_start_date' => self::TODAY,
-        ] + $extra);
+        ], $extra));
     }
 
     /** @return list<float> Deckel der ersten drei Wochen aus dem echten Gerüst */

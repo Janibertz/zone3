@@ -240,6 +240,25 @@ class PeriodizationService
      */
     public function forWeek(Event $event, CarbonImmutable $day): array
     {
+        $period = $this->baseWeek($event, $day);
+
+        // Die Antwort auf „Wie war deine Woche?“ wirkt auf die Woche danach
+        // (WeekFeeling, nur mit Vorschau), wie eine vorgezogene Entlastung.
+        $effect = \App\Models\WeekFeeling::effectFor($event, $day, $period);
+        if ($effect['kind'] === 'easier') {
+            $period['volume_factor'] = min((float) $period['volume_factor'], (float) $effect['factor']);
+            $period['max_hard']      = max(0, (int) $period['max_hard'] + (int) $effect['max_hard_delta']);
+        } elseif ($effect['kind'] === 'harder') {
+            $period['volume_factor'] = (float) $period['volume_factor'] * (float) $effect['factor'];
+        }
+        $period['feel'] = $effect['kind'];
+
+        return $period;
+    }
+
+    /** Die Woche ohne die Wochenantwort ({@see forWeek()}). */
+    public function baseWeek(Event $event, CarbonImmutable $day): array
+    {
         if ($event->isOpen()) {
             return $this->openWeek($event, $day);
         }
@@ -516,8 +535,16 @@ class PeriodizationService
             return false;
         }
 
-        // Je Rennen-Objekt einmal gefragt (das Gerüst fragt je Woche). Nicht
-        // als Relation ans Modell: die ginge mit dem Rennen ans Frontend.
+        return self::previewFor($event);
+    }
+
+    /**
+     * Sieht das Konto dieses Ziels die Vorschau? Je Rennen-Objekt einmal
+     * gefragt (das Gerüst fragt je Woche). Nicht als Relation ans Modell: die
+     * ginge mit dem Rennen ans Frontend.
+     */
+    public static function previewFor(Event $event): bool
+    {
         self::$previewOf ??= new \WeakMap();
         if (! isset(self::$previewOf[$event])) {
             $user = $event->relationLoaded('user') ? $event->user : \App\Models\User::find($event->user_id);

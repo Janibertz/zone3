@@ -49,9 +49,12 @@ class PlanDeltaService
      * @param  string|null  $volumeFrom  Ab diesem Tag zählt die Stufe (Montag der
      *         nächsten Woche: die laufende bleibt, wie sie steht)
      *
+     * @param  (callable(string): ?string)|null  $feelMark  Die Wirkung der Wochenantwort je Tag
+     *         ({@see PlanContext::weekFeelMark()})
+     *
      * @return array{keep: list<string>, stale: list<string>}
      */
-    public function split(array $skeleton, Collection $existing, ?string $comebackMark = null, ?string $volumeMark = null, ?string $volumeFrom = null): array
+    public function split(array $skeleton, Collection $existing, ?string $comebackMark = null, ?string $volumeMark = null, ?string $volumeFrom = null, ?callable $feelMark = null): array
     {
         $byDate = $existing
             ->filter(fn ($s) => $s->planned_date !== null)
@@ -97,6 +100,18 @@ class PlanDeltaService
                     && ($s->volume_step ?? null) !== $volumeMark)) {
                 $stale[] = $date;
                 continue;
+            }
+
+            // Auf eine andere Wochenantwort gebaut („Wie war deine Woche?“):
+            // wie bei der Stufe ließen die 30 % Luft die Woche sonst stehen.
+            if ($feelMark !== null) {
+                $mark = $feelMark($date);
+                if ($sessions->contains(fn ($s) => $s->pinned_at === null
+                    && in_array($s->type, \App\Models\TrainingSession::RUN_TYPES, true)
+                    && ($s->week_feel ?? null) !== $mark)) {
+                    $stale[] = $date;
+                    continue;
+                }
             }
 
             if ($this->matches($day, $sessions)) {

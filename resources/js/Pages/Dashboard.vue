@@ -24,6 +24,7 @@ import UpcomingSessions from '@/Components/Plan/UpcomingSessions.vue';
 import SessionDetailSheet from '@/Components/Plan/SessionDetailSheet.vue';
 import WeekAvailabilitySheet from '@/Components/Plan/WeekAvailabilitySheet.vue';
 import WeekPreviewAsk from '@/Components/Plan/WeekPreviewAsk.vue';
+import WeekFeelRow from '@/Components/Plan/WeekFeelRow.vue';
 import TodayHero from '@/Components/Today/TodayHero.vue';
 import RideLiveCard from '@/Components/Ride/RideLiveCard.vue';
 import BrickHero from '@/Components/Triathlon/BrickHero.vue';
@@ -1274,6 +1275,8 @@ function weekSaved() {
                 <!-- ══════════════════════════════════════════════════
                      WOCHENABFRAGE — Sonntag und Montag
                      ══════════════════════════════════════════════════ -->
+                <!-- Mit Vorschau: „Wie war deine Woche?“ darüber (Board E, 02.01.2027). -->
+                <WeekFeelRow v-if="weekCheck?.feel" :feel="weekCheck.feel" />
                 <!-- Mit Vorschau-Schalter: „Passt die Vorschau so?“ mit Säulen (Wochenvorschau, 23.12.2026). -->
                 <WeekPreviewAsk v-if="weekCheck?.preview" :preview="weekCheck.preview" :saving="weekSaving"
                     @confirm="confirmWeek" @change="weekSheet = true" />

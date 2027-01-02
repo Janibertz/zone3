@@ -33,6 +33,24 @@ class MomentService
     /** Bis zu so vielen Wochen zurück wird die Serie gezählt. */
     private const STREAK_LIMIT = 26;
 
+    /** Die eine Regel für „Woche geschafft“: jede Planeinheit erledigt, mindestens MIN_SESSIONS. */
+    private static function completed(int $total, int $done): bool
+    {
+        return $total >= self::MIN_SESSIONS && $done >= $total;
+    }
+
+    /**
+     * Ist die Woche ab `$monday` geschafft? Dieselbe Regel wie der Moment
+     * „Woche geschafft“, ohne ihn als gesehen zu prüfen — gefragt von der
+     * Wochenantwort ({@see \App\Services\Plan\WeekFeelingService}).
+     */
+    public function weekCompleted(User $user, CarbonImmutable $monday): bool
+    {
+        $sessions = $this->planSessions($user, $monday->startOfWeek());
+
+        return self::completed($sessions->count(), $sessions->where('status', 'completed')->count());
+    }
+
     /**
      * Die letzte Woche (Mo–So), wenn jede Planeinheit darin erledigt ist.
      *
@@ -52,7 +70,7 @@ class MomentService
         $sessions = $this->planSessions($user, $start);
         $total    = $sessions->count();
         $done     = $sessions->where('status', 'completed')->count();
-        if ($total < self::MIN_SESSIONS || $done < $total) {
+        if (! self::completed($total, $done)) {
             return null;
         }
 

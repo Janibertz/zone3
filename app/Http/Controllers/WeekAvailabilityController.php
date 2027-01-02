@@ -185,11 +185,20 @@ class WeekAvailabilityController extends Controller
         return self::upcomingWeekStart()->format('o-\WW');
     }
 
-    /** Steht die Abfrage an? Sonntag und Montag, einmal je Woche. */
-    public static function isDue(?\App\Models\RunnerProfile $profile): bool
+    /** Ab dieser Stunde steht die Sonntagsfrage mit Vorschau da (Jan, 02.01.2027). */
+    public const PREVIEW_SUNDAY_HOUR = 15;
+
+    /**
+     * Steht die Abfrage an? Sonntag und Montag, einmal je Woche. Mit
+     * Vorschau am Sonntag erst ab 15 Uhr, wenn auch die Push kommt.
+     */
+    public static function isDue(?\App\Models\RunnerProfile $profile, bool $preview = false): bool
     {
         $today = CarbonImmutable::today();
         if (! $today->isSunday() && ! $today->isMonday()) {
+            return false;
+        }
+        if ($preview && $today->isSunday() && now()->hour < self::PREVIEW_SUNDAY_HOUR) {
             return false;
         }
 

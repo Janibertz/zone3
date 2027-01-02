@@ -29,6 +29,8 @@ Schedule::command('coach:clean-memories')->weeklyOn(0, '22:30');
 // ob sie bei dem Nutzer ueberhaupt noch aussteht. Bewusst am Abend — Montag
 // frueh laeuft plan:auto-update, da ist die Antwort schon zu spaet.
 Schedule::command('push:week-check')->weeklyOn(0, '18:00');
+// Mit Vorschau kommt die Sonntagsfrage schon um 15 Uhr (Jan, 02.01.2027).
+Schedule::command('push:week-check')->weeklyOn(0, '15:00');
 
 // Die Zielpruefung laeuft vor der Wochenabfrage: die Woche zu planen hilft
 // wenig, wenn das Ziel nicht mehr stimmt, auf das sie hinfuehrt. Zwei Stunden

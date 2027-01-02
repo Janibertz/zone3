@@ -69,12 +69,12 @@ class TaperFromPeakTest extends TestCase
 
     private function marathon(User $user, array $extra = []): Event
     {
-        return Event::create([
+        return Event::create(array_merge([
             'user_id' => $user->id, 'name' => 'Marathon Hamburg', 'event_date' => self::RACE_DAY,
             'race_distance' => 'marathon', 'priority' => 'A',
             'target_time_hours' => 3, 'target_time_minutes' => 30,
             'plan_start_date' => '2027-01-04',
-        ] + $extra);
+        ], $extra));
     }
 
     public function test_taper_and_race_week_take_their_share_of_the_peak(): void

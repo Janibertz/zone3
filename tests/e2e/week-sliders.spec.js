@@ -208,6 +208,46 @@ test.describe('mit Vorschau', () => {
         // Kein Escape zum Schluss: die Punkte-Karte darunter ist nur versteckt und
         // hört auf Escape; geschlossen fehlte sie points.spec am Desktop.
     });
+    test('Wie war deine Woche? zeigt nach einem Tipp, was die Antwort heißt', async ({ page }) => {
+        // Die Sonntagsfrage wird mit der Zeile „Wie war deine Woche?“ in die
+        // Antwort des Servers gelegt. Antworten nimmt der Server nur sonntags
+        // und montags an; der Test beantwortet sie darum selbst mit dem Satz,
+        // den WeekFeeling::effectFor() für eine Belastungswoche liefert
+        // (geprüft in WeekFeelingTest). Gesichert wird nichts.
+        const SENTENCES = { hard: 'Nächste Woche etwas weniger, eine harte Einheit wird locker.', ok: 'Dann bleibt es so.', easy: 'Nächste Woche darf etwas mehr kommen.' };
+        await page.route(/\/api\/week-feel$/, async (route) => {
+            const { answer } = route.request().postDataJSON();
+            await route.fulfill({ json: { answer, sentence: SENTENCES[answer], replanning: false, limit: null } });
+        });
+        const week = iso(nextMonday());
+        const value = {
+            weekStart: week, days: [], adjusted: false, preview: null,
+            feel: { week_start: week, done: 5, total: 5, run_km: 24.6, answer: null, sentence: null },
+        };
+        const json = JSON.stringify(value);
+        const html = json.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        await page.route(/\/dashboard(\?.*)?$/, async (route) => {
+            const response = await route.fetch();
+            const body = (await response.text())
+                .replace('&quot;weekCheck&quot;:null', `&quot;weekCheck&quot;:${html}`)
+                .replace('"weekCheck":null', `"weekCheck":${json}`);
+            await route.fulfill({ response, body });
+        });
+
+        await page.goto('/dashboard');
+        const row = page.locator('[data-week-feel]').filter({ visible: true }).first();
+        await expect(row).toBeVisible();
+        await expect(row).toContainText('5 von 5 Einheiten');
+        await row.locator('[data-week-feel-choice="hard"]').click();
+        await expect(row.locator('[data-week-feel-choice="hard"]')).toHaveAttribute('aria-checked', 'true');
+        await expect(row.locator('[data-week-feel-sentence]')).toHaveText(SENTENCES.hard);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(over).toBeLessThanOrEqual(1);
+        await page.screenshot({ path: test.info().outputPath('wie-war-die-woche.png') });
+
+        await row.locator('[data-week-feel-choice="ok"]').click();
+        await expect(row.locator('[data-week-feel-sentence]')).toContainText('Dann bleibt es so.');
+    });
 });
 
 test.describe('ohne Vorschau', () => {

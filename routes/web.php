@@ -467,7 +467,7 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
         // fuer die es bisher keine Eingabe gab.
         'weekCheck' => (function () use ($user) {
             $profile = $user->runnerProfile;
-            if (! \App\Http\Controllers\WeekAvailabilityController::isDue($profile)) {
+            if (! \App\Http\Controllers\WeekAvailabilityController::isDue($profile, $user->seesPreview())) {
                 return null;
             }
 
@@ -491,6 +491,8 @@ Route::get('/dashboard', function (ReturnToRunService $returnToRunService) {
                 'days'      => $days,
                 'adjusted'  => collect($days)->contains('changed', true),
                 'preview'   => $preview,
+                // „Wie war deine Woche?“ (nur mit Vorschau, WeekFeeling).
+                'feel'      => \App\Http\Controllers\WeekFeelController::card($user),
             ];
         })(),
 
@@ -504,6 +506,7 @@ Route::post('/api/ai/recommendation/restore', [AIController::class, 'restoreReco
 Route::post('/api/ai/recommendation/accept', [AIController::class, 'acceptRecommendation'])->middleware(['auth', 'verified'])->name('ai.recommendation.accept');
 Route::post('/api/ai/recommendation/adjust', [AIController::class, 'adjustRecommendation'])->middleware(['auth', 'verified'])->name('ai.recommendation.adjust');
 Route::get('/api/weather/today', [\App\Http\Controllers\WeatherController::class, 'today'])->middleware(['auth', 'verified'])->name('weather.today');
+Route::post('/api/week-feel', [\App\Http\Controllers\WeekFeelController::class, 'store'])->middleware(['auth', 'verified', 'throttle:20,1,week-feel'])->name('week-feel.store');
 Route::post('/api/return-to-run/dismiss', [\App\Http\Controllers\ReturnToRunController::class, 'dismiss'])->middleware(['auth', 'verified'])->name('return-to-run.dismiss');
 
 Route::middleware(['auth', 'onboarding'])->group(function () {

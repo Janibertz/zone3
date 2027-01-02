@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Http\Controllers\WeekAvailabilityController;
 use App\Models\TrainingPlan;
 use App\Models\User;
+use App\Models\WeekFeeling;
+use App\Services\Admin\AdminPushService;
 use App\Services\Coach\CoachVoice;
 use App\Services\WebPushService;
 use Illuminate\Console\Command;
@@ -23,13 +25,22 @@ use Illuminate\Console\Command;
  */
 class SendWeekCheckReminders extends Command
 {
-    protected $signature   = 'push:week-check';
+    protected $signature   = 'push:week-check {--at= : Stunde zum Testen (15 oder 18)}';
     protected $description = 'Erinnert sonntags an die Wochenabfrage — aber nur, wenn sie noch aussteht.';
 
-    public function handle(WebPushService $webPush): int
+    /**
+     * Sonntag 15:00 und 18:00 (Jan, 02.01.2027):
+     *   · mit Vorschau um 15 Uhr „Wie war deine Woche?“, um 18 Uhr eine zweite
+     *     Erinnerung nur, wenn weder bewertet noch bestätigt — Telegram vor
+     *     Push (AdminPushService::notify);
+     *   · ohne Vorschau wie bisher um 18 Uhr, nur Push.
+     */
+    public function handle(WebPushService $webPush, AdminPushService $notify): int
     {
-        $users = User::where('push_notifications_enabled', true)
-            ->whereHas('pushSubscriptions')
+        $hour = (int) ($this->option('at') ?? now()->hour);
+
+        $users = User::where(fn ($q) => $q->where('push_notifications_enabled', true)->whereHas('pushSubscriptions'))
+            ->orWhere(fn ($q) => $q->where('preview_enabled', true)->whereNotNull('telegram_chat_id'))
             ->with(['runnerProfile', 'coach'])
             ->get();
 
@@ -40,13 +51,34 @@ class SendWeekCheckReminders extends Command
             // Damit sagt der Command dasselbe wie die Karte im Dashboard —
             // eine Benachrichtigung, die auf eine bereits erledigte Abfrage
             // zeigt, wäre schlimmer als keine.
-            if (! WeekAvailabilityController::isDue($user->runnerProfile)) {
+            if (! WeekAvailabilityController::isDue($user->runnerProfile, $user->seesPreview())) {
                 continue;
             }
 
             // Ohne aktiven Plan führt die Abfrage ins Leere: das Eintragen
             // von Abweichungen antwortet dann mit 422.
             if (! TrainingPlan::where('user_id', $user->id)->where('is_active', true)->exists()) {
+                continue;
+            }
+
+            if ($user->seesPreview()) {
+                if ($hour < WeekAvailabilityController::PREVIEW_SUNDAY_HOUR) {
+                    continue;
+                }
+                if ($hour < 18) {
+                    $notify->notify($user, 'Wie war deine Woche?', 'Sag kurz, wie es lief, und prüf deine Zeiten für die nächste Woche.', '/dashboard');
+                    $sent++;
+                    continue;
+                }
+                if (WeekFeeling::answerFor($user->id, WeekFeeling::ratedWeek()) !== null) {
+                    continue;
+                }
+                $notify->notify($user, 'Noch kurz: Wie war deine Woche?', 'Um 19 Uhr plant Zone3 deine nächste Woche.', '/dashboard');
+                $sent++;
+                continue;
+            }
+
+            if ($hour < 18 || ! $user->push_notifications_enabled) {
                 continue;
             }
 

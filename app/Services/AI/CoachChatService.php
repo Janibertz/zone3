@@ -135,6 +135,9 @@ class CoachChatService
         if ($v2 && ($previewLine = $this->weekPreviewLine($user))) {
             $ctx[] = $previewLine;
         }
+        if ($v2 && ($feelLine = $this->weekFeelLine($user))) {
+            $ctx[] = $feelLine;
+        }
         if ($events->isNotEmpty()) {
             $ctx[] = "EVENTS:\n".$events->map(function($e){
                 $days=(int)now()->startOfDay()->diffInDays($e->event_date->copy()->startOfDay(),false);
@@ -778,6 +781,32 @@ class CoachChatService
             . \App\Services\Plan\WeekPreview::sentence($current, false) . "):\n"
             . collect($p['rows'])->map(fn ($r) => '- ' . $r['weekday'] . ' ' . \Carbon\Carbon::parse($r['date'])->format('d.m.') . ': ' . $r['title']
                 . ($r['note'] ? " ({$r['note']})" : '') . ($r['amount'] ? ", {$r['amount']}" : ''))->implode("\n");
+    }
+
+    /**
+     * Stufe der Wochenkurve und letzte Wochenantwort (nur mit Vorschau,
+     * Jan 02.01.2027). Der Plan rechnet beides schon ein; der Coach kürzt
+     * nach „zu hart“ nicht noch einmal.
+     */
+    private function weekFeelLine(\App\Models\User $user): ?string
+    {
+        if (! $user->seesPreview() || ! ($event = \App\Http\Controllers\WeekFeelController::eventFor($user))) {
+            return null;
+        }
+
+        $steps  = ['careful' => 'Vorsichtig (5 %)', 'normal' => 'Normal (8 %)', 'bold' => 'Mutig (10 %)'];
+        $line   = 'WOCHENKURVE UND WOCHENANTWORT (schon im Plan eingerechnet, nichts zusätzlich kürzen oder steigern): ';
+        $line  .= $event->isOpen() ? 'Ziel ohne Rennen' : 'Stufe ' . ($steps[$event->volumeStep()] ?? 'Normal (8 %)');
+        $last   = \App\Models\WeekFeeling::where('user_id', $user->id)->orderByDesc('week_start')->first();
+        if ($last) {
+            $said   = ['easy' => 'zu leicht', 'ok' => 'passt', 'hard' => 'zu hart'][$last->answer] ?? $last->answer;
+            $effect = \App\Models\WeekFeeling::effectFor($event, \Carbon\CarbonImmutable::parse($last->week_start->toDateString())->addWeek());
+            $line  .= "; letzte Wochenantwort für die Woche ab {$last->week_start->format('d.m.')}: {$said}"
+                . ($effect['sentence'] ? " (Folge: {$effect['sentence']})" : '');
+        }
+
+        return $line . '. Sagt der Athlet, die Woche war zu hart: die Sonntagsfrage rechnet es schon ein (nächste Woche etwas weniger), nicht doppelt kürzen. '
+            . 'Die Stufe ändert er selbst: Plan → Woche → Karte „Dein Weg bis …“; die Wochenantwort gibt er sonntags ab 15 Uhr auf Heute.';
     }
 
     /**
