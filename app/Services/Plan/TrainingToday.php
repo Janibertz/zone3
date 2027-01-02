@@ -222,7 +222,7 @@ class TrainingToday
      * mit Vorschau ({@see User::seesPreview()}), bis Jan den neuen Look am
      * iPhone abgenommen hat; ohne sie zeichnet das Widget den alten Stand.
      *
-     * @return array{title: string, line: ?string, styled: bool, summary: ?string, next: ?string}|null
+     * @return array{title: string, date: string, line: ?string, styled: bool, summary: ?string, next: ?string}|null
      */
     public function weekEmpty(User $user, ?CarbonImmutable $day = null): ?array
     {
@@ -258,6 +258,9 @@ class TrainingToday
 
         return [
             'title'   => 'Diese Woche nichts mehr geplant',
+            // Das Widget zeichnet auch die Tage danach aus demselben Abruf:
+            // die leere Woche gilt nur für den Tag, an dem sie gerechnet wurde.
+            'date'    => $day->toDateString(),
             'line'    => $comes ? "Zone3 plant die nächste Woche {$when}." : null,
             // Fürs Widget (Jan, 02.01.2027, Vorschlag B): Bilanz und kurze
             // Zeile, erst nur mit Vorschau.

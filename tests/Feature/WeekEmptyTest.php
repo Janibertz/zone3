@@ -87,6 +87,7 @@ class WeekEmptyTest extends TestCase
         // Fürs Widget (Vorschlag B): Bilanz der Woche und eine kurze Zeile.
         $this->assertSame('1 von 1 erledigt', $payload['week_empty']['summary']);
         $this->assertSame('Neue Woche: morgen Abend', $payload['week_empty']['next']);
+        $this->assertSame(self::TODAY, $payload['week_empty']['date']);
         // Ältere App-Builds zeigen ohne Tage „Noch kein Plan“: heute steht als leerer Tag da.
         $this->assertSame([['date' => self::TODAY, 'items' => []]], $payload['days']);
     }
@@ -211,6 +212,7 @@ class WeekEmptyTest extends TestCase
         $this->assertStringContainsString('let summary: String?', $feed);
         $this->assertStringContainsString('let next: String?', $feed);
         $this->assertStringContainsString('let styled: Bool?', $feed);
+        $this->assertStringContainsString('let date: String?', $feed);
         $this->assertStringContainsString('"Nichts mehr geplant"', file_get_contents(base_path('ios/App/Zone3Widget/TodayViews.swift')));
     }
 

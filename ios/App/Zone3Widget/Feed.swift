@@ -24,6 +24,8 @@ struct WidgetFeed: Codable {
 
     struct WeekEmpty: Codable {
         let title: String
+        /// Der Tag, für den der Server gerechnet hat (ältere Antworten: nil).
+        let date: String?
         let line: String?
         /// Neuer Look (gelbgrün, Vorschlag B); der Server setzt ihn erst nur mit Vorschau.
         let styled: Bool?
@@ -223,7 +225,9 @@ struct DayView {
 
         self.base = feed.base
         self.readiness = feed.readiness?.date == today ? feed.readiness : nil
-        self.weekEmpty = upcoming.isEmpty ? feed.weekEmpty : nil
+        // Nach Mitternacht gilt die leere Woche von gestern nicht mehr.
+        let empty = feed.weekEmpty.flatMap { $0.date == nil || $0.date == today ? $0 : nil }
+        self.weekEmpty = upcoming.isEmpty ? empty : nil
         self.race = feed.race
         self.raceDays = feed.race.map { Fmt.daysBetween(today, $0.date) }
         if let start = feed.planStart, start > today {
@@ -245,7 +249,7 @@ struct DayView {
             self.hero = nil
             if planStartDays != nil {
                 self.kind = .planStart
-            } else if !feed.days.isEmpty || feed.weekEmpty != nil {
+            } else if !feed.days.isEmpty || empty != nil {
                 self.kind = .free
             } else {
                 self.kind = .noPlan
