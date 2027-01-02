@@ -97,10 +97,12 @@ struct HeroContent: View {
                 if !large, let f = day.following { line("\(f.day) · \(f.item.title) \(f.item.rowValue)") }
             }
         case .rest, .free:
-            title(day.kind == .rest ? (day.hero?.pause == true ? day.hero!.title : "Erholung gehört dazu") : "Heute frei")
+            title(day.kind == .rest ? (day.hero?.pause == true ? day.hero!.title : "Erholung gehört dazu") : (day.weekEmpty?.title ?? "Heute frei"))
             if let f = day.following {
                 line("\(f.day) · \(f.item.title)").padding(.top, 2)
                 metrics(f.item.metrics(max: 2)).padding(.top, -4)
+            } else if day.kind == .free, let text = day.weekEmpty?.line {
+                line(text)
             }
         case .planStart:
             title("Plan startet in \(day.planStartDays ?? 0) Tagen")
@@ -376,7 +378,7 @@ extension DayView {
         switch kind {
         case .planned, .done, .suggestion: return hero?.title ?? ""
         case .rest: return hero?.pause == true ? (hero?.title ?? "Pause") : "Heute Ruhe"
-        case .free: return "Heute frei"
+        case .free: return weekEmpty?.title ?? "Heute frei"
         case .planStart: return "Plan startet in \(planStartDays ?? 0) Tagen"
         case .noPlan: return "Noch kein Plan"
         }
@@ -393,7 +395,7 @@ extension DayView {
     /// Wo keine Zahlen stehen: was als Nächstes kommt.
     var boldLine: String? {
         switch kind {
-        case .rest, .free: return following.map { "\($0.day) · \($0.item.title)" }
+        case .rest, .free: return following.map { "\($0.day) · \($0.item.title)" } ?? (kind == .free ? weekEmpty?.line : nil)
         case .planStart: return planStartLabel.map { "Erste Einheit am \($0)" }
         case .noPlan: return "In Zone3 ein Ziel eintragen"
         default: return nil

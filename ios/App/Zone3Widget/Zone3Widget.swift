@@ -233,7 +233,7 @@ struct TodayRectangular: View {
     private var title: String {
         switch day.kind {
         case .planned, .done, .suggestion: return day.hero?.title ?? ""
-        case .rest, .free: return day.following.map { "\($0.day): \($0.item.title)" } ?? "Erholung"
+        case .rest, .free: return day.following.map { "\($0.day): \($0.item.title)" } ?? (day.kind == .free ? day.weekEmpty?.title : nil) ?? "Erholung"
         case .planStart: return "in \(day.planStartDays ?? 0) Tagen"
         case .noPlan: return "Noch kein Plan"
         }
@@ -264,7 +264,7 @@ struct TodayInline: View {
             case .done:
                 Label("Erledigt · \(day.hero?.label ?? "")", systemImage: "checkmark")
             case .rest, .free:
-                Label(day.following.map { "\($0.day) \(text($0.item))" } ?? "Ruhetag", systemImage: "moon.zzz.fill")
+                Label(day.following.map { "\($0.day) \(text($0.item))" } ?? (day.kind == .free && day.weekEmpty != nil ? "Nichts mehr geplant" : "Ruhetag"), systemImage: "moon.zzz.fill")
             case .planStart:
                 Label("Plan in \(day.planStartDays ?? 0) Tagen", systemImage: "calendar")
             case .noPlan:

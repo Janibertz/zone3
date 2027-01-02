@@ -126,7 +126,15 @@ class TelegramBriefing
                 return '**Vorschlag für heute: ' . SessionRecommendationObserver::describe($rec) . '**'
                     . (($d = trim(strtok((string) ($rec['description'] ?? ''), "\n"))) !== '' ? "\n{$d}" : '');
             case TrainingToday::KIND_NONE:
-                return $plan ? 'Heute steht nichts im Plan.' : 'Du hast noch keinen aktiven Trainingsplan.';
+                if (! $plan) {
+                    return 'Du hast noch keinen aktiven Trainingsplan.';
+                }
+                // Wie im Widget und auf Heute (Jan, 02.01.2027).
+                $empty = app(TrainingToday::class)->weekEmpty($user);
+
+                return 'Heute steht nichts im Plan.' . ($empty
+                    ? ' Diese Woche ist nichts mehr geplant.' . ($empty['line'] ? " {$empty['line']}" : '')
+                    : '');
         }
 
         $sessions = $today['sessions'];

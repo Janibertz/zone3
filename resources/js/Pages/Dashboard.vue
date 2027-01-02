@@ -1442,7 +1442,12 @@ function weekSaved() {
 
                     <template v-if="props.today.state === 'plan'">
                         <AppCard>
-                            <EmptyState title="Heute steht nichts an" description="Erholung gehört zum Training. Genieß den freien Tag.">
+                            <!-- Diese Woche nichts mehr (Jan, 02.01.2027): derselbe Satz wie im Widget. -->
+                            <EmptyState title="Heute steht nichts an"
+                                :description="props.today.week_empty
+                                    ? ['Diese Woche ist nichts mehr geplant.', props.today.week_empty.line].filter(Boolean).join(' ')
+                                    : 'Erholung gehört zum Training. Genieß den freien Tag.'"
+                                data-week-empty-today>
                                 <AppButton href="/events" variant="secondary">Zum Plan</AppButton>
                             </EmptyState>
                         </AppCard>

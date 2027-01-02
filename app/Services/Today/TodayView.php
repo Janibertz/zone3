@@ -119,6 +119,8 @@ class TodayView
             // Vor dem Planstart: wann es losgeht (für den Satz über dem Vorschlag).
             'bridge'    => $state === TrainingToday::BEFORE_START ? $later : null,
             'plan_href' => $plan?->event_id ? "/events/{$plan->event_id}/plan" : '/events',
+            // Diese Woche steht nichts mehr an (Jan, 02.01.2027), wie im Widget.
+            'week_empty' => $main ? null : app(TrainingToday::class)->weekEmpty($user, $day),
             'hero'      => $main ? ['kind' => $kind, 'slides' => $this->arrange($main, $more, $kind, $appointment, $decision['appointment_leads'])] : null,
             'more'      => $main ? [] : array_map(fn ($s) => $this->finish($s, false, null), $more),
             'next'      => $this->next($user, $day, $lead && ($lead->planned_date->isSameDay($day) || ! $later) ? $lead->id : null),

@@ -162,6 +162,9 @@ class WidgetPayload
             'base'         => rtrim(config('app.url'), '/'),
             'days'         => $this->days($user, $plan, $today),
             'suggestion'   => $this->suggestion($user, $today),
+            // Aktiver Plan, aber diese Woche nichts mehr (Jan, 02.01.2027).
+            // Ältere App-Builds lesen das Feld nicht.
+            'week_empty'   => $this->today->weekEmpty($user, $today),
             'plan_start'   => ($s = $plan?->event?->plan_start_date) && $s->isAfter($today) ? $s->toDateString() : null,
             'race'         => $race ? [
                 'name'   => $race['name'],
@@ -212,6 +215,11 @@ class WidgetPayload
         $date = $today->toDateString();
         if (isset($days[$date])) {
             $days[$date] = $this->markLead($days[$date]);
+        } elseif ($plan && $days === []) {
+            // Ein laufender Plan mit leeren Tagen ist kein „Noch kein Plan“:
+            // ohne einen Tag zeigt das Widget genau das (Jan, 02.01.2027).
+            // Der leere Tag heißt dort „Heute frei“, auch in älteren Builds.
+            $days[$date] = [];
         }
         ksort($days);
 

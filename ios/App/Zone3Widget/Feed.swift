@@ -18,6 +18,14 @@ struct WidgetFeed: Codable {
     /// Einheiten mit, das Widget zeichnet dann den neuen Look. Fehlt das
     /// Feld, bleibt alles wie bisher.
     let bold: Bool?
+    /// Aktiver Plan, aber diese Woche steht nichts mehr an (seit 02.01.2027).
+    /// Optional: ältere Antworten haben es nicht.
+    let weekEmpty: WeekEmpty?
+
+    struct WeekEmpty: Codable {
+        let title: String
+        let line: String?
+    }
 
     struct Day: Codable {
         let date: String
@@ -177,6 +185,8 @@ struct DayView {
     let planStartLabel: String?
     let week: WidgetFeed.Week?
     let readiness: WidgetFeed.Readiness?
+    /// Nur ohne Einheit heute und ohne „Als Nächstes“: „Diese Woche nichts mehr geplant“.
+    let weekEmpty: WidgetFeed.WeekEmpty?
     let base: String
     /// Der neue Look („Zone3 mutig“): nur, wenn der Server ihn mitschickt.
     let bold: Bool
@@ -207,6 +217,7 @@ struct DayView {
 
         self.base = feed.base
         self.readiness = feed.readiness?.date == today ? feed.readiness : nil
+        self.weekEmpty = upcoming.isEmpty ? feed.weekEmpty : nil
         self.race = feed.race
         self.raceDays = feed.race.map { Fmt.daysBetween(today, $0.date) }
         if let start = feed.planStart, start > today {
@@ -228,7 +239,7 @@ struct DayView {
             self.hero = nil
             if planStartDays != nil {
                 self.kind = .planStart
-            } else if !feed.days.isEmpty {
+            } else if !feed.days.isEmpty || feed.weekEmpty != nil {
                 self.kind = .free
             } else {
                 self.kind = .noPlan

@@ -208,6 +208,48 @@ class TrainingToday
     }
 
     /**
+     * Ein Plan läuft, aber von heute bis Sonntag steht nichts mehr an (Jan,
+     * 02.01.2027: das Widget sagte „Noch kein Plan“). Der Plan schreibt seit
+     * 08.12.2026 nur die gefragten Wochen; die nächste entsteht am Sonntag
+     * um 19:00 ({@see \App\Console\Commands\WriteWeeklyPlans}). Ein Ruhetag
+     * zählt nicht als Training, eine Pause ist keine leere Woche.
+     *
+     * `line` verspricht den Sonntag nur, wenn er noch kommt und das Ziel
+     * danach liegt; sonst ist sie null.
+     *
+     * @return array{title: string, line: ?string}|null
+     */
+    public function weekEmpty(User $user, ?CarbonImmutable $day = null): ?array
+    {
+        $day ??= CarbonImmutable::today();
+        $plan  = $user->activeTrainingPlan;
+        if (! $plan || $this->state($user, $day) !== self::PLAN || $this->pause($user, $day)) {
+            return null;
+        }
+
+        $sunday   = $day->endOfWeek(\Carbon\CarbonInterface::SUNDAY)->startOfDay();
+        $upcoming = $this->week->sessions($user, $day, $sunday)
+            ->contains(fn (TrainingSession $s) => $s->type !== 'rest' && $s->status === 'planned');
+        if ($upcoming || $this->week->appointments($user, $day, $sunday)) {
+            return null;
+        }
+
+        $now   = CarbonImmutable::now();
+        $goal  = $plan->event?->event_date;
+        $comes = $goal && CarbonImmutable::parse($goal->toDateString())->gt($sunday)
+            && $now->lt($sunday->setTime(19, 0));
+
+        return [
+            'title' => 'Diese Woche nichts mehr geplant',
+            'line'  => ! $comes ? null : 'Zone3 plant die nächste Woche ' . match (true) {
+                $day->isSunday()                        => 'heute Abend.',
+                $day->addDay()->isSameDay($sunday)      => 'morgen Abend.',
+                default                                 => 'am Sonntag.',
+            },
+        ];
+    }
+
+    /**
      * Wo der Athlet heute steht: `plan` (ein Plan läuft), `before_start`
      * (der Plan beginnt später und trägt heute nichts — bis dahin
      * überbrückt der Tagesvorschlag) oder `no_plan`.
