@@ -101,7 +101,6 @@ class CalculateThresholdPaceJob implements ShouldQueue
 
             $profile->threshold_pace_calculating   = false;
             $profile->threshold_pace_calculated_at = now();
-        $profile->threshold_entered_on         = null; // wieder aus den Läufen
             $profile->save();
             return;
         }
@@ -126,6 +125,7 @@ class CalculateThresholdPaceJob implements ShouldQueue
         $shownBefore = $profile->thresholdDisplay()['pace'] ?? null;
 
         $profile->threshold_speed              = $thresholdPace;
+        $profile->threshold_entered_on         = null; // wieder aus den Läufen
         $profile->threshold_pace_calculated_at = now();
         $profile->threshold_pace_history       = array_slice($history, -self::HISTORY_MAX);
         $profile->pace_zones                   = $profile->calculatePaceZones();

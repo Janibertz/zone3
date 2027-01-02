@@ -251,6 +251,26 @@ class ThresholdPaceTest extends TestCase
         $this->assertFalse((bool) $profile->threshold_pace_calculating);
     }
 
+    /** Eine übernommene Schwelle aus den Läufen ist nicht mehr „selbst eingetragen“. */
+    public function test_an_accepted_result_clears_the_entered_mark(): void
+    {
+        $user = $this->athlete(5.0);
+        $user->runnerProfile()->update(['threshold_entered_on' => now()->toDateString()]);
+        $this->mockResult(['pace' => 4.9, 'range' => '4:50-5:00', 'confidence' => 'high', 'evidence' => ['4x8 min']]);
+
+        $this->assertNull($this->recalc($user)->threshold_entered_on);
+    }
+
+    /** Ein verworfener Vorschlag lässt die selbst eingetragene Schwelle samt Marke stehen. */
+    public function test_a_rejected_result_keeps_the_entered_mark(): void
+    {
+        $user = $this->athlete(5.0);
+        $user->runnerProfile()->update(['threshold_entered_on' => now()->toDateString()]);
+        $this->mockResult(['pace' => 8.5, 'range' => null, 'confidence' => 'high', 'evidence' => []]);
+
+        $this->assertNotNull($this->recalc($user)->threshold_entered_on);
+    }
+
     /** Ohne belastbaren Anker wird der vorhandene Wert nicht ausgetauscht. */
     public function test_a_low_confidence_result_does_not_overwrite(): void
     {
