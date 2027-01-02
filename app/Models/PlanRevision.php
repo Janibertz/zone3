@@ -27,6 +27,7 @@ class PlanRevision extends Model
         'user'    => 'Nach deiner Rückmeldung',
         'comeback' => 'Wiedereinstieg',
         'settings' => 'Nach deiner Änderung im Profil',
+        'volume_step' => 'Nach deiner neuen Stufe',
         'auto'    => 'Automatisch angepasst',
     ];
 

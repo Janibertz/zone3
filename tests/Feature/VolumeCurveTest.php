@@ -159,6 +159,26 @@ class VolumeCurveTest extends TestCase
         }
     }
 
+    public function test_the_time_counts_the_evening_window_and_day_exceptions_like_the_skeleton(): void
+    {
+        $user    = $this->athlete(minutes: 25);
+        $profile = $user->runnerProfile;
+        $grid    = $profile->weekly_availability;
+        $grid['monday']['second_min'] = 40;
+        $profile->update(['weekly_availability' => $grid]);
+
+        $event = $this->race($user);
+        $plan  = TrainingPlan::create(['user_id' => $user->id, 'event_id' => $event->id, 'sessions' => []]);
+        $plan->forceFill(['is_active' => true, 'availability_overrides' => ['2027-01-12' => ['available' => false]]])->save();
+
+        $curve = $this->curve($user->fresh(), $event);
+        $this->assertSame(215, $curve['time_min']);             // 7 × 25 + 40 am Montagabend
+        $bold  = $curve['steps']['bold']['weeks'];
+        // Die Woche ab 11.01. hat einen Tag weniger: 190 min statt 215.
+        $this->assertEqualsWithDelta(190 * 60 / $curve['pace_sec'], $bold[1]['km'], 0.1);
+        $this->assertEqualsWithDelta($curve['time_km'], $bold[2]['km'], 0.1);
+    }
+
     public function test_the_past_weeks_come_from_the_runs(): void
     {
         $user  = $this->athlete();

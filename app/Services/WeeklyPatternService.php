@@ -446,20 +446,7 @@ class WeeklyPatternService
             // Das Abendfenster kommt aus dem Wochenraster. Eine Tagesausnahme
             // kennt keins: wer für einen Tag eigens Zeit einträgt, hat damit
             // gesagt, wie viel er an dem Tag hat.
-            $second = 0;
-
-            if (isset($overrides[$key])) {
-                $available = (bool) ($overrides[$key]['available'] ?? true);
-                $budget    = (int) ($overrides[$key]['duration_min'] ?? 0);
-            } elseif ($weekly !== null) {
-                $day       = $weekly[self::ISO_TO_KEY[$date->isoWeekday()]] ?? null;
-                $available = (bool) ($day['available'] ?? false);
-                $budget    = (int) ($day['duration_min'] ?? 0);
-                $second    = (int) ($day['second_min'] ?? 0);
-            } else {
-                $available = true;
-                $budget    = 0;
-            }
+            ['available' => $available, 'budget' => $budget, 'second' => $second] = self::dayWindow($weekly, $overrides, $date);
 
             // Fester Termin an diesem Wochentag (Laufclub, Vereinstraining).
             // Er wird nicht geplant, sondern ist gesetzt — das Gerüst legt
@@ -741,6 +728,56 @@ class WeeklyPatternService
         }
 
         return $budgets;
+    }
+
+    /**
+     * Zeit eines Tages aus Tagesausnahme bzw. Wochenraster — die eine Rechnung
+     * für das Gerüst und die Wochenkurve ({@see Plan\VolumeCurve}).
+     * Eine Tagesausnahme kennt kein Abendfenster: wer für einen Tag eigens
+     * Zeit einträgt, hat damit gesagt, wie viel er an dem Tag hat.
+     *
+     * @return array{available: bool, budget: int, second: int}
+     */
+    public static function dayWindow(?array $weekly, array $overrides, CarbonImmutable $date): array
+    {
+        $key = $date->format('Y-m-d');
+
+        if (isset($overrides[$key])) {
+            return [
+                'available' => (bool) ($overrides[$key]['available'] ?? true),
+                'budget'    => (int) ($overrides[$key]['duration_min'] ?? 0),
+                'second'    => 0,
+            ];
+        }
+        if ($weekly !== null) {
+            $day = $weekly[self::ISO_TO_KEY[$date->isoWeekday()]] ?? null;
+
+            return [
+                'available' => (bool) ($day['available'] ?? false),
+                'budget'    => (int) ($day['duration_min'] ?? 0),
+                'second'    => (int) ($day['second_min'] ?? 0),
+            ];
+        }
+
+        return ['available' => true, 'budget' => 0, 'second' => 0];
+    }
+
+    /**
+     * Die Minuten einer Woche, wie das Gerüst sie sieht: verfügbare Tage mit
+     * ihrem Fenster, dazu ein Abendfenster ab MIN_SECOND_WINDOW_MINUTES.
+     * Null, wenn kein Tag eine Zeit nennt.
+     */
+    public static function weekMinutes(?array $weekly, array $overrides, CarbonImmutable $monday): ?int
+    {
+        $minutes = 0;
+        for ($i = 0; $i < 7; $i++) {
+            $day = self::dayWindow($weekly, $overrides, $monday->addDays($i));
+            if ($day['available']) {
+                $minutes += $day['budget'] + ($day['second'] >= self::MIN_SECOND_WINDOW_MINUTES ? $day['second'] : 0);
+            }
+        }
+
+        return $minutes > 0 ? $minutes : null;
     }
 
     /**

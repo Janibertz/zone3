@@ -252,6 +252,7 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
                     'steps'            => ! empty($s['steps']) && is_array($s['steps']) ? $s['steps'] : null,
                     'workout_variant'  => $s['workout'] ?? null,
                     'comeback_key'     => $context->comebackMark(),
+                    'volume_step'      => $context->volumeMark(),
                     'status'           => 'planned',
                     'sort_order'       => $i,
                 ]);

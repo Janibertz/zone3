@@ -65,6 +65,12 @@ readonly class PlanContext
         return substr((string) ($this->comeback['key'] ?? $this->comeback['trigger'] ?? 'comeback'), 0, 40);
     }
 
+    /** Die Stufe der Wochenkurve, auf die dieser Plan gebaut wird (null = normal). */
+    public function volumeMark(): ?string
+    {
+        return PeriodizationService::volumeMark($this->event);
+    }
+
     /** Tage, an denen der Athlet bereits etwas abgeschlossen oder abgesagt hat. */
     public function finalizedDates(): array
     {

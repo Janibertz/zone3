@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\User;
 use App\Services\PeriodizationService;
 use App\Services\PlanContextBuilder;
+use App\Services\WeeklyPatternService;
 use Carbon\CarbonImmutable;
 
 /**
@@ -118,8 +119,15 @@ class VolumeCurve
             $periods[] = $this->periodization->forWeek($event, $monday);
         }
 
-        $timeMin = $this->weeklyMinutes($user);
-        $steps   = [];
+        // „Deine Zeit“ wie im Gerüst: Tagesausnahmen des Plans, Abendfenster.
+        $weekly    = $user->runnerProfile?->weekly_availability;
+        $weekly    = is_array($weekly) && $weekly !== [] ? $weekly : null;
+        $overrides = \App\Models\TrainingPlan::where('event_id', $event->id)->where('is_active', true)
+            ->value('availability_overrides') ?? [];
+        $overrides = is_array($overrides) ? $overrides : (json_decode((string) $overrides, true) ?: []);
+        $timeMin   = $weekly ? WeeklyPatternService::weekMinutes($weekly, [], $mondays[0]) : null;
+        $weekMin   = array_map(fn ($m) => $weekly ? WeeklyPatternService::weekMinutes($weekly, $overrides, $m) : null, $mondays);
+        $steps     = [];
         $pace    = null;
 
         foreach (array_keys(Event::VOLUME_STEPS) as $step) {
@@ -132,13 +140,13 @@ class VolumeCurve
 
             // Die Kurve zeigt jede Stufe; gezeigt wird sie nur mit Vorschau.
             $pct    = (float) Event::VOLUME_STEPS[$step];
-            $timeKm = $timeMin ? round($timeMin * 60 / $pace, 1) : null;
 
             $budgets = self::ceilings($volume, $pct, $periods);
             $weeks   = [];
             foreach ($mondays as $i => $monday) {
                 $period = $periods[$i];
                 $budget = $budgets[$i];
+                $timeKm = $weekMin[$i] ? round($weekMin[$i] * 60 / $pace, 1) : null;
                 $capped = $timeKm !== null && $budget > $timeKm;
                 $km     = round($capped ? $timeKm : $budget, 1);
 
@@ -175,24 +183,6 @@ class VolumeCurve
             'past'     => $this->past($user, $mondays[0]),
             'steps'    => $steps,
         ];
-    }
-
-    /** Die Minuten der Woche aus dem Wochenraster (ohne Abendfenster), oder null. */
-    private function weeklyMinutes(User $user): ?int
-    {
-        $grid = $user->runnerProfile?->weekly_availability;
-        if (! is_array($grid) || $grid === []) {
-            return null;
-        }
-
-        $minutes = 0;
-        foreach ($grid as $day) {
-            if (is_array($day) && ! empty($day['available'])) {
-                $minutes += (int) ($day['duration_min'] ?? 0);
-            }
-        }
-
-        return $minutes > 0 ? $minutes : null;
     }
 
     /** @return array{index: int, km: float, min: int} */

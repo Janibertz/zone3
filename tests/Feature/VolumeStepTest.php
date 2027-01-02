@@ -150,6 +150,54 @@ class VolumeStepTest extends TestCase
         $this->assertSame(0.0, PeriodizationService::progressionPct($open));
     }
 
+    public function test_a_week_built_on_another_step_is_rewritten_from_next_monday(): void
+    {
+        $user  = $this->athlete();
+        $event = $this->race($user, ['volume_step' => 'bold']);
+        $plan  = $this->activePlan($event);
+
+        $context  = app(PlanContextBuilder::class)->build($user, $event->fresh(), [], CarbonImmutable::parse('2027-01-17'), persist: false);
+        $skeleton = $context->skeleton;
+        foreach ($skeleton['days'] as $date => $day) {
+            $types = (! $day['available'] || ! empty($day['rest'])) ? ['rest'] : array_column($day['slots'] ?? [], 'type');
+            foreach ($types as $i => $type) {
+                TrainingSession::create([
+                    'user_id' => $user->id, 'training_plan_id' => $plan->id, 'event_id' => $event->id,
+                    'planned_date' => $date, 'type' => $type, 'title' => "Original {$type}", 'description' => 'x',
+                    'distance_km' => $type === 'rest' ? null : ($day['slots'][$i]['target_km'] ?? null),
+                    'intensity' => 'low', 'status' => 'planned',
+                ]);
+            }
+        }
+        $sessions = TrainingSession::where('training_plan_id', $plan->id)->get();
+
+        $this->assertSame('bold', $context->volumeMark());
+        $split = app(\App\Services\PlanDeltaService::class)->split($skeleton, $sessions, null, 'bold', '2027-01-11');
+        $this->assertNotEmpty($split['stale']);
+        foreach ($split['stale'] as $date) {
+            $this->assertGreaterThanOrEqual('2027-01-11', $date, 'die laufende Woche bleibt');
+        }
+
+        // Dieselbe Stufe: nichts wird deswegen neu geschrieben — das Ergebnis
+        // ist dasselbe wie ganz ohne Blick auf die Stufe.
+        TrainingSession::where('training_plan_id', $plan->id)->update(['volume_step' => 'bold']);
+        $fresh   = TrainingSession::where('training_plan_id', $plan->id)->get();
+        $same    = app(\App\Services\PlanDeltaService::class)->split($skeleton, $fresh, null, 'bold', '2027-01-11');
+        $ignored = app(\App\Services\PlanDeltaService::class)->split($skeleton, $fresh);
+        $this->assertSame($ignored['stale'], $same['stale']);
+        $this->assertLessThan(count($split['stale']), count($same['stale']));
+    }
+
+    public function test_normal_marks_nothing(): void
+    {
+        $user = $this->athlete();
+        $this->assertNull(PeriodizationService::volumeMark($this->race($user)));
+        $this->assertNull(PeriodizationService::volumeMark($this->race($user, ['volume_step' => 'normal'])));
+        $this->assertSame('careful', PeriodizationService::volumeMark($this->race($user, ['volume_step' => 'careful'])));
+        $noPreview = $this->athlete(preview: false);
+        $this->assertNull(PeriodizationService::volumeMark($this->race($noPreview, ['volume_step' => 'bold'])));
+    }
+
     // ── Route ────────────────────────────────────────────────────────────────
 
     private function activePlan(Event $event): TrainingPlan
@@ -204,9 +252,8 @@ class VolumeStepTest extends TestCase
 
         $this->assertSame('bold', $event->fresh()->volume_step);
         Queue::assertPushed(RegeneratePlanJob::class, fn ($job) => $job->userId === $user->id
-            && $job->reason === RegeneratePlanJob::REASON_SETTINGS
-            && $job->week === '2027-01-11'
-            && $job->counts === true);
+            && $job->reason === RegeneratePlanJob::REASON_VOLUME_STEP
+            && $job->week === '2027-01-11');
     }
 
     public function test_an_unwritten_next_week_waits_for_sunday(): void
@@ -243,10 +290,9 @@ class VolumeStepTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    public function test_the_job_counts_toward_the_daily_three(): void
+    public function test_a_new_step_has_its_own_line_in_the_history(): void
     {
-        $job = new RegeneratePlanJob(1, RegeneratePlanJob::REASON_SETTINGS, '2027-01-11', counts: true);
-        $this->assertTrue($job->counts);
-        $this->assertFalse((new RegeneratePlanJob(1, RegeneratePlanJob::REASON_SETTINGS))->counts);
+        $this->assertSame('Nach deiner neuen Stufe', (new \App\Models\PlanRevision(['triggered_by' => 'volume_step']))->triggerLabel());
     }
+
 }

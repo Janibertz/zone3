@@ -496,15 +496,35 @@ class PeriodizationService
      * Vorschau. Das Konto wird geladen, nicht über `$event->user` — die
      * Relation bliebe sonst am Event hängen und ginge mit ihm ans Frontend.
      */
+    /**
+     * Die Stufe, die eine neu geschriebene Einheit trägt
+     * (`training_sessions.volume_step`): null für Normal und überall, wo die
+     * Stufe nicht gilt — so tragen alle bisherigen Einheiten schon den
+     * richtigen Wert.
+     */
+    public static function volumeMark(Event $event): ?string
+    {
+        return self::stepApplies($event) && $event->volumeStep() !== 'normal' ? $event->volumeStep() : null;
+    }
+
+    /** @var \WeakMap<Event, bool>|null */
+    private static ?\WeakMap $previewOf = null;
+
     public static function stepApplies(Event $event): bool
     {
         if ($event->isOpen() || ($event->sport ?? Event::SPORT_RUN) !== Event::SPORT_RUN) {
             return false;
         }
 
-        $user = $event->relationLoaded('user') ? $event->user : \App\Models\User::find($event->user_id);
+        // Je Rennen-Objekt einmal gefragt (das Gerüst fragt je Woche). Nicht
+        // als Relation ans Modell: die ginge mit dem Rennen ans Frontend.
+        self::$previewOf ??= new \WeakMap();
+        if (! isset(self::$previewOf[$event])) {
+            $user = $event->relationLoaded('user') ? $event->user : \App\Models\User::find($event->user_id);
+            self::$previewOf[$event] = (bool) $user?->seesPreview();
+        }
 
-        return (bool) $user?->seesPreview();
+        return self::$previewOf[$event];
     }
 
     public static function peakWeek(CarbonImmutable $raceDate, int $taperDays): CarbonImmutable

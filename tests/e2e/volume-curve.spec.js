@@ -23,6 +23,15 @@ test.afterEach(() => {
     expect(problems, problems.join('\n')).toEqual([]);
 });
 
+/**
+ * Am Telefon steht genau eine Kopfkarte über der Woche (Ring-Karte mit
+ * Vorschau, sonst die schmale Karte). Am Desktop sind beide ausgeblendet.
+ */
+async function oneHeaderCard(page) {
+    const phone = (page.viewportSize()?.width ?? 0) < 1024;
+    await expect(page.locator('[aria-controls="plan-summary-more"]').filter({ visible: true })).toHaveCount(phone ? 1 : 0);
+}
+
 async function noSideways(page) {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(over, 'Die Seite läuft seitlich aus dem Bild').toBeLessThanOrEqual(1);
@@ -55,6 +64,13 @@ test.describe('mit Vorschau', () => {
         await expect(card).toHaveCount(1);
         await card.scrollIntoViewIfNeeded();
         await noSideways(page);
+        await oneHeaderCard(page);
+
+        // Alle Namen unter dem Phasenstreifen, auch Taper und Rennen.
+        const names = await card.locator('[data-volume-phase-label]').allInnerTexts();
+        expect(names.length).toBe(await card.locator('[data-volume-phase]').count());
+        expect(names.at(-1)).toBe('Rennen');
+        await expect(card.locator('[data-volume-forecast]')).toBeVisible();
 
         // Säulen bis zur Rennwoche, die Rennwoche mit Datum, die laufende Woche markiert.
         await expect(card.locator('[data-volume-week="race_week"]')).toHaveCount(1);
@@ -99,5 +115,27 @@ test.describe('ohne Vorschau', () => {
         await page.waitForLoadState('networkidle');
         await expect(page).toHaveURL(/\/(plan|events)/);
         await expect(page.locator('[data-volume-curve]')).toHaveCount(0);
+        await oneHeaderCard(page);
+    });
+});
+
+// Mit dem mutigen Design (ab dem großen Update für alle), aber ohne Vorschau:
+// keine Kurve und trotzdem genau eine Kopfkarte. Die Karte hing einmal in der
+// v-if-Kette zwischen Ring-Karte und schmaler Karte, dann standen beide da.
+test.describe('mutiges Design ohne Vorschau', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('Ohne Vorschau steht am Telefon genau eine Kopfkarte, auch im mutigen Design', async ({ page }) => {
+        await page.route(/\/(plan|events\/\d+\/plan)(\?.*)?$/, async (route) => {
+            const response = await route.fetch();
+            const body = (await response.text())
+                .replace('&quot;bold&quot;:false', '&quot;bold&quot;:true')
+                .replace('"bold":false', '"bold":true');
+            await route.fulfill({ response, body });
+        });
+        await page.goto('/plan');
+        await page.waitForLoadState('networkidle');
+        await expect(page.locator('[data-volume-curve]')).toHaveCount(0);
+        await oneHeaderCard(page);
     });
 });

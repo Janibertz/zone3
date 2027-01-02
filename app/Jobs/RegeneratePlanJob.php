@@ -41,6 +41,7 @@ class RegeneratePlanJob implements ShouldQueue
     public const REASON_SKIP         = 'skip';          // Einheit ausgelassen
     public const REASON_AVAILABILITY = 'availability';  // Wochenabfrage beantwortet
     public const REASON_SETTINGS     = 'settings';      // Kraft, Rad oder Wochenraster im Profil geändert
+    public const REASON_VOLUME_STEP  = 'volume_step';   // neue Stufe der Wochenkurve (Vorschau), zählt zu den drei am Tag
     public const REASON_WELLBEING    = 'wellbeing';     // Krankheit, Erschoepfung
     public const REASON_THRESHOLD    = 'threshold';     // Schwellenpace verschoben
     public const REASON_GAP          = 'gap';           // Planfenster laeuft aus
@@ -57,6 +58,7 @@ class RegeneratePlanJob implements ShouldQueue
         self::REASON_SKIP,
         self::REASON_AVAILABILITY,
         self::REASON_SETTINGS,
+        self::REASON_VOLUME_STEP,
         self::REASON_WELLBEING,
         // Der Wochenschreiber ist der verabredete Zeitpunkt, an dem sich die
         // Woche aendern DARF. Wuerde er die naechsten Tage einfrieren, koennte
@@ -83,9 +85,6 @@ class RegeneratePlanJob implements ShouldQueue
         public readonly int     $userId,
         public readonly string  $reason = self::REASON_AUTO,
         public readonly ?string $week = null,
-        // Zählt zu den drei von „Plan aktualisieren“ ({@see ManualReplan}),
-        // wie die Stufe der Wochenkurve.
-        public readonly bool    $counts = false,
     ) {}
 
     /** Die Tage der einen Woche, auf die dieser Lauf beschränkt ist, sonst null. */
@@ -117,6 +116,7 @@ class RegeneratePlanJob implements ShouldQueue
             self::REASON_WEEKLY       => 'weekly',
             self::REASON_AVAILABILITY => 'availability',
             self::REASON_SETTINGS     => 'settings',
+            self::REASON_VOLUME_STEP  => 'volume_step',
             default                   => 'auto',
         };
     }
@@ -142,7 +142,7 @@ class RegeneratePlanJob implements ShouldQueue
      *
      * @return bool  false ohne laufenden Plan — dann gibt es nichts zu rechnen
      */
-    public static function request(int $userId, string $reason, int $delaySeconds = 0, ?string $week = null, bool $counts = false): bool
+    public static function request(int $userId, string $reason, int $delaySeconds = 0, ?string $week = null): bool
     {
         // Eine einzelne Woche ({@see weekRange()}) braucht keine Vormerkung:
         // der Lauf gilt nur ihr und lässt eine andere Vormerkung stehen.
@@ -159,7 +159,7 @@ class RegeneratePlanJob implements ShouldQueue
         Cache::put(self::REQUEST_KEY.$userId, (string) Str::uuid(), now()->addHours(6));
         Cache::put(self::UPDATING_KEY.$userId, true, now()->addMinutes(self::UPDATING_MINUTES));
 
-        $job = self::dispatch($userId, $reason, $week, $counts);
+        $job = self::dispatch($userId, $reason, $week);
         if ($delaySeconds > 0) {
             $job->delay(now()->addSeconds($delaySeconds));
         }
@@ -246,7 +246,7 @@ class RegeneratePlanJob implements ShouldQueue
         // von heute steht vielleicht schon auf der Uhr, und wer Kraft
         // dazunimmt, hat keinen anderen Lauf für heute bestellt. Ein Tag mit
         // neuem Slot wird als ganzer neu geschrieben.
-        if ($this->reason === self::REASON_SETTINGS) {
+        if (in_array($this->reason, [self::REASON_SETTINGS, self::REASON_VOLUME_STEP], true)) {
             return now()->toDateString();
         }
 
@@ -347,7 +347,10 @@ class RegeneratePlanJob implements ShouldQueue
         // nicht aendern, also darf das Modell sie auch nicht neu schreiben.
         $frozenThrough = $this->frozenThrough();
 
-        $delta = app(\App\Services\PlanDeltaService::class)->split($skeleton, $sessionsBefore, $context->comebackMark());
+        $delta = app(\App\Services\PlanDeltaService::class)->split(
+            $skeleton, $sessionsBefore, $context->comebackMark(),
+            $context->volumeMark(), CarbonImmutable::today()->startOfWeek()->addWeek()->toDateString(),
+        );
 
         $keptDates = collect($delta['keep'])
             ->merge($frozenThrough
@@ -425,8 +428,8 @@ class RegeneratePlanJob implements ShouldQueue
         ]);
 
         // Nur ein echter Modellaufruf zählt zu den drei am Tag.
-        // Ein Job aus der Queue von vor dieser Zeile kennt `counts` nicht.
-        if ($this->reason === self::REASON_MANUAL || ($this->counts ?? false)) {
+        // Dazu die neue Stufe der Wochenkurve (VolumeStepController).
+        if (in_array($this->reason, [self::REASON_MANUAL, self::REASON_VOLUME_STEP], true)) {
             \App\Services\Plan\ManualReplan::count($this->userId);
         }
 
@@ -602,6 +605,7 @@ class RegeneratePlanJob implements ShouldQueue
                     'steps'            => ! empty($s['steps']) && is_array($s['steps']) ? $s['steps'] : null,
                     'workout_variant'  => $s['workout'] ?? null,
                     'comeback_key'     => $context->comebackMark(),
+                    'volume_step'      => $context->volumeMark(),
                     'status'           => 'planned',
                     'sort_order'       => $i,
                 ]);

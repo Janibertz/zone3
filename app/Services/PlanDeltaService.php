@@ -44,9 +44,14 @@ class PlanDeltaService
      * @param  string|null                       $comebackMark  Der Wiedereinstieg, der jetzt gilt
      *         ({@see PlanContext::comebackMark()})
      *
+     * @param  string|null  $volumeMark  Die Stufe der Wochenkurve, die jetzt gilt
+     *         ({@see PlanContext::volumeMark()}, null = normal)
+     * @param  string|null  $volumeFrom  Ab diesem Tag zählt die Stufe (Montag der
+     *         nächsten Woche: die laufende bleibt, wie sie steht)
+     *
      * @return array{keep: list<string>, stale: list<string>}
      */
-    public function split(array $skeleton, Collection $existing, ?string $comebackMark = null): array
+    public function split(array $skeleton, Collection $existing, ?string $comebackMark = null, ?string $volumeMark = null, ?string $volumeFrom = null): array
     {
         $byDate = $existing
             ->filter(fn ($s) => $s->planned_date !== null)
@@ -78,6 +83,18 @@ class PlanDeltaService
             if ($sessions->contains(fn ($s) => $s->pinned_at === null
                 && $s->comeback_key !== null
                 && $s->comeback_key !== $comebackMark)) {
+                $stale[] = $date;
+                continue;
+            }
+
+            // Auf eine andere Stufe der Wochenkurve gebaut (Vorsichtig ·
+            // Normal · Mutig): die 30 % Luft unten ließen die Woche sonst fast
+            // immer stehen, obwohl der Athlet „ab nächster Woche“ eine andere
+            // Stufe gewählt hat. Nur ab `$volumeFrom`, nur ungepinnte Läufe.
+            if ($volumeFrom !== null && $date >= $volumeFrom
+                && $sessions->contains(fn ($s) => $s->pinned_at === null
+                    && in_array($s->type, \App\Models\TrainingSession::RUN_TYPES, true)
+                    && ($s->volume_step ?? null) !== $volumeMark)) {
                 $stale[] = $date;
                 continue;
             }

@@ -1541,7 +1541,6 @@ const lapHeightPct = computed(() => {
                         <AppButton variant="plain" class="-ml-3 mt-1" :loading="sharingPlan" @click="sharePlan">Als Story teilen</AppButton>
                         <p v-if="sharePlanNote" class="mt-1 text-[13px] text-ink-3">{{ sharePlanNote }}</p>
                     </PlanRingCard>
-                    <VolumeCurveCard v-if="bold && volumeCurve" :curve="volumeCurve" :event-id="event.id" class="lg:hidden" />
                     <section v-else-if="!isPastEvent && !triWeek && (event.phase_segments?.length || prediction || event.progress)" class="overflow-hidden rounded-card bg-surface lg:hidden">
                         <button type="button" class="block w-full px-4 pb-2.5 pt-3 text-left transition-colors active:bg-surface-2"
                             :aria-expanded="summaryOpen" aria-controls="plan-summary-more" @click="summaryOpen = !summaryOpen">
@@ -1587,6 +1586,7 @@ const lapHeightPct = computed(() => {
                             <p v-if="sharePlanNote" class="mt-1 text-[13px] text-ink-3">{{ sharePlanNote }}</p>
                         </div>
                     </section>
+                    <VolumeCurveCard v-if="bold && volumeCurve" :curve="volumeCurve" :event-id="event.id" class="lg:hidden" />
 
                         <!-- ── Einheiten ───────────────────────────── -->
                         <section class="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">

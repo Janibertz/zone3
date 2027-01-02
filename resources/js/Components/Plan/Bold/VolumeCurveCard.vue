@@ -101,28 +101,56 @@ onMounted(() => {
     observer.observe(strip.value);
 });
 onBeforeUnmount(() => observer?.disconnect());
-const cells = computed(() => {
-    const all = [
-        ...(past.value.length ? [{ n: past.value.length, name: 'gelaufen', bar: 'bg-surface-3' }] : []),
-        ...groups.value.map(g => ({ n: g.n, name: PHASE[g.phase]?.name ?? '', bar: PHASE[g.phase]?.bar })),
-    ];
-    const total = all.reduce((t, c) => t + c.n, 0) || 1;
-    return all.map(c => ({ ...c, show: stripWidth.value > 0 && (c.n / total) * stripWidth.value >= c.name.length * 6.4 + 4 }));
+const SHORT = { gelaufen: 'gel.', Grundlage: 'Grundl.' };
+const cells = computed(() => [
+    ...(past.value.length ? [{ n: past.value.length, name: 'gelaufen', bar: 'bg-surface-3' }] : []),
+    ...groups.value.map(g => ({ n: g.n, name: PHASE[g.phase]?.name ?? '', bar: PHASE[g.phase]?.bar })),
+]);
+
+/**
+ * Jeder Name beginnt unter seiner Phase und darf über sie hinausragen, wenn
+ * daneben Platz ist; der letzte steht rechtsbündig. Reicht die Breite für die
+ * langen Namen nicht (320 px), gelten Kurzformen in 10 px.
+ */
+function layoutLabels(names, charPx, gap) {
+    const W = stripWidth.value;
+    const total = cells.value.reduce((t, c) => t + c.n, 0) || 1;
+    let start = 0;
+    const items = cells.value.map((c, i) => {
+        const x = (start / total) * W;
+        start += c.n;
+        return { name: names[i], x, w: names[i].length * charPx + 2 };
+    });
+    for (let i = 1; i < items.length; i++) items[i].x = Math.max(items[i].x, items[i - 1].x + items[i - 1].w + gap);
+    for (let i = items.length - 1; i >= 0; i--) {
+        const limit = i === items.length - 1 ? W - items[i].w : items[i + 1].x - gap - items[i].w;
+        items[i].x = Math.min(items[i].x, limit);
+    }
+    return items[0]?.x >= -0.5 ? items : null;
+}
+const labels = computed(() => {
+    if (!stripWidth.value) return { size: 11, items: [] };
+    const full = layoutLabels(cells.value.map(c => c.name), 6.4, 6);
+    if (full) return { size: 11, items: full };
+    const short = layoutLabels(cells.value.map(c => SHORT[c.name] ?? c.name), 5.8, 4);
+    return { size: 10, items: short ?? [] };
 });
 
 const peak   = computed(() => current.value.peak);
 const before = computed(() => current.value.before_race);
 
+/** Zahl in der gewählten Einheit, für den Satz. */
+const said = (w) => { const a = amount(w); return `${a.value}\u00a0${a.unit}`; };
 const sentence = computed(() => {
     const pct = current.value.pct;
     if (step.value === 'careful') {
-        return `Langsamer Aufbau: weniger Risiko für Überlastung, aber die Spitze bleibt bei ${fmtNum(peak.value.km)}\u00a0km. Gut nach einer Pause oder Verletzung.`;
+        return `Langsamer Aufbau: weniger Risiko für Überlastung, aber die Spitze bleibt bei ${said(peak.value)}. Gut nach einer Pause oder Verletzung.`;
     }
     if (step.value === 'bold') {
         const cap = current.value.first_cap;
-        return `Schneller an der Spitze${cap > 0 ? `: ab Woche ${cap + 1} reicht deine Zeit nicht für mehr` : ''}. Mehr Belastung heißt mehr Risiko. Wenn Schlaf oder Beine nicht mitspielen, zieht die Tagesform die Notbremse.`;
+        return `Schneller an der Spitze${cap > 0 ? `: ab Woche ${cap + 1} reicht deine Zeit nicht für mehr` : ''}. Mehr Belastung heißt mehr Risiko. Zeigen Uhr oder Tagesform mehrere Tage Ermüdung, zieht Zone3 eine leichtere Woche vor.`;
     }
-    return `So plant Zone3 heute: jede Belastungswoche höchstens ${pct}\u00a0% mehr, jede vierte Woche leichter.`;
+    return `So plant Zone3 heute: jede Belastungswoche höchstens ${pct}\u00a0% mehr, nach drei Belastungswochen eine leichtere.`;
 });
 const dot = computed(() => ({ careful: 'bg-sport-easy', normal: 'bg-sport-tempo', bold: 'bg-sport-interval' })[step.value]);
 
@@ -188,11 +216,12 @@ async function save() {
                 </div>
 
                 <div ref="strip" class="mt-3 flex gap-[3px]" aria-hidden="true">
-                    <div v-for="(c, i) in cells" :key="i" class="min-w-0" :style="{ flex: c.n }" data-volume-phase>
-                        <i class="block h-2.5 rounded-full" :class="c.bar" />
-                        <span v-if="c.show" class="mt-1.5 block whitespace-nowrap text-[11px] font-extrabold text-ink-3">{{ c.name }}</span>
-                    </div>
+                    <i v-for="(c, i) in cells" :key="i" class="block h-2.5 min-w-0 rounded-full" :class="c.bar" :style="{ flex: c.n }" data-volume-phase />
                 </div>
+                <div class="relative mt-1.5 h-4 font-extrabold text-ink-3" :style="{ fontSize: `${labels.size}px` }" aria-hidden="true">
+                    <span v-for="(l, i) in labels.items" :key="i" class="absolute top-0 whitespace-nowrap" :style="{ left: `${l.x}px` }" data-volume-phase-label>{{ l.name }}</span>
+                </div>
+                <p class="mt-2 text-[12px] font-semibold text-ink-3" data-volume-forecast>Ab der übernächsten Woche eine Hochrechnung, jede Woche neu gerechnet.</p>
             </div>
 
             <div>

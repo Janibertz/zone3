@@ -36,7 +36,6 @@ class VolumeStepController extends Controller
             'step' => ['required', 'string', Rule::in(array_keys(Event::VOLUME_STEPS))],
         ]);
 
-        $event->setRelation('user', $user);
         if (! PeriodizationService::stepApplies($event)) {
             return response()->json(['error' => 'Die Stufe gibt es nur für ein Laufrennen.'], 422);
         }
@@ -57,7 +56,7 @@ class VolumeStepController extends Controller
         $replanning = $written
             && ManualReplan::allowed($user)
             && RegeneratePlanJob::request(
-                $user->id, RegeneratePlanJob::REASON_SETTINGS, 20, $monday->toDateString(), counts: true,
+                $user->id, RegeneratePlanJob::REASON_VOLUME_STEP, 20, $monday->toDateString(),
             );
 
         return response()->json([
