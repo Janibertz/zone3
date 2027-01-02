@@ -49,7 +49,16 @@ const bars = computed(() => [
 ]);
 
 const value = (w) => unit.value === 'km' ? w.km : w.min;
-const top   = computed(() => Math.max(...bars.value.map(value), 1));
+/**
+ * Ein Maßstab für alle drei Stufen: die höchste Säule über Vorsichtig, Normal
+ * und Mutig. Sonst streckt sich jede Stufe auf volle Höhe, und Mutig sieht
+ * niedriger aus als Vorsichtig, obwohl die Wochen länger sind (Jan, 02.01.2027).
+ */
+const top   = computed(() => Math.max(
+    ...past.value.map(value),
+    ...Object.values(props.curve.steps).flatMap(s => s.weeks.map(value)),
+    1,
+));
 const cap   = computed(() => unit.value === 'km' ? props.curve.time_km : props.curve.time_min);
 /** Die Linie „deine Zeit“ steht nur, wenn sie in die Nähe der Säulen reicht. */
 const showCap = computed(() => cap.value && cap.value <= top.value * 1.25);
@@ -61,7 +70,7 @@ const amount = (w) => unit.value === 'km'
     : hours(w.min * 60);
 const capLabel = computed(() => {
     if (!cap.value) return null;
-    const a = unit.value === 'km' ? { value: fmtNum(cap.value, 0), unit: 'km' } : hours(cap.value * 60);
+    const a = unit.value === 'km' ? { value: fmtNum(cap.value), unit: 'km' } : hours(cap.value * 60);
     return `deine Zeit: ${a.value}\u00a0${a.unit}`;
 });
 

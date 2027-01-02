@@ -134,6 +134,23 @@ test.describe('mit Vorschau', () => {
         // km | Std.
         await card.locator('[data-volume-unit="h"]').click();
         await expect(peak).toContainText('h');
+
+        // Ein Maßstab für alle Stufen: Mutig hat nie niedrigere Säulen als Vorsichtig.
+        const tallest = () => card.locator('[data-volume-week] i').evaluateAll(
+            (els) => Math.max(...els.map(e => e.getBoundingClientRect().height)));
+        await card.locator('[data-volume-choice="careful"]').click();
+        await page.waitForTimeout(400);
+        const careful = await tallest();
+        const carefulPeak = await peak.locator('b').innerText();
+        await card.locator('[data-volume-choice="bold"]').click();
+        await page.waitForTimeout(400);
+        const bold = await tallest();
+        if ((await peak.locator('b').innerText()) !== carefulPeak) {
+            expect(bold).toBeGreaterThan(careful * 1.05);
+        } else {
+            expect(bold).toBeGreaterThanOrEqual(careful);
+        }
+        await card.locator(`[data-volume-choice="${other}"]`).click();
         await card.locator('[data-volume-unit="km"]').click();
         await expect(peak).toContainText('km');
 
