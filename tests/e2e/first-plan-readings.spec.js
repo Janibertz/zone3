@@ -98,6 +98,8 @@ test.describe('mit Vorschau', () => {
         const shown = start.locator('[data-reading-minutes]');
         if (await shown.count()) {
             const before = await shown.innerText();
+            // Ohne Änderung gibt es nichts zu übernehmen.
+            await expect(start.locator('[data-reading-save]')).toBeDisabled();
             await start.getByRole('button', { name: '15 Minuten weniger' }).click();
             await expect(shown).not.toHaveText(before);
         } else {
