@@ -376,4 +376,17 @@ class SessionReasonsTest extends TestCase
         $this->assertStringContainsString('Gestern: Rad', $text);
         $this->assertStringContainsString('Danach frei', $text);
     }
+
+    public function test_the_place_in_the_week_always_says_something(): void
+    {
+        $user = $this->athlete();
+        $plan = $this->plan($user);
+        $this->unit($plan, '2027-02-16', 'easy_run');
+        $wed = $this->unit($plan, self::DAY, 'easy_run');
+        $this->unit($plan, '2027-02-18', 'easy_run');
+
+        $text = $this->row($this->why($wed), 'week')['text'];
+        $this->assertNotSame('', (string) $text);
+        $this->assertStringContainsString('Gestern: Lockerer Lauf. Morgen: Lockerer Lauf.', $text);
+    }
 }

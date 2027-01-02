@@ -96,13 +96,13 @@ class PaceFormat
         return self::fromSeconds($minutes * 60);
     }
 
-    /** Sekunden als „HH:MM:SS". */
     /** Minuten als Stunden wie eine Uhr: 225 → „3:45“ (Summen einer Woche). */
     public static function hoursFromMinutes(int $minutes): string
     {
         return sprintf('%d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 
+    /** Sekunden als „HH:MM:SS". */
     public static function hms(int $seconds): string
     {
         return sprintf(

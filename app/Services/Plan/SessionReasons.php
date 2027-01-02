@@ -282,6 +282,12 @@ class SessionReasons
             }
         }
 
+        // Gestern und morgen ruhig, kein langer Lauf woanders: dann die beiden
+        // Tage nennen statt einer leeren Zeile.
+        if ($parts === [] && $yesterday && $tomorrow) {
+            $parts[] = 'Gestern: ' . $this->label($yesterday) . '. Morgen: ' . $this->label($tomorrow) . '.';
+        }
+
         $bars = [];
         foreach ($week['days'] as $d) {
             $date  = CarbonImmutable::parse($d['date']);

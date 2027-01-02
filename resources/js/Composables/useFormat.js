@@ -19,7 +19,7 @@ export function fmtNum(value, digits = 1) {
  * sonst „… 3 × 10“ in der einen und „min“ in der nächsten Zeile
  * (30.12.2026). Setzt geschützte Leerzeichen (U+00A0), kein HTML.
  */
-const UNITS = 'min|km|m|s|h|Std\\.?|W|kg|bpm|%';
+const UNITS = '/km|/100|min|km|m|s|h|Std\\.?|W|kg|bpm|%';
 const NUMBER_UNIT = new RegExp(`(\\d) (?=(?:${UNITS})(?![\\p{L}\\d]))`, 'gu');
 
 export function keepUnits(text) {

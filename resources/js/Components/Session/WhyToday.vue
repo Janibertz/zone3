@@ -55,8 +55,9 @@ function barClass(bar) {
         <ul class="mt-3 flex flex-col gap-3">
             <li v-for="row in why.rows" :key="row.key" :data-why-row="row.key"
                 class="grid grid-cols-[36px_minmax(0,1fr)] items-start gap-3">
-                <span class="grid h-9 w-9 place-items-center rounded-[12px] bg-surface text-center font-rounded text-[11px] font-black leading-none tracking-[-0.02em] text-ink"
+                <span v-if="row.badge" class="grid h-9 w-9 place-items-center rounded-[12px] bg-surface text-center font-rounded text-[11px] font-black leading-none tracking-[-0.02em] text-ink"
                     aria-hidden="true">{{ row.badge }}</span>
+                <span v-else aria-hidden="true" />
                 <div class="min-w-0" lang="de">
                     <p class="break-words text-[15px] font-bold leading-tight text-ink hyphens-auto">{{ row.head }}</p>
                     <p v-if="row.text" class="mt-0.5 break-words text-[14px] leading-[1.35] text-ink-2">{{ row.text }}</p>

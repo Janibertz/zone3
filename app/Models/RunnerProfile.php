@@ -195,6 +195,24 @@ class RunnerProfile extends Model
     ];
 
     /**
+     * Schreibt eine Schwelle aus einem Formular, das nicht „selbst
+     * eingetragen“ meint (Ich → Laufen, Onboarding). Diese Wege nannten
+     * ihre Schwelle vor Schritt 6 „aus deinen Läufen“; ändert sich die
+     * Zahl, gilt das wieder, sonst bliebe „selbst eingetragen am <altes
+     * Datum>“ an einer Zahl stehen, die dort nie eingetragen wurde.
+     */
+    public function setThresholdFromForm(float $minutes): void
+    {
+        $before = $this->threshold_speed > 0 ? PaceFormat::fromMinutes((float) $this->threshold_speed) : null;
+
+        if ($before !== PaceFormat::fromMinutes($minutes)) {
+            $this->threshold_entered_on = null;
+        }
+
+        $this->threshold_speed = $minutes;
+    }
+
+    /**
      * Die Schwellenpace, die der Athlet sieht — aus dem VDOT, mit Herkunft.
      *
      * Vorher zeigten Mehr, Heute und Profil die gemessene Schwelle (4:35),
@@ -216,24 +234,27 @@ class RunnerProfile extends Model
         $measured = $this->threshold_speed > 0 ? PaceFormat::fromMinutes((float) $this->threshold_speed) : null;
         $seconds  = (int) round(Vdot::paceAt($info['value'], Vdot::THRESHOLD));
         $pace     = PaceFormat::fromSeconds($seconds);
+        // Selbst eingetragen (Schritt 6, „Dein Plan steht“): oben und in der
+        // Liste der Quellen dieselbe Herkunft.
+        $entered  = $this->threshold_entered_on
+            ? 'selbst eingetragen am '.$this->threshold_entered_on->format('d.m.')
+            : null;
 
         return [
             'pace'     => $pace,
             'pace_sec' => $seconds,
             'source'   => $info['source'],
             'label'    => $info['source'] !== 'threshold' ? $info['label']
-                : ($this->threshold_entered_on
-                    ? 'selbst eingetragen am '.$this->threshold_entered_on->format('d.m.')
-                    : 'aus deinen Läufen'),
+                : ($entered ?? 'aus deinen Läufen'),
             // Die gemessene nur nennen, wenn sie abweicht — sonst doppelt.
             'measured' => $measured !== $pace ? $measured : null,
             // Jede Quelle mit der Schwelle, die aus ihr folgen würde; die
             // schnellste zählende gilt (siehe VdotService).
             'sources'  => array_values(array_map(fn (string $key, array $c) => [
                 'key'   => $key,
-                'name'  => self::VDOT_SOURCE_NAMES[$key] ?? $key,
+                'name'  => $key === 'threshold' && $entered ? 'Deine Schwelle' : (self::VDOT_SOURCE_NAMES[$key] ?? $key),
                 'pace'  => PaceFormat::fromSeconds(Vdot::paceAt($c['vdot'], Vdot::THRESHOLD)),
-                'label' => $key === 'threshold' ? 'aus deinen letzten Läufen berechnet' : $c['label'],
+                'label' => $key === 'threshold' ? ($entered ?? 'aus deinen letzten Läufen berechnet') : $c['label'],
                 'used'  => $key === $info['source'],
                 'note'  => ! in_array($key, $info['ignored'] ?? [], true) ? null : (isset($info['candidates']['runs'])
                     // Jan, 04.12.2026: eigene Läufe schlagen die Uhr.

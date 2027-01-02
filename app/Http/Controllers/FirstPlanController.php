@@ -139,7 +139,12 @@ class FirstPlanController extends Controller
             $limits = FirstPlan::startLimits($base['minutes']);
 
             $data = $request->validate([
-                'minutes' => ['required', 'integer', 'min:'.$limits['min'], 'max:'.$limits['max']],
+                'minutes' => ['required', 'integer', 'min:'.$limits['min'], 'max:'.$limits['max'],
+                    function (string $attribute, mixed $value, \Closure $fail) use ($base) {
+                        if (! FirstPlan::startAllowed($base['minutes'], (int) $value)) {
+                            $fail('Bitte in Schritten von 15 Minuten ändern.');
+                        }
+                    }],
             ], [
                 'minutes.min' => 'Weniger als 60 % der gezeigten Woche geht hier nicht.',
                 'minutes.max' => 'Mehr als 10 % über der gezeigten Woche geht hier nicht, der Plan steigert danach selbst.',

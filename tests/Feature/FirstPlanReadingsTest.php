@@ -162,7 +162,7 @@ class FirstPlanReadingsTest extends TestCase
 
         $start = self::card($readings, 'start');
         $this->assertSame("3:40\u{00A0}h · 40\u{00A0}km", $start['value']);
-        $this->assertStringContainsString('Mo. 4. Jan.', $start['detail']);
+        $this->assertStringContainsString("Mo.\u{00A0}4.\u{00A0}Jan.", $start['detail']);   // bricht bei 320 px nicht um
         $this->assertStringContainsString('steigert der Plan langsam', $start['detail']);
         // 220 min: nach unten bis 60 %, nach oben höchstens +10 %, in 15-min-Schritten.
         $this->assertSame(['kind' => 'minutes', 'minutes' => 220, 'base' => 220, 'min' => 132, 'max' => 242, 'step' => 15], $start['change']);
@@ -239,12 +239,12 @@ class FirstPlanReadingsTest extends TestCase
         $event = $this->race($user);
         $this->plan($user, $event);
 
-        $this->actingAs($user)->postJson(route('plan.first.start', $event), ['minutes' => 180])
+        $this->actingAs($user)->postJson(route('plan.first.start', $event), ['minutes' => 175])
             ->assertOk()
             ->assertJson(['replanning' => true]);
 
         $event->refresh();
-        $this->assertSame(32.7, (float) $event->start_week_km);
+        $this->assertSame(31.8, (float) $event->start_week_km);
         $this->assertSame('changed', $event->first_plan_check['start']['state']);
         $this->assertEquals(['minutes' => 220, 'km' => 40], $event->first_plan_check['start']['base']);
 
@@ -430,5 +430,70 @@ class FirstPlanReadingsTest extends TestCase
         $response = $this->actingAs($user)->postJson(route('plan.first.threshold', $event), ['pace' => '5:30'])->assertOk();
 
         $this->assertSame('kept', self::card($response->json('readings'), 'threshold')['state']);
+    }
+
+    public function test_the_steps_stay_on_the_grid_of_the_shown_week(): void
+    {
+        Queue::fake();
+        $user = $this->athlete();
+        $this->runs($user);
+        $event = $this->race($user);
+        $this->plan($user, $event);
+
+        // 220 ± k · 15, dazu die Grenzen 132 und 242. 137 (132 + 5) und 147 liegen daneben.
+        $this->assertTrue(\App\Services\Plan\FirstPlan::startAllowed(220, 205));
+        $this->assertTrue(\App\Services\Plan\FirstPlan::startAllowed(220, 132));
+        $this->assertTrue(\App\Services\Plan\FirstPlan::startAllowed(220, 242));
+        $this->assertFalse(\App\Services\Plan\FirstPlan::startAllowed(220, 147));
+
+        $this->actingAs($user)->postJson(route('plan.first.start', $event), ['minutes' => 147])
+            ->assertStatus(422)->assertJsonValidationErrors('minutes');
+        $this->actingAs($user)->postJson(route('plan.first.start', $event), ['minutes' => 145])->assertOk();
+    }
+
+    public function test_a_threshold_from_ich_laufen_loses_the_entered_mark(): void
+    {
+        $user = $this->athlete(threshold: 4.5);
+        $user->runnerProfile->forceFill(['threshold_entered_on' => '2026-12-30'])->save();
+
+        // Gleicher Wert (nur Puls geändert): die Marke bleibt.
+        $this->actingAs($user)->postJson(route('runner.profile.store'), [
+            'threshold_heart_rate' => 170, 'max_heart_rate' => 186, 'threshold_speed' => '4:30',
+        ])->assertOk();
+        $this->assertNotNull($user->runnerProfile->fresh()->threshold_entered_on);
+
+        // Anderer Wert: wieder „aus deinen Läufen“, wie vor Schritt 6.
+        $this->actingAs($user)->postJson(route('runner.profile.store'), [
+            'threshold_heart_rate' => 170, 'max_heart_rate' => 186, 'threshold_speed' => '4:40',
+        ])->assertOk();
+        $profile = $user->runnerProfile->fresh();
+        $this->assertNull($profile->threshold_entered_on);
+        $this->assertSame('aus deinen Läufen', $profile->thresholdDisplay()['label']);
+    }
+
+    public function test_a_threshold_from_the_onboarding_loses_the_entered_mark(): void
+    {
+        $user = $this->athlete(threshold: 4.5);
+        $user->runnerProfile->forceFill(['threshold_entered_on' => '2026-12-30'])->save();
+
+        $this->actingAs($user)->postJson(route('onboarding.profile'), [
+            'threshold_heart_rate' => 170, 'max_heart_rate' => 186, 'threshold_speed' => '4:40',
+        ])->assertOk();
+
+        $this->assertNull($user->runnerProfile->fresh()->threshold_entered_on);
+    }
+
+    public function test_the_list_of_sources_names_an_entered_threshold_too(): void
+    {
+        $user = $this->athlete(threshold: 4.5);
+        $user->runnerProfile->forceFill(['threshold_entered_on' => '2027-01-02'])->save();
+
+        $display = $user->runnerProfile->fresh()->thresholdDisplay();
+        $source  = collect($display['sources'])->firstWhere('key', 'threshold');
+
+        $this->assertSame('selbst eingetragen am 02.01.', $display['label']);
+        $this->assertSame('selbst eingetragen am 02.01.', $source['label']);
+        $this->assertSame('Deine Schwelle', $source['name']);
+        $this->assertTrue($source['used']);
     }
 }

@@ -65,6 +65,8 @@ assert.equal(keepUnits('3 Minuten'), '3 Minuten');
 assert.equal(keepUnits('5 Mal um den See'), '5 Mal um den See');
 assert.equal(keepUnits('4x4 min'), `4x4${NB}min`);
 assert.equal(keepUnits('Locker am Kanal'), 'Locker am Kanal');
+assert.equal(keepUnits('Schwelle 4:16 /km'), `Schwelle 4:16${NB}/km`);
+assert.equal(keepUnits('Tempo 1:52 /100 m'), `Tempo 1:52${NB}/100${NB}m`);
 assert.equal(keepUnits(null), '');
 assert.equal(keepUnits(''), '');
 

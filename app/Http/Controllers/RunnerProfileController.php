@@ -52,7 +52,7 @@ class RunnerProfileController extends Controller
             $profile->user_id = $user->id;
             $profile->threshold_heart_rate = (int)$validated['threshold_heart_rate'];
             $profile->max_heart_rate = (int)$validated['max_heart_rate'];
-            $profile->threshold_speed = $paceInMinutes;
+            $profile->setThresholdFromForm($paceInMinutes);
             
             // Calculate zones before saving
             $profile->heart_rate_zones = $profile->calculateHeartRateZones();

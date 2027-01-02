@@ -516,11 +516,6 @@ class TrainingSessionController extends Controller
     }
 
     /**
-     * Die Verpflegung zur Einheit ({@see \App\Services\Nutrition\Fueling}):
-     * feste Regeln, kein Modell; nur die Wettervorhersage wird gefragt
-     * (gemerkt). `fueling` ist null, wenn nichts zu sagen ist.
-     */
-    /**
      * „Warum heute?“ (Schritt 6, nur mit Vorschau): warum die Einheit an
      * ihrem Tag so aussieht. Liest nur Gespeichertes, kein Modell.
      */
@@ -532,6 +527,11 @@ class TrainingSessionController extends Controller
         return response()->json(['why' => $reasons->for($session)]);
     }
 
+    /**
+     * Die Verpflegung zur Einheit ({@see \App\Services\Nutrition\Fueling}):
+     * feste Regeln, kein Modell; nur die Wettervorhersage wird gefragt
+     * (gemerkt). `fueling` ist null, wenn nichts zu sagen ist.
+     */
     public function fueling(TrainingSession $session, \App\Services\Nutrition\Fueling $fueling)
     {
         abort_if($session->user_id !== Auth::id(), 403);

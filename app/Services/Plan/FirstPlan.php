@@ -316,7 +316,10 @@ class FirstPlan
     /**
      * Welche Minuten „Ändern“ erlaubt: in 15-min-Schritten von der gezeigten
      * Woche, nach unten bis 60 %, nach oben höchstens +10 % (Jan). Die Grenzen
-     * selbst sind erreichbar: der letzte Schritt endet genau auf ihnen.
+     * selbst sind erreichbar: der letzte Schritt endet genau auf ihnen. Die
+     * Schritte liegen auf dem Raster der gezeigten Woche (Basis ± k · 15),
+     * damit man von einer Grenze aus wieder genau auf sie zurückkommt
+     * ({@see startAllowed()}).
      *
      * @return array{min: int, max: int, step: int}
      */
@@ -329,6 +332,22 @@ class FirstPlan
             'max'  => (int) floor(round($base * StartWeek::MAX_SHARE, 6)),
             'step' => $step,
         ];
+    }
+
+    /**
+     * Ist das eine Zahl, die der Regler liefern kann? Eine Grenze oder ein
+     * Punkt auf dem Raster der gezeigten Woche dazwischen.
+     */
+    public static function startAllowed(int $base, int $minutes): bool
+    {
+        $limits = self::startLimits($base);
+
+        if ($minutes < $limits['min'] || $minutes > $limits['max']) {
+            return false;
+        }
+
+        return $minutes === $limits['min'] || $minutes === $limits['max']
+            || ($minutes - $base) % $limits['step'] === 0;
     }
 
     /** Hat das Konto Läufe in den letzten {@see RUNS_DAYS} Tagen? */
@@ -368,7 +387,7 @@ class FirstPlan
     {
         $week  = $this->startWeek($user, $event);
         $grows = PeriodizationService::progressionPct($event) > 0;
-        $from  = $week ? 'Deine erste volle Woche ab '.$week['monday']->locale('de')->translatedFormat('D j. M').'.' : null;
+        $from  = $week ? 'Deine erste volle Woche ab '.str_replace(' ', "\u{00A0}", $week['monday']->locale('de')->translatedFormat('D j. M')).'.' : null;
 
         // Ohne Läufe ist es die Angabe aus dem Onboarding.
         $profile = $user->runnerProfile;

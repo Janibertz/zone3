@@ -30,6 +30,7 @@ const open    = ref(null);      // Schlüssel der Karte, die gerade geändert wi
 const busy    = ref(false);
 const error   = ref('');
 const note    = ref('');        // Satz nach der Schwelle („Deine Bestzeit gilt weiter …“)
+const failed  = ref(null);      // Karte, deren Neuberechnung gescheitert ist
 const updating = ref(false);
 const minutes = ref(0);
 const level   = ref(null);
@@ -55,9 +56,16 @@ function startChange(card) {
     if (c.kind === 'pace') pace.value = c.pace ?? '';
 }
 
+// Schritte auf dem Raster der gezeigten Woche (Basis ± k · 15), die Grenzen
+// als letzter Punkt: von 2:36 (60 %) geht es wieder auf 2:45, 3:00 … 4:20,
+// nicht auf 2:51 … 4:21 (FirstPlan::startAllowed() prüft dasselbe).
 function step(card, dir) {
     const c = card.change;
-    minutes.value = Math.min(c.max, Math.max(c.min, minutes.value + dir * c.step));
+    const base = c.base ?? c.minutes;
+    const k = dir > 0
+        ? Math.floor((minutes.value - base) / c.step) + 1
+        : Math.ceil((minutes.value - base) / c.step) - 1;
+    minutes.value = Math.min(c.max, Math.max(c.min, base + k * c.step));
 }
 
 const canLower = computed(() => {
@@ -69,10 +77,16 @@ const canRaise = computed(() => {
     return c && minutes.value < c.max;
 });
 
+// Nur die erste Meldung, auf Deutsch. Laravel hängt an `message` „(and 1
+// more error)“ an, und ein 429 kommt als „Too Many Attempts.“.
 function message(e, fallback) {
-    const data = e?.response?.data ?? {};
+    const res  = e?.response;
+    const data = res?.data ?? {};
+    if (res?.status === 429) return 'Zu viele Versuche. Warte eine Minute und versuch es dann noch einmal.';
     if (data.errors) return Object.values(data.errors).flat()[0] ?? fallback;
-    return data.message ?? data.error ?? fallback;
+    const text = data.message ?? data.error;
+    if (!text || /^(The |Too Many|Server Error|Unauthenticated|This action|Forbidden|Not Found)/.test(text)) return fallback;   // englische Standardtexte
+    return text.replace(/\s*\(and \d+ more errors?\)$/, '');
 }
 
 async function ok(card) {
@@ -96,7 +110,8 @@ async function saveStart(card) {
         const { data } = await axios.post(route('plan.first.start', props.event.id), body);
         cards.value = data.readings;
         open.value = null;
-        if (data.replanning) wait();
+        failed.value = null;
+        if (data.replanning) wait(card.key);
     } catch (e) {
         error.value = message(e, 'Das hat nicht geklappt.');
     } finally {
@@ -122,7 +137,7 @@ async function saveThreshold() {
 
 // Die Woche rechnet in der Queue neu. Nachfragen, bis sie steht (höchstens
 // fünf Minuten), dann die Seite mit der neuen Woche laden.
-function wait() {
+function wait(key) {
     updating.value = true;
     const startedAt = Date.now();
     clearInterval(timer);
@@ -134,7 +149,13 @@ function wait() {
         }
         try {
             const { data } = await axios.get(route('events.plan.generate-status', props.event.id));
-            if (data.status === 'ready' || data.status === 'failed') {
+            if (data.status === 'failed') {
+                // Nichts neu laden und nichts „Geändert“ nennen: die Woche
+                // steht, wie sie war.
+                clearInterval(timer);
+                updating.value = false;
+                failed.value = key;
+            } else if (data.status === 'ready') {
                 clearInterval(timer);
                 router.reload({ onFinish: () => { updating.value = false; } });
             }
@@ -149,6 +170,9 @@ const cardClass = computed(() => props.bold ? 'rounded-[24px] bg-surface px-4 py
 
 <template>
     <div class="flex flex-col gap-2.5" data-first-readings>
+        <p v-if="failed" class="rounded-[16px] bg-surface-2 px-3.5 py-2.5 text-[14px] font-semibold text-danger" role="alert" data-reading-failed>
+            Das hat nicht geklappt, dein Plan bleibt, wie er war. Versuch es später noch einmal.
+        </p>
         <p v-if="updating" class="rounded-[16px] bg-accent-soft px-3.5 py-2.5 text-[14px] font-semibold text-accent-ink" role="status" data-reading-updating>
             Dein Plan wird angepasst, das dauert ein bis zwei Minuten.
         </p>
@@ -159,7 +183,7 @@ const cardClass = computed(() => props.bold ? 'rounded-[24px] bg-surface px-4 py
                     <h3 class="text-[13px] font-bold text-ink-3">{{ card.title }}</h3>
                     <p class="mt-0.5 break-words text-[20px] font-black leading-tight tracking-[-0.02em] text-ink">{{ keepUnits(card.value) }}</p>
                 </div>
-                <span v-if="card.state" class="mt-0.5 flex shrink-0 items-center gap-1 whitespace-nowrap text-[13px] font-bold text-success-ink">
+                <span v-if="card.state && failed !== card.key" class="mt-0.5 flex shrink-0 items-center gap-1 whitespace-nowrap text-[13px] font-bold text-success-ink">
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
                     {{ card.state === 'changed' ? 'Geändert' : card.state === 'kept' ? 'Gilt weiter' : 'Passt' }}
                 </span>
