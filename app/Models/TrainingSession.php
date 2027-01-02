@@ -439,6 +439,7 @@ class TrainingSession extends Model
         'comeback_key',
         'volume_step',
         'week_feel',
+        'start_km',
         'workout_id',
         'duration_min',
         'pace_target',

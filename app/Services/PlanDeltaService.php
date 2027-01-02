@@ -52,9 +52,12 @@ class PlanDeltaService
      * @param  (callable(string): ?string)|null  $feelMark  Die Wirkung der Wochenantwort je Tag
      *         ({@see PlanContext::weekFeelMark()})
      *
+     * @param  (callable(string): ?string)|null  $startMark  Der Startumfang je Tag
+     *         ({@see PlanContext::startMark()}, „Dein Plan steht“)
+     *
      * @return array{keep: list<string>, stale: list<string>}
      */
-    public function split(array $skeleton, Collection $existing, ?string $comebackMark = null, ?string $volumeMark = null, ?string $volumeFrom = null, ?callable $feelMark = null): array
+    public function split(array $skeleton, Collection $existing, ?string $comebackMark = null, ?string $volumeMark = null, ?string $volumeFrom = null, ?callable $feelMark = null, ?callable $startMark = null): array
     {
         $byDate = $existing
             ->filter(fn ($s) => $s->planned_date !== null)
@@ -109,6 +112,19 @@ class PlanDeltaService
                 if ($sessions->contains(fn ($s) => $s->pinned_at === null
                     && in_array($s->type, \App\Models\TrainingSession::RUN_TYPES, true)
                     && ($s->week_feel ?? null) !== $mark)) {
+                    $stale[] = $date;
+                    continue;
+                }
+            }
+
+            // Auf einen anderen Startumfang gebaut (gewählt auf „Dein Plan
+            // steht“): die 30 % Luft ließen eine kleinere Woche sonst stehen.
+            if ($startMark !== null) {
+                $mark = $startMark($date);
+                if ($sessions->contains(fn ($s) => $s->pinned_at === null
+                    && in_array($s->type, \App\Models\TrainingSession::RUN_TYPES, true)
+                    && $s->workout_variant !== \App\Services\Run\RunWorkouts::INTRO
+                    && ($s->start_km ?? null) !== $mark)) {
                     $stale[] = $date;
                     continue;
                 }

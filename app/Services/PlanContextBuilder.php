@@ -115,10 +115,20 @@ class PlanContextBuilder
      */
     public function volumeFor(User $user, Event $event, ?CarbonImmutable $today = null, ?string $step = null, ?array $interview = null): array
     {
-        return $this->applyInterviewToVolume(
+        $volume = $this->applyInterviewToVolume(
             $this->volume->forUser($user->id, $today ?? CarbonImmutable::today(), PeriodizationService::stepPct($event, $step)),
             $interview ?? $this->interviews->forPlan($user),
         );
+
+        // Den Startumfang hat der Athlet auf „Dein Plan steht“ gewählt (nur
+        // mit Vorschau): er gilt statt des gemessenen für die ersten Wochen.
+        $start = \App\Services\Plan\StartWeek::baseFor($event, $event->planStartsOn()->max($today ?? CarbonImmutable::today())->startOfWeek(), $step);
+        if ($start !== null) {
+            $volume['next_week_max'] = $start;
+            $volume['start_week']    = true;
+        }
+
+        return $volume;
     }
 
     /** Das Tempo, mit dem der Plan Kilometer in Minuten umrechnet, oder null. */

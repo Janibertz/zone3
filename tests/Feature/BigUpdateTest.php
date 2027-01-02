@@ -343,6 +343,9 @@ class BigUpdateTest extends TestCase
             // Regler je Tag (01.01.2027): kein Design, nur in der Vorschau,
             // auch nach dem großen Update. Die Seiten fragen `useSliderWeek()`.
             'Composables/useDaySliders.js',
+            // „Warum heute?“ und „Passt / Ändern“ (02.01.2027): kein Design, nur
+            // in der Vorschau, auch nach dem großen Update. Die Bausteine fragen `useWhyToday()`.
+            'Composables/useWhyToday.js',
         ];
 
         $found = [];

@@ -231,6 +231,26 @@ class NoModelBehindGetTest extends TestCase
 
     // ── Aufgeräumt ───────────────────────────────────────────────────────
 
+    // ── „Warum heute?“ (Schritt 6, nur mit Vorschau) ───────────────────────
+
+    public function test_reading_why_today_never_calls_a_model(): void
+    {
+        $user = $this->athlete();
+        $user->forceFill(['preview_enabled' => true])->save();
+        $event = $this->race($user, 40);
+        $plan  = TrainingPlan::create(['user_id' => $user->id, 'event_id' => $event->id, 'sessions' => []]);
+        $plan->forceFill(['is_active' => true])->save();
+        $session = \App\Models\TrainingSession::create(['user_id' => $user->id, 'training_plan_id' => $plan->id,
+            'event_id' => $event->id, 'planned_date' => self::TODAY, 'type' => 'easy_run', 'title' => 'Locker',
+            'intensity' => 'low', 'status' => 'planned', 'duration_min' => 40]);
+        $this->fakeModel('{}');
+
+        $this->actingAs($user->fresh())->getJson(route('training-sessions.why', $session))->assertOk()
+            ->assertJsonPath('why.title', 'Warum heute?');
+        Http::assertNothingSent();
+        $this->assertSame(0, AiLog::count());
+    }
+
     public function test_the_unused_daily_message_route_is_gone(): void
     {
         // `GET /api/ai/daily-message` rief ein Modell und hatte seit dem

@@ -330,8 +330,19 @@ class PeriodizationService
      */
     public function progress(Event $e): ?array
     {
+        return $this->progressOn($e, CarbonImmutable::today());
+    }
+
+    /**
+     * {@see progress()} an einem beliebigen Tag — dieselbe Formel, damit
+     * „Woche X von Y“ nur hier steht (auch „Warum heute?“ an einem späteren
+     * Tag liest sie so).
+     */
+    public function progressOn(Event $e, CarbonImmutable $today): ?array
+    {
+        $today = $today->startOfDay();
         if ($e->isOpen()) {
-            return $this->openProgress($e);
+            return $this->openProgress($e, $today);
         }
 
         $began   = $this->planBegan($e);
@@ -341,16 +352,16 @@ class PeriodizationService
             return null;
         }
 
-        $done  = max(0, min($total, (int) $began->diffInDays(CarbonImmutable::today(), false)));
+        $done  = max(0, min($total, (int) $began->diffInDays($today, false)));
         $weeks = max(1, (int) ceil($total / 7));
 
         return [
             'week'    => min($weeks, intdiv($done, 7) + 1),
             'weeks'   => $weeks,
             'percent' => (int) round($done / $total * 100),
-            'phase'   => $this->phaseOn($e)['label'],
+            'phase'   => $this->phaseOn($e, $today)['label'],
             // Ein Plan, der erst später beginnt, ist noch in keiner Woche.
-            'starts_in' => max(0, (int) CarbonImmutable::today()->diffInDays($began, false)),
+            'starts_in' => max(0, (int) $today->diffInDays($began, false)),
         ];
     }
 
@@ -447,7 +458,7 @@ class PeriodizationService
      * Woche X von 12 im laufenden Block. Der erste Block beginnt beim
      * Planstart, alle weiteren am Montag nach dem vorigen Blockende.
      */
-    private function openProgress(Event $e): ?array
+    private function openProgress(Event $e, CarbonImmutable $today): ?array
     {
         $end   = CarbonImmutable::parse($e->event_date->toDateString());
         $began = $e->openBlockStart();
@@ -459,7 +470,6 @@ class PeriodizationService
             return null;
         }
 
-        $today = CarbonImmutable::today();
         $done  = max(0, min($total, (int) $began->diffInDays($today, false)));
         $weeks = max(1, (int) ceil($total / 7));
 

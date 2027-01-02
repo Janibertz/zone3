@@ -215,4 +215,55 @@ class VolumeCurveTest extends TestCase
 
         Http::assertNothingSent();
     }
+
+    // ── Startumfang aus „Dein Plan steht“ (enduco Schritt 6) ────────────────
+
+    public function test_a_chosen_start_is_the_first_full_week_and_the_step_grows_from_there(): void
+    {
+        $user  = $this->athlete();
+        $event = $this->race($user);
+
+        $before = $this->curve($user, $event)['steps']['normal']['weeks'];
+        $this->assertGreaterThan(20.0, $before[0]['budget']);
+
+        $event->update(['start_week_km' => 20.0]);
+        $weeks = $this->curve($user, $event->fresh())['steps']['normal']['weeks'];
+
+        $this->assertSame(20.0, $weeks[0]['budget']);
+        $this->assertSame(round(20 * 1.08, 1), $weeks[1]['budget']);
+        $this->assertSame(20.0, app(PlanContextBuilder::class)->volumeFor($user, $event->fresh())['next_week_max']);
+
+        // Das Gerüst rechnet mit derselben Zahl.
+        $skeleton = app(PlanContextBuilder::class)
+            ->build($user, $event->fresh(), [], CarbonImmutable::parse(self::TODAY)->addDays(13), persist: false)
+            ->skeleton;
+        $this->assertSame(20.0, round(array_values($skeleton['budgets'])[0], 1));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_without_a_chosen_start_or_without_preview_nothing_changes(): void
+    {
+        $user  = $this->athlete(preview: false);
+        $event = $this->race($user);
+        $plain = app(PlanContextBuilder::class)->volumeFor($user, $event)['next_week_max'];
+
+        $event->update(['start_week_km' => 12.0]);
+        $this->assertSame($plain, app(PlanContextBuilder::class)->volumeFor($user, $event->fresh())['next_week_max']);
+    }
+
+    public function test_the_chosen_start_ends_after_four_weeks(): void
+    {
+        $user  = $this->athlete();
+        $event = $this->race($user, ['start_week_km' => 20.0]);
+
+        $later = CarbonImmutable::parse(self::TODAY)->addWeeks(\App\Services\Plan\StartWeek::WEEKS);
+        Carbon::setTestNow($later->toDateString().' 10:00');
+        CarbonImmutable::setTestNow($later->toDateString().' 10:00');
+
+        $volume = app(PlanContextBuilder::class)->volumeFor($user, $event->fresh(), $later);
+        $this->assertArrayNotHasKey('start_week', $volume);
+        $this->assertNull(\App\Services\Plan\StartWeek::mark($event->fresh(), $later->toDateString()));
+        $this->assertSame('20.0', \App\Services\Plan\StartWeek::mark($event->fresh(), $later->subDay()->toDateString()));
+    }
 }

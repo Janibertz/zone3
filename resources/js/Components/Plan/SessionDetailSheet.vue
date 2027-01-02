@@ -33,6 +33,7 @@ import ShareSessionSheet from '@/Components/Share/ShareSessionSheet.vue';
 import SaveAsWorkoutRow from '@/Components/Workouts/SaveAsWorkoutRow.vue';
 import ShareIconButton from '@/Components/Share/ShareIconButton.vue';
 import FuelingCard from '@/Components/Nutrition/FuelingCard.vue';
+import WhyToday from '@/Components/Session/WhyToday.vue';
 import { useMoveSession } from '@/Composables/useRunClash';
 
 const props = defineProps({
@@ -330,6 +331,9 @@ function onStrengthUpdated(updated) {
 
             <!-- Verpflegung unter dem Ablauf, zu beim Öffnen (Jan, 20.12.2026). -->
             <FuelingCard v-if="isOpen && !isStrength && session.type !== 'race_prep' && session.type !== 'rest'" class="mt-3" :session-id="session.id" />
+
+            <!-- Warum heute? (Schritt 6, nur mit Vorschau; ohne Vorschau steht nichts da.) -->
+            <WhyToday v-if="isOpen && session.status === 'planned' && session.type !== 'race_prep'" class="mt-3" :session-id="session.id" />
 
             <div v-if="isOpen" class="mt-3">
                 <div v-if="isStrength" class="space-y-2">

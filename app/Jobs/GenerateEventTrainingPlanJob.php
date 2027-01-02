@@ -254,6 +254,7 @@ class GenerateEventTrainingPlanJob implements ShouldQueue
                     'comeback_key'     => $context->comebackMark(),
                     'volume_step'      => $context->volumeMark(),
                     'week_feel'        => $context->weekFeelMark((string) $s['date']),
+                    'start_km'         => $context->startMark((string) $s['date']),
                     'status'           => 'planned',
                     'sort_order'       => $i,
                 ]);

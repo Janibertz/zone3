@@ -49,6 +49,7 @@ import axios from 'axios';
 import { useOffline } from '@/Composables/useOffline';
 import ZoneSpinner from '@/Components/Loader/ZoneSpinner.vue';
 import FuelingCard from '@/Components/Nutrition/FuelingCard.vue';
+import WhyToday from '@/Components/Session/WhyToday.vue';
 import CoachThinking from '@/Components/Loader/CoachThinking.vue';
 
 const coach   = computed(() => usePage().props.coach ?? null);
@@ -2124,6 +2125,10 @@ const lapHeightPct = computed(() => {
 
                 <!-- Verpflegung unter dem Ablauf, zu beim Öffnen (Jan, 20.12.2026). -->
                 <FuelingCard v-if="!isCompletedSession && !isRaceSession && !detailIsStrength && detailSession.status === 'planned'"
+                    class="mt-3" :session-id="detailSession.id" />
+
+                <!-- Warum heute? (Schritt 6, nur mit Vorschau; ohne Vorschau steht nichts da.) -->
+                <WhyToday v-if="!isCompletedSession && !isRaceSession && detailSession.status === 'planned'"
                     class="mt-3" :session-id="detailSession.id" />
 
                 <!-- Uhr und Abhaken, wie im Mockup direkt unter dem Ablauf. -->

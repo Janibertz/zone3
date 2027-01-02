@@ -69,6 +69,8 @@ class Event extends Model
         'plan_start_date',
         'early_recovery_week',
         'volume_step',
+        'first_plan_check',
+        'start_week_km',
         'race_distance',
         'distance_km',
         'swim_m',
@@ -93,6 +95,8 @@ class Event extends Model
         'plan_start_date'     => 'date',
         'early_recovery_week' => 'date',
         'week_preview'        => 'array',
+        'first_plan_check'    => 'array',
+        'start_week_km'       => 'float',
         'distance_km'         => 'float',
         'swim_m'              => 'integer',
         'bike_km'             => 'float',
@@ -126,6 +130,9 @@ class Event extends Model
      * Null in `volume_step` heißt normal.
      */
     public const VOLUME_STEPS = ['careful' => 5, 'normal' => 8, 'bold' => 10];
+
+    /** Die Namen der Stufen, wie der Athlet sie liest (Wochenkurve, „Warum heute?“). */
+    public const VOLUME_STEP_LABELS = ['careful' => 'Vorsichtig', 'normal' => 'Normal', 'bold' => 'Mutig'];
 
     /** Die gespeicherte Stufe, ohne Eintrag „normal“. */
     public function volumeStep(): string

@@ -28,6 +28,7 @@ class PlanRevision extends Model
         'comeback' => 'Wiedereinstieg',
         'settings' => 'Nach deiner Änderung im Profil',
         'volume_step' => 'Nach deiner neuen Stufe',
+        'first_check' => 'Nach deiner Bestätigung',
         'week_feel'   => 'Nach deiner Wochenantwort',
         'auto'    => 'Automatisch angepasst',
     ];

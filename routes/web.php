@@ -753,6 +753,7 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     Route::post('/training-sessions/{session}/send-to-garmin', [TrainingSessionController::class, 'sendToGarmin'])->name('training-sessions.send-to-garmin');
     Route::get('/training-sessions/{session}', [TrainingSessionController::class, 'show'])->name('training-sessions.show');
     Route::get('/training-sessions/{session}/steps', [TrainingSessionController::class, 'sessionSteps'])->name('training-sessions.steps');
+    Route::get('/training-sessions/{session}/why', [TrainingSessionController::class, 'why'])->name('training-sessions.why');
     Route::get('/training-sessions/{session}/verpflegung', [TrainingSessionController::class, 'fueling'])->name('training-sessions.fueling');
     Route::get('/training-sessions/{session}/zwift.zwo', [TrainingSessionController::class, 'zwo'])->name('training-sessions.zwo');
 
@@ -778,6 +779,10 @@ Route::middleware(['auth', 'onboarding'])->group(function () {
     // Der erste Plan eines Kontos: ohne Interview, die Seite stößt den Bau
     // per POST an und zeigt danach die erste Woche.
     Route::get('/plan/erster/{event}', [\App\Http\Controllers\FirstPlanController::class, 'show'])->name('plan.first');
+    // Passt / Ändern auf „Dein Plan steht“ (Schritt 6, nur mit Vorschau).
+    Route::post('/plan/erster/{event}/passt', [\App\Http\Controllers\FirstPlanController::class, 'check'])->name('plan.first.check')->middleware('throttle:30,1,first-plan');
+    Route::post('/plan/erster/{event}/start', [\App\Http\Controllers\FirstPlanController::class, 'start'])->name('plan.first.start')->middleware('throttle:10,1,first-plan-start');
+    Route::post('/plan/erster/{event}/schwelle', [\App\Http\Controllers\FirstPlanController::class, 'threshold'])->name('plan.first.threshold')->middleware('throttle:10,1,first-plan-threshold');
     Route::get('/plan-interview',  [PlanInterviewController::class, 'show']) ->name('plan-interview.show');
     Route::post('/plan-interview', [PlanInterviewController::class, 'store'])->name('plan-interview.store');
 

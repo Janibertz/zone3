@@ -2,7 +2,9 @@
 
 namespace App\Services\Plan;
 
+use App\Models\Activity;
 use App\Models\Event;
+use App\Models\RunnerProfile;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Services\PeriodizationService;
@@ -221,6 +223,217 @@ class FirstPlan
             ->first();
 
         return $long ? self::DAYS[strtolower($long->planned_date->englishDayOfWeek)][1] : null;
+    }
+
+    // ── Passt / Ändern (Schritt 6, nur mit Vorschau) ──────────────────────
+
+    /** So weit zurück zählt „Deine Läufe“. */
+    public const RUNS_DAYS = 28;
+
+    /** Die Stufen der Startangabe ohne Läufe, wie im Onboarding. */
+    public const LEVEL_LABELS = [
+        'none'   => 'Noch gar nicht',
+        'upto10' => 'Bis 10 km',
+        '10to25' => '10–25 km',
+        '25to40' => '25–40 km',
+        'more'   => 'Mehr',
+    ];
+
+    /**
+     * Die drei Karten auf „Dein Plan steht“: woraus der Plan gebaut ist, mit
+     * „Passt“ und „Ändern“ (enduco Schritt 6, Jan 02.01.2027, nur mit
+     * Vorschau). Jede Karte trägt ihren Zustand aus `events.first_plan_check`
+     * (offen, `ok`, `changed`). Alles aus den gespeicherten Daten, kein Modell.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function readings(User $user, Event $event): array
+    {
+        $checks = (array) ($event->first_plan_check ?? []);
+        $state  = fn (string $key) => $checks[$key]['state'] ?? null;
+
+        return array_values(array_filter([
+            ($runs = $this->runsReading($user)) ? $runs + ['state' => $state('runs')] : null,
+            ($start = $this->startReading($user, $event, $runs !== null)) ? $start + ['state' => $state('start')] : null,
+            $this->thresholdReading($user, $event) + ['state' => $state('threshold')],
+        ]));
+    }
+
+    /**
+     * Die erste volle Planwoche, wie sie gespeichert ist: Lauf-Minuten und
+     * Lauf-Kilometer (ohne Ausgelassenes), oder null ohne Läufe darin.
+     *
+     * @return array{monday: CarbonImmutable, minutes: int, km: float}|null
+     */
+    public function startWeek(User $user, Event $event): ?array
+    {
+        $monday = StartWeek::firstFullWeek($event);
+        $runs   = $this->week->sessions($user, $monday, $monday->addDays(6))
+            ->filter(fn (TrainingSession $s) => $s->isRun() && $s->status !== 'skipped');
+
+        $minutes = (int) $runs->sum(fn (TrainingSession $s) => (int) ($s->duration_min ?? 0));
+        if ($runs->isEmpty() || $minutes <= 0) {
+            return null;
+        }
+
+        return [
+            'monday'  => $monday,
+            'minutes' => $minutes,
+            'km'      => round((float) $runs->sum(fn (TrainingSession $s) => (float) ($s->distance_km ?? 0)), 1),
+        ];
+    }
+
+    /**
+     * Der Ausgangspunkt für „Ändern“: die Woche, die zuerst gezeigt wurde
+     * (gemerkt beim ersten Ändern), sonst die gespeicherte. Die Grenzen
+     * 60 % und +10 % gelten immer zu ihr, nie zu einer schon geänderten.
+     *
+     * @return array{minutes: int, km: float}|null
+     */
+    public function startBase(User $user, Event $event): ?array
+    {
+        $base = $event->first_plan_check['start']['base'] ?? null;
+        if (is_array($base) && ! empty($base['minutes'])) {
+            return ['minutes' => (int) $base['minutes'], 'km' => (float) ($base['km'] ?? 0)];
+        }
+
+        $week = $this->startWeek($user, $event);
+
+        return $week ? ['minutes' => $week['minutes'], 'km' => $week['km']] : null;
+    }
+
+    /**
+     * Welche Minuten „Ändern“ erlaubt: in 15-min-Schritten von der gezeigten
+     * Woche, nach unten bis 60 %, nach oben höchstens +10 % (Jan).
+     *
+     * @return array{min: int, max: int, step: int}
+     */
+    public static function startLimits(int $base): array
+    {
+        $step = StartWeek::STEP_MIN;
+
+        return [
+            'min'  => $base - (int) floor($base * (1 - StartWeek::MIN_SHARE) / $step) * $step,
+            'max'  => $base + (int) floor($base * (StartWeek::MAX_SHARE - 1) / $step) * $step,
+            'step' => $step,
+        ];
+    }
+
+    /** Hat das Konto Läufe in den letzten {@see RUNS_DAYS} Tagen? */
+    public function hasRecentRuns(User $user): bool
+    {
+        return Activity::where('user_id', $user->id)->runs()
+            ->where('start_date', '>=', CarbonImmutable::today()->subDays(self::RUNS_DAYS - 1))
+            ->exists();
+    }
+
+    private function runsReading(User $user): ?array
+    {
+        $runs = Activity::where('user_id', $user->id)->runs()
+            ->where('start_date', '>=', CarbonImmutable::today()->subDays(self::RUNS_DAYS - 1))
+            ->get(['id', 'distance', 'moving_time', 'elapsed_time']);
+
+        if ($runs->isEmpty()) {
+            return null;
+        }
+
+        $weeks   = self::RUNS_DAYS / 7;
+        $hours   = $runs->sum(fn ($a) => (int) ($a->moving_time ?: $a->elapsed_time)) / 3600 / $weeks;
+        $km      = $runs->sum(fn ($a) => (float) $a->distance) / 1000 / $weeks;
+        $longest = $runs->max(fn ($a) => (float) $a->distance) / 1000;
+        $count   = $runs->count();
+
+        return [
+            'key'    => 'runs',
+            'title'  => 'Deine Läufe',
+            'value'  => ($count === 1 ? '1 Lauf' : "{$count} Läufe").' in 4 Wochen',
+            'detail' => 'Im Schnitt '.self::number(round($hours, 1)).' h und '.self::number(round($km)).' km pro Woche, der längste '.self::number(round($longest, 1)).' km.',
+            'fix'    => ['label' => 'Stimmt nicht', 'href' => route('more.devices')],
+        ];
+    }
+
+    private function startReading(User $user, Event $event, bool $hasRuns): ?array
+    {
+        $week  = $this->startWeek($user, $event);
+        $grows = PeriodizationService::progressionPct($event) > 0;
+        $from  = $week ? 'Deine erste volle Woche ab '.$week['monday']->locale('de')->translatedFormat('D j. M').'.' : null;
+
+        // Ohne Läufe ist es die Angabe aus dem Onboarding.
+        $profile = $user->runnerProfile;
+        if (! $hasRuns && $profile?->starting_weekly_km !== null) {
+            $level = array_search((int) $profile->starting_weekly_km, RunnerProfile::STARTING_VOLUMES, true) ?: null;
+
+            return [
+                'key'    => 'start',
+                'title'  => 'Damit startet dein Plan',
+                'value'  => ($level ? self::LEVEL_LABELS[$level] : self::number((float) $profile->starting_weekly_km).' km').' pro Woche',
+                'detail' => implode(' ', array_filter([
+                    $week ? $from.' '.self::clock($week['minutes']).' h, '.self::number($week['km']).' km.' : null,
+                    $grows ? 'Von hier aus steigert der Plan langsam.' : null,
+                ])),
+                'change' => [
+                    'kind'    => 'level',
+                    'level'   => $level,
+                    'options' => array_map(fn ($k) => ['key' => $k, 'label' => self::LEVEL_LABELS[$k]], array_keys(self::LEVEL_LABELS)),
+                ],
+            ];
+        }
+
+        $base = $this->startBase($user, $event);
+        if (! $week || ! $base) {
+            return null;
+        }
+
+        return [
+            'key'    => 'start',
+            'title'  => 'Damit startet dein Plan',
+            'value'  => self::clock($week['minutes']).' h · '.self::number($week['km']).' km',
+            'detail' => implode(' ', array_filter([
+                $from,
+                $grows ? 'Von hier aus steigert der Plan langsam.' : null,
+            ])),
+            'change' => [
+                'kind'    => 'minutes',
+                'minutes' => $week['minutes'],
+                'base'    => $base['minutes'],
+            ] + self::startLimits($base['minutes']),
+        ];
+    }
+
+    private function thresholdReading(User $user, Event $event): array
+    {
+        $display = $user->runnerProfile?->thresholdDisplay();
+
+        if (! $display) {
+            return [
+                'key'    => 'threshold',
+                'title'  => 'Deine Schwelle',
+                'value'  => 'Tempo nach Gefühl',
+                'detail' => 'Tempovorgaben kommen, sobald Läufe von deiner Uhr da sind oder du eine Schwelle einträgst.',
+                'change' => ['kind' => 'pace', 'pace' => null],
+            ];
+        }
+
+        $distance = $event->isOpen() ? '5km' : $event->race_distance;
+        $forecast = $this->prediction->forVdot((float) $user->runnerProfile->vdot(), $distance, $event->isOpen() ? null : $event->race_km);
+        $name     = RacePredictionService::ANCHORS[$distance]['label'] ?? $event->distance_label;
+
+        return [
+            'key'    => 'threshold',
+            'title'  => 'Deine Schwelle',
+            'value'  => $display['pace'].' /km',
+            'detail' => implode(' · ', array_filter([
+                $display['label'] ?? null,
+                $forecast ? "Prognose {$name} {$forecast['time']}" : null,
+            ])),
+            'change' => ['kind' => 'pace', 'pace' => $display['pace']],
+        ];
+    }
+
+    /** Minuten als Uhr: 225 → „3:45“. */
+    private static function clock(int $minutes): string
+    {
+        return intdiv($minutes, 60).':'.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT);
     }
 
     private static function number(float $value): string

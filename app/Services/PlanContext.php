@@ -82,6 +82,15 @@ readonly class PlanContext
         return $kind === 'none' ? null : $kind;
     }
 
+    /**
+     * Der Startumfang, auf den ein Tag gebaut wird (`training_sessions.start_km`,
+     * {@see \App\Services\Plan\StartWeek::mark()}), oder null.
+     */
+    public function startMark(string $date): ?string
+    {
+        return \App\Services\Plan\StartWeek::mark($this->event, $date);
+    }
+
     /** Tage, an denen der Athlet bereits etwas abgeschlossen oder abgesagt hat. */
     public function finalizedDates(): array
     {

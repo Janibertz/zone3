@@ -16,6 +16,7 @@ import AppButton from '@/Components/UI/AppButton.vue';
 import CoachBubble from '@/Components/Onboarding/CoachBubble.vue';
 import StepBar from '@/Components/Onboarding/StepBar.vue';
 import PlanBuildSteps from '@/Components/Plan/PlanBuildSteps.vue';
+import FirstPlanReadings from '@/Components/Plan/FirstPlanReadings.vue';
 import { fmtNum } from '@/Composables/useFormat';
 import { formatMinutes, sessionType, withDayPart } from '@/Composables/useSessionTypes';
 import CoachAvatar from '@/Components/Coach/CoachAvatar.vue';
@@ -30,6 +31,8 @@ const props = defineProps({
     error:      { type: String, default: null },
     progress:   { type: Object, default: null },
     rows:       { type: Array,  default: () => [] },
+    // Schritt 6 (nur mit Vorschau, rechnet der Server): drei Karten mit Passt und Ändern statt der Zeilen.
+    readings:   { type: Array,  default: null },
     week:       { type: Array,  default: () => [] },
     sentence:   { type: String, default: null },
     starts_on:  { type: String, default: null },
@@ -146,7 +149,8 @@ function title(s) {
                     </div>
                 </div>
 
-                <dl v-if="rows.length" class="rounded-[24px] bg-surface px-4 py-1.5">
+                <FirstPlanReadings v-if="readings" :event="event" :readings="readings" bold />
+                <dl v-else-if="rows.length" class="rounded-[24px] bg-surface px-4 py-1.5">
                     <div v-for="(row, i) in rows" :key="row.key" class="py-[9px]" :class="i ? 'border-t border-ink/10' : ''">
                         <div class="flex justify-between gap-3 text-[14px] font-extrabold">
                             <dt class="shrink-0 text-ink-3">{{ ROW_LABELS[row.key] ?? '' }}</dt>
@@ -222,7 +226,8 @@ function title(s) {
             <template v-if="ready">
                 <h1 class="text-[34px] font-black leading-[1.1] tracking-[-0.035em]">Dein Plan steht</h1>
 
-                <ul v-if="rows.length" class="space-y-2.5 rounded-card bg-surface px-4 py-3.5">
+                <FirstPlanReadings v-if="readings" :event="event" :readings="readings" />
+                <ul v-else-if="rows.length" class="space-y-2.5 rounded-card bg-surface px-4 py-3.5">
                     <li v-for="row in rows" :key="row.key" class="flex items-start gap-2.5">
                         <span class="mt-px flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-success-soft text-success-ink" aria-hidden="true">
                             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
