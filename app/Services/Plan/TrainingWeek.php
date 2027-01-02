@@ -184,6 +184,9 @@ class TrainingWeek
         }
 
         $runs = array_values(array_filter($items, fn ($it) => $it['run'] && ! $it['unplanned'] && ! $it['appointment']));
+        // Alle Planeinheiten der Woche, jede Sportart, ohne Ruhetage, feste
+        // Termine und ungeplante (Bilanz im Widget, 02.01.2027).
+        $planned = array_values(array_filter($items, fn ($it) => $it['type'] !== 'rest' && ! $it['unplanned'] && ! $it['appointment']));
 
         return [
             'monday'           => $monday->toDateString(),
@@ -198,6 +201,8 @@ class TrainingWeek
             // nicht mehr offen: „noch zwei Einheiten“ meint die kommenden.
             'missed_runs'      => count(array_filter($runs, fn ($r) => $r['status'] === TrainingSession::STATUS_MISSED)),
             'done_runs'        => count(array_filter($runs, fn ($r) => $r['status'] === 'completed')),
+            'sessions'         => count($planned),
+            'done_sessions'    => count(array_filter($planned, fn ($r) => $r['status'] === 'completed')),
             // „Diese Woche steht“ nur, wenn der Plan die Woche bis Sonntag kennt.
             'plan_covers_week' => $sessions->contains(fn ($s) => $s->planned_date->toDateString() === $sunday->toDateString())
                 || $today->toDateString() >= $sunday->toDateString(),

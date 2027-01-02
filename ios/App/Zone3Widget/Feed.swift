@@ -25,6 +25,8 @@ struct WidgetFeed: Codable {
     struct WeekEmpty: Codable {
         let title: String
         let line: String?
+        /// Neuer Look (gelbgrün, Vorschlag B); der Server setzt ihn erst nur mit Vorschau.
+        let styled: Bool?
         /// „4 von 4 erledigt · 24,6 km“ (seit 02.01.2027, Vorschlag B).
         let summary: String?
         /// „Neue Woche: morgen Abend“.

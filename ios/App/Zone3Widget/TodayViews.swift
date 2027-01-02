@@ -97,7 +97,7 @@ struct HeroContent: View {
                 if !large, let f = day.following { line("\(f.day) · \(f.item.title) \(f.item.rowValue)") }
             }
         case .rest, .free:
-            title(day.kind == .rest ? (day.hero?.pause == true ? day.hero!.title : "Erholung gehört dazu") : (day.weekEmpty != nil ? DayView.weekEmptyTitle : "Heute frei"))
+            title(day.kind == .rest ? (day.hero?.pause == true ? day.hero!.title : "Erholung gehört dazu") : day.weekEmptyTitleText)
             if let f = day.following {
                 line("\(f.day) · \(f.item.title)").padding(.top, 2)
                 metrics(f.item.metrics(max: 2)).padding(.top, -4)
@@ -118,7 +118,7 @@ struct HeroContent: View {
         switch day.kind {
         case .planned, .done, .suggestion, .rest: return day.hero?.image ?? "field"
         case .planStart: return "race"
-        case .free: return day.weekEmpty != nil ? "rest" : "legs"
+        case .free: return day.weekEmptyShown ? "rest" : "legs"
         case .noPlan: return "field"
         }
     }
@@ -362,12 +362,18 @@ extension DayView {
     /// Die Fläche trägt die Farbe der Einheit; ohne Einheit die Karte.
     /// Diese Woche nichts mehr geplant (Jan, 02.01.2027, Vorschlag B):
     /// gelbgrüne Fläche mit dunkler Schrift, wie nach einer geschafften Woche.
-    var weekEmptyShown: Bool { kind == .free && weekEmpty != nil }
+    /// Nur, wenn der Server den neuen Look schickt (`styled`, erst mit Vorschau).
+    var weekEmptyShown: Bool { kind == .free && weekEmpty?.styled == true }
     static let weekEmptyTitle = "Nichts mehr geplant"
 
+    /// Titel der leeren Woche: kurz im neuen Look, sonst der Satz vom Server.
+    var weekEmptyTitleText: String { weekEmptyShown ? DayView.weekEmptyTitle : (weekEmpty?.title ?? "Heute frei") }
+
     /// Bilanz und nächste Woche untereinander; klein nur die nächste Woche.
+    /// Ohne den neuen Look die Zeile vom Server.
     func weekEmptyLines(short: Bool) -> String? {
         guard let w = weekEmpty else { return nil }
+        guard weekEmptyShown else { return w.line }
         let lines = (short ? [w.next] : [w.summary, w.next]).compactMap { $0 }.filter { !$0.isEmpty }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
@@ -382,7 +388,7 @@ extension DayView {
         case .rest: return hero?.label ?? "Ruhetag"
         case .suggestion: return "\(hero?.label ?? "") · Vorschlag"
         case .planStart: return "Plan"
-        case .free: return weekEmpty != nil ? "Diese Woche" : "Heute"
+        case .free: return weekEmptyShown ? "Diese Woche" : "Heute"
         case .noPlan: return "Heute"
         }
     }
@@ -391,7 +397,7 @@ extension DayView {
         switch kind {
         case .planned, .done, .suggestion: return hero?.title ?? ""
         case .rest: return hero?.pause == true ? (hero?.title ?? "Pause") : "Heute Ruhe"
-        case .free: return weekEmpty != nil ? DayView.weekEmptyTitle : "Heute frei"
+        case .free: return weekEmptyTitleText
         case .planStart: return "Plan startet in \(planStartDays ?? 0) Tagen"
         case .noPlan: return "Noch kein Plan"
         }

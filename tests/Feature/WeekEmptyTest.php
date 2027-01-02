@@ -48,9 +48,9 @@ class WeekEmptyTest extends TestCase
     }
 
     /** @return array{0: User, 1: TrainingPlan} */
-    private function athlete(string $race = '2027-04-11'): array
+    private function athlete(string $race = '2027-04-11', bool $preview = true): array
     {
-        $user  = User::factory()->onboarded()->create();
+        $user  = User::factory()->onboarded()->create(['preview_enabled' => $preview]);
         $event = Event::create([
             'user_id' => $user->id, 'name' => 'HM Hannover', 'event_date' => $race,
             'race_distance' => 'half_marathon', 'priority' => 'A',
@@ -99,10 +99,10 @@ class WeekEmptyTest extends TestCase
         $this->plannedOn($plan, '2027-01-01', ['type' => 'rest', 'title' => 'Ruhetag', 'distance_km' => null, 'duration_min' => null]);
         \App\Models\Activity::create([
             'user_id' => $user->id, 'name' => 'Lauf', 'type' => 'Run', 'start_date' => '2026-12-29 08:00:00',
-            'distance' => 10500, 'moving_time' => 3300, 'elapsed_time' => 3300, 'source' => 'garmin', 'garmin_activity_id' => 99001,
+            'distance' => 10000, 'moving_time' => 3300, 'elapsed_time' => 3300, 'source' => 'garmin', 'garmin_activity_id' => 99001,
         ]);
 
-        $this->assertSame('1 von 2 erledigt · 10,5 km', app(TrainingToday::class)->weekEmpty($user->fresh())['summary']);
+        $this->assertSame('1 von 2 erledigt · 10 km', app(TrainingToday::class)->weekEmpty($user->fresh())['summary']);
     }
 
     public function test_a_session_later_this_week_is_not_an_empty_week(): void
@@ -210,6 +210,20 @@ class WeekEmptyTest extends TestCase
         $feed = file_get_contents(base_path('ios/App/Zone3Widget/Feed.swift'));
         $this->assertStringContainsString('let summary: String?', $feed);
         $this->assertStringContainsString('let next: String?', $feed);
+        $this->assertStringContainsString('let styled: Bool?', $feed);
         $this->assertStringContainsString('"Nichts mehr geplant"', file_get_contents(base_path('ios/App/Zone3Widget/TodayViews.swift')));
+    }
+
+    public function test_without_preview_the_widget_keeps_the_old_look(): void
+    {
+        [$user] = $this->athlete(preview: false);
+
+        $empty = $this->widget($user)['week_empty'];
+
+        $this->assertFalse($empty['styled']);
+        $this->assertNull($empty['summary']);
+        $this->assertNull($empty['next']);
+        // Heute und Telegram sagen es trotzdem.
+        $this->assertSame('Zone3 plant die nächste Woche morgen Abend.', $empty['line']);
     }
 }

@@ -218,7 +218,11 @@ class TrainingToday
      * `line` verspricht den Sonntag nur, wenn er noch kommt und das Ziel
      * danach liegt; sonst ist sie null.
      *
-     * @return array{title: string, line: ?string}|null
+     * `summary` und `next` sind fürs Widget (Vorschlag B) und kommen nur
+     * mit Vorschau ({@see User::seesPreview()}), bis Jan den neuen Look am
+     * iPhone abgenommen hat; ohne sie zeichnet das Widget den alten Stand.
+     *
+     * @return array{title: string, line: ?string, styled: bool, summary: ?string, next: ?string}|null
      */
     public function weekEmpty(User $user, ?CarbonImmutable $day = null): ?array
     {
@@ -255,9 +259,11 @@ class TrainingToday
         return [
             'title'   => 'Diese Woche nichts mehr geplant',
             'line'    => $comes ? "Zone3 plant die nächste Woche {$when}." : null,
-            // Fürs Widget (Jan, 02.01.2027, Vorschlag B): Bilanz und kurze Zeile.
-            'summary' => $this->weekSummary($user, $day),
-            'next'    => $comes ? "Neue Woche: {$when}" : null,
+            // Fürs Widget (Jan, 02.01.2027, Vorschlag B): Bilanz und kurze
+            // Zeile, erst nur mit Vorschau.
+            'styled'  => $user->seesPreview(),
+            'summary' => $user->seesPreview() ? $this->weekSummary($user, $day) : null,
+            'next'    => $user->seesPreview() && $comes ? "Neue Woche: {$when}" : null,
         ];
     }
 
@@ -269,14 +275,13 @@ class TrainingToday
     private function weekSummary(User $user, CarbonImmutable $day): ?string
     {
         $week  = $this->week->week($user, $day);
-        $items = collect($week['days'])->flatMap(fn ($d) => $d['items'])
-            ->filter(fn ($it) => ($it['type'] ?? null) !== 'rest' && empty($it['appointment']) && empty($it['unplanned']));
         $parts = [];
-        if ($items->isNotEmpty()) {
-            $parts[] = $items->where('status', 'completed')->count() . ' von ' . $items->count() . ' erledigt';
+        if ($week['sessions'] > 0) {
+            $parts[] = "{$week['done_sessions']} von {$week['sessions']} erledigt";
         }
         if ($week['run_km'] > 0) {
-            $parts[] = number_format($week['run_km'], 1, ',', '.') . ' km';
+            // Wie überall in der App: 24 km, 24,6 km (nie „24,0“).
+            $parts[] = rtrim(rtrim(number_format($week['run_km'], 1, ',', '.'), '0'), ',') . ' km';
         }
 
         return $parts ? implode(' · ', $parts) : null;
