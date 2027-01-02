@@ -1080,9 +1080,10 @@ class WeeklyPatternService
             $base[$k] = min($this->minMinutesFor($slot['type']), $slot['cap']);
         }
 
-        // Fehlt Zeit für die vollen Mindestdauern, geben zuerst die lockeren
-        // Läufe nach, gleichmäßig bis auf ihre Untergrenze. Eine harte
-        // Einheit unter 45 Minuten hätte keinen Hauptteil mehr.
+        // Fehlt Zeit für die vollen Mindestdauern, geben die lockeren Läufe
+        // gleichmäßig bis auf ihre Untergrenze nach. Eine harte Einheit
+        // bleibt bei ihrer Mindestdauer (sonst fehlt der Hauptteil), außer
+        // mit Startangabe: dort gibt sie zuerst nach, bis 30 min.
         $deficit = array_sum($base) - $budgetMin;
 
         // Mit Startangabe statt echter Läufe (Onboarding, erste vier Wochen)
@@ -1090,16 +1091,22 @@ class WeeklyPatternService
         // (Jan, 02.01.2027: bei „10–25 km“ standen Intervalle über 45 min
         // neben zwei lockeren Läufen von 20 min). Wer sich selbst einschätzt,
         // läuft eher locker als eine lange harte Einheit.
+        // Mehrere harte Einheiten geben anteilig nach.
         if ($deficit > 0 && $stated) {
+            $room = [];
             foreach ($open as $k => $slot) {
-                if ($deficit <= 0 || ! in_array($slot['type'], self::HARD_TYPES, true)) {
-                    continue;
+                if (in_array($slot['type'], self::HARD_TYPES, true)) {
+                    $room[$k] = max(0, $base[$k] - min(self::STATED_HARD_FLOOR_MINUTES, $slot['cap']));
                 }
-                $room       = max(0, $base[$k] - min(self::STATED_HARD_FLOOR_MINUTES, $slot['cap']));
-                $cut        = min($room, $deficit);
-                $base[$k]  -= $cut;
-                $deficit   -= $cut;
             }
+            $totalRoom = array_sum($room);
+            $cutAll    = min($totalRoom, $deficit);
+            foreach ($room as $k => $r) {
+                if ($totalRoom > 0) {
+                    $base[$k] -= $cutAll * $r / $totalRoom;
+                }
+            }
+            $deficit -= $cutAll;
         }
 
         if ($deficit > 0) {
